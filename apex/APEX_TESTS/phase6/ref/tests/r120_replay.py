@@ -641,17 +641,48 @@ def control_by_id(spec: Mapping[str, Any], cid: str) -> Mapping[str, Any]:
     raise InputError(f"no control {cid!r} in the spec")
 
 
+def _items_sig(items: Iterable[Mapping[str, Any]]) -> List[Any]:
+    """A control's items as (field, bars, expect), the part a ruling re-specifies (JSON-normalised for comparison).
+    Takes spec items (with "j") or `evaluate_control` items (with "bars")."""
+    return json.loads(json.dumps([[it.get("field"), [int(j) for j in (it["j"] if "j" in it else
+                                                                     [b["j"] for b in it.get("bars", [])])],
+                                   it.get("expect", "unattributed")] for it in items], sort_keys=True))
+
+
+def _stale(cid: str, r: Mapping[str, Any], spec: Mapping[str, Any]) -> List[str]:
+    """Why a result was not evaluated under `spec` for its control (empty: it was). A result from the pre-ruling
+    spec, another ruling, other items, another file or another later start says nothing about the ruled control."""
+    out = []
+    ctl = r.get("control", {})
+    if ctl.get("phase") != spec.get("phase") or r.get("ruling") != spec.get("ruling"):
+        out.append(f"{cid}: evaluated under the {ctl.get('phase')} spec (ruling {r.get('ruling')}), not under this "
+                   f"{spec.get('phase')} spec (ruling {spec.get('ruling')}): re-run `evaluate` on the kept replay")
+    c = control_by_id(spec, cid)
+    if _items_sig(ctl.get("items", [])) != _items_sig(c["items"]):
+        out.append(f"{cid}: the result's control items differ from the spec's: re-run `evaluate` under this spec")
+    data = (r.get("data") or {}).get("id")
+    if data != c["pair"]["data"]:
+        out.append(f"{cid}: replayed on {data!r}, the spec names {c['pair']['data']!r}")
+    skip = (r.get("readings") or {}).get("skip")
+    if skip is None or int(skip) != int(c["pair"]["skip"]):
+        out.append(f"{cid}: later start +{skip}, the spec names +{c['pair']['skip']}")
+    return out
+
+
 def dev65_precondition(results: Mapping[str, Mapping[str, Any]], spec: Mapping[str, Any]) -> Dict[str, Any]:
     """DEV-65: no binding P6-S1 run is read until (1) both pairs are replayed with M04/M05 decision records and
     (2) the architect has ruled; after the ruling each control, re-specified by the ruling, must give its verdict.
     `results` = {control id: the `evaluate` output of its replay}. MET only when both replays exist, the spec is a
-    post-ruling one, and both controls BEHAVE under it."""
+    post-ruling one, both results were evaluated under that same spec (phase, ruling, items) on the spec's file and
+    later start, and both controls BEHAVE under it."""
     why = []
     for cid in ("PC-EU1", "PC-EU2"):
         r = results.get(cid)
         if r is None:
             why.append(f"{cid}: not replayed")
-        elif r["control"]["verdict"] != "BEHAVES":
+            continue
+        why.extend(_stale(cid, r, spec))
+        if r["control"]["verdict"] != "BEHAVES":
             why.append(f"{cid}: {r['control']['verdict']} under the {r['control']['phase']} spec")
     if spec.get("phase") != "post-ruling":
         why.append("no ruling: the architect has not ruled between a defect fix and a new cause (R-120)")
@@ -675,11 +706,25 @@ def evaluate(rp: Mapping[str, Any], spec: Mapping[str, Any], cid: str, file_rows
 # =====================================================================================================================
 # 5. Command line
 # =====================================================================================================================
-def _is_plan_data(name: str) -> bool:
-    """True for a data-lab id or a file under apex/validation/data (the plan datasets D1-D10 live there)."""
+def _is_plan_data(name: Any) -> bool:
+    """True for a data-lab id ("SYM_TF" or [SYM, TF]) or a file under a data-lab directory (apex/validation/data or
+    $APEX_DATA, which refcommon.load reads ids from; symlinks resolved): the plan datasets D1-D10 live there."""
+    if isinstance(name, (list, tuple)):
+        return True
+    name = str(name)
     if os.path.isfile(name):
-        return os.path.normpath(os.path.abspath(name)).startswith(PLAN_DATA_DIR + os.sep)
+        p = os.path.realpath(name)
+        dirs = {os.path.realpath(PLAN_DATA_DIR)}
+        if os.environ.get("APEX_DATA"):
+            dirs.add(os.path.realpath(os.environ["APEX_DATA"]))
+        return any(p.startswith(d + os.sep) for d in dirs)
     return True
+
+
+def _pair_plan_data(pair: Mapping[str, Any]) -> List[Any]:
+    """The plan-data inputs a pair reads: its chart file and every lower-TF entry ("data" or "json")."""
+    srcs = [pair["data"]] + [x.get("data") or x.get("json") for x in (pair.get("lower") or [])]
+    return [s for s in srcs if s is not None and _is_plan_data(s)]
 
 
 def _write(path: str, obj: Any) -> None:
@@ -731,8 +776,9 @@ def _cmd_run(a: argparse.Namespace) -> int:
     if not a.phase6:
         for cid in a.pair:
             p = control_by_id(spec, cid)["pair"]
-            if _is_plan_data(p["data"]):
-                print(f"REFUSED: {cid} reads {p['data']} (VP D6). A full vs later-start SUT-R pair on plan data is "
+            plan = _pair_plan_data(p)
+            if plan:
+                print(f"REFUSED: {cid} reads {plan} (VP D6). A full vs later-start SUT-R pair on plan data is "
                       f"P6-S1 / VP-R3 work (DEV-65 precondition); pass --phase6 only in Phase 6.", file=sys.stderr)
                 return 2
     import refcommon as rc  # noqa: E402  (phase5/ref)
@@ -770,6 +816,8 @@ def _cmd_evaluate(a: argparse.Namespace) -> int:
     if cid is None:
         raise InputError("pass --id PC-EU1 or PC-EU2")
     res = evaluate(rp, spec, cid, file_rows=(rp.get("data") or {}).get("rows"))
+    res["data"] = rp.get("data")          # the replayed file's identity (dev65_precondition checks it)
+    res["wall_s"] = rp.get("wall_s")
     if a.out:
         _write(a.out, res)
     print(summary(res))

@@ -391,18 +391,56 @@ class TestControls(unittest.TestCase):
             json.dump(ok, open(p, "w"))
             self.assertEqual(R.load_spec(p)["ruling"], "R-12x (test)")
 
+    @staticmethod
+    def _result(spec, cid, verdict="BEHAVES"):
+        """A result as `evaluate` writes it for control `cid` under `spec` (items as evaluate_control lists them)."""
+        c = R.control_by_id(spec, cid)
+        items = [{"plot": it.get("plot"), "field": it["field"], "expect": it.get("expect", "unattributed"),
+                  "bars": [{"j": j, "status": "unattributed", "ok": True} for j in it["j"]]} for it in c["items"]]
+        return {"control": {"verdict": verdict, "phase": spec["phase"], "items": items},
+                "ruling": spec.get("ruling"), "data": {"id": c["pair"]["data"]},
+                "readings": {"skip": c["pair"]["skip"]}}
+
     def test_dev65_precondition(self):
-        pre = {"phase": "pre-ruling", "ruling": None}
-        post = {"phase": "post-ruling", "ruling": "R-12x"}
-        ok = {"control": {"verdict": "BEHAVES", "phase": "post-ruling"}}
-        bad = {"control": {"verdict": "MISBEHAVES", "phase": "post-ruling"}}
+        pre = R.load_spec()
+        post = copy.deepcopy(pre)
+        post.update(phase="post-ruling", ruling="R-12x")
+        ok = {cid: self._result(post, cid) for cid in ("PC-EU1", "PC-EU2")}
+        bad = self._result(post, "PC-EU2", "MISBEHAVES")
         self.assertFalse(R.dev65_precondition({}, post)["met"])
-        self.assertFalse(R.dev65_precondition({"PC-EU1": ok}, post)["met"])
-        r = R.dev65_precondition({"PC-EU1": ok, "PC-EU2": ok}, pre)
+        self.assertFalse(R.dev65_precondition({"PC-EU1": ok["PC-EU1"]}, post)["met"])
+        pre_ok = {cid: self._result(pre, cid) for cid in ("PC-EU1", "PC-EU2")}
+        r = R.dev65_precondition(pre_ok, pre)
         self.assertFalse(r["met"])
         self.assertTrue(any("no ruling" in w for w in r["why_not"]))
-        self.assertFalse(R.dev65_precondition({"PC-EU1": ok, "PC-EU2": bad}, post)["met"])
-        self.assertTrue(R.dev65_precondition({"PC-EU1": ok, "PC-EU2": ok}, post)["met"])
+        self.assertFalse(R.dev65_precondition({"PC-EU1": ok["PC-EU1"], "PC-EU2": bad}, post)["met"])
+        self.assertTrue(R.dev65_precondition(ok, post)["met"])
+
+    def test_dev65_precondition_needs_results_under_the_ruled_spec(self):
+        # Known answer: both controls BEHAVE under the pre-ruling spec (their bars unattributed); the ruling then
+        # re-specifies PC-EU2 as {"cause_prefix": "P:hold"}. The pre-ruling results say nothing about the ruled
+        # controls, so the precondition is NOT MET until both are re-evaluated under the ruled spec.
+        pre = R.load_spec()
+        post = copy.deepcopy(pre)
+        post.update(phase="post-ruling", ruling="R-12x")
+        for it in R.control_by_id(post, "PC-EU2")["items"]:
+            it["expect"] = {"cause_prefix": "P:hold"}
+        pre_ok = {cid: self._result(pre, cid) for cid in ("PC-EU1", "PC-EU2")}
+        r = R.dev65_precondition(pre_ok, post)
+        self.assertFalse(r["met"])
+        self.assertTrue(any("PC-EU1: evaluated under the pre-ruling spec" in w for w in r["why_not"]))
+        self.assertTrue(any("PC-EU2: the result's control items differ" in w for w in r["why_not"]))
+        # a result under another ruling, or for another file / later start, is not counted either
+        other = {cid: self._result(post, cid) for cid in ("PC-EU1", "PC-EU2")}
+        other["PC-EU1"]["ruling"] = "R-12y"
+        self.assertFalse(R.dev65_precondition(other, post)["met"])
+        moved = {cid: self._result(post, cid) for cid in ("PC-EU1", "PC-EU2")}
+        moved["PC-EU2"]["data"] = {"id": "EURUSD_1H_1h"}
+        moved["PC-EU1"]["readings"] = {"skip": 2000}
+        w = R.dev65_precondition(moved, post)["why_not"]
+        self.assertEqual(sorted(x.split(":")[0] for x in w), ["PC-EU1", "PC-EU2"])
+        self.assertTrue(R.dev65_precondition({cid: self._result(post, cid) for cid in ("PC-EU1", "PC-EU2")},
+                                             post)["met"])
 
 
 # =====================================================================================================================
@@ -531,8 +569,110 @@ class TestCli(unittest.TestCase):
 
     def test_plan_data_guard(self):
         self.assertTrue(R._is_plan_data("EURUSD_1H_1h"))
+        self.assertTrue(R._is_plan_data(["EURUSD", "15m"]))
         with tempfile.NamedTemporaryFile(suffix=".csv") as fh:
             self.assertFalse(R._is_plan_data(fh.name))
+        # a file in $APEX_DATA (where refcommon.load resolves data-lab ids) is plan data, also through a symlink
+        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as other:
+            f = os.path.join(td, "X_1h.csv")
+            open(f, "w").close()
+            ln = os.path.join(other, "link.csv")
+            os.symlink(f, ln)
+            old = os.environ.get("APEX_DATA")
+            os.environ["APEX_DATA"] = td
+            try:
+                self.assertTrue(R._is_plan_data(f))
+                self.assertTrue(R._is_plan_data(ln))
+            finally:
+                if old is None:
+                    os.environ.pop("APEX_DATA", None)
+                else:
+                    os.environ["APEX_DATA"] = old
+            self.assertFalse(R._is_plan_data(f))
+
+    def test_run_refused_on_a_plan_lower_file(self):
+        # a synthetic chart with a data-lab lower-TF entry still reads plan data: refused without --phase6
+        s = R.load_spec()
+        with tempfile.TemporaryDirectory() as td:
+            chart = os.path.join(td, "syn.csv")
+            open(chart, "w").close()
+            for c in s["controls"]:
+                c["pair"].update(data=chart, lower=[{"tf": "15", "data": "EURUSD_15M_15m"}])
+            p = os.path.join(td, "spec.json")
+            json.dump(s, open(p, "w"))
+            out = os.path.join(td, "o")
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertEqual(R.main(["run", "--pair", "PC-EU2", "--out", out, "--spec", p]), 2)
+            self.assertIn("EURUSD_15M_15m", err.getvalue())
+            self.assertFalse(os.path.exists(out))
+
+
+class TestCliRunSynthetic(unittest.TestCase):
+    """`run` -> `evaluate` -> `precondition` end to end on a synthetic CSV (walk(600, seed=5), skip 250; not plan
+    data, so no --phase6). Known answers: `run` writes r120_<id>.json with the file's identity and the spec's later
+    start; the pre-ruling results never satisfy a post-ruling spec (NOT MET, exit 1); after `evaluate` re-reads the
+    kept replays under that ruled spec, both controls BEHAVE and the precondition is MET (exit 0)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.td = tempfile.TemporaryDirectory()
+        td = cls.td.name
+        c = walk(600, seed=5)
+        cls.csv = os.path.join(td, "syn.csv")
+        with open(cls.csv, "w") as f:
+            f.write("time,open,high,low,close,volume\n")
+            for r in c:
+                f.write(f"{r['openTime']},{r['open']},{r['high']},{r['low']},{r['close']},{r['volume']}\n")
+        s = R.load_spec()
+        for ctl in s["controls"]:
+            ctl["pair"].update(data=cls.csv, symbol="BTC", skip=250, lower=[])
+        cls.pre = os.path.join(td, "pre.json")
+        json.dump(s, open(cls.pre, "w"))
+        cls.out = os.path.join(td, "run")
+        with redirect_stdout(io.StringIO()):
+            cls.rc = R.main(["run", "--pair", "PC-EU1", "--pair", "PC-EU2", "--out", cls.out, "--spec", cls.pre,
+                             "--keep-runs"])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.td.cleanup()
+
+    def test_run_writes_results(self):
+        self.assertEqual(self.rc, 1)                     # the S11 bars are not reproduced here: the controls block
+        for cid in ("PC-EU1", "PC-EU2"):
+            res = R._read(os.path.join(self.out, f"r120_{cid}.json"))
+            self.assertEqual((res["control_id"], res["spec_phase"], res["data"]["id"]), (cid, "pre-ruling", self.csv))
+            self.assertEqual(res["data"]["rows"], 600)
+            self.assertEqual(res["readings"]["skip"], 250)
+            self.assertTrue(res["control"]["blocks_p6s1"])
+            self.assertTrue(os.path.isfile(os.path.join(self.out, f"r120_{cid}_replay.json.gz")))
+
+    def test_precondition_only_on_results_under_the_ruled_spec(self):
+        td = self.td.name
+        s = R.load_spec(self.pre)
+        s.update(phase="post-ruling", ruling="R-12x (synthetic)")
+        for cid in ("PC-EU1", "PC-EU2"):
+            un = R._read(os.path.join(self.out, f"r120_{cid}.json"))["control"]["pair_unattributed_j"]
+            f, js = next((f, js) for f, js in sorted(un.items()) if js)
+            R.control_by_id(s, cid)["items"] = [{"plot": "synthetic", "field": f, "j": js[:2],
+                                                 "expect": "unattributed"}]
+        post = os.path.join(td, "post.json")
+        json.dump(s, open(post, "w"))
+        with redirect_stdout(io.StringIO()) as buf:
+            self.assertEqual(R.main(["precondition", self.out, "--spec", post]), 1)
+        self.assertIn("evaluated under the pre-ruling spec", buf.getvalue())
+        ruled = os.path.join(td, "ruled")
+        os.makedirs(ruled, exist_ok=True)
+        for cid in ("PC-EU1", "PC-EU2"):
+            with redirect_stdout(io.StringIO()):
+                rc = R.main(["evaluate", os.path.join(self.out, f"r120_{cid}_replay.json.gz"), "--spec", post,
+                             "--out", os.path.join(ruled, f"r120_{cid}.json")])
+            self.assertEqual(rc, 0, cid)
+            self.assertEqual(R._read(os.path.join(ruled, f"r120_{cid}.json"))["data"]["id"], self.csv)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(R.main(["precondition", ruled, "--spec", post]), 0)
+            self.assertEqual(R.main(["precondition", ruled, "--spec", self.pre]), 1)   # no ruling
 
     def test_bad_input_exit_2(self):
         with tempfile.TemporaryDirectory() as td:
