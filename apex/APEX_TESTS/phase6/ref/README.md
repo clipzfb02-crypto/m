@@ -735,7 +735,14 @@ last 10,000 and GC 1h: 136 of the 137 pre-existing record fields are bit-identic
 intended R-106 item 12 repacking), 31 fields are new; no plot whose title survived changed a value; alerts, drawings and
 the derived constants are identical; the M26 invariant counters stay 0. `tests/test_r106_engine.py` (29 tests): the
 plot order and titles, the hold against DEV-56 clause (iii), F-31, the shown-target probes, the dqCode slots, the M20 /
-M21 probes, R-111 and R-113. STRESS_PLACEHOLDER
+M21 probes, R-111 and R-113. Stress suite (`run_stress_sutr.py --tag apex_py_r106`, 56 scenarios): C1 PASS 56, the M26
+invariant counters 0 on all 56. `check_stress.py --tag apex_py_r106 --contract contracts/apex_py.json`: C6 repaint
+PASS 51 (n/a 5), C7 PASS 3, C8 PASS (alert Jaccard 0.9885-0.9948, side agreement 0.995-0.9985), C4 PASS 55; C2 FAIL 55
+on `_p up/dn formT` only (the checker ignores `time_fields`); C3 FAIL 54 (alert storms of classes 8-11 and 15, and
+legacy BUY / SELL `alert()` texts: the alert layer, as on the integration run's 54); C5 FAIL 19 (8 drawing y-values
+as before, 11 newly checked because the contract now names the projection plots: `Range q10/q90 at H` up to 18-28
+ATR14 from the close); C4 FAIL 1 (S02 flatline: the shown target is more than 50 of the checker's tick-floored
+SMA-14 ATRs away on 28 bars, 0.9-6.5 Wilder ATR14). `notes/followups.md` §5 routes each.
 
 ### R-67 start-point export and later start (2026-12-11; ARCH §20.2 R-67, R-93; ECR-1)
 

@@ -377,3 +377,20 @@ What changed is in README "R-106 output set". Readings and open items:
 4. **Owned elsewhere.** R-111 gating of alert classes 8-12 and 15 is M24's (G5, `sutr_signal.py`); the class 8 / 9
    probes mirror M24's mask. Switching off M22 / M23 (their outputs are now record only) is a later follow-up. The
    SUT-P side of every item here (titles, probe fields, dqCode slots, R-111, R-113) is parity work for the Pine owner.
+5. **Stress findings (`check_stress.py --tag apex_py_r106 --contract contracts/apex_py.json`, 56 scenarios; C1 PASS 56
+   and the invariant counters 0 on all).** None is a G4 change of a value (the per-field digests show every surviving
+   plot, the alerts and the drawings unchanged); the contract only made more checks applicable. Nothing was relaxed.
+   - C2: FAIL 55, only `_p up formT` / `_p dn formT` (item 3).
+   - C3: FAIL 54 (the integration run with the template contract: 54). Storms of `alertcondition` classes 8 ("New
+     leading target"), 9, 10, 11 and 15, and the legacy `alert()` texts "APEX ▲ QUALIFIED BUY STATE" / "▼ SELL STATE" on 7
+     scenarios, which R-106 removes (BUY / SELL gone). Owner: the alert layer (M24, G5).
+   - C5: FAIL 19. Eight are final drawing y-values outside [low − 10 ATR, high + 10 ATR] of the last 500 bars (cone
+     polylines and labels; the integration run had the same 8; owner M25, G5). Eleven are new because the contract
+     names `Range q10 at H [L2]` / `Range q90 at H [L2]` as projection plots: the range end reaches 18 (S38 BTC 1h),
+     21 (S05), 12 (S07) and 28 (S14 thin 1m) Wilder ATR14 from the close. Owner: M20 (whether q at H that wide is
+     intended under ARCH §9 for these regimes), or the VALIDATION_PLAN owner for the 10-ATR bound on a horizon
+     projection.
+   - C4: FAIL 1, S02 flatline: 28 bars where the shown target is more than 50 of the checker's ATRs away. The
+     checker's ATR is a 14-bar simple mean floored at one tick, which collapses on a flat line; the same bars are
+     0.9-6.5 Wilder ATR14 (the engine's unit). Owner: M17 (target persistence through a volatility collapse) or the
+     checker's owner (ATR definition); recorded, not changed.
