@@ -202,6 +202,15 @@ class TestNeverPass(TmpMixin, unittest.TestCase):
         self.assertEqual(fam["VP-C1"]["status"], R.PASS)
         self.assertTrue(fam["VP-R1"]["status"].startswith(R.NOT_RUN), fam["VP-R1"])
         self.assertIn("--only", fam["VP-R1"]["status"])
+        # an unselected family whose rows ran only as dependencies (VP-C1 lint/validate for VP-R5) is never PASS
+        a2 = argparse.Namespace(pine=S11, out=self.tmp, dry_run=False, only="VP-R5", jobs=1, resume=False, suite=None, list=False)
+        ctx2 = R.Ctx(a2, s)
+        R.build_tasks(ctx2)
+        res2 = {"VP-C1/lint-all": {"id": "VP-C1/lint-all", "families": ["VP-C1"], "status": R.PASS, "step": False, "mode": "run"},
+                "VP-R5/lints": {"id": "VP-R5/lints", "families": ["VP-R5"], "status": R.PASS, "step": False, "mode": "run"}}
+        fam2 = {r["family"]: r for r in R.family_rows(ctx2, res2)}
+        self.assertTrue(fam2["VP-C1"]["status"].startswith(R.NOT_RUN), fam2["VP-C1"])
+        self.assertEqual(fam2["VP-R5"]["status"], R.PASS)
         acs = R.ac_rows(ctx, list(fam.values()))
         self.assertFalse([x for x in acs if x["status"] == R.PASS and x["ac"] != "PRE"])
         self.assertEqual(R.exit_code(ctx, acs), R.EXIT_NOT_PASSED)

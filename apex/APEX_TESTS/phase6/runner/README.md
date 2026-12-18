@@ -95,6 +95,8 @@ No pre-registered statistic is computed on real data (VP §2.2):
 - `--only` keeps the dependencies of what it selects. A family fed by a plug-in that reads the stress results
   (AC-8-BUDGETS via check_apex X-CAPS, VP-C5, VP-R6, VP-H2, VP-H3, S4.2-X, RT60) therefore pulls in the whole stress
   stage on both SUTs; a quick smoke should select static and VP-0 families only.
+- A family that is not selected reads "NOT RUN (not selected by --only)" even when some of its rows ran as
+  dependencies (e.g. VP-C1 lint and validate under `--only VP-R5`, without pine_parse): a subset is never a pass.
 - Each task's cache key is a SHA-256 over:
   - the task id, command and cwd;
   - the .pine, every harness file and every input file;

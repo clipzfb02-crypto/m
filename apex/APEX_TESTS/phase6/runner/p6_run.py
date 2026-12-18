@@ -1504,8 +1504,11 @@ def family_rows(ctx, results):
         tests = by_fam.get(fid, [])
         if scope == "IN":
             agg = _agg([s for _, s, _ in tests])
-            if agg is None and ctx.only and fid not in ctx.only and fid in (getattr(ctx, "registered", None) or ()):
-                agg, why = f"{NOT_RUN} (not selected by --only)", "tests registered but not selected; never counted as a pass"
+            unsel = ctx.only and fid not in ctx.only and fid in (getattr(ctx, "registered", None) or ())
+            if unsel and agg in (None, PASS, PASS_K4):
+                # rows that ran only as dependencies of a selected family are a subset of this family: never a pass
+                agg, why = f"{NOT_RUN} (not selected by --only)", ("tests registered but not selected; never counted as a pass" if not tests else
+                                                                   f"only {len(tests)} dependency row(s) ran ({', '.join(i for i, _, _ in tests)}); never counted as a pass")
             elif agg is None:
                 agg = f"{DRY} ({NOT_BUILT})" if ctx.dry else NOT_BUILT
                 why = "no test registered or run"
