@@ -98,6 +98,8 @@ No pre-registered statistic is computed on real data (VP §2.2):
 - Each task's cache key is a SHA-256 over:
   - the task id, command and cwd;
   - the .pine, every harness file and every input file;
+  - every code file (`.py .mjs .cjs .js .pine .sh`) in the cwd and in the directory, and its parent, of each file the
+    command names, so a changed imported module (e.g. `ref/sutr_*.py` under `ref/tests/test_*.py`) re-runs the task;
   - the evidence hashes of its dependencies.
 - `--resume` reuses the latest run directory for the same .pine and mode. It skips a task only when that key and the
   SHA-256 of its recorded evidence still match.
@@ -188,6 +190,17 @@ and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at t
 8. **The AC-8 static count is a source scan.** It counts plot-family calls, fill, hline and alertcondition with
    comments and strings stripped. It is not a compiler count. The exact compile-time 64-plot budget needs
    TradingView (USER).
+
+9. **Verifier additions (2026-12-18).** Checked against VP §3.2 as amended:
+   - AC-4 reads VP-R5 (DEV-29: "static commit-vs-reload lints clean").
+   - VP-R5 runs its DEV-5 positive control first: `lint_apex.sh` and `validate.cjs` on
+     `stress/controls/r10_planted_controls.pine` must flag `leakD`, `devD` and `rtCount` with the VP-R5 lints or ids
+     (L-LBI, L-TIME, L-REQ; APX3, APX6, APX7). A finding counts for a name on a line that assigns it, or on the
+     `if` line whose body does. VP-R5/validate-apx also fails while any APX5 note is not explained, by line number,
+     in `phase6/FAILURES.md` (DEV-5). On S11 that is 2 notes (lines 1508, 2672) and no FAILURES.md, so VP-R5 FAILs.
+   - VP-R1 is NOT BUILT (row `VP-R1/dev2-htf-cuts`) until the DEV-2 cut rule is wired in: `--cuts` with at least 2
+     cuts strictly inside a 240, D and W bucket, and a per-HTF planted leak control that FAILs on the same cuts. The
+     runner still passes `--ncuts 6 --cut-span 500`. `phase5/probes/s4_cuts.py --pick` is the Phase 5 cut chooser.
 
 ## Files
 

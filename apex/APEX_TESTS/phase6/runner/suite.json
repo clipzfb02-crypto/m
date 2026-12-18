@@ -395,7 +395,7 @@
   },
   {
    "id": "VP-R1",
-   "title": "no repaint, prefix (6 cuts over the last 500 bars, --alerts) + C6 both SUTs",
+   "title": "no repaint, prefix (6 cuts over the last 500 bars, --alerts; DEV-2: cuts strictly inside 240/D/W buckets + per-HTF leak control) + C6 both SUTs",
    "vp": "§3.2",
    "dev": [
     "DEV-2"
@@ -456,15 +456,17 @@
   },
   {
    "id": "VP-R5",
-   "title": "static repaint lints L-LBI, L-TIME, L-REQ; APX3, APX6, APX7",
+   "title": "static repaint lints L-LBI, L-TIME, L-REQ; APX3, APX6, APX7; APX5 notes explained; positive control on r10_planted_controls.pine first (DEV-5)",
    "vp": "§3.2",
    "dev": [
-    "DEV-5"
+    "DEV-5",
+    "DEV-29"
    ],
    "scope": "IN",
    "stage": 2,
    "ac": [
-    "AC-1"
+    "AC-1",
+    "AC-4"
    ]
   },
   {
@@ -1093,7 +1095,7 @@
   },
   {
    "id": "AC-4",
-   "title": "no repaint; placement exact",
+   "title": "no repaint; static commit-vs-reload lints clean (DEV-29); placement exact",
    "blocking": true,
    "scope": "IN",
    "families": [
@@ -1101,6 +1103,7 @@
     "VP-R1",
     "VP-R2",
     "VP-R4",
+    "VP-R5",
     "VP-R6",
     "VP-R7"
    ]
@@ -1625,9 +1628,66 @@
      "APX7"
     ],
     "apx2": false,
-    "no_errors": false
+    "no_errors": false,
+    "apx5_explained": "{P6}/FAILURES.md"
    },
    "dry": "run"
+  },
+  {
+   "id": "VP-R5/control-validate",
+   "family": "VP-R5",
+   "stage": 2,
+   "step": true,
+   "cwd": "{PINE_DIR}",
+   "cmd": [
+    "{NODE}",
+    "validate.cjs",
+    "--json",
+    "{OUTD}/static/validate_r10ctl.json",
+    "{STRESS}/controls/r10_planted_controls.pine"
+   ],
+   "eval": {
+    "kind": "json_written",
+    "json": "{OUTD}/static/validate_r10ctl.json"
+   },
+   "dry": "run",
+   "note": "DEV-5 positive control: the validator on the planted R10 controls (findings expected; rc 1 is normal)"
+  },
+  {
+   "id": "VP-R5/positive-control",
+   "family": "VP-R5",
+   "stage": 2,
+   "cwd": "{ROOT}",
+   "after": [
+    "VP-R5/control-validate"
+   ],
+   "cmd": [
+    "bash",
+    "apex/APEX_TESTS/phase5/lint_apex.sh",
+    "{STRESS}/controls/r10_planted_controls.pine"
+   ],
+   "eval": {
+    "kind": "r5_control",
+    "control": "{STRESS}/controls/r10_planted_controls.pine",
+    "json": "{OUTD}/static/validate_r10ctl.json",
+    "lints": [
+     "L-LBI",
+     "L-TIME",
+     "L-REQ"
+    ],
+    "ids": [
+     "APX3",
+     "APX6",
+     "APX7"
+    ],
+    "expect": [
+     "leakD",
+     "devD",
+     "rtCount"
+    ]
+   },
+   "dry": "run",
+   "note": "DEV-5: the same lints and validator must flag leakD, devD and rtCount on the planted controls, else VP-R5 has no demonstrated sensitivity"
   },
   {
    "id": "VP-H1/lints",
@@ -1700,6 +1760,16 @@
     "max_plot_counts": 42
    },
    "dry": "run"
+  },
+  {
+   "id": "VP-R1/dev2-htf-cuts",
+   "family": "VP-R1",
+   "stage": 3,
+   "preset": [
+    "NOT BUILT",
+    "DEV-2: the cuts must be passed with --cuts so that >= 2 fall strictly inside a bucket of every requested HTF (240, D, W; from the request's own time[1]), and a planted per-HTF leak control run on the same cuts must FAIL for each HTF. The runner passes --ncuts 6 --cut-span 500 (evenly spread, bucket position not checked) and runs no per-HTF leak control; apex/APEX_TESTS/phase5/probes/s4_cuts.py (--pick) is the Phase 5 cut chooser to wire in. Fail-closed: VP-R1 is never PASS until this is built."
+   ],
+   "gap": "G1 follow-up (VP DEV-2 cut placement and per-HTF leak control)"
   },
   {
    "id": "VP-R1/{ds}",

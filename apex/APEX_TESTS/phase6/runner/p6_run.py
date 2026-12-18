@@ -810,7 +810,76 @@ def ev_validate(ctx, t, rc, log):
     bad += [f"{k} x{len(v)} (lines {v[:5]})" for k, v in sorted(found.items())]
     if t.eval.get("apx2") and "APX2" in found:
         bad.append("APX2 must be fixed or justified; no justification list is registered")
+    apx5 = sorted({f.get("line") for f in r.get("findings") or [] if f.get("checkId") == "APX5"}, key=lambda x: (x is None, x))
+    if t.eval.get("apx5_explained") and apx5:
+        # DEV-5: every APX5 note on APEX explained in FAILURES.md (by line) or removed; unexplained notes fail closed
+        doc = [ln for ln in _read(t.eval["apx5_explained"]).splitlines() if "APX5" in ln]
+        unexp = [n for n in apx5 if not any(re.search(rf"(?<!\d){n}(?!\d)", ln) for ln in doc)]
+        if unexp:
+            bad.append(f"APX5 note(s) on lines {unexp[:10]} not explained in {rel(t.eval['apx5_explained'])} (DEV-5)")
     return (PASS if not bad else FAIL), ("; ".join(bad) or f"0 validator errors; 0 {'/'.join(ids)}"), {"validator_errors": errs, "findings": found}
+
+
+def ev_json_written(ctx, t, rc, log):
+    p = t.eval["json"]
+    ok = rc in (0, 1) and os.path.isfile(p)
+    return (DONE if ok else ERROR), f"rc {rc}; {'JSON written' if os.path.isfile(p) else 'no JSON'}", {}
+
+
+def _assign_lines(src, name):
+    """1-based lines that assign `name`, plus an `if` line whose indented body assigns it."""
+    lines = _strip(src).splitlines()
+    pat = re.compile(rf"^\s*(?:var\s+|varip\s+)?(?:(?:float|int|bool|string|color)\s+)?{re.escape(name)}\s*(?:=|:=|\+=|-=|\*=|/=)(?!=)")
+    out = set()
+    for i, ln in enumerate(lines):
+        if pat.match(ln):
+            out.add(i + 1)
+            j = i - 1
+            ind = len(ln) - len(ln.lstrip())
+            while j >= 0 and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) >= ind):
+                j -= 1
+            if ind and j >= 0 and re.match(r"^\s*(?:if|else|for|while|switch)\b", lines[j]):
+                out.add(j + 1)
+    return out
+
+
+_LINT_SEC = re.compile(r"^--- (L-[A-Z]+) \((?:BLOCK|REPORT|OFF)\): \d+ finding")
+_LINT_HIT = re.compile(r"^\s+L(\d+): ")
+
+
+def ev_r5_control(ctx, t, rc, log):
+    """DEV-5 positive control: the VP-R5 lints and validator ids must flag every planted name on the control file."""
+    src = _read(t.eval["control"])
+    if not src:
+        return ERROR, f"control {rel(t.eval['control'])} missing", {}
+    hits, cur = [], None
+    for ln in _read(log).splitlines():
+        m = _LINT_SEC.match(ln)
+        if m:
+            cur = m.group(1)
+            continue
+        if not ln.startswith(" "):
+            cur = None
+        m = _LINT_HIT.match(ln)
+        if m and cur in t.eval["lints"]:
+            hits.append((cur, int(m.group(1))))
+    if not hits and rc not in (0, 1):
+        return ERROR, f"lint_apex.sh rc {rc}; no findings parsed", {}
+    if os.path.isfile(t.eval["json"]):
+        for f in (load_json(t.eval["json"]).get("reports") or [{}])[0].get("findings") or []:
+            if f.get("checkId") in t.eval["ids"] and isinstance(f.get("line"), int):
+                hits.append((f["checkId"], f["line"]))
+    else:
+        return ERROR, "validator JSON on the control missing", {}
+    flagged = {}
+    for name in t.eval["expect"]:
+        ls = _assign_lines(src, name)
+        flagged[name] = sorted({k for k, n in hits if n in ls})
+    miss = [n for n, ks in flagged.items() if not ks]
+    det = {"flagged_by": flagged}
+    if miss:
+        return FAIL, f"positive control not flagged: {', '.join(miss)} (DEV-5: VP-R5 has no demonstrated sensitivity)", det
+    return PASS, "control flagged: " + "; ".join(f"{n} by {'/'.join(k)}" for n, k in flagged.items()), det
 
 
 _LINT = re.compile(r"^\s+(L-[A-Z]+)\s+(BLOCK|REPORT|OFF)\s+(\d+) finding", re.M)
@@ -1079,6 +1148,9 @@ def _requirements(ctx, t):
     return None
 
 
+_SRC_EXT = (".py", ".mjs", ".cjs", ".js", ".pine", ".sh")
+
+
 def _cache_key(ctx, t, cmd, deps):
     inputs = {rel(ctx.pine): ctx.pine_sha}
     for v in ctx.header.get("harness", {}).values():
@@ -1088,8 +1160,25 @@ def _cache_key(ctx, t, cmd, deps):
             inputs[rel(x)] = sha256_file(x)
         elif isinstance(x, str) and os.path.isfile(os.path.join(t.cwd, x)):
             inputs[x] = sha256_file(os.path.join(t.cwd, x))
+    # sources the command imports (e.g. the SUT-R modules under ref/ for ref/tests/test_*.py): every code file in the
+    # cwd and in the directory (and its parent) of each file the command names, so --resume never reuses a stale PASS
+    dirs = {os.path.abspath(t.cwd)}
+    for x in list(cmd):
+        if isinstance(x, str):
+            fp = x if os.path.isabs(x) else os.path.join(t.cwd, x)
+            if os.path.isfile(fp) and not os.path.abspath(fp).startswith(ctx.outd):
+                d = os.path.dirname(os.path.abspath(fp))
+                dirs.update({d, os.path.dirname(d)})
+    src = {}
+    for d in sorted(dirs):
+        if os.path.abspath(d).startswith(ctx.outd) or not os.path.isdir(d):
+            continue
+        for fn in sorted(os.listdir(d)):
+            fp = os.path.join(d, fn)
+            if fn.endswith(_SRC_EXT) and os.path.isfile(fp) and os.path.getsize(fp) < 20_000_000:
+                src[rel(fp)] = sha256_file(fp)
     dep = {d: (r.get("evidence_sha") or {}) for d, r in deps.items()}
-    blob = json.dumps({"id": t.id, "cmd": cmd, "cwd": rel(t.cwd), "inputs": inputs, "deps": dep, "dry": ctx.dry}, sort_keys=True)
+    blob = json.dumps({"id": t.id, "cmd": cmd, "cwd": rel(t.cwd), "inputs": inputs, "src": src, "deps": dep, "dry": ctx.dry}, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()
 
 

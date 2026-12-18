@@ -468,5 +468,92 @@ class TestDrySafety(TmpMixin, unittest.TestCase):
         self.assertIn("DRY RUN, not a Phase 6 result", s["dry_run"]["label"])
 
 
+class TestVerifierFixes(TmpMixin, unittest.TestCase):
+    """VP DEV-2, DEV-5 and DEV-29 wiring and the --resume key (G1 verifier)."""
+    def _t(self, **ev):
+        return R.Task(id="x", family="VP-R5", stage=2, eval=ev)
+
+    def _log(self, text):
+        p = os.path.join(self.tmp, "log.txt")
+        with open(p, "w") as f:
+            f.write(text)
+        return p
+
+    def test_ac4_reads_vp_r5(self):
+        # DEV-29: AC-4 gains VP-R5 (static commit-vs-reload lints), so a VP-R5 FAIL can never leave AC-4 PASS
+        s = load_suite()
+        acs = {a["id"]: a for a in s["acs"]}
+        self.assertEqual(set(acs["AC-4"]["families"]), {"VP-0c", "VP-R1", "VP-R2", "VP-R4", "VP-R5", "VP-R6", "VP-R7"})
+        ctx = make_ctx(s, self.tmp)
+        fam = [{"family": f["id"], "status": R.PASS} for f in s["families"]]
+        for r in fam:
+            if r["family"] == "VP-R5":
+                r["status"] = R.FAIL
+        rows = {a["ac"]: a for a in R.ac_rows(ctx, fam)}
+        self.assertEqual(rows["AC-4"]["status"], R.FAIL)
+
+    def test_vp_r1_dev2_fail_closed(self):
+        # DEV-2 cut placement / per-HTF leak control not built: VP-R1 is NOT BUILT, never PASS
+        s = load_suite()
+        ctx = make_ctx(s, self.tmp)
+        R.build_header(ctx)
+        t = next(x for x in R.build_tasks(ctx) if x.id == "VP-R1/dev2-htf-cuts")
+        res = R.execute(ctx, t, {})
+        self.assertEqual(res["status"], R.NOT_BUILT)
+        done = {"VP-R1/dev2-htf-cuts": res, "VP-R1/x": {"id": "VP-R1/x", "families": ["VP-R1"], "status": R.PASS, "mode": "run"}}
+        row = next(r for r in R.family_rows(ctx, done) if r["family"] == "VP-R1")
+        self.assertEqual(row["status"], R.NOT_BUILT)
+
+    def test_r5_positive_control(self):
+        ctl = os.path.join(self.tmp, "ctl.pine")
+        with open(ctl, "w") as f:
+            f.write('//@version=6\nindicator("c")\nfloat leakD = request.security(syminfo.tickerid, "D", close, lookahead = barmerge.lookahead_on)\n'
+                    'var float rtCount = 0.0\nif barstate.isrealtime\n    rtCount += 1\nplot(leakD, "leakD")\n')
+        js = os.path.join(self.tmp, "v.json")
+        with open(js, "w") as f:
+            json.dump({"reports": [{"findings": [{"checkId": "APX3", "line": 3}, {"checkId": "APX4", "line": 5}]}]}, f)
+        ev = dict(control=ctl, json=js, lints=["L-LBI", "L-TIME", "L-REQ"], ids=["APX3", "APX6", "APX7"], expect=["leakD", "rtCount"])
+        log = self._log("--- L-TIME (BLOCK): 1 finding(s)\n  L5: realtime-only construct\n        > if barstate.isrealtime\n"
+                        "--- L-TAG (BLOCK): 1 finding(s)\n  L3: plot without a tag\nRESULT: FAIL\n")
+        st, why, det = R.ev_r5_control(None, self._t(**ev), 1, log)
+        self.assertEqual(st, R.PASS, why)
+        self.assertEqual(det["flagged_by"], {"leakD": ["APX3"], "rtCount": ["L-TIME"]})
+        # an unflagged planted name (only L-TAG or APX4 hit it) fails: no demonstrated sensitivity
+        log2 = self._log("--- L-TAG (BLOCK): 1 finding(s)\n  L5: x\n")
+        st, why, _ = R.ev_r5_control(None, self._t(**ev), 1, log2)
+        self.assertEqual(st, R.FAIL)
+        self.assertIn("rtCount", why)
+        self.assertNotIn("leakD", why)
+
+    def test_apx5_must_be_explained(self):
+        js = os.path.join(self.tmp, "v.json")
+        with open(js, "w") as f:
+            json.dump({"reports": [{"validator": {"errors": 0}, "findings": [{"checkId": "APX5", "line": 1508}]}]}, f)
+        doc = os.path.join(self.tmp, "FAILURES.md")
+        t = self._t(json=js, ids=["APX3"], apx2=False, no_errors=False, apx5_explained=doc)
+        self.assertEqual(R.ev_validate(None, t, 0, None)[0], R.FAIL)       # no FAILURES.md
+        with open(doc, "w") as f:
+            f.write("APX5 note at line 1508: PineTS marks the last bar realtime; no effect on history\n")
+        self.assertEqual(R.ev_validate(None, t, 0, None)[0], R.PASS)
+
+    def test_resume_key_covers_imported_sources(self):
+        # a module next to (or one level above) the test file is part of the key, so --resume never reuses a stale PASS
+        s = load_suite()
+        ctx = make_ctx(s, self.tmp)
+        R.build_header(ctx)
+        pkg = os.path.join(self.tmp, "pkg")
+        os.makedirs(os.path.join(pkg, "tests"))
+        tf = os.path.join(pkg, "tests", "test_m.py")
+        mod = os.path.join(pkg, "m.py")
+        for p_, txt in ((tf, "import m\n"), (mod, "X = 1\n")):
+            with open(p_, "w") as f:
+                f.write(txt)
+        t = R.Task(id="u", family="VP-0e", stage=1, cmd=["python", tf], cwd=self.tmp)
+        k1 = R._cache_key(ctx, t, t.cmd, {})
+        with open(mod, "w") as f:
+            f.write("X = 2\n")
+        self.assertNotEqual(k1, R._cache_key(ctx, t, t.cmd, {}))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
