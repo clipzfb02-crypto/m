@@ -1,5 +1,23 @@
-"""start_point_check: the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5) under ARCH §20.2 R-65,
-R-67 and R-68 (VALIDATION_PLAN DEV-49, DEV-50, DEV-52).
+"""start_point_check: the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5).
+
+P6-S1 in force (tool 3.0; VALIDATION_PLAN §3.4 as amended by DEV-3, DEV-48, DEV-50, DEV-52…DEV-57; rule 'dev56'):
+    - Targets: ARCH §20.2 R-67 / R-68 (DEV-50 as corrected by DEV-52), unchanged; Dist by R-68's seed-law class, with
+      ARCH §20.2 R-119's floor (every R-68 tolerance tau also read as max(tau, E), q = 1e-10) reported beside the
+      frozen reading, never replacing it, with the bars where E > tau.
+    - "DOL side −1/0/+1 [K2·L4]" (dolSide): the target class; a disagreement is attributed only as carried hold state
+      (DEV-56 (i)-(iii), R-19's hold replayed on each run's own leadSide and target presence); the 2% cap is read
+      only on whole-file pairs (DEV-55, else NOT APPLICABLE, never passed); an equal-target leadSide difference stays
+      unattributed (DEV-57) and every such bar is listed.
+    - M20 (Range q10/q90, Range coverage, the probe's M20 fields): tail-only; binds only when the later run's k = H
+      rings are full and have been full for >= N_cov·S + H bars at the first tail bar, else "PASS (M20 NOT RUN)",
+      never PASS (exit 4); `aggregate` reads the clause over pairs (every binding pair passes, >= 1 binds per SUT).
+    - Vol percentile (and the Hys-B state where exported) tail-only (DEV-47); Draw Score DEV-53…DEV-55; K4 DEV-48.
+    - Marker event, state, stop and CRR′: OUT OF SCOPE (DEV-56), never PASS. The DEV-49 attribution and DEV-50's
+      Markers clause below are the LEGACY rule, run only with --legacy / rule='legacy' (or 'auto' on a pair that
+      exports neither dolSide nor leadSide, labelled LEGACY), kept for history.
+Readings where the DEV-56 text is silent are SP-35 ... SP-37 in README.md.
+
+LEGACY (superseded by DEV-56): ARCH §20.2 R-65, R-67 and R-68 (VALIDATION_PLAN DEV-49, DEV-50, DEV-52).
 
 Given two runs of the same system on the same data, the later run started at a later chart bar, this tool computes
 for each P6-S1 output (marker event, state, stop, CRR′, targets):
@@ -102,10 +120,14 @@ if REF_DIR not in sys.path:
 from sutr_types import (ConeStatus, KD_RNG_H, KD_RNG_L, LIFE_ZONE_KINDS, Mode, Reason, SRC_IMB,  # noqa: E402
                         SRC_RANGE, SRC_SWING, SRC_SWING_INT, VState, WARMUP_BARS, vstate_code)
 
-TOOL_VERSION = "2.1"
+TOOL_VERSION = "3.0"
 RULE = ("ARCH §20.2 R-65 / VALIDATION_PLAN DEV-49 (P6-S1 as amended by DEV-3; §1.3 as amended by DEV-47); "
         "targets ARCH §20.2 R-67 / R-68 / R-93 (DEV-50 as corrected by DEV-52); DEV-48 / R-39 for K4; VP W9 for "
         "Draw Score")
+RULE_DEV56 = ("VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-50, DEV-52…DEV-57 (DEV-49 superseded; the "
+              "DEV-50 Markers clause void): targets R-67 / R-68 (DEV-50, DEV-52, read per DEV-55); 'DOL side' as "
+              "carried hold state (R-19); M20 tail-only with the binding rule; Vol percentile tail-only (DEV-47); "
+              "Draw Score DEV-53…DEV-55 (R-94); K4 DEV-48 / DEV-54; R-119 floor reported beside R-68")
 
 #: The target rule in force (ARCH §20.2 R-67 typed provenance attribution with the 2% cap and the R-68 seed-law
 #: class; VALIDATION_PLAN DEV-50 as corrected by DEV-52), implemented by `attribute_targets()`.
@@ -154,7 +176,32 @@ TITLE_TO_FIELD: Dict[str, str] = {
     "_p ATR14": "atr14",
     "_p Hys-B": "vState",
     "_p cone status": "coneStatus",
+    # DEV-56 / DEV-57 (R-106 items 5, 8, 9): the DOL side plot, the hold probe and the M20 data-window and probe fields
+    "DOL side −1/0/+1 [K2·L4]": "dolSide",
+    "_p leadSide": "leadSide",
+    "_p czCh": "czCh",
+    "_p czChSide": "czChSide",
+    "_p pUp": "pPriorUp",
+    "_p pDn": "pPriorDn",
+    "Range q10 at H [L2]": "rangeQ10",
+    "Range q90 at H [L2]": "rangeQ90",
+    "Range coverage [R]": "covHat",
+    "_p q10H": "q10H",
+    "_p q50H": "q50H",
+    "_p q90H": "q90H",
+    "_p EM_H": "emH",
+    "_p M_Hg": "mHg",
+    "_p nH g0": "nH0",
+    "_p nH g1": "nH1",
+    "_p nH g2": "nH2",
+    "_p covN": "covN",
+    "_p covIn": "covIn",
+    "_p covBelow": "covBelow",
+    "_p covAbove": "covAbove",
+    "_p FQS": "fqs",
 }
+#: record-name aliases (SUT-R before G4 named the R-19 hold side `classicSide`; it is "DOL side" since G4)
+FIELD_ALIASES: Dict[str, str] = {"classicSide": "dolSide", "pUp": "pPriorUp", "pDn": "pPriorDn"}
 
 RANGE_PROV = "Provisional allowed"
 RANGE_FULL = "Full"
@@ -495,6 +542,9 @@ def load_run(src: Any, label: str = "", title_map: Optional[Mapping[str, str]] =
     else:
         rec = {str(k): list(v) for k, v in d.items() if k not in ("meta", "times", "alerts", "drawings", "ohlc")
                and isinstance(v, (list, tuple))}
+    for alias, name in FIELD_ALIASES.items():           # SUT-R before G4: classicSide is "DOL side" (dolSide)
+        if alias in rec and name not in rec:
+            rec[name] = rec.pop(alias)
     lens = {len(v) for v in rec.values()}
     if len(lens) != 1:
         raise InputError(f"{label}: record fields have different lengths {sorted(lens)}")
@@ -1280,6 +1330,122 @@ def _engine_bar(c: Comparison, run: str, i: int) -> Optional[int]:
     return None
 
 
+#: R-119: the 10-decimal export quantum of PineTS (Context.precision) and of R-68's "Plot exports carry 10 decimals"
+EXPORT_Q = 1e-10
+
+
+def _unit_ok_floored(r: "R67Data", run: str, unit: str, i: int) -> bool:
+    """R-119 unit identity: |exported - recomputed| <= max(1e-9·U, q), U = max(|exported|, |recomputed|)."""
+    x, rr = r.exported(run, unit)[i], r.units[run][unit][i]
+    if math.isnan(x) or math.isnan(rr):
+        return False
+    return abs(x - rr) <= max(UNIT_TOL * max(abs(x), abs(rr)), EXPORT_Q)
+
+
+def _r119_floor_bars(c: Comparison, name: str, role: TargetRole, r: "R67Data") -> Dict[str, Any]:
+    """R-119: the compared bars where E > tau (the floor binds), per form and run: unit identity (q > 1e-9·U), seed law
+    and n* (2q > 1e-9·U_F,j), X identity (q + q·(1 + X)/U > 1e-9·max(1, X))."""
+    d, N = c.d, c.N
+    out: Dict[str, Any] = {}
+    union: Set[int] = set()
+    UF = r.exported("earlier", role.unit)
+    for form in ("unit", "seed", "x"):
+        bars: Set[int] = set()
+        for run in (RUNS if form != "seed" else ("earlier",)):
+            U = r.exported(run, role.unit)
+            for i in range(d, N):
+                if form == "seed":
+                    u = float(UF[i])
+                    if not math.isnan(u) and 2 * EXPORT_Q > UNIT_TOL * abs(u):
+                        bars.add(i)
+                    continue
+                u = float(U[i])
+                if math.isnan(u):
+                    continue
+                if form == "unit":
+                    rr = float(r.units[run][role.unit][i])
+                    big = max(abs(u), abs(rr)) if not math.isnan(rr) else abs(u)
+                    if EXPORT_Q > UNIT_TOL * big:
+                        bars.add(i)
+                else:
+                    x = _f(c.value(run, name, i))
+                    if math.isnan(x) or u == 0.0:
+                        continue
+                    if EXPORT_Q + EXPORT_Q * (1.0 + abs(x)) / abs(u) > TOL * max(1.0, abs(x)):
+                        bars.add(i)
+        sb = sorted(bars)
+        out[form] = {"n": len(sb), "first_j": None if not sb else sb[0] - d}
+        union |= bars
+    su = sorted(union)
+    out["bars_n"] = len(su)
+    out["j"] = [i - d for i in su[:50]]
+    return out
+
+
+def _seed_eval(c: Comparison, name: str, dis: Sequence[int], role: TargetRole, pr: "TargetAttribution",
+               delta: np.ndarray, UF: np.ndarray, branch: Callable[[str, int], Optional[str]], n_star: Optional[int],
+               star_ok: bool, floored: bool) -> Tuple[Dict[int, str], Dict[int, Any], Dict[str, int]]:
+    """R-68's per-bar reading; `floored` reads every tolerance as max(tau, E) (R-119)."""
+    r = c.r67
+    d = c.d
+    att: Dict[int, str] = {}
+    detail: Dict[int, Any] = {}
+    fails: Dict[str, int] = {}
+    for i in dis:
+        if not same(c.E(role.price, i), c.L(role.price, i), c.tol):          # the target disagrees: its verdict
+            if i in pr.attributed:
+                att[i] = "target:" + pr.attributed[i]
+                detail[i] = {"cause": att[i], "price": role.price}
+            continue
+        why = None
+        e = _engine_bar(c, "earlier", i)
+        e_l = _engine_bar(c, "later", i)
+        if e is None or e != e_l:
+            why = "engine bars differ"
+        else:
+            j = e - d
+            for run in RUNS:
+                x = _f(c.value(run, name, e))
+                p = _f(c.value(run, role.price, e))
+                u = r.units[run][role.unit][e]
+                if not (r.unit_ok(run, role.unit, e) if not floored else _unit_ok_floored(r, run, role.unit, e)):
+                    why = f"{run} unit != recomputed"
+                    break
+                if math.isnan(x) or math.isnan(p) or math.isnan(u) or u == 0.0:
+                    why = f"{run} X, P or U na"
+                    break
+                tau = TOL * max(1.0, abs(x))                       # harness 1e-9, fixed
+                if floored:                                         # R-119: X identity
+                    tau = max(tau, EXPORT_Q + EXPORT_Q * (1.0 + abs(x)) / abs(u))
+                if abs(x - abs(p - float(r.close[e])) / u) > tau:
+                    why = f"{run} numerator identity"
+                    break
+            if why is None:
+                br = {branch(run, k) for run in RUNS for k in (e, e - 1)}
+                if None in br or len(br) != 1:
+                    why = "unit branches differ"
+                else:
+                    law = UNIT_LAWS[br.pop()]
+                    if j >= law.law_from:
+                        resid = abs(float(delta[e]) - law.alpha * float(delta[e - 1]))
+                        tau_s = UNIT_TOL * abs(float(UF[e]))
+                        if floored:                                 # R-119: seed law
+                            tau_s = max(tau_s, 2 * EXPORT_Q)
+                        if not resid <= tau_s:
+                            why = "seed law"
+                    if why is None and not star_ok:
+                        why = "n* unknown or beyond the ceiling"
+                    if why is None and not j < n_star:
+                        why = "j >= n*"
+        if why is None:
+            att[i] = "seed"
+            detail[i] = {"cause": "seed", "j": e - d}
+        else:
+            fails[why] = fails.get(why, 0) + 1
+            detail[i] = {"cause": None, "why": why}
+    return att, detail, fails
+
+
 def _dist_rule(c: Comparison, name: str, dis: Sequence[int], role: TargetRole) -> TargetAttribution:
     """R-68 seed-law class for X = abs(P - C)/U (U = ATR14, ATR200 or atrE)."""
     if role.unit not in UNIT_FIELDS:
@@ -1304,65 +1470,38 @@ def _dist_rule(c: Comparison, name: str, dis: Sequence[int], role: TargetRole) -
             return None
         return "atr14" if (math.isnan(a200) or a14 >= a200) else "atr200"
 
-    hi_j = N - d if n_star is None else n_star
-    uses_200 = role.unit == "atr200" or (role.unit == "atrE" and any(
-        branch(run, k) == "atr200" for run in RUNS for k in range(d + W_BARS, d + hi_j)))
-    ceiling = UNIT_LAWS["atr200" if uses_200 else "atr14"].ceiling
-    star_ok = n_star is not None and n_star <= ceiling
-    att: Dict[int, str] = {}
-    detail: Dict[int, Any] = {}
-    fails: Dict[str, int] = {}
-    for i in dis:
-        if not same(c.E(role.price, i), c.L(role.price, i), c.tol):          # the target disagrees: its verdict
-            if i in pr.attributed:
-                att[i] = "target:" + pr.attributed[i]
-                detail[i] = {"cause": att[i], "price": role.price}
-            continue
-        why = None
-        e = _engine_bar(c, "earlier", i)
-        e_l = _engine_bar(c, "later", i)
-        if e is None or e != e_l:
-            why = "engine bars differ"
-        else:
-            j = e - d
-            for run in RUNS:
-                x = _f(c.value(run, name, e))
-                p = _f(c.value(run, role.price, e))
-                u = r.units[run][role.unit][e]
-                if not r.unit_ok(run, role.unit, e):
-                    why = f"{run} unit != recomputed"
-                    break
-                if math.isnan(x) or math.isnan(p) or math.isnan(u) or u == 0.0:
-                    why = f"{run} X, P or U na"
-                    break
-                if abs(x - abs(p - float(r.close[e])) / u) > TOL * max(1.0, abs(x)):   # harness 1e-9, fixed
-                    why = f"{run} numerator identity"
-                    break
-            if why is None:
-                br = {branch(run, k) for run in RUNS for k in (e, e - 1)}
-                if None in br or len(br) != 1:
-                    why = "unit branches differ"
-                else:
-                    law = UNIT_LAWS[br.pop()]
-                    if j >= law.law_from:
-                        resid = abs(float(delta[e]) - law.alpha * float(delta[e - 1]))
-                        if not resid <= UNIT_TOL * abs(float(UF[e])):
-                            why = "seed law"
-                    if why is None and not star_ok:
-                        why = "n* unknown or beyond the ceiling"
-                    if why is None and not j < n_star:
-                        why = "j >= n*"
-        if why is None:
-            att[i] = "seed"
-            detail[i] = {"cause": "seed", "j": e - d}
-        else:
-            fails[why] = fails.get(why, 0) + 1
-            detail[i] = {"cause": None, "why": why}
+    def star_reading(ns: Optional[int]) -> Tuple[int, bool]:
+        hi_j = N - d if ns is None else ns
+        uses_200 = role.unit == "atr200" or (role.unit == "atrE" and any(
+            branch(run, k) == "atr200" for run in RUNS for k in range(d + W_BARS, d + hi_j)))
+        ceil_ = UNIT_LAWS["atr200" if uses_200 else "atr14"].ceiling
+        return ceil_, ns is not None and ns <= ceil_
+
+    ceiling, star_ok = star_reading(n_star)
+    att, detail, fails = _seed_eval(c, name, dis, role, pr, delta, UF, branch, n_star, star_ok, floored=False)
+    # ---- R-119 (2026-12-17): every R-68 tolerance tau also read as max(tau, E); the frozen verdict stays ----------
+    with np.errstate(invalid="ignore"):
+        conv_f = np.abs(delta) <= np.maximum(UNIT_TOL * np.abs(UF), 2 * EXPORT_Q)
+    conv_f[:d] = False
+    hit_f = np.nonzero(conv_f)[0]
+    n_star_f = None if not len(hit_f) else int(hit_f[0]) - d
+    ceiling_f, star_ok_f = star_reading(n_star_f)
+    att_f, _, fails_f = _seed_eval(c, name, dis, role, pr, delta, UF, branch, n_star_f, star_ok_f, floored=True)
+    un_f = [i for i in dis if i not in att_f]
+    tl = _tail(c, dis)
+    r119 = {"rule": "ARCH §20.2 R-119: tau read as max(tau, E), q = 1e-10 (reported beside the frozen reading; "
+                    "never replaces it)", "q": EXPORT_Q,
+            "n_star": n_star_f, "ceiling": ceiling_f, "n_star_ok": star_ok_f,
+            "attributed_n": len(att_f), "unattributed_n": len(un_f), "unattributed_bars_to_converge": _btc(c, un_f),
+            "converge_pass": _btc(c, un_f) <= c.two_h, "tail_pass": tl["tail_pass"],
+            "pass": bool(tl["tail_pass"] and _btc(c, un_f) <= c.two_h), "unattributed_why": fails_f,
+            "differs_from_frozen": sorted(att_f) != sorted(att),
+            "floor_binds": _r119_floor_bars(c, name, role, r)}
     law = UNIT_LAWS.get(role.unit)
     info = {"rule": "R-68 seed law", "unit": role.unit, "price": role.price, "n_star": n_star, "ceiling": ceiling,
             "n_star_ok": star_ok, "alpha": None if law is None else law.alpha,
             "law_from": None if law is None else law.law_from, "seed_n": sum(1 for v in att.values() if v == "seed"),
-            "unattributed_why": fails}
+            "unattributed_why": fails, "r119": r119}
     return TargetAttribution(att, {}, detail, info)
 
 
@@ -1800,6 +1939,273 @@ def eta50_verdict(c: "Comparison", tg_res: Mapping[str, Tuple[List[int], "Target
     return out
 
 
+# =====================================================================================================================
+# 6c. DEV-56 / DEV-57 P6-S1 classes: "DOL side" (carried hold state), M20 (binding / NOT RUN), tail-only plots
+# =====================================================================================================================
+DOL_FIELD = "dolSide"            # "DOL side −1/0/+1 [K2·L4]" (R-106 plot 1; SUT-R `classicSide` before G4)
+LEAD_FIELD = "leadSide"          # probe "_p leadSide" (R-106 item 9)
+CZ_FIELDS = ("czCh", "czChSide")  # probe: the hold's challenger count after the bar, and its side
+HOLD_BARS = 2                    # R-19: another leading side takes over after 2 consecutive engine bars
+HOLD_CAUSES = frozenset({"W", "P", "U", "S"})   # DEV-56 (i): the target disagreement on i is attributed by these
+#: DEV-56 M20 class: the data-window plots (required) and the probe fields compared where both runs export them
+M20_DW = ("rangeQ10", "rangeQ90", "covHat")
+M20_PROBE = ("coneStatus", "q10H", "q50H", "q90H", "mHg", "emH", "nH0", "nH1", "nH2", "covN", "covIn", "covBelow",
+             "covAbove", "fqs")
+M20_RING = ("nH0", "nH1", "nH2")  # the three k = H ring sizes (DEV-57: read from the later run's probe fields)
+TAIL_ONLY_REQUIRED = ("volPct",)  # DEV-47 / DEV-56: Vol percentile stays tail-only
+TAIL_ONLY_OPTIONAL = ("vState",)  # DEV-56 §1.3: the Hys-B state keeps DEV-47's tail gate (gated where exported)
+STRUCK = {"marker": ("markEvt",), "state": ("sgState",), "stop": ("stop",), "crrP": ("crrP",)}
+OUT_OF_SCOPE = "OUT OF SCOPE (DEV-56)"
+M20_NOT_RUN = "PASS (M20 NOT RUN)"
+RULES = ("auto", "dev56", "legacy")
+
+
+def pine_round(x: float) -> int:
+    """Pine's round(): half away from zero (Python's round() is half-to-even)."""
+    return int(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1)
+
+
+def m20_stride(H: int) -> int:
+    """ARCH §9 coverage self-check: origins every S = max(1, round(H/12)) bars."""
+    return max(1, pine_round(H / 12.0))
+
+
+def n_cov(H: int, S: int) -> int:
+    """N_cov = ceil(25·H/S) (rounded up, ARCH §9)."""
+    return -(-25 * H // S)
+
+
+def hold_step(shown: int, k: int, cs: int, lead: int, has: Callable[[int], bool]) -> Tuple[int, int, int]:
+    """One engine bar of ARCH §20.2 R-19's Classic-zone hold as VALIDATION_PLAN DEV-56 (iii) states it: the leading
+    side is shown; another leading side takes over after 2 consecutive engine bars, and at once when nothing is shown
+    or the shown side has no T; with no leading side, the shown side is kept while its T exists. `has(s)` = side s has
+    a T. Returns (shown, challenger count, challenger side) after the bar (the count is 0 or 1 after a bar, as the
+    probe's czCh). SP-35: a leading side without a T is no leading side; a bar on which the leading side equals the
+    shown side, or there is none, ends a challenge ("consecutive")."""
+    if lead != 0 and not has(lead):
+        lead = 0
+    if shown == 0 or not has(shown):
+        return (lead if lead != 0 else 0), 0, 0
+    if lead == 0 or lead == shown:
+        return shown, 0, 0
+    k = k + 1 if cs == lead else 1
+    if k >= HOLD_BARS:
+        return lead, 0, 0
+    return shown, k, lead
+
+
+def replay_hold(c: Comparison, run: str, i: int, hi: int) -> Optional[int]:
+    """DEV-56 (iii) for one run: replay R-19's hold from bar i (its exported DOL side and, where the probe exports
+    them, czCh / czChSide on i) on the run's own leadSide and target presence over (i, hi]; non-engine bars carry the
+    shown side. Returns the first bar in (i, hi] whose exported DOL side the replay does not reproduce, else None."""
+    src = c.early if run == "earlier" else c.late
+    shown = side_of(c.value(run, DOL_FIELD, i))
+    k = as_int(c.value(run, "czCh", i)) if "czCh" in src.rec else 0
+    k = 0 if k is None else k
+    if "czChSide" in src.rec:
+        cs = side_of(c.value(run, "czChSide", i))
+    else:
+        cs = side_of(c.value(run, LEAD_FIELD, i)) if k else 0
+    eng = "engine" in src.rec
+    for t in range(i + 1, hi + 1):
+        if not eng or as_int(c.value(run, "engine", t)) == 1:
+            def has(s: int, t: int = t) -> bool:
+                return not isna(c.value(run, TGT_SIDE[s], t))
+            shown, k, cs = hold_step(shown, k, cs, side_of(c.value(run, LEAD_FIELD, t)), has)
+        if side_of(c.value(run, DOL_FIELD, t)) != shown:
+            return t
+    return None
+
+
+def _root(cause: str) -> str:
+    return cause.split(":")[0]
+
+
+def dol_side_class(c: Comparison, tg_res: Mapping[str, Tuple[List[int], "TargetAttribution"]],
+                   whole_file: Optional[bool], details: int = 0) -> Tuple[Dict[str, Any], List[str]]:
+    """VALIDATION_PLAN DEV-56 as amended by DEV-57: "DOL side −1/0/+1 [K2·L4]", the target class. A disagreement on j
+    is attributed only as carried hold state, when (i) the latest bar i <= j on which either side's target (price or
+    presence) differs between the runs is attributed by W, P, U or S, (ii) both runs' leadSide agree on (i, j], and
+    (iii) replaying R-19's hold from i on each run's own leadSide and target presence reproduces both runs' DOL side
+    on (i, j]. Anything else is unattributed and fails closed (an equal-target leadSide difference included).
+    Gates: the tail (>= 98% of the last 1,000 bars, every disagreement), the 2·H rule on the unattributed ones and the
+    2% cap on the attributed ones other than W, read only on a whole-file pair (DEV-55; else NOT APPLICABLE)."""
+    notes: List[str] = []
+    dis = c.disagreements(DOL_FIELD)
+    has_lead = c.has(LEAD_FIELD)
+    if not has_lead:
+        notes.append("DOL side: leadSide is not exported by both runs: no disagreement can be attributed (DEV-56 (ii))")
+    results = {s: (tg_res[TGT_SIDE[s]][1] if TGT_SIDE[s] in tg_res else _price_result(c, TGT_SIDE[s]))
+               for s in (1, -1)}
+    tdiff = sorted(set(c.disagreements(TGT_SIDE[1])) | set(c.disagreements(TGT_SIDE[-1])))
+    lead_diff = c.disagreements(LEAD_FIELD) if has_lead else []
+    att: Dict[int, str] = {}
+    detail: Dict[int, Any] = {}
+    why_n: Dict[str, int] = {}
+    replay_cache: Dict[int, Tuple[Optional[int], Optional[int]]] = {}
+    hi_by_i: Dict[int, int] = {}
+    anchors: Dict[int, Optional[int]] = {}
+    for j in dis:
+        k = bisect.bisect_right(tdiff, j)
+        anchors[j] = tdiff[k - 1] if k else None
+        if anchors[j] is not None:
+            hi_by_i[anchors[j]] = max(hi_by_i.get(anchors[j], j), j)
+    if has_lead:
+        for i, hi in hi_by_i.items():
+            replay_cache[i] = (replay_hold(c, "earlier", i, hi), replay_hold(c, "later", i, hi))
+    for j in dis:
+        i = anchors[j]
+        why = None
+        root = None
+        if i is None:
+            why = "(i) no target difference at or before j"
+        else:
+            causes = []
+            for s in (1, -1):
+                f = TGT_SIDE[s]
+                if not same(c.E(f, i), c.L(f, i), c.tol):
+                    cz = results[s].attributed.get(i)
+                    causes.append(None if cz is None else _root(cz))
+            if any(cz not in HOLD_CAUSES for cz in causes):
+                why = "(i) the target difference on i is unattributed"
+            else:
+                root = "W" if all(cz == "W" for cz in causes) else next(cz for cz in causes if cz != "W")
+        if why is None and not has_lead:
+            why = "(ii) leadSide not exported"
+        if why is None:
+            kk = bisect.bisect_right(lead_diff, i)
+            if kk < len(lead_diff) and lead_diff[kk] <= j:
+                why = "(ii) leadSide differs on (i, j]"
+        if why is None:
+            fe, fl = replay_cache[i]
+            if (fe is not None and fe <= j) or (fl is not None and fl <= j):
+                why = "(iii) the hold replay does not reproduce the exported DOL side"
+        if why is None:
+            att[j] = f"{root}:hold@{i - c.d}"
+            detail[j] = {"cause": att[j], "i_j": i - c.d}
+        else:
+            why_n[why.split(" ")[0]] = why_n.get(why.split(" ")[0], 0) + 1
+            detail[j] = {"cause": None, "why": why, "i_j": None if i is None else i - c.d}
+    cap = _cap_gate(c, att, _root)
+    non_w = cap["non_W"]
+    be = {"cap_needs_later_bars": math.ceil(Fraction(non_w) / CAP_SHARE) + W_BARS,
+          "tail_max_disagreements": int(c.tail - math.ceil(c.min_agree * c.tail - 1e-9))}
+    gates: Dict[str, Any] = {}
+    cap_status = "PASS" if cap["pass"] else "FAIL"
+    if whole_file is not True:
+        cap_status = "NOT APPLICABLE"
+        notes.append("DOL side cap NOT APPLICABLE: not a whole-file pair (DEV-55; never counted as passed)")
+    else:
+        gates["cap"] = cap
+    # DEV-57: every bar where the targets agree and leadSide differs, with both runs' units, distances and priors
+    eq = []
+    for i in lead_diff:
+        if all(same(c.E(TGT_SIDE[s], i), c.L(TGT_SIDE[s], i), c.tol) for s in (1, -1)):
+            row = {"j": i - c.d}
+            for f in (LEAD_FIELD, "atr14", "dUp", "dDn", "pPriorUp", "pPriorDn"):
+                if c.has(f):
+                    row[f] = [c.E(f, i), c.L(f, i)]
+            eq.append(row)
+    info = {"rule": "DEV-56 / DEV-57 carried hold state (R-19)", "whole_file": whole_file, "cap": cap,
+            "cap_status": cap_status, "break_even": be, "unattributed_why": why_n,
+            "lead_diff_equal_targets": {"n": len(eq), "bars": eq[:200]},
+            "probe_cz": [f for f in CZ_FIELDS if c.has(f)]}
+    rep = series_report(c, DOL_FIELD, dis, att, gates, details=details, extra=detail, info=info,
+                        list_unattributed=True)
+    rep["cap_status"] = cap_status
+    return rep, notes
+
+
+def tail_only(c: Comparison, name: str) -> Dict[str, Any]:
+    """A tail-only series (DEV-47): >= 98% agreement over the last 1,000 bars; the agreement share and the last
+    differing bar are reported."""
+    dis = c.disagreements(name, lo=c.tail_lo)
+    r = {"field": name, **_tail(c, dis),
+         "last_differing": None if not dis else {"i": dis[-1], "j": c.j(dis[-1])}}
+    r["pass"] = bool(r["tail_pass"])
+    return r
+
+
+def m20_class(c: Comparison, S: Optional[int] = None, fields: Sequence[str] = ()) -> Dict[str, Any]:
+    """VALIDATION_PLAN DEV-56 M20 class as amended by DEV-57: tail-only (>= 98% over the last 1,000 bars) for "Range
+    q10/q90 at H", "Range coverage" and the probe's M20 fields; it binds only when the later run, at the first bar of
+    the tail window, has every tercile's k = H ring full (W_g = 33·H) and has had it full for >= N_cov·S + H bars,
+    read from the later run's exported ring sizes. Otherwise the pair reads "PASS (M20 NOT RUN)", never PASS.
+    SP-36: "has had it full for n bars" = t0 - f >= n, f the first bar of the run of full bars that ends at t0."""
+    H = c.H
+    S_ = int(S) if S is not None else m20_stride(H)
+    Wg = 33 * H
+    ncov = n_cov(H, S_)
+    need = ncov * S_ + H
+    names = list(dict.fromkeys(list(M20_DW) + [f for f in M20_PROBE if c.has(f)] + list(fields)))
+    ser = {f: tail_only(c, f) for f in names}
+    j0 = c.tail_lo - c.d
+    bind, why, since = False, None, None
+    if not all(f in c.late.rec for f in M20_RING):
+        why = "the later run exports no k = H ring sizes (nH0..nH2)"
+    else:
+        def full(j: int) -> bool:
+            v = [as_int(c.late.rec[f][j]) for f in M20_RING]
+            return all(x is not None and x >= Wg for x in v)
+        if not full(j0):
+            why = f"a k = H ring is not full (W_g = {Wg}) at the first tail bar (later bar {j0})"
+        else:
+            f0 = j0
+            while f0 - 1 >= 0 and full(f0 - 1):
+                f0 -= 1
+            since = j0 - f0
+            bind = since >= need
+            if not bind:
+                why = f"the rings have been full for {since} < N_cov·S + H = {need} bars at the first tail bar"
+    agree = all(s["pass"] for s in ser.values())
+    last = [s["last_differing"]["j"] for s in ser.values() if s["last_differing"]]
+    worst = min((s["tail_agree_pct"] for s in ser.values() if s["tail_agree_pct"] is not None), default=None)
+    status = ("PASS" if agree else "FAIL") if bind else M20_NOT_RUN
+    return {"rule": "DEV-56 M20 class (DEV-57: ring sizes from the later run's probe fields)", "H": H, "S": S_,
+            "W_g": Wg, "N_cov": ncov, "need_full_bars": need, "first_tail_j": j0, "full_since_bars": since,
+            "binding": bind, "why_not_run": why, "status": status, "pass": status == "PASS",
+            "agree_pct_min": worst, "last_differing_j": max(last) if last else None,
+            "covN_at_first_tail_bar": (as_int(c.late.rec["covN"][j0]) if "covN" in c.late.rec else None),
+            "series": ser}
+
+
+def aggregate_m20(reports: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """DEV-56: the M20 clause of P6-S1 passes only if every binding pair passes it and at least one pair binds on each
+    SUT. `reports` are DEV-56 check() reports (params.sut names the SUT)."""
+    per: Dict[str, Dict[str, Any]] = {}
+    for r in reports:
+        m = r.get("m20")
+        if m is None:
+            raise InputError("a report without the DEV-56 M20 class (a legacy report?)")
+        sut = str(r["params"].get("sut") or "unknown")
+        g = per.setdefault(sut, {"pairs": [], "binding": 0, "binding_failed": 0})
+        g["pairs"].append({"offset": r["params"]["offset"], "status": m["status"],
+                           "agree_pct_min": m["agree_pct_min"], "last_differing_j": m["last_differing_j"],
+                           "pair_verdict": r["verdict"]})
+        if m["binding"]:
+            g["binding"] += 1
+            g["binding_failed"] += 0 if m["pass"] else 1
+    for g in per.values():
+        g["pass"] = g["binding"] >= 1 and g["binding_failed"] == 0
+        g["why"] = (None if g["pass"] else "no pair binds" if g["binding"] == 0 else "a binding pair fails")
+    return {"rule": "DEV-56 M20 clause (every binding pair passes and >= 1 pair binds per SUT)", "per_sut": per,
+            "pass": bool(per) and all(g["pass"] for g in per.values())}
+
+
+def resolve_rule(rule: str, e: Run, lt: Run) -> Tuple[str, Optional[str]]:
+    """'dev56' or 'legacy'. 'auto' reads DEV-56 whenever either run exports the DOL side or leadSide; a pair with
+    neither is graded by the superseded DEV-49 / DEV-50 rule and labelled so (SP-37, kept for the pre-DEV-56 fixtures;
+    such a report is not a P6-S1 verdict)."""
+    if rule not in RULES:
+        raise InputError(f"rule must be one of {RULES} (got {rule!r})")
+    if rule != "auto":
+        return rule, None
+    if any(f in r.rec for f in (DOL_FIELD, LEAD_FIELD) for r in (e, lt)):
+        return "dev56", None
+    return "legacy", ("rule auto: neither run exports dolSide or leadSide, so the superseded DEV-49 / DEV-50 rule ran "
+                      "(LEGACY: not a P6-S1 verdict; DEV-56 struck the marker, state, stop and CRR′ clauses)")
+
+
 def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[int] = None,
           mode: Optional[str] = None, range_needed: Optional[str] = None, w_cal: Optional[int] = None,
           tail: int = TAIL, min_agree: float = MIN_AGREE, tol: float = TOL,
@@ -1810,7 +2216,9 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
           ohlc: Any = None, ohlc_offset: Optional[int] = None,
           roles: Optional[Mapping[str, TargetRole]] = None, ring: str = "auto",
           ds_count: Optional[Mapping[str, str]] = None, prior_static: Optional[bool] = None,
-          ds_from: Optional[int] = None, eta50: str = "auto") -> Dict[str, Any]:
+          ds_from: Optional[int] = None, eta50: str = "auto", rule: str = "auto",
+          whole_file: Optional[bool] = None, file_rows: Optional[int] = None, m20_S: Optional[int] = None,
+          m20_fields: Sequence[str] = (), sut: Optional[str] = None) -> Dict[str, Any]:
     """Compare two runs under R-65 / DEV-49 and, for the targets, R-67 / R-68 (DEV-50, DEV-52). `early` / `late` are
     paths or dicts (see load_run). H, mode, range_needed and w_cal override the runs' meta (which must agree).
     `ohlc` (a path, DataFrame, column mapping or bar list; row `ohlc_offset` = the earlier run's bar 0) gives the
@@ -1820,12 +2228,20 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
     (reported, noted), "off" = W9's strict identity. `ds_count` {"earlier"|"later": "raw"|"tv9_fix"} overrides each
     run's DS count mode (default meta.dsCount, else tv9_fix for SUT-R, raw for PineTS), `prior_static` the prior
     cell's static clause for C2, `ds_from` the first later bar j of the DS comparison (BUILD_PLAN b; default the
-    tail). `eta50` "on" / "auto" / "off": the ETA50 verdict on eta50Up / eta50Dn. Returns the report dict."""
+    tail). `eta50` "on" / "auto" / "off": the ETA50 verdict on eta50Up / eta50Dn.
+    `rule` (VALIDATION_PLAN DEV-56): "dev56" grades the DOL-only P6-S1 (targets, "DOL side", M20, Vol percentile, the
+    identities; marker, state, stop and CRR′ OUT OF SCOPE), "legacy" the superseded DEV-49 / DEV-50 rule (history
+    only), "auto" (default) DEV-56 whenever either run exports dolSide or leadSide. `whole_file` (or `file_rows`, the
+    data file's row count, with the earlier run starting at row 0) says whether the pair reads the whole file (DEV-55:
+    the DOL side cap is NOT APPLICABLE otherwise). `m20_S` overrides the coverage stride S, `m20_fields` adds M20
+    fields, `sut` labels the SUT for aggregate_m20. Returns the report dict."""
     if ring not in ("auto", "on", "off") or eta50 not in ("auto", "on", "off"):
         raise InputError(f"ring / eta50 must be auto, on or off (got {ring!r}, {eta50!r})")
     e = early if isinstance(early, Run) else load_run(early, "earlier", title_map)
     lt = late if isinstance(late, Run) else load_run(late, "later", title_map)
     e.label, lt.label = e.label or "earlier", lt.label or "later"
+    rule_, auto_note = resolve_rule(rule, e, lt)
+    legacy = rule_ == "legacy"
 
     def pick(arg: Any, a: Any, b: Any, what: str) -> Any:
         if arg is not None:
@@ -1848,7 +2264,12 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
     c.ohlc_src, c.ohlc_offset = ohlc, ohlc_offset
     tfields = tuple(target_fields) if target_fields is not None else OUTPUTS["targets"]
     outputs = dict(OUTPUTS, targets=tfields)
-    c.need(*(f for fs in outputs.values() for f in fs), *AUX_FIELDS)
+    if legacy:
+        c.need(*(f for fs in outputs.values() for f in fs), *AUX_FIELDS)
+    else:
+        c.need(*tfields, *TGT_SIDE.values(), DOL_FIELD, *TAIL_ONLY_REQUIRED, *M20_DW, *m20_fields)
+        if whole_file is None and file_rows is not None:
+            whole_file = (e.skip in (None, 0)) and e.n == int(file_rows)
     hook = target_hook or attribute_targets
     if hook is attribute_targets:
         missing = [f for f in tfields if f not in c.roles]
@@ -1882,43 +2303,63 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
         c.target_results[fname] = ta
         tg_res[fname] = (dis, ta)
 
-    # ---- marker events --------------------------------------------------------------------------------------------
-    mk = c.disagreements("markEvt")
-    mk_attr: Dict[int, str] = {}
-    mk_detail: Dict[int, Any] = {}
-    for b in mk:
-        ok, det = attribute_marker(c, b)
-        mk_detail[b] = det
-        if ok:
-            mk_attr[b] = (det["codes"] or det["vdiff"])[0]
-    win = MarkerWindow(c, mk)
-
+    notes: List[str] = [auto_note] if auto_note else []
     rep: Dict[str, Any] = {}
-    rep["marker"] = {"series": {"markEvt": series_report(c, "markEvt", mk, mk_attr, details=details,
-                                                         extra=mk_detail)}}
-    # ---- state ------------------------------------------------------------------------------------------------------
-    st = c.disagreements("sgState")
-    st_attr = {t: cause for t in st for cause in [win.cause(t)] if cause}
-    rep["state"] = {"series": {"sgState": series_report(c, "sgState", st, st_attr, details=details)}}
-    # ---- stop and CRR′ ----------------------------------------------------------------------------------------------
-    for out_name, fname in (("stop", "stop"), ("crrP", "crrP")):
-        dis = c.disagreements(fname)
-        att = {}
-        for t in dis:
-            cause = win.cause(t) if c.live(t) else None
-            if cause:
-                att[t] = "LIVE+" + cause
-        rep[out_name] = {"series": {fname: series_report(c, fname, dis, att, details=details)}}
-    # ---- targets (R-67 / R-68) ---------------------------------------------------------------------------------------
-    tg: Dict[str, Any] = {}
-    for fname in tfields:
-        dis, ta = tg_res[fname]
-        tg[fname] = series_report(c, fname, dis, ta.attributed, ta.gates, details=details, extra=ta.detail,
-                                  info=ta.info, list_unattributed=True)
-    rep["targets"] = {"series": tg}
+    m20: Optional[Dict[str, Any]] = None
+    if legacy:
+        # ---- the superseded DEV-49 / DEV-50 rule, kept for history (rule='legacy' / --legacy) ---------------------
+        # ---- marker events -------------------------------------------------------------------------------------------
+        mk = c.disagreements("markEvt")
+        mk_attr: Dict[int, str] = {}
+        mk_detail: Dict[int, Any] = {}
+        for b in mk:
+            ok, det = attribute_marker(c, b)
+            mk_detail[b] = det
+            if ok:
+                mk_attr[b] = (det["codes"] or det["vdiff"])[0]
+        win = MarkerWindow(c, mk)
+
+        rep["marker"] = {"series": {"markEvt": series_report(c, "markEvt", mk, mk_attr, details=details,
+                                                             extra=mk_detail)}}
+        # ---- state ---------------------------------------------------------------------------------------------------
+        st = c.disagreements("sgState")
+        st_attr = {t: cause for t in st for cause in [win.cause(t)] if cause}
+        rep["state"] = {"series": {"sgState": series_report(c, "sgState", st, st_attr, details=details)}}
+        # ---- stop and CRR′ -------------------------------------------------------------------------------------------
+        for out_name, fname in (("stop", "stop"), ("crrP", "crrP")):
+            dis = c.disagreements(fname)
+            att = {}
+            for t in dis:
+                cause = win.cause(t) if c.live(t) else None
+                if cause:
+                    att[t] = "LIVE+" + cause
+            rep[out_name] = {"series": {fname: series_report(c, fname, dis, att, details=details)}}
+        # ---- targets (R-67 / R-68) -----------------------------------------------------------------------------------
+        tg: Dict[str, Any] = {}
+        for fname in tfields:
+            dis, ta = tg_res[fname]
+            tg[fname] = series_report(c, fname, dis, ta.attributed, ta.gates, details=details, extra=ta.detail,
+                                      info=ta.info, list_unattributed=True)
+        rep["targets"] = {"series": tg}
+    else:
+        # ---- DEV-56: marker event, state, stop and CRR′ are struck (OUT OF SCOPE, never PASS) ------------------------
+        for out_name, fs in STRUCK.items():
+            rep[out_name] = {"status": OUT_OF_SCOPE, "fields": list(fs), "pass": None}
+        tg = {}
+        for fname in tfields:
+            dis, ta = tg_res[fname]
+            tg[fname] = series_report(c, fname, dis, ta.attributed, ta.gates, details=details, extra=ta.detail,
+                                      info=ta.info, list_unattributed=True)
+        rep["targets"] = {"series": tg}
+        ds_rep, ds_notes = dol_side_class(c, tg_res, whole_file, details=details)
+        notes += ds_notes
+        rep["dolSide"] = {"series": {DOL_FIELD: ds_rep}}
+        rep["tailOnly"] = {"series": {f: tail_only(c, f) for f in
+                                      list(TAIL_ONLY_REQUIRED) + [f for f in TAIL_ONLY_OPTIONAL if c.has(f)]}}
+        m20 = m20_class(c, S=m20_S, fields=m20_fields)
     for v in rep.values():
-        v["pass"] = all(s["pass"] for s in v["series"].values())
-    notes: List[str] = []
+        if "series" in v:
+            v["pass"] = all(s["pass"] for s in v["series"].values())
     # ---- ETA50 (R-94 / DEV-53: the target's verdict, else the distance's, else identical) ----------------------------
     e50 = eta50 == "on" or (eta50 == "auto" and all(c.has(f) for f in ETA50_FIELDS.values()))
     if eta50 == "on":
@@ -1982,7 +2423,7 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
                                                              "fewer than 2·W_cal + H + 513 bars before the window"
                                                              if before < k4_need else "tail window not full")}
 
-    failed = [k for k, v in rep.items() if not v["pass"]]
+    failed = [k for k, v in rep.items() if v.get("status") != OUT_OF_SCOPE and not v["pass"]]
     if identity and not ident["drawScore"]["pass"]:
         failed.append("drawScore")
     if identity and ident["k4On"]["status"] == "FAIL":
@@ -1996,9 +2437,19 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
         incomplete.append(f"tail window holds {c.N - c.tail_lo} < {c.tail} bars")
     if identity and ident["k4On"]["status"] == "NOT RUN":
         incomplete.append("K4 identity NOT RUN (" + ident["k4On"]["why_not_run"] + "; DEV-48: never counted as passed)")
+    if not legacy:
+        if rep["dolSide"]["series"][DOL_FIELD]["cap_status"] == "NOT APPLICABLE":
+            incomplete.append("DOL side cap NOT APPLICABLE (not a whole-file pair; DEV-55: never counted as passed)")
+        if m20["status"] == "FAIL":
+            failed.append("m20")
+        elif m20["status"] == M20_NOT_RUN:
+            incomplete.append("M20 NOT RUN (" + str(m20["why_not_run"]) + "; DEV-56: never counted as passed)")
     verdict = "FAIL" if failed else ("INCOMPLETE" if incomplete else "PASS")
+    if verdict == "INCOMPLETE" and all(x.startswith("M20 NOT RUN") for x in incomplete):
+        verdict = M20_NOT_RUN
 
-    return {"tool": "start_point_check", "version": TOOL_VERSION, "rule": RULE,
+    return {"tool": "start_point_check", "version": TOOL_VERSION, "rule": RULE if legacy else RULE_DEV56,
+            "rule_in_force": "legacy" if legacy else "dev56", "m20": m20,
             "target_rule": (TARGET_RULE if hook is attribute_targets
                             else (getattr(hook, "__doc__", None) or "custom hook")),
             "target_rule_final": TARGET_RULE_FINAL if hook is attribute_targets else None,
@@ -2009,7 +2460,7 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
                        "cone_allowed": sorted(c.cone_allowed), "target_fields": list(tfields),
                        "target_roles": {f: asdict(c.roles[f]) for f in tfields if f in c.roles},
                        "T0": None if c._r67 is None else c._r67.T0, "ring": ring, "eta50": eta50,
-                       "ds_from": ds_from},
+                       "ds_from": ds_from, "whole_file": whole_file, "sut": sut},
             "preconditions": pre, "outputs": rep, "identity": ident, "report_only": extra_rep,
             "failed": failed, "incomplete": incomplete, "notes": notes, "verdict": verdict}
 
@@ -2062,13 +2513,24 @@ def clean(o: Any) -> Any:
 
 def summary(r: Mapping[str, Any]) -> str:
     p = r["params"]
-    lines = [f"start-point check (R-65 / DEV-49; targets R-67 / R-68): later run starts {p['offset']} bars later; "
+    head = ("start-point check (LEGACY R-65 / DEV-49, superseded by DEV-56; targets R-67 / R-68)"
+            if r.get("rule_in_force") == "legacy" else
+            "start-point check (P6-S1 per DEV-56 / DEV-57: targets R-67 / R-68, DOL side, M20, tail-only)")
+    lines = [f"{head}: later run starts {p['offset']} bars later; "
              f"compared bars {p['compared_from']}..{p['compared_to'] - 1}; H = {p['H']} (2·H = {p['two_H']}), "
              f"{p['mode']}, Range needed = {p['range_needed']}; tail = last {p['tail']} bars from {p['tail_from']}",
              "target rule: " + ("custom hook" if r["target_rule_final"] is None else
                                 (r["target_rule"] + (" (final)" if r["target_rule_final"] else " (NOT FINAL)")))]
     for out, v in r["outputs"].items():
+        if v.get("status") == OUT_OF_SCOPE:
+            lines.append(f"  {out:8s} {OUT_OF_SCOPE}")
+            continue
         for name, s in v["series"].items():
+            if "attributed" not in s:                      # tail-only series
+                lines.append(f"  {out:8s} {name:9s} {'PASS' if s['pass'] else 'FAIL'} | tail-only "
+                             f"{s['tail_agree_pct']}% ({s['tail_mismatches']}/{s['tail_compared']}) | last differing "
+                             f"{s['last_differing']}")
+                continue
             a, u = s["attributed"], s["unattributed"]
             extra = ""
             rule = s.get("rule") or {}
@@ -2081,7 +2543,10 @@ def summary(r: Mapping[str, Any]) -> str:
                          + "".join(f" | gate {k}: {'PASS' if g.get('pass') else 'FAIL'}"
                                    + (f" (share {g.get('share')}, non-W {g.get('non_W')}/{g.get('compared_j13')})"
                                       if k == "cap" else "")
-                                   for k, g in s["gates"].items()) + extra)
+                                   for k, g in s["gates"].items()) + extra
+                         + (f" | cap {s['cap_status']}" if "cap_status" in s else "")
+                         + (f" | R-119 floored {'PASS' if rule['r119']['pass'] else 'FAIL'} (floor binds on "
+                            f"{rule['r119']['floor_binds']['bars_n']} bars)" if "r119" in rule else ""))
     for k, v in (r.get("identity") or {}).items():
         if k == "k4On":
             lines.append(f"  identity k4On      {v['status']} | tail mismatches {v['tail_mismatches']} | "
@@ -2099,6 +2564,11 @@ def summary(r: Mapping[str, Any]) -> str:
                              f"{s['unattributed']} unattributed" for n, s in v["series"].items()))
     for name, s in (r.get("report_only") or {}).items():
         lines.append(f"  report   {name:9s} tail {s['tail_agree_pct']}% | btc all {s['bars_to_converge_all']}")
+    m = r.get("m20")
+    if m:
+        lines.append(f"  m20      {m['status']} | binding {m['binding']} (rings full {m['full_since_bars']} bars, need "
+                     f"{m['need_full_bars']}; S {m['S']}, N_cov {m['N_cov']}, W_g {m['W_g']}) | min agree "
+                     f"{m['agree_pct_min']}% | last differing j {m['last_differing_j']}")
     for note in r.get("notes") or ():
         lines.append(f"  note     {note}")
     lines.append(f"VERDICT {r['verdict']}" + (f" | failed: {', '.join(r['failed'])}" if r["failed"] else "")
@@ -2112,9 +2582,39 @@ def _ints(s: Optional[str]) -> Optional[frozenset]:
     return None if s is None else frozenset(int(x) for x in s.split(",") if x.strip())
 
 
+EXIT = {"PASS": 0, "FAIL": 1, "INCOMPLETE": 3, M20_NOT_RUN: 4}
+
+
+def main_aggregate(argv: Sequence[str]) -> int:
+    """`start_point_check.py aggregate REPORT.json ...`: DEV-56's M20 clause over the pairs (exit 0 pass, 1 not)."""
+    ap = argparse.ArgumentParser(prog="start_point_check.py aggregate",
+                                 description="DEV-56 M20 clause: every binding pair passes and >= 1 pair binds per SUT")
+    ap.add_argument("reports", nargs="+")
+    ap.add_argument("--out")
+    a = ap.parse_args(argv)
+    try:
+        agg = aggregate_m20([_open_json(x) for x in a.reports])
+    except (InputError, OSError, json.JSONDecodeError, KeyError) as ex:
+        print(f"start_point_check: input error: {ex}", file=sys.stderr)
+        return 2
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as fh:
+            json.dump(clean(agg), fh, indent=1)
+    for sut, g in agg["per_sut"].items():
+        print(f"{sut}: M20 clause {'PASS' if g['pass'] else 'FAIL'} | binding pairs {g['binding']} "
+              f"(failed {g['binding_failed']}) | " + ", ".join(f"skip {x['offset']}: {x['status']}" for x in g["pairs"]))
+    print(f"M20 CLAUSE {'PASS' if agg['pass'] else 'FAIL'}")
+    return 0 if agg["pass"] else 1
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description="P6-S1 / VP-R3 start-point checker (ARCH §20.2 R-65, R-67, R-68; VP "
-                                             "DEV-49, DEV-50, DEV-52)")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "aggregate":
+        return main_aggregate(argv[1:])
+    ap = argparse.ArgumentParser(description="P6-S1 / VP-R3 start-point checker (VP §3.4 P6-S1 as amended by DEV-56 / "
+                                             "DEV-57: ARCH §20.2 R-19, R-67, R-68, R-94, R-119; the superseded R-65 / "
+                                             "DEV-49 rule only with --legacy). `aggregate REPORT...` reads DEV-56's "
+                                             "M20 clause over pairs.")
     ap.add_argument("earlier", help="run from the earlier start (.json / .json.gz)")
     ap.add_argument("later", help="run from the later start (.json / .json.gz)")
     ap.add_argument("--offset", type=int, help="later start - earlier start, in chart bars (else meta.skip or times)")
@@ -2146,11 +2646,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--ds-from", type=int, help="first later bar j of the DS comparison (BUILD_PLAN b; default the tail)")
     ap.add_argument("--eta50", choices=["auto", "on", "off"], default="auto",
                     help="ETA50 verdict on eta50Up / eta50Dn (R-94)")
-    ap.add_argument("--title-map", help="JSON file {plot title: field name} added to the built-in title map (PineTS)")
+    ap.add_argument("--title-map", help="JSON file {plot title: field name} added to the built-in title map (PineTS / "
+                                        "SUT-P probe titles)")
+    ap.add_argument("--rule", choices=list(RULES), default="auto",
+                    help="dev56 (P6-S1 per DEV-56), legacy (the superseded DEV-49 / DEV-50 rule, history only) or auto "
+                         "(dev56 when either run exports dolSide or leadSide)")
+    ap.add_argument("--legacy", action="store_true", help="= --rule legacy (marker, state, stop, CRR′; DEV-49)")
+    ap.add_argument("--whole-file", action="store_true",
+                    help="the pair's full run reads the whole data file (DEV-55: the DOL side cap is read)")
+    ap.add_argument("--file-rows", type=int, help="the data file's row count (whole file = earlier run from row 0 "
+                                                  "with this many bars)")
+    ap.add_argument("--m20-S", type=int, help="the coverage stride S (default max(1, round(H/12)))")
+    ap.add_argument("--m20-fields", default="", help="comma list of extra M20 fields (e.g. a probe's band field)")
+    ap.add_argument("--sut", help="SUT label written to the report (for `aggregate`)")
     ap.add_argument("--details", type=int, default=0, help="list up to N disagreements per series")
     ap.add_argument("--out", help="write the JSON report here")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args(argv)
+    if a.legacy and a.rule not in ("auto", "legacy"):
+        print("start_point_check: input error: --legacy with --rule " + a.rule, file=sys.stderr)
+        return 2
     codes = Codes()
     if a.vstate_block:
         codes.vstate_block = _ints(a.vstate_block)
@@ -2171,7 +2686,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                   codes=codes, report_fields=[x.strip() for x in a.report_fields.split(",") if x.strip()],
                   identity=not a.no_identity, details=a.details, ohlc=a.ohlc, ohlc_offset=a.ohlc_offset,
                   roles=roles, ring=a.ring, ds_count=dsc, ds_from=a.ds_from, eta50=a.eta50, title_map=tmap,
-                  prior_static=None if a.prior_static is None else a.prior_static == "research")
+                  prior_static=None if a.prior_static is None else a.prior_static == "research",
+                  rule="legacy" if a.legacy else a.rule, whole_file=True if a.whole_file else None,
+                  file_rows=a.file_rows, m20_S=a.m20_S, sut=a.sut,
+                  m20_fields=[x.strip() for x in a.m20_fields.split(",") if x.strip()])
         if a.clean:
             r["control"] = control_outcome(r, _open_json(a.clean))
     except (InputError, OSError, json.JSONDecodeError, KeyError) as ex:
@@ -2185,7 +2703,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(summary(r))
     if a.clean:
         return 0 if r["control"]["detected"] else 1
-    return {"PASS": 0, "FAIL": 1, "INCOMPLETE": 3}[r["verdict"]]
+    return EXIT[r["verdict"]]
 
 
 if __name__ == "__main__":

@@ -2,16 +2,21 @@
 
 | File | What it does | Contract |
 |---|---|---|
-| `start_point_check.py` | the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5): R-65 attribution for marker event, state, stop and CRR′; R-67 typed provenance attribution for the target prices; R-68 seed-law class for the ATR-unit distances; R-67's planted-control criterion; R-94's ring class for Draw Score and the ETA50 verdict (version 2.1) | ARCH §20.2 R-65, R-67, R-68, R-93, R-94; VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-49, DEV-50, DEV-52 and DEV-53; §1.3 as amended by DEV-47 |
+| `start_point_check.py` | the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5), version 3.0. **In force (rule `dev56`):** R-67 typed provenance attribution for the target prices; R-68 seed-law class for the ATR-unit distances with R-119's floored reading reported beside it; "DOL side" as carried hold state (R-19); the M20 class with its binding rule and "PASS (M20 NOT RUN)"; Vol percentile (and Hys-B) tail-only; R-94's ring class for Draw Score and the ETA50 verdict; K4; marker event, state, stop and CRR′ OUT OF SCOPE. **Legacy (`--legacy`, history only):** R-65 / DEV-49 attribution for marker event, state, stop and CRR′ with DEV-50's Markers clause | ARCH §20.2 R-19, R-67, R-68, R-93, R-94, R-119; VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-50, DEV-52…DEV-57 (DEV-49 superseded; DEV-50's Markers clause void); §1.3 as amended by DEV-47 and DEV-56 |
 | `tests/test_start_point_check.py` | 120 unit tests on hand-built synthetic records and bar series: every attribution branch and its boundaries, the planted-control analogues, the CLI | — |
 | `tests/test_start_point_adversarial.py` | 23 adversarial cases written by the independent verifier (round 2, 2026-12-11): S after U, P on j − 2 only, the U cause on a later object with the same key ticks, units off by 2e-9, decision and near-set counts beyond their slots, unreadable (na) fields, one-side overflow, the cap at exactly 2 %, Swept lag at the episode edges, a seed-law break on n* − 1 | — |
+| `tests/test_start_point_dol.py` | 30 unit tests of the DEV-56 / DEV-57 classes on synthetic pairs (G6, 2026-12-18): the R-19 hold step (2 bars, nothing shown, shown side without T, no leading side), the replay, each of (i) / (ii) / (iii) failing alone, the equal-target `leadSide` case, the cap and NOT APPLICABLE, the struck clauses, the M20 binding boundary (N_cov·S + H − 1 vs + H bars) and NOT RUN, "PASS (M20 NOT RUN)" (exit 4, never PASS) and `aggregate`, the PC-CZ1 analogue on skips 250 / 1,000 / 1,009, R-119's floor, the title map, the CLI | — |
 | `tests/test_start_point_ring.py` | 19 unit tests of the DEV-53 ring class and the ETA50 verdict on synthetic pairs (critic round 2, 2026-12-11): the brute force against a naive one in both count forms, Σ from attributed target slots, a W slot or a seed residue in d not in Σ (C4 fails), partial Σ, C1 / C2 detecting a wrong DS / η*, the carry on non-engine bars, the count form from meta, `--ds-from`, the flattened probe export round trip, the CLI flags | — |
 
 **Preparation only.** VALIDATION_PLAN is frozen (`../prereg.sha256`) and P6-S1 is a pre-registered statistic. Do not
 run the checker on real SUT-R or SUT-P output before Phase 6 reads P6-S1, and do not compare a full SUT-R run with a
-later-start SUT-R run on real data. The tests use synthetic records and synthetic bar series only.
+later-start SUT-R run on real data. The tests use synthetic records and synthetic bar series only. (The G6 smoke below ran the
+checker on one real SUT-R run against a slice of itself, which carries no start-point information; no pair of starts
+was compared.)
 
-**Independence.** The R-67 / R-68 part is a second implementation written from the ARCH (R-67, R-68, R-93) and
+**Independence.** The DEV-56 classes (DOL side hold replay, M20 binding, R-119 floor) are written from the
+VALIDATION_PLAN (DEV-55, DEV-56, DEV-57) and ARCH (R-19, R-119, §9 coverage self-check) text; the test file's hold
+simulator is a separate implementation of the same sentence. The R-67 / R-68 part is a second implementation written from the ARCH (R-67, R-68, R-93) and
 VALIDATION_PLAN (DEV-50, DEV-52) text. It does not read the Phase 5 evaluator, probe or `t5_analysis` code, the
 `.pine` or its outputs. It recomputes ATR14, ATR200 and atrE from OHLC itself (`recompute_units`).
 
@@ -22,6 +27,7 @@ PY=/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/ap
 $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_check.py -v
 $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_adversarial.py -v
 $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_ring.py -v
+$PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_dol.py -v
 
 # two runs of one system on the same data; the later run starts d bars later
 $PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py EARLY.json LATE.json.gz \
@@ -32,7 +38,11 @@ $PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py EARLY.json LATE.json.gz
     [--vstate-block=-1,2] [--cone-allowed 2,3] [--report-fields volPct,vState] [--no-identity] \
     [--ring auto|on|off] [--ds-count raw|tv9_fix|earlier=MODE,later=MODE] [--prior-static research|none] \
     [--ds-from J] [--eta50 auto|on|off] [--title-map TITLES.json] \
-    [--details 20] [--out REPORT.json] [--quiet]
+    [--rule auto|dev56|legacy | --legacy] [--whole-file | --file-rows ROWS] [--m20-S S] [--m20-fields F1,F2] \
+    [--sut SUT-R|SUT-P] [--details 20] [--out REPORT.json] [--quiet]
+
+# DEV-56's M20 clause over the pair reports of one or more SUTs (exit 0 pass, 1 not, 2 input error)
+$PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py aggregate REPORT1.json REPORT2.json ... [--out AGG.json]
 ```
 
 Exit codes:
@@ -42,7 +52,8 @@ Exit codes:
 | 0 | PASS |
 | 1 | FAIL: a gated check failed |
 | 2 | input error |
-| 3 | INCOMPLETE: nothing failed, but a precondition is not met or the K4 identity is NOT RUN, so the run cannot pass |
+| 3 | INCOMPLETE: nothing failed, but a precondition is not met, the K4 identity is NOT RUN or the DOL side cap is NOT APPLICABLE (not a whole-file pair, DEV-55), so the run cannot pass |
+| 4 | PASS (M20 NOT RUN): nothing failed and the only unmet item is the M20 clause's binding condition (DEV-56). Never reported as PASS |
 
 With `--clean` (a planted control, see below) the codes are: 0 = the control FAILS as R-67 requires (detected),
 1 = the control passes (not detected: stop and return to the architect), 2 = input error.
@@ -62,6 +73,54 @@ the run was cut from, or exactly its n bars) it also stores the run's own bars a
 the first bar's time is `meta.firstTime`. The R-93 tuples are written as JSON lists; `meta.dsCount` (the run's DS
 count form) is kept. From the command line, `../ref/tests/run_plain.py --dump PATH [--later-start S]` does the same
 for a data-lab window.
+
+## P6-S1 per DEV-56 / DEV-57 (tool 3.0, rule `dev56`)
+
+`--rule` picks the rule: `dev56` (P6-S1 in force), `legacy` (`--legacy`: the superseded DEV-49 / DEV-50 rule, kept for
+history and its tests) or `auto` (default): `dev56` whenever either run exports `dolSide` or `leadSide`, else
+`legacy`, labelled `rule_in_force: legacy` with a LEGACY note (SP-37). The report's `rule_in_force` says which ran.
+
+| Class | Rule | Gates |
+|---|---|---|
+| Marker event, state, stop, CRR′ | Struck (DEV-56): `outputs.marker/state/stop/crrP` = `{"status": "OUT OF SCOPE (DEV-56)", "pass": null}`. The fields are not read; DEV-49's attribution and DEV-50's Markers clause never reach a verdict | none (never PASS, never in `failed`) |
+| Targets, Dist | R-67 / R-68 unchanged (DEV-50, DEV-52) | tail, 2·H, cap (targets) |
+| R-119 (beside R-68) | Every R-68 tolerance τ also read as max(τ, E), q = 1e-10: unit identity max(1e-9·U, q); seed law and n* max(1e-9·U_F,j, 2q); X identity max(1e-9·max(1, X), q + q·(1 + X)/U). `rule.r119` per Dist series: the floored n*, attributed / unattributed counts, `pass`, `differs_from_frozen`, and `floor_binds` (per form the compared bars with E > τ, their count and first j, and the first 50 j of the union) | reported only; the frozen verdict stands |
+| "DOL side −1/0/+1 [K2·L4]" (`dolSide`) | A disagreement on j is attributed only as carried hold state: (i) the latest bar i ≤ j where either side's target (`tgtUp`, `tgtDn`: price or presence) differs is attributed by W, P, U or S (every differing side); (ii) `leadSide` agrees on (i, j]; (iii) R-19's hold replayed from i (the run's own DOL side and, where exported, `czCh` / `czChSide` on i; its own `leadSide` and target presence; non-engine bars carry) reproduces both runs' DOL side on (i, j]. Cause `<root>:hold@<j of i>`, root W when every differing side on i is W. No target difference at or before j: unattributed. `rule.lead_diff_equal_targets` lists every bar where the targets agree and `leadSide` differs, with both runs' `leadSide`, atr14, dUp / dDn and pUp / pDn (DEV-57) | tail (≥ 98%, every disagreement), 2·H on the unattributed, cap (non-W ≤ 2% of compared bars j ≥ 13) only with `--whole-file` / `--file-rows`; else `cap_status` NOT APPLICABLE, reported with the break-evens, verdict at best INCOMPLETE (DEV-55) |
+| M20 (`rangeQ10`, `rangeQ90`, `covHat`; probe `coneStatus`, `q10H`, `q50H`, `q90H`, `mHg`, `emH`, `nH0..2`, `covN`, `covIn`, `covBelow`, `covAbove`, `fqs` where both runs export them; `--m20-fields` adds more, e.g. a probe band) | Tail-only. Binds only when the later run's `nH0..nH2` are all ≥ W_g = 33·H at the first tail bar j0 and have been since a bar f with j0 − f ≥ N_cov·S + H (S = max(1, round(H/12)) with Pine's round, N_cov = ⌈25·H/S⌉; `--m20-S` overrides S). Else `m20.status` = "PASS (M20 NOT RUN)" with `agree_pct_min` and `last_differing_j` | binding pair: every field ≥ 98% over the tail. `aggregate`: the clause passes only if every binding pair passes and ≥ 1 pair binds per `--sut` |
+| Vol percentile (`volPct`), Hys-B (`vState`, where exported) | Tail-only (DEV-47) | ≥ 98% over the tail |
+| Draw Score, K4, ETA50 | Unchanged (DEV-48, DEV-53…DEV-55, R-94) | as before |
+
+Verdict: FAIL if any gated class fails; else INCOMPLETE if a precondition, the K4 identity or the DOL side cap is not
+met; else "PASS (M20 NOT RUN)" (exit 4) if only the M20 binding is missing; else PASS. The `incomplete` list names
+each item ("M20 NOT RUN (...)", "DOL side cap NOT APPLICABLE (...)"). Required fields: the target fields, `tgtUp`,
+`tgtDn`, `dolSide`, `volPct`, `rangeQ10`, `rangeQ90`, `covHat`; without `leadSide` in both runs no DOL side
+disagreement is attributed (noted). Title map (built in; `--title-map` adds SUT-P probe titles): "DOL side −1/0/+1
+[K2·L4]" → `dolSide` (SUT-R's pre-G4 record name `classicSide` is read as `dolSide`), "_p leadSide", "_p czCh",
+"_p czChSide", "_p pUp" / "_p pDn" → `pPriorUp` / `pPriorDn`, "Range q10 at H [L2]", "Range q90 at H [L2]", "Range
+coverage [R]", "_p q10H", "_p q50H", "_p q90H", "_p EM_H" → `emH`, "_p M_Hg" → `mHg`, "_p nH g0..2" → `nH0..2`,
+"_p covN", "_p covIn", "_p covBelow", "_p covAbove", "_p FQS" → `fqs`.
+
+PC-CZ1 with `--clean`: the control is detected when its verdict fails (the DOL side clause), as for the other
+controls; `control_outcome` adds the new unattributed target bars as before.
+
+| # | Reading where the DEV-56 / DEV-57 text is silent |
+|---|---|
+| SP-35 | R-19 hold step: a leading side without a T counts as no leading side; a bar whose leading side is the shown side, or none, ends a challenge ("2 consecutive engine bars"); with no leading side and nothing (or no T) shown, nothing is shown. The replay starts from the run's exported state on i (count 0 when `czCh` is not exported, side = its `leadSide` on i when only `czChSide` is missing). Any mismatch leaves the bar unattributed (fail-closed) |
+| SP-36 | M20 "has had it full for n bars" at j0 = j0 − f ≥ n, f the first bar of the run of full-ring bars ending at j0 (the stricter of the two counts; it binds one bar later than the inclusive count). The binding reads only the ring sizes; `covN` on j0 is reported |
+| SP-37 | `auto` grades a pair that exports neither `dolSide` nor `leadSide` by the legacy rule (the 162 pre-DEV-56 tests call the default). Such a report says `rule_in_force: legacy` and is not a P6-S1 verdict. A post-S16 SUT-P export has the DOL side plot and no struck plots, and post-G4 SUT-R exports `dolSide`, so neither reaches the legacy path |
+
+**R-119 note (for the architect).** On a file where the seed floor binds (U_F < 0.2 price units), the floored n*
+(|D_j| ≤ 2q) comes before the frozen one, while X still differs there by X·|D_j|/U > 1e-9·X. "From n* on, X is
+strict", so the floored reading leaves the X differences on [n*_floored, n*_frozen) unattributed: it tightens, not
+loosens, that clause (fail-closed; `test_floor_reported_beside_the_frozen_reading` shows it at U = 0.01). The tool
+reports it as the ruling reads; the frozen verdict is unaffected.
+
+**Smoke (2026-12-18, plumbing only).** One SUT-R NQ 1h run of 1,600 bars (FAST, `run_plain.py --dump`) against a
+slice of itself from row 250 (not a later-start run: every field agrees by construction, so no P6-S1 statistic was
+computed and no full / later-start pair was compared). It loaded the post-G4 record names, ran the DOL side class,
+the M20 class (NOT RUN: the k = H rings hold 605 of 1,980 values), R-119 (floor binds on 0 bars), `aggregate` and
+`--legacy`, in 1.2 s. The Draw Score ring class reads C1 / C4 FAIL on such a slice (its first DS values come from
+bars the slice does not hold), as expected for a non-run.
 
 ## Inputs
 
@@ -294,5 +353,13 @@ The report is strict JSON (NaN is written as `null`). It holds:
 - **CR-2 (dumps):** done: `sutr_dump(candles=...)` and `../ref/tests/run_plain.py --dump` write the bars.
 - **CR-3 (notes):** copy SP-16 … SP-30 into `../ref/notes/start_point.md`, whose ECR-2 and target-placeholder
   entries are now done.
+- **G6 open items (DEV-56 / DEV-57):** (a) the Phase 6 SUT-P probe (`apex/validation/stress/probes/apex_probe.pine`)
+  is not written, so its titles for `leadSide`, `czCh`, the M20 counts and any band field are unknown: pass them with
+  `--title-map`; (b) the runner must map exit 4 ("PASS (M20 NOT RUN)") and the "M20 NOT RUN" / "DOL side cap NOT
+  APPLICABLE" `incomplete` items (never PASS), and pass `--whole-file` / `--file-rows` and `--sut`; (c) DEV-55's
+  NOT APPLICABLE reading of the target tail and cap on non-whole-file pairs is not applied to the target series
+  (only to the DOL side cap, as the G6 task asks); (d) `test_start_point_check.py`'s three CLI tests call the
+  default rule on pre-DEV-56 fixtures, which is why `auto` keeps the legacy fallback (SP-37): passing `--legacy`
+  there would let `auto` be removed; (e) the R-119 n* note above.
 - **CR-4 (S20 probe):** the SUT-P probe must export η*₊, η*₋, the engine flag and ETA50 per side (R-94), and the
   R-93 tuples flattened as above; without them `--ring on` and R-67's P / U clauses are an input error on SUT-P.
