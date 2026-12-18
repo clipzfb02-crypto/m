@@ -453,6 +453,11 @@ export function extractPlots(ctx, { colors = false, displayOffset = false } = {}
 
 export function summarizeDrawings(ctx, { full = false } = {}) {
   const out = {};
+  // PineTS 0.13.1 copies a table into ctx.plots.__tables__ only on table.new / delete / rollback, so cells written later
+  // (table.cell, cell_set_tooltip, clear) are missing from that copy: resync the table helper once before reading it
+  // (APEX S18: the bias table's cells and tooltips are checked by behavioural/S18.sh).
+  const th = (ctx._drawingHelpers || []).find(h => h && Array.isArray(h._tables) && typeof h.syncToPlot === 'function');
+  if (th) th.syncToPlot();
   for (const key of ['__labels__', '__lines__', '__boxes__', '__linefills__', '__polylines__', '__tables__']) {
     const p = ctx.plots?.[key];
     const last = p?.data?.length ? p.data[p.data.length - 1].value : [];

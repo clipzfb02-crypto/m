@@ -728,7 +728,6 @@ const string G_LIQ   = "Liquidity Sources"
 const string G_SHOW  = "Show"
 const string G_DOL   = "DOL Display"
 const string G_GHOST = "Ghost Trail"
-const string G_TABLE = "Bias Table"
 const string G_CONF  = "Sessions"
 const string G_EVT   = "Events"
 const string G_COL   = "Theme"
@@ -744,15 +743,15 @@ string modeIn  = input.string("BALANCED", "Operating Mode", options = ["BALANCED
 string styleIn = input.string("Day Trading", "Trading Style", options = ["Day Trading", "Scalping", "Swing", "Custom"], group = G_QUICK,
   tooltip = "Context rows of the Timeframe table (HTF structure / STF context / EXE confirmation), also the HTF and STF liquidity sources.\nDay Trading: D / 4H / 1H\nScalping: 1H / 15m / 5m\nSwing: W / D / 4H\nCustom: the Custom Timeframes rows (default 4H / 1H / 15m).\nA row at or below the chart timeframe is not used and reads N/A.", display = display.none)
 // Horizon (ARCH §17.3; RT_pine P-19): one constant options list holds E17's fitted grid. 5 and 10 take effect only in
-// the Custom style; with any other style the chart uses 20 and the bias table says why (amber note).
-// Display and Look (ARCH §13.1-§13.2, §17.5 R-106 note ①; BUILD_PLAN S17 skeletons): Clean is the default view. The
-// Detailed and Debug layers are S18's; until then they draw what Clean draws. Look: APEX (one line or box and one
-// label, the side colours of ⑩) or the Classic DOL look (the neon zone and Target label in the v2 lime / red pair; S18
-// adds the rest of the preset). Neither changes the engine.
+// the Custom style; with any other style the chart uses 20 and the DOL label says why (amber note, ARCH §17.3).
+// Display and Look (ARCH §13.1-§13.2, §17.5 R-106 note ①; BUILD_PLAN S17 skeletons, S18 renderers): Clean is the
+// default view. Look: APEX (one line or box and one label, the side colours of ⑩) or the Classic DOL look (ARCH §13.2:
+// the neon zone, glow, tether and Target label in the v2 lime / red pair, the Timeframe | Bias table and the iFVG
+// boxes; a dominant switch that greys the toggles it overrides). Neither changes the engine.
 string viewIn  = input.string("Clean", "Display", options = ["Clean", "Detailed", "Debug"], group = G_QUICK, display = display.none,
   tooltip = "Clean: the DOL target only. Detailed and Debug: more layers and diagnostics (in this build they draw the same as Clean).")
 string lookIn  = input.string("APEX", "Look", options = ["APEX", "Classic DOL look"], group = G_QUICK, display = display.none,
-  tooltip = "APEX: the target as one dashed line (a level) or one box (a zone) with one label, in the side colours.\nClassic DOL look: the target as a glowing zone with its Target label, in the Classic lime / red colours.")
+  tooltip = "APEX: the target as one dashed line (a level) or one box (a zone) with one label, in the side colours.\nClassic DOL look: the target as a glowing zone with its Target label in the Classic lime / red colours, plus the Timeframe / Bias table and the iFVG boxes (their own settings are then greyed out).")
 string hIn     = input.string("Auto", "Horizon", options = ["Auto", "20", "40", "60", "80", "100", "120", "5 (Custom style)", "10 (Custom style)"], group = G_QUICK, display = display.none,
   tooltip = "Forecast horizon in chart bars (E17's fitted grid).\nAuto: 60, or 20 on 15m-30m charts in the Day Trading style.\n5 and 10 apply only with Trading Style = Custom; otherwise the chart uses 20.\nH counts chart bars, not clock time: on a chart with missing bars (for example a thin 1m chart) H bars span more time [L1]")
 
@@ -845,14 +844,14 @@ bool   showPath  = input.bool(false, "Forward path", group = G_SHOW,
   tooltip = "The no-drift scenario line from the last confirmed bar over the horizon, always grey. A scenario, not a forecast.")
 bool   showCone  = input.bool(false, BAND_TXT + " cone", group = G_SHOW,
   tooltip = "The range that held past closes at each step of the horizon on this chart, from its own history.")
-bool   showTable = input.bool(false, "Bias table", group = G_SHOW,
-  tooltip = "Timeframe / Bias table: the confirmed swing structure of each timeframe, or its internal structure while the swing is undecided.")
+bool   showTable = input.bool(false, "Bias table", group = G_SHOW, active = lookIn != "Classic DOL look",
+  tooltip = "Timeframe / Bias table at the top right: the confirmed swing structure of each timeframe, or its internal structure while the swing is undecided. A structure state, not a forecast. Always on with the Classic DOL look.")
 bool   showPool  = input.bool(false, "Liquidity map (candidate pool)", group = G_SHOW)
 // iFVG (M07 imIfvg; ARCH §13.2, §17.5 ② "imbalance boxes"): S8 fixed v2's "Max Body Closes Inside" (2), "Max Active
 // iFVGs" (3 drawn) and "Zone Tracking Window" (500 bars) as §01 constants (DOL_V2_MIGRATION M050; ARCH §20.2 R-12).
-// S17 draws the iFVG boxes under this toggle; S18 adds the FVG and OB boxes under the same toggle.
-bool   showIFVG  = input.bool(false, "Imbalance boxes (FVG / OB / iFVG)", group = G_SHOW,
-  tooltip = "Inversion fair value gaps: a fair value gap closed through on its far side, drawn with the opposite polarity (the newest 3; overlapping ones of the same polarity merge). An iFVG is removed on a close back through it, after more than 2 closes inside it, or 500 bars after it formed.")
+// S17 draws the iFVG boxes under this toggle; the Classic DOL look forces them on (ARCH §13.2) and greys the toggle.
+bool   showIFVG  = input.bool(false, "Imbalance boxes (FVG / OB / iFVG)", group = G_SHOW, active = lookIn != "Classic DOL look",
+  tooltip = "Inversion fair value gaps: a fair value gap closed through on its far side, drawn with the opposite polarity (the newest 3; overlapping ones of the same polarity merge). An iFVG is removed on a close back through it, after more than 2 closes inside it, or 500 bars after it formed. The iFVG boxes are always on with the Classic DOL look.")
 bool   showGhost = input.bool(false, "Ghosts", group = G_SHOW,
   tooltip = "Faint dotted outline left where the shown DOL was swept or ejected (price ran too far away), so recently respected or abandoned targets stay readable without cluttering live analysis.")
 string lblPosIn  = input.string("+20 bars", "Label position", options = ["+20 bars", "Path end"], group = G_SHOW, display = display.none,
@@ -860,9 +859,6 @@ string lblPosIn  = input.string("+20 bars", "Label position", options = ["+20 ba
 int    ghostMax  = input.int(12, "Max Ghosts", minval = 1, maxval = 100, group = G_GHOST, display = display.none, active = showGhost)
 // The next-ranked targets (the top-N layer of ⑧ Detailed, S18), 0 by default
 int    secN      = input.int(0, "Secondary Targets", minval = 0, maxval = 5, group = G_DOL, display = display.none)
-
-// ── Bias table position ──────────────────────────────────────────────────────
-string tablePosIn = input.string("Top Right", "Position", options = ["Top Right", "Middle Right", "Bottom Right", "Top Left", "Bottom Left"], group = G_TABLE, display = display.none, active = showTable)
 
 // ── ④ Events (ARCH §11.3, §17.5 ④; C-25: empty by default, never pre-filled) ──────────────────────────────────
 // The variable name evText is also the offline harness's input key (run_pinets.mjs --inputs).
@@ -956,6 +952,11 @@ bool   exportS12 = input.bool(false, "Export S12 Probe Stream", group = G_TEST, 
 // #2962FF / red #FF1744 (or the custom pair); "Red (East Asian)" swaps the pair. The Classic DOL look keeps v2's neon
 // lime / red pair. colBuy / colSell are the interface names (S17 card); cAbove / cBelow are their built aliases.
 bool  classic = lookIn == "Classic DOL look"
+// The Classic DOL look is a dominant switch (ARCH §13.2 mechanism, resolved here; R-106 governs §13.2's view clause:
+// the ② bias-table toggle works in every view): the bias table and the iFVG boxes are on in Classic whatever their
+// greyed toggles say
+bool  effTable = classic or showTable
+bool  effIFVG  = classic or showIFVG
 color col1    = sideColIn == "Custom" ? uAbove : sideColIn == "Blue / Red" ? #2962FF : #00C853
 color col2    = sideColIn == "Custom" ? uBelow : #FF1744
 bool  upSwap  = upColIn == "Red (East Asian)"
@@ -2037,16 +2038,6 @@ f_levelName(int kind, int src, bool brk) =>
         => "LEVEL"
     f_isZoneKind(kind) and src == SRC_HTF ? "HTF " + base : base
 
-// Compact code for the Clean-style target label (BUFVG / BEFVG / BUOB / ...)
-f_shortName(int kind, int src, bool brk) =>
-    string base = switch kind
-        2 => "BUFVG"
-        3 => "BEFVG"
-        4 => brk ? "BUBRK" : "BUOB"
-        5 => brk ? "BEBRK" : "BEOB"
-        => f_levelName(kind, src, brk)
-    f_isZoneKind(kind) and src == SRC_HTF ? "HTF " + base : base
-
 f_tfLabel(string tf) =>
     float m = str.tonumber(tf)
     na(m) ? (tf == "1D" ? "D" : tf == "1W" ? "W" : tf == "1M" ? "M" : tf) : m >= 60 and m % 60 == 0 ? str.tostring(m / 60) + "H" : str.tostring(m) + "m"
@@ -2057,10 +2048,6 @@ f_tfLabel(string tf) =>
 // gated by its validity flag (§08; ARCH §16.1).
 f_tfSafe(simple string tf) =>
     timeframe.in_seconds() > timeframe.in_seconds(tf) ? timeframe.period : tf
-
-// Clean-style target name, shared by the chart label and the alerts: MTF pools carry their real timeframe (4H BSL, D BEFVG)
-f_tgtName(int kind, int src, bool brk) =>
-    src == 1 or src == 2 ? f_tfLabel(src == 2 ? f_tfSafe(tfH) : f_tfSafe(tfS)) + " " + f_shortName(kind, 0, brk) : f_shortName(kind, src, brk)
 
 // ── M24 message parts (BUILD_PLAN S16; ARCH §20.2 R-106 item 6, R-122, R-133, R-134, R-137) ────────────────────────────
 // <g> the side glyph; <sym> <tf> the head (tf from timeframe.multiplier: <m>s, <m/60>h when m is a multiple of 60 else
@@ -2083,14 +2070,6 @@ f_alLevel(int side, float px, string name, int formT) =>
 
 f_tfRatio(simple string tf) =>
     math.max(1.0, float(timeframe.in_seconds(tf)) / chartS)
-
-f_pos(string p) =>
-    switch p
-        "Top Left"     => position.top_left
-        "Bottom Left"  => position.bottom_left
-        "Middle Right" => position.middle_right
-        "Bottom Right" => position.bottom_right
-        => position.top_right
 
 f_biasCol(int b) =>
     b == 1 ? cIBull : b == -1 ? cIBear : cGhost
@@ -3247,7 +3226,8 @@ int   thinFlag = na(rvol) ? na : rvol <= THIN_RVOL ? 1 : 0
 [dTrkNew, dTrkH, dTrkHB, dTrkL, dTrkLB] = f_rangeTrack(f_changedT(pdT))
 [wTrkNew, wTrkH, wTrkHB, wTrkL, wTrkLB] = f_rangeTrack(f_changedT(pwT))
 
-// Chart above the EXE row with auto-fit off: the bias table's warning row (DOL_V2_MIGRATION M121). With auto-fit on
+// Chart above the EXE row with auto-fit off: the DOL label's warning line (DOL_V2_MIGRATION M121; moved out of the bias
+// table at S18, BUILD_PLAN S18). With auto-fit on
 // the ladder steps up instead, and a row at or below the chart timeframe reads N/A through q_k.
 bool tfWarn = not autoFit and chSec > timeframe.in_seconds(tfE)
 
@@ -6701,10 +6681,10 @@ if barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
 // ═══════════════════════════════════════════════════════════════════════════════
 // §14 LIVE READOUTS
 // ═══════════════════════════════════════════════════════════════════════════════
-// Delayed feed (M01; ARCH §6.3: realtime only, never a gate): a bias-table warning row, and the feed subsystem (j = 5)
-// of R-106 item 12 on the live bar. S16 built the data-quality states, dqCode and the words (§13 E9); the alert suffix
-// never reads the feed (R-123), and the chip that shows it on the live bar comes at S18; the DOL label's data-quality line reads
-// it on the live bar only (ARCH §15 rule 8). It is not read by §13 and not written to state.
+// Delayed feed (M01; ARCH §6.3: realtime only, never a gate): the feed subsystem (j = 5) of R-106 item 12 on the live
+// bar (S18 removed the bias table's feed row). S16 built the data-quality states, dqCode and the words (§13 E9); the
+// alert suffix never reads the feed (R-123); the DOL label's data-quality line (and S18b's Detailed chip) read it on the
+// live bar only (ARCH §15 rule 8). It is not read by §13 and not written to state.
 bool delayedLive = f_delayedLive()
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -6915,10 +6895,15 @@ if barstate.islast
         label.set_size(dolLb, txtSz)
         label.set_tooltip(dolLb, lTip)
 
-// ── Layers behind the ② toggles, and the Classic DOL look's zone (S18 moves it into the full preset) ─────────────────
-var array<box>   dB  = array.new<box>()
-var array<line>  dLn = array.new<line>()
-var array<label> dLb = array.new<label>()
+// ── Layers behind the ② toggles, and the Classic DOL look's zone (ARCH §13.2, §16.3) ─────────────────────────────────
+// Rebuilt on every last-bar tick. The caps follow ARCH §16.3's rows for the layers drawn here: iFVG 3 + the Classic zone
+// boxes; the pool (POOL_CAP 40 after E6's trim) + secN 5 + the Classic 6 lines; secN 5 + the Classic label.
+var array<box>   dB  = array.new<box>()     // cap 4
+var array<line>  dLn = array.new<line>()    // cap 51
+var array<label> dLb = array.new<label>()   // cap 6
+// The last confirmed bar and its close: the Classic tether's anchor, so it does not move within the forming bar
+int   xConf = barstate.isconfirmed ? bar_index : bar_index - 1
+float cConf = barstate.isconfirmed ? close : close[1]
 
 if barstate.islast
     for b in dB
@@ -6934,8 +6919,9 @@ if barstate.islast
 
     // ── inversion FVGs (M07 imIfvg; ARCH §13.2): the newest IFVG_SHOW, from the earliest merged FVG's confirmation bar
     // to the live edge; overlapping same-polarity inversions are already merged (R-12). Classic iFVGs use a teal-green
-    // distinct from the bias-table green.
-    if showIFVG and stdChart and imIfvg.size() > 0
+    // distinct from the bias-table green (bullish #00B478, border 50, fill 75; bearish #E63C3C). The Classic look forces
+    // them on (effIFVG).
+    if effIFVG and stdChart and imIfvg.size() > 0
         int nIf = imIfvg.size()
         for i = math.max(0, nIf - IFVG_SHOW) to nIf - 1
             Zone  y  = imIfvg.get(i)
@@ -6972,33 +6958,53 @@ if barstate.islast
                   style = label.style_label_left, color = color.new(cPanel, 100), textcolor = color.new(sc, 25), size = size.tiny,
                   text_font_family = font.family_monospace))
 
-    // ── the Classic DOL look's zone (v2's neon zone, kept for S18's preset; ARCH §13.2): dashed zone, glowing core line,
-    // dashed tether into a Target label in the v2 lime / red pair. Its tooltip is the APEX target tooltip (dolTip), and
-    // line 2 is R-146's Classic wording with the Draw Score of dolLv.
+    // ── the Classic DOL look (ARCH §13.2 on the shown DOL; R-106 item 7 removes the scenario branch; R-142-R-147, R-108,
+    // R-111; BUILD_PLAN S18a). It replaces the APEX target line / box (apexOn needs not classic) and draws, on R-142's
+    // dolLv: ONE zone box from the printing candle to x0 + 20 (dashed border at 75, fill 92, #39FF14 above / #FF1744
+    // below), the glow (four co-linear lines at widths 10 / 7 / 4 / 2 and transparency 90 / 80 / 60 / 30 in the side
+    // colour) with a white core of width 1 at transparency 10, the dashed tether from the last confirmed close (side
+    // colour at 30) and the label: "Target: <name>" (R-122's f_levelName, the Clean name), R-146's Classic line 2, line 3
+    // (R-146, K4 only), R-147's outcome line, the 7a tag, "not a trade signal" (R-108). Its tooltip is the target tooltip
+    // with R-145's sentence while the bias table is on and >= 2 of its 3 rows name the side opposite the target. Light
+    // chart backgrounds: darker ink and a solid core (v2 lightBg). On a non-standard chart only R-111's notice shows
+    // (the APEX renderer above writes it), so nothing here is drawn. 1 box + 6 lines + 1 label (ARCH §16.3).
     if classic and showDOL and stdChart and not na(dolLv)
         color  c    = dolLv.side == 1 ? cAbove : cBelow
         int    aX   = f_x(dolLv.anchorBar)
         int    dsS  = m17.dsDol
-        string tip  = f_dolTip(dolLv, f_line3(dolLv))
+        string l3   = f_line3(dolLv)
+        string outL = f_outLine()
+        string tip  = f_dolTip(dolLv, l3)
+        // R-145: the bias table (on in Classic) names the side opposite the target on >= 2 of its 3 valid rows
+        int nOpp = 0
+        for k = 0 to 2
+            int  q = k == 0 ? qH : k == 1 ? qS : qE
+            int  b = k == 0 ? sH : k == 1 ? sS : sE
+            bool o = k == 0 ? okH : k == 1 ? okS : okE
+            nOpp += o and q != 0 and b == -dolLv.side ? 1 : 0
+        if effTable and nOpp >= 2
+            tip += "\nThe bias table shows past structure, not a forecast. In our tests, higher-timeframe agreement did not reliably change which level price reached, and not every chart and timeframe mix was tested [L4]."
         // light backgrounds: lime / white on white vanish, so stroke with a darker ink and a solid core
         color inkC  = lightBg ? color.from_gradient(0.35, 0.0, 1.0, c, #000000) : c
-        color coreC = lightBg ? inkC : color.new(color.white, 15)
+        color coreC = lightBg ? inkC : color.new(color.white, 10)
         dB.push(box.new(aX, dolLv.top, xR, dolLv.bottom, border_color = color.new(inkC, 75), border_width = 1,
           border_style = line.style_dashed, bgcolor = color.new(inkC, 92)))
-        // five-layer glow with a white-hot filament core
+        // four glow layers and the white core
         dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = color.new(inkC, 90), width = 10))
         dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = color.new(inkC, 80), width = 7))
         dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = color.new(inkC, 60), width = 4))
         dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = color.new(inkC, 30), width = 2))
         dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = coreC, width = 1))
-        dLn.push(line.new(bar_index, close, xR, dolLv.price, color = color.new(inkC, 30), style = line.style_dashed, width = 1))
-        // MTF pools carry their real timeframe (4H BSL, D BEFVG) instead of STF / HTF
-        string tNm = f_tgtName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER))
-        // line 2: R-146's Classic wording, "—" below 100 ring values. State 7a (opt-in, OFF): an unconfirmed trade-through
-        // of the target on the forming bar shows the "live · provisional" tag only
-        string tTx  = "Target: " + tNm + "\n" + (sweepLive ? "Traded through · live · provisional" : na(dsS) ? "Draw Score — (rank warms up)" : "Draw Score " + str.tostring(dsS) + "/100 (nearness, not a chance) [" + f_tag(2, LV4) + "]")
-        dLb.push(label.new(xR, dolLv.price, tTx,  // apex-ignore: L-TAG text built above with f_tag on its Draw Score number
-          style = label.style_label_left, color = cLblBg, textcolor = c, size = txtSz, textalign = text.align_center, tooltip = tip))
+        // the tether from the last confirmed bar's close (not the forming bar's: it does not move within a bar)
+        dLn.push(line.new(f_x(xConf), cConf, xR, dolLv.price, color = color.new(inkC, 30), style = line.style_dashed, width = 1))
+        // line 2: R-146's Classic wording, "—" below 100 ring values. State 7a (opt-in, OFF): the "live · provisional" tag
+        string tTx  = "Target: " + f_lvName(dolLv) + "\n" + (na(dsS) ? "Draw Score — (rank warms up)" : "Draw Score " + str.tostring(dsS) + "/100 (nearness, not a chance) [" + f_tag(2, LV4) + "]")
+        tTx += l3 == "" ? "" : "\n" + l3
+        tTx += outL == "" ? "" : "\n" + outL
+        tTx += sweepLive ? "\nTraded through · live · provisional" : ""
+        tTx += "\nnot a trade signal"
+        dLb.push(label.new(xR, dolLv.price, tTx,  // apex-ignore: L-TAG text built above with f_tag on its Draw Score number and tagged line 3 / outcome texts
+          style = label.style_label_left, color = cLblBg, textcolor = c, size = txtSz, textalign = text.align_left, tooltip = tip))
 
 // ── M20 path and cone (ARCH §4.3 V1, §9.1-§9.2, §13.5, §16.3; R-90, R-91; R-106 item 5): two polylines in
 // xloc.bar_index, anchored at the last engine bar x0 (R-91), each behind its ② toggle (both OFF). The path is the
@@ -7073,59 +7079,45 @@ if barstate.islast
 // ═══════════════════════════════════════════════════════════════════════════════
 // §16 VISUALS · bias table
 // ═══════════════════════════════════════════════════════════════════════════════
-// 2 columns x 9 rows: header, three timeframes, the chart-TF warning, the delayed-feed warning, the Horizon note, the
-// cone-cap note and the target row
-var table dash = showTable and stdChart ? table.new(f_pos(tablePosIn), 2, 9, bgcolor = cTblBg, frame_color = cTblFrm, frame_width = 1, border_color = cTblGrd, border_width = 1) : na
+// The "Timeframe | Bias" table (ARCH §13.2, §13.4; BUILD_PLAN S18a): at position.top_right, always there (§13.4 fixes
+// every table's position: no two tables share one), while effTable (the ② toggle in any view, or the Classic look).
+// 2 columns x 4 rows: the header and the Trading Style's three rows after auto-fit (HTF structure / STF context / EXE
+// confirmation: D / 4H / 1H in Day Trading). The warnings it carried in S17 moved out: the chart-TF and Horizon notes
+// sit in the DOL label (and in S18b's Detailed info table), the delayed feed in the label's data-quality line, the
+// cone-cap note in the cone's end-label tooltip, and "no target" in the grey no-target label. It is drawn on a
+// non-standard chart too, where R-111's notice replaces its DOL content (the other side's target in the header tooltip).
+// Created once on the first bar while effTable (an input, constant per run), so the default chart has no table object.
+// Not "var dash = effTable ? table.new(...) : na": PineTS re-evaluates that initialiser on every bar (STEP_LOG S18).
+var table dash = na
+if effTable and na(dash)
+    dash := table.new(position.top_right, 2, 4, bgcolor = cTblBg, frame_color = cTblFrm, frame_width = 1, border_color = cTblGrd, border_width = 1)
 
 // Timeframe | Bias: the row states s_k (swing state, internal state while the swing is undecided) of the last
 // completed bar of each row's timeframe before the current one (§08; no fresh read, DOL_V2_MIGRATION M110, AI-2).
-// A row with q_k = 0 reads N/A (FEATURE_REGISTRY HTF-01).
-if showTable and stdChart and barstate.islast
-    table.clear(dash, 0, 0, 1, 8)
+// A row with q_k = 0 reads N/A (FEATURE_REGISTRY HTF-01). Each value's tooltip is ARCH §13.2's sentence; the "Bias"
+// header's tooltip names the other side's target, which the single Classic zone does not draw (ARCH §13.2).
+if effTable and barstate.islast
+    table.clear(dash, 0, 0, 1, 3)
+    Liq    oT  = na(dolLv) ? na : dolLv.side == 1 ? bestDn : bestUp
+    string hTp = not stdChart ? "● non-standard chart: DOL off; use standard candles or bars [L1]" : na(dolLv) ? "No DOL target within 6 ATR [L2]" :
+      "DOL target: " + (dolLv.side == 1 ? "▲ " : "▼ ") + f_lvName(dolLv) + " [L1]\nOther side: " + (na(oT) ? "no target within 6 ATR [L2]" : (oT.side == 1 ? "▲ " : "▼ ") + f_lvName(oT) + " " + f_fmtNum(oT.dAtr, "0.0", "ATR") + " away [L2]")
     f_cellC(dash, 0, 0, "Timeframe", cHdrTx, cHdrBg)
     f_cellC(dash, 1, 0, "Bias", cHdrTx, cHdrBg)
+    table.cell_set_tooltip(dash, 1, 0, hTp)
     for k = 0 to 2
         int    q   = k == 0 ? qH : k == 1 ? qS : qE
         int    b   = k == 0 ? sH : k == 1 ? sS : sE
         bool   ok  = k == 0 ? okH : k == 1 ? okS : okE
         string lbl = f_tfLabel(k == 0 ? tfH : k == 1 ? tfS : tfE)
+        string stT = q == 0 ? "N/A" : b == 1 ? "BULLISH" : b == -1 ? "BEARISH" : "NEUTRAL"
         f_cellC(dash, 0, k + 1, lbl, q == 0 ? cGhost : cText, na)
-        f_cellC(dash, 1, k + 1, q == 0 ? "N/A" : b == 1 ? "BULLISH" : b == -1 ? "BEARISH" : "NEUTRAL", q == 0 ? cGhost : f_biasCol(b), na)
-        string tip = "Structure state as of the last completed " + lbl + " bar before the current one (swing; internal while the swing is undecided). A state, not a forecast [L4]"
+        f_cellC(dash, 1, k + 1, stT, q == 0 ? cGhost : f_biasCol(b), na)
+        string tip = "Confirmed swing structure on " + lbl + " as of the last completed " + lbl + " bar before the current one: " + stT + ". Structure state, not a forecast. Structure states showed no directional skill in testing (E7) [L4]."
         if not ok
             tip := "N/A: " + lbl + " is at or below the chart timeframe, so this row is not used [L4]"
         else if q == 0
             tip := "N/A: no " + lbl + " pivot pair yet (warming up), or the " + lbl + " data is missing or older than one " + lbl + " bar [L4]"
         table.cell_set_tooltip(dash, 1, k + 1, tip)
-    int fRow = 4
-    if tfWarn
-        f_cellC(dash, 0, fRow, "⚠ CHART TF", cIBear, na)
-        f_cellC(dash, 1, fRow, "> EXEC TF", cIBear, na)
-        fRow += 1
-    if delayedLive
-        // the detector cannot tell a delayed feed from a market with no recent trade (FEATURE_REGISTRY RI-3)
-        f_cellC(dash, 0, fRow, "⚠ FEED", cIBear, na)
-        f_cellC(dash, 1, fRow, "DELAYED / NO TRADE", cIBear, na)
-        fRow += 1
-    // the amber note of ARCH §17.3: Horizon 5 or 10 outside the Custom style falls back to 20 bars
-    if hFell
-        f_cellC(dash, 0, fRow, "⚠ HORIZON", cAmber, na)
-        f_cellC(dash, 1, fRow, "20 BARS", cAmber, na)
-        table.cell_set_tooltip(dash, 1, fRow, "Horizon " + hIn + " applies only with Trading Style = Custom, so this chart uses 20 bars [L1]")
-        fRow += 1
-    // the amber "outside the evidence" note of a cone cap (ARCH §6.3, §17.3; STEP_LOG S10 D4): the range stays
-    // PROVISIONAL on this timeframe and horizon whatever its n_eff. The why follows each cap's evidence (FORECAST §3.6
-    // cap rows; ARCH §9.2): on 15m the band missed both ways by volatility tercile (low 0.89-0.90, high 0.73-0.77,
-    // one 15m dataset, 30m extrapolated); on CME 5m-1h it held fewer closes (as low as 0.69) (S11 review).
-    if coneCap != CAP_NONE
-        f_cellC(dash, 0, fRow, "⚠ RANGE", cAmber, na)
-        f_cellC(dash, 1, fRow, "PROVISIONAL", cAmber, na)
-        table.cell_set_tooltip(dash, 1, fRow, f_coneText(coneCap == CAP_15_30 ? 2 : 3, na, na) + ": out of sample, the " + BAND_TXT + (coneCap == CAP_15_30 ? " held too many closes in calm stretches and too few in volatile ones at this timeframe and horizon (E17: one market tested at 15m; 30m extrapolated)" : " held fewer closes than its name on some CME index and energy markets at this timeframe and horizon (E17)") + ", so the cone stays provisional at any history length and claims no expected coverage [L2]")
-        fRow += 1
-    // no zone on the chart: say why instead of leaving an empty chart
-    if showDOL and na(dolLv)
-        f_cellC(dash, 0, fRow, "Target", cGhost, na)
-        f_cellC(dash, 1, fRow, "NONE", cGhost, na)
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §17 DEBUG AND DATA WINDOW
