@@ -1,0 +1,167 @@
+//@version=6
+// APEX research prototype P2: rolling out-of-sample residual quantile buffer (E1 band design U3 / U0).
+// RESEARCH ONLY, not production code. The definitions are pre-registered in
+// apex/validation/python/experiments/E14_pine_prototypes/PREREG.md (P2 and Addendum A).
+//
+// For each horizon h (3 inputs), the forecast made at bar s is zero drift, f = close[s]. When bar s+h closes, the realised
+// error z = (close - close[h]) / ATR14[h] is pushed into a bounded buffer. The buffer is chosen by the volatility tercile of
+// the ORIGIN bar s (U3), or there is one pooled buffer (U0).
+//   - Pending store: none needed. Pine's own history buffer holds close[h], ATR14[h] and the origin tercile g[h], so the
+//     "forecast made at bar t for horizon h" is read back exactly h bars later. This is O(1) per bar, needs no queue, and
+//     h <= 500 stays inside the 5,000-bar history limit.
+//   - Each buffer is a chronological ring (capacity W = c x h) plus an ascending sorted mirror. Insert and evict use a
+//     binary search (O(log W) search plus a native O(W) shift), and a quantile is then O(1).
+//   - The quantile uses the Hazen position k = p*n/100 - 0.5 with linear interpolation, the rule PineTS implements for
+//     array.percentile_linear_interpolation and documents as TradingView's. That rule is UNVERIFIED on TradingView, so the
+//     explicit formula below does not depend on it. "Verify builtin" compares the two on every bar.
+//   - Out of sample by construction: the band in force at bar s uses only errors realised at bars <= s. The coverage
+//     self-check scores each realised z against the q10/q90 that were plotted at its origin bar.
+//   - n_eff = n / h (overlapping errors). Gate: 0 = no band (n_eff < 10), 1 = provisional (10..25), 2 = normal (>= 25) (E1 §11.5).
+indicator("APEX proto P2 · OOS residual quantiles", "P2 quantiles", overlay = false)
+
+// ----------------------------------------------------------------------------------------------------- inputs
+int    h1In   = input.int(10, "Horizon 1 (bars)", minval = 1, maxval = 500)
+int    h2In   = input.int(30, "Horizon 2 (bars)", minval = 1, maxval = 500)
+int    h3In   = input.int(60, "Horizon 3 (bars)", minval = 1, maxval = 500)
+int    cIn    = input.int(33, "Window factor c (W = c x h per buffer)", minval = 5, maxval = 50)
+string condIn = input.string("Volatility tercile (U3)", "Conditioning", options = ["Volatility tercile (U3)", "Pooled (U0)"])
+bool   verIn  = input.bool(false, "Verify against array.percentile_linear_interpolation (slow)")
+
+const int PR_LEN  = 500
+const int ATR_LEN = 14
+
+// ----------------------------------------------------------------------------------------------------- buffer type
+type QBuf
+    array<float> ring
+    array<float> sorted
+    int          head = 0
+    int          cap  = 1
+
+// Lower bound: the first index i with a.get(i) >= v (a.size() if none). Written out so it does not depend on the
+// found/not-found conventions of array.binary_search_leftmost.
+f_lowerBound(array<float> a, float v) =>
+    int lo = 0
+    int hi = a.size()
+    while lo < hi
+        int mid = math.floor((lo + hi) / 2)
+        if a.get(mid) < v
+            lo := mid + 1
+        else
+            hi := mid
+    lo
+
+// Add one value. When the ring is full, the oldest value is overwritten and removed from the sorted mirror.
+method add(QBuf b, float v) =>
+    if b.ring.size() < b.cap
+        b.ring.push(v)
+    else
+        float old = b.ring.get(b.head)
+        b.ring.set(b.head, v)
+        b.head := (b.head + 1) % b.cap
+        b.sorted.remove(f_lowerBound(b.sorted, old))
+    b.sorted.insert(f_lowerBound(b.sorted, v), v)
+
+// Hazen-position quantile (percent p in [0, 100]) from the sorted mirror: O(1).
+method quant(QBuf b, float p) =>
+    int   n = b.sorted.size()
+    float r = na
+    if n > 0
+        float k = p * n / 100.0 - 0.5
+        if k <= 0
+            r := b.sorted.get(0)
+        else if k >= n - 1
+            r := b.sorted.get(n - 1)
+        else
+            int   i = math.floor(k)
+            float f = k - i
+            r := f == 0 ? b.sorted.get(i) : b.sorted.get(i) * (1.0 - f) + b.sorted.get(i + 1) * f
+    r
+
+// ----------------------------------------------------------------------------------------------------- state
+float atr14  = ta.atr(ATR_LEN)
+float prRaw  = ta.percentrank(atr14 / close, PR_LEN)
+float pr     = bar_index >= PR_LEN + ATR_LEN - 1 ? prRaw : na      // Addendum A: valid only once the window is free of na
+bool  pooled = condIn == "Pooled (U0)"
+int   g      = pooled ? 0 : na(pr) ? na : pr < 100.0 / 3 ? 0 : pr < 200.0 / 3 ? 1 : 2
+
+var array<QBuf> bufs = array.new<QBuf>()
+if barstate.isfirst
+    for hi = 0 to 2
+        int hh = hi == 0 ? h1In : hi == 1 ? h2In : h3In
+        for gg = 0 to 2
+            bufs.push(QBuf.new(array.new<float>(), array.new<float>(), 0, cIn * hh))
+
+// One horizon. Each call site keeps its own history of q10/q90/gate, so q10[h] is the band that was plotted at the origin bar.
+f_horizon(int hi, int h) =>
+    var float q10    = na
+    var float q50    = na
+    var float q90    = na
+    var int   n      = 0
+    var int   gate   = 0
+    var int   inside = 0
+    var int   total  = 0
+    var float dmax   = na
+    float q10o  = q10[h]
+    float q90o  = q90[h]
+    int   gateo = gate[h]
+    float aO    = atr14[h]
+    float z     = na(aO) or aO <= 0 ? na : (close - close[h]) / aO
+    int   gO    = g[h]
+    if barstate.isconfirmed
+        if not na(z) and not na(gO)
+            // 1) coverage check against the band that was in force at the origin bar
+            if gateo >= 1 and not na(q10o) and not na(q90o)
+                total  += 1
+                inside += (z >= q10o and z <= q90o) ? 1 : 0
+            // 2) realise the error into the origin tercile's buffer
+            bufs.get(hi * 3 + gO).add(z)
+        // 3) the band for a forecast made now, from the current tercile's buffer
+        if na(g)
+            q10  := na
+            q50  := na
+            q90  := na
+            n    := 0
+            gate := 0
+        else
+            QBuf b = bufs.get(hi * 3 + g)
+            n    := b.sorted.size()
+            q10  := b.quant(10)
+            q50  := b.quant(50)
+            q90  := b.quant(90)
+            float ne = n / h
+            gate := ne >= 25 ? 2 : ne >= 10 ? 1 : 0
+            if verIn and n > 0
+                dmax := math.max(math.abs(b.ring.percentile_linear_interpolation(10) - q10), math.abs(b.ring.percentile_linear_interpolation(50) - q50), math.abs(b.ring.percentile_linear_interpolation(90) - q90))
+    [q10, q50, q90, n, gate, inside, total, dmax]
+
+[a10, a50, a90, an, ag, ain, atot, ad] = f_horizon(0, h1In)
+[b10, b50, b90, bn, bg, bin, btot, bd] = f_horizon(1, h2In)
+[c10, c50, c90, cn, cg, cin, ctot, cd] = f_horizon(2, h3In)
+
+// ----------------------------------------------------------------------------------------------------- output
+// Visible: the horizon-3 band in z units (q10/q90). Everything else is in the Data Window only.
+plot(c10, "h3 q10", color = color.new(color.teal, 0))
+plot(c90, "h3 q90", color = color.new(color.teal, 0))
+plot(c50, "h3 q50", color = color.new(color.gray, 40), display = display.data_window)
+plot(g,   "tercile", display = display.data_window)
+plot(a10, "h1 q10", display = display.data_window)
+plot(a50, "h1 q50", display = display.data_window)
+plot(a90, "h1 q90", display = display.data_window)
+plot(an,  "h1 n",   display = display.data_window)
+plot(ag,  "h1 gate", display = display.data_window)
+plot(ain, "h1 inside", display = display.data_window)
+plot(atot, "h1 total", display = display.data_window)
+plot(ad,  "h1 builtin diff", display = display.data_window)
+plot(b10, "h2 q10", display = display.data_window)
+plot(b50, "h2 q50", display = display.data_window)
+plot(b90, "h2 q90", display = display.data_window)
+plot(bn,  "h2 n",   display = display.data_window)
+plot(bg,  "h2 gate", display = display.data_window)
+plot(bin, "h2 inside", display = display.data_window)
+plot(btot, "h2 total", display = display.data_window)
+plot(bd,  "h2 builtin diff", display = display.data_window)
+plot(cn,  "h3 n",   display = display.data_window)
+plot(cg,  "h3 gate", display = display.data_window)
+plot(cin, "h3 inside", display = display.data_window)
+plot(ctot, "h3 total", display = display.data_window)
+plot(cd,  "h3 builtin diff", display = display.data_window)

@@ -1,0 +1,216 @@
+# Pine Script v6 documentation mirrors: the snapshot the KB cites (CR-7 / X14, written 2026-12-17).
+# Format: MIRROR  GIT-BLOB-SHA1  PATH  [note]. Check a copy with pine_docs_mirror_check.py (same folder).
+#
+# J = github.com/jabez4jc/pinescriptv6 at commit 9f3fc6065b737a90da7ecb63b0653af91aa15988 (2026-11-10), 134 files.
+#     The public repository was re-created as one commit, 3998987812424737e0733df8effc7299acde2f06 (2026-12-10),
+#     and 9f3fc60 is no longer fetchable. Against that public HEAD (checked 2026-12-17): 118 files identical,
+#     16 different (marked below), 1 added (LICENSE, MIT). Every `path:line` citation into the 16 that a KB-wide
+#     search found (2026-12-17) still points at the same text at the same line numbers, except:
+#       writing_scripts/limitations.md:348 (the only changed line): the snapshot says "up to 1,000 variables in
+#         each of its scopes"; the public HEAD says "up to 1,200 variables in each scope". Cited by agent 09 for
+#         the compiled-size limits (limitations.md:348, :348-350, :314-354).
+#       concepts/repainting.md:15 (the only changed line; a wording edit inside the range 5-27 that agent 09 cites).
+#       release_notes.md: 12 lines (a "November 2026" entry on aggressor_side) inserted after line 8, so the
+#         lines 127-129 that agent 09 cites for the `once` structure are lines 139-141 at the public HEAD.
+#       reference/core.md: 10 lines (aggressor_side) inserted after line 6, so the range 248-313 that agent 09
+#         cites is 258-323 at the public HEAD.
+# M = github.com/mmmy/pine-script-doc-v6 at commit 57c7376cdf6dfcb691a7e233caf20acdf9fb2e23 (2025-10-16), 62 files.
+#     Still the public HEAD on 2026-12-17 (git ls-remote), so a clone at that commit regenerates it exactly.
+#
+# The mirror text is TradingView's documentation and is not copied into this repository.
+J  11a231985ac90960eb1f9cc20d99326bad71fec6  .claude-plugin/marketplace.json
+J  b9f8e2ec85cd1feccd245f408c1b8628b9ca8d43  .claude-plugin/plugin.json  [differs at public HEAD 3998987]
+J  cbe4225442d3929933e322b65b361b09ddcea096  .github/workflows/test.yml
+J  2752eb92e5922f0f1d60494d1793a54775e0d830  .gitignore
+J  29db697df0017a4f579392259f0df2dcf48b4e67  LLM_MANIFEST.md  [differs at public HEAD 3998987]
+J  1e6d60b6b8a7e491cbcbb91408f1bc9d4a53ff6a  README.md  [differs at public HEAD 3998987]
+J  b8460bc5dacc8d8f1cb2c7f7d0b2e02a619f61a2  agents/pinescript-developer.md
+J  71aad43b770a759acb1f221c77dc238c5a487bda  bin/cli.mjs
+J  24a3de5d52e91f00d40a17abc833c99e44f2c563  concepts/alerts.md  [differs at public HEAD 3998987]
+J  616f3f834a8fbc54cb4d41284fc8bc728ed42d42  concepts/bar_states.md
+J  2dca01d6a5725d1acf90f96d2fdefbe6b52090a0  concepts/chart_information.md
+J  0925e020675262ff250b45a754285e5e471c34e9  concepts/common_errors.md
+J  8df77008d89d5759b8be82a4224962b866596565  concepts/inputs.md
+J  c42d63468526efeb04269befe95c53f231c84d59  concepts/libraries.md
+J  6c207eaabe7160cd3e7388cb3f459e835d52f739  concepts/non_standard_charts_data.md  [differs at public HEAD 3998987]
+J  1a018f5704fcbbb6ccbf401970d9c5cdb58ce7e5  concepts/other_timeframes_and_data.md
+J  9f3cfcb29517ab3a3077a9e5f0ab3bc19c8972c4  concepts/repainting.md  [differs at public HEAD 3998987]
+J  a6e196fbdf89577c1cc057fc475188399717fb58  concepts/sessions.md
+J  bc8bae2b8c9b01d46df130434379c9de962560bb  concepts/strategies.md  [differs at public HEAD 3998987]
+J  8dc977bc47aad6b11dcfba4d290d0e86f1f22a28  concepts/strings.md
+J  edadd8d5fef67eabd938c605ed0887ec327f8328  concepts/time.md
+J  852708f2f32df36c5a7c09260709fd627a98a945  concepts/timeframes.md
+J  cf75b0f3d8704c767430e6b7959945b2e0f29c75  errors/CE10101.md
+J  d606e9d99b2a5a4b16c7bff19c76eea2f98d211f  errors/CE10117.md
+J  7debe611f9859274cbe7ca862fe3cf9fbc72dc91  errors/CW10003.md
+J  59d027aba7372e294d2c80e6b9330c56d567d5f8  errors/CW10026.md
+J  e24366d5e6ee03fdb20358cbf5fc17cad090a6e3  errors/RE10139.md
+J  c701d07aff16bddb5d7929963fc46f16e1515582  errors/RE10143.md
+J  8d2ad7c97701aad51fbeb6f62df63efef45272cc  errors/overview.md
+J  17166eb1b3c9662f0483c5dbfd96dd1fb59ecfc4  faq/alerts.md  [differs at public HEAD 3998987]
+J  0fbb2fd2df34f57301dabede225aed9bb8f45707  faq/data_structures.md
+J  d5838e1651d703bd1005ea71e6a4193a5e5ce9ad  faq/functions.md
+J  f12e240c9350be4764110631c7a59cddda2914c3  faq/general.md
+J  6e02fb1e89fe8cc8bf35234dd5c4ac334e8b2790  faq/indicators.md
+J  b38d7283884d954d0e465892f9860b0021b65064  faq/other_data_and_timeframes.md
+J  bb778e98db14dcfa62d68f767e75e24baf1af787  faq/programming.md
+J  0e660d10aab76c22f184d1d027a0f463964fb1c0  faq/strategies.md  [differs at public HEAD 3998987]
+J  683195569430e09cd389b13a58693bb9e2b47bf8  faq/strings_and_formatting.md
+J  c409cf5fa44373b3c3094187308f08d61450d129  faq/techniques.md
+J  b098a0ddbe9b34ad839604d65326f4fd28520f2e  faq/times_dates_and_sessions.md
+J  60c6ed10911b06f01c6c9a82d1a3373aae299a2d  faq/variables_and_operators.md
+J  fc77c8457b8d24bda397c5216b716a55b55abea2  faq/visuals.md
+J  557bc2ae40dec21d93eb77383ab7223fd890cea6  hooks/hooks.json
+J  624ec58995862a474a757d6d98dcda6f16920fd6  hooks/session-start.md
+J  b8ffe34d4d272ddcd31eeaf0d16dc4a8279e50d8  language/arrays.md
+J  fb811a6d886c5ecc98d0fb4e4f598ce6147b2a7c  language/built_ins.md
+J  54c212ffe8c279f2782373f3e601c77dfa003927  language/conditional_structures.md
+J  7d300c3a9a1b1354c99ba1e4333e186b34a775d2  language/declaration_statements.md
+J  60fd1827db7b202811be8bb01d961adeb324498a  language/enums.md
+J  10c5deeb4e598f7badff52cced81f6eb6e80746b  language/execution_model.md
+J  e5707e481f06fd1df241d8ed42c0da4694520c6b  language/identifiers.md
+J  c219e7f65e42e1c033e0a93372755ba2b086186c  language/loops.md
+J  4581fe4df1ff64b73a060890768fa1dc0fb5a0cb  language/maps.md
+J  94a3f9c865d366bc584612e5bb06910292d6b65a  language/matrices.md
+J  eb0a91261b5ce43f426759a92f6268376a4f3419  language/methods.md
+J  21346f99a13b25b1bdf85d04c5f6962d2a101820  language/objects.md
+J  1ff6da29101de3db4955a2d1a9d614be3a11336f  language/operators.md
+J  3ab20559534b77d14b9e5d55dad85f05a374f5d3  language/script_structure.md
+J  4893cc212aa1bb994507a17c96799209041387f7  language/type_system.md
+J  f98d8e1e3edcd6cb2c954da4088e2fc1b110d367  language/user_defined_functions.md
+J  725a4e5637c18cdae21a31ff9ab35411d88f06c8  language/variable_declarations.md
+J  c99ca9b640e8ecf4c1b70bf61037b2223fcf6ffa  migration_guides/overview.md
+J  7823af261884b9584a584de5116bfe37528aceab  migration_guides/to_pine_version_2.md
+J  2fefc655a0d83330534ebebbd3ce2dd3cf36ae25  migration_guides/to_pine_version_3.md
+J  e94260c38df84449f283e52ff1af57ed984b913f  migration_guides/to_pine_version_4.md
+J  5da0662d91b0e52fc0d4d85cb36991d4dd39ab99  migration_guides/to_pine_version_5.md
+J  a5ed24fae6a566ee23671522c349ae082eb137ec  migration_guides/to_pine_version_6.md
+J  ef381534fe568d28ff20bda5f20d6440c4ffbb2a  package-lock.json  [differs at public HEAD 3998987]
+J  132f205fcbff9bc766290afa3ad7c18555f9bebe  package.json  [differs at public HEAD 3998987]
+J  d5d73078534b693e247f9b17e748963421209c99  primer/first_indicator.md
+J  86ab6111f599f66e102bb36d31633894adfb53b6  primer/first_steps.md
+J  fa88b9c41570ebff3c4999d9781fecb71d9e4e94  primer/next_steps.md
+J  fc093cd753bf47a322c13fc0cd917aa4215835ea  primer/welcome.md
+J  e20929c5ee6b2435a90533839eafa9cae4058de8  primer/where_can_i_get_more_information.md
+J  ad1c092d2269c5b46861316e677e148d48a1802f  reference/INDEX.md  [differs at public HEAD 3998987]
+J  aa28d86f2c9f6e522e555d4c05e359423d91b292  reference/annotations.md
+J  84bd48b418ee3f9113b69314c983f73fd0587c97  reference/array.md
+J  67a7a73da97c7c3da468bfe543e13cd12880e6d1  reference/bar_variables.md
+J  17c46f20d210a582f088aaa0c56d992165133d40  reference/barstate.md
+J  ddb26b017bc72dc4ef29a758318eaecb5a0115ed  reference/box.md
+J  3ce783cdb8d2e3fb132ee74a678d1f1b33cd9e36  reference/chart.md
+J  7b8bfbb17f80f2a050871c11f54e9d268334aa80  reference/color.md
+J  59605d0fd00b1b17c7c1f13224db1d9102624e5b  reference/constants.md  [differs at public HEAD 3998987]
+J  1b3a2299ae9691bc1b88d41b33c649dc197df401  reference/core.md  [differs at public HEAD 3998987]
+J  aff054ac82b5b01f979a7935d71b24684642ef13  reference/dividends.md
+J  f6e97998dff309340cba8c7b70674ac5592c8e3c  reference/earnings.md
+J  f297854bce10f4369679263388d1fd7b8de10414  reference/footprint.md
+J  853e18742caf18bbbfae58694493efb8ad7cd8f4  reference/input.md
+J  ea198e6a7ffc9774aa72c3cbe8d5b2b8a0eb1ede  reference/keywords.md
+J  0235e24f08f0ad3b29c5d98d2cb8393faaae3b51  reference/label.md
+J  d1125172e66d2097410bc00395fbede059de217e  reference/line.md
+J  51c16272a9fbc554376eb5bdf25589a324022025  reference/linefill.md
+J  ffe17faeb201766dff470e874d82f94d96e958ba  reference/log.md
+J  02a8bb2f5d4b256db65e1937e9f7c8a05ce6e3f3  reference/map.md
+J  fd6de31bfc310023ed66ee1901c06c5fff37ba90  reference/math.md
+J  5913f0dc894c4920c49ecb3b262c4a50711870b4  reference/matrix.md
+J  64e99da2e928d23a3780a1f97ee36d6d0b74598b  reference/operators.md
+J  da820c4a23ed76ae2148f4b07010ac4a498d5171  reference/plot.md
+J  b717618cb414aab168faf36af174516349754b14  reference/polyline.md
+J  8e63170deeba669f562d103c2aeb25a7a6f77c9d  reference/request.md
+J  d544aaca77a3f7869e088b8dfaa4a26cbe7d6e19  reference/runtime.md
+J  f697eb049d29ffe776e660a5544aac398a300c26  reference/session.md
+J  61dcc40ba9a1eeb93e6482111970c6a3c7cab634  reference/str.md
+J  f5f7f315ced4691e3d771a1a05ec8329c7c417bf  reference/strategy.md
+J  dc0e98f6e1f15461a445d1d11770a5d313d41e96  reference/syminfo.md
+J  6ba271b90121b2e25c0b6893d9ffe3ffee3e8aa7  reference/ta.md
+J  5372f9551cd5976b504c987463d612764b78a750  reference/table.md
+J  b80a2525d9b6038b9b1f5e89a4a1a95c1a6aef63  reference/ticker.md
+J  46f2609a091c95db7a3a7340ebdaa0091d2ef2d4  reference/time.md
+J  fb30cc905f56614b1a36b217e446c78d12c94866  reference/timeframe.md
+J  817dd0567e379e0c7615d65a5395040b9c435c56  reference/types.md
+J  dabc4f786e6328f9e08bd47c9a0aafac298dff72  reference/volume_row.md
+J  700a2958a2bd758b94f4cd68551dcb83ada98a93  release_notes.md  [differs at public HEAD 3998987]
+J  1430f65f7a8c362a4225e5a6706d3d19e36acbf4  scripts/sync-official-docs.mjs
+J  f79c6f270914d9b101cb8b8c137a1129d7627ca8  skills/pinescript-v6/SKILL.md
+J  f147329573841f99b91eec37627886dcb61b527d  tests/check-docs.mjs
+J  0b6505b616e0e38a6976e3658e653d70d1da5291  tests/test-cli.sh
+J  32edb04f77f13c084b03bdbc89d48c4d52618779  visuals/backgrounds.md
+J  509dd962a744fa5cc65248fe9fdd5f8116116aa2  visuals/bar_coloring.md
+J  3ce7e843cfdf25a713ce22ae8abd4a60479132f5  visuals/bar_plotting.md
+J  fcb828a4fb5f40d208c460d1c14db66c5ab3f59d  visuals/colors.md
+J  04bcae21eb3c2105ded0530e9136e8f59945915d  visuals/fills.md
+J  a4c1c2931aaa6e09b000899c7d7387f7875cd263  visuals/levels.md
+J  5674ad0f3131b4d94b4d643d793d7987c1d6aea5  visuals/lines_and_boxes.md
+J  bfd104b67fb1711e506fefadb82d41b0fa787fb4  visuals/overview.md
+J  46849c93b49344ec99439c820f76c7017d051fd6  visuals/plots.md
+J  fdcdc0e88abaaca5bd06fa5584eadb199d9f5d7f  visuals/tables.md
+J  07598cb131639c0c5db1b04504d2c1bebb94bb17  visuals/text_and_shapes.md
+J  e5e19c1b8802cc70eaed4825b9be2c696e671a34  writing_scripts/debugging.md
+J  1a11421202fb48e414e739933e90ad0a8dab8866  writing_scripts/limitations.md  [differs at public HEAD 3998987]
+J  4628a32ced525b4c05894240525aa5d07c0e83ac  writing_scripts/profiling_and_optimization.md
+J  01c2735f72060904e95a5d9206c884b05b367dfa  writing_scripts/publishing.md
+J  62142968454210c3f02ab0e0036b8bf7bde5e571  writing_scripts/publishing_guidelines.md
+J  0787552c9e53866d04fb82e5742b3d3a9102b109  writing_scripts/style_guide.md
+M  f7f567621ebe0d9fc07f356787a41fb0250d44b3  anti-patterns/README.md
+M  688991555c9eb037fe55b124aa38f380efb231ca  anti-patterns/common-mistakes-summary.md
+M  6ae3d0a56aec104e30ff2aed7dcbc33d8cec5c7b  anti-patterns/data-structure-misuse.md
+M  e4f698b3ce4d9e8adf5f4185053ec706242eaa7e  anti-patterns/logic-errors.md
+M  7d29bfbeeb01576524f129d346dc3b209f0ca883  anti-patterns/performance-traps.md
+M  831de70addcb3ec157359d7c6abe2e7b6544b2a0  anti-patterns/repainting-errors.md
+M  d4d87021de49cb761c96d63bc948f2b4ff90b96b  concept-index.md
+M  c2e6fac983950129c37c9d43d4d6e5fc57dbedb7  decision-trees/README.md
+M  aad172bc9090c76c265f29b043213ec61267c158  decision-trees/alert-implementation.md
+M  42eb4008c3e83c88412841fcb3945c914309fc7c  decision-trees/avoid-repainting.md
+M  08fa1b1b08efbf33fa35c8ad41141740cf066d3c  decision-trees/data-structure-selection.md
+M  1c74d2ebb1df703b48b56c1780d2599f718234e9  decision-trees/multi-timeframe.md
+M  865f545341e8ad085c98d98a74aa38d5727fb787  decision-trees/performance-optimization.md
+M  1604522a9b55ef21126907a6127c0bc9adf9dc33  decision-trees/script-type-selection.md
+M  fb541ab018d94c082125a5e6702de0f7c2d2c880  decision-trees/visualization-selection.md
+M  2d253ce5e9e366ef3d4c6805d279573f346a0809  pine-script-docs/concepts/alerts.md
+M  917707481256780c64d3fe38a06270730da2d2fc  pine-script-docs/concepts/bar-states.md
+M  1b4baa7bcf259f90ecadf0a776a55c4a40c9e193  pine-script-docs/concepts/chart-information.md
+M  0c247e2248bce5134680d091949c2ab4a3f80b5e  pine-script-docs/concepts/inputs.md
+M  29c3fd9375ed3902bda74c958d47e2a17a770f3e  pine-script-docs/concepts/libraries.md
+M  007f211a24b1c9526cb5fea7c94823108eba5e7b  pine-script-docs/concepts/non-standard-charts-data.md
+M  45cc68d6e8c21a711b5feb26fd8c29968008ae51  pine-script-docs/concepts/other-timeframes-and-data.md
+M  428d2d2a1bd2b22d2910ed088935a31e41c562e9  pine-script-docs/concepts/repainting.md
+M  9dc5220d711055a1f77d0845affc342d8278d48b  pine-script-docs/concepts/sessions.md
+M  df0006439bddbe9adbb29b56303480971f2b065b  pine-script-docs/concepts/strategies.md
+M  d377be6e3e0aac7a4bb4a174d378815542f55aab  pine-script-docs/concepts/strings.md
+M  d7d901f15d4706ea591cd03ca754549719761958  pine-script-docs/concepts/time.md
+M  83fa711bb6ade73f9420daf819f8d07a44298a4f  pine-script-docs/concepts/timeframes.md
+M  df29eceb6a5ed7717358b9369d3fccd8288492cd  pine-script-docs/language/arrays.md
+M  d5406afa79bef13ab14ae28907d12d51898a98f2  pine-script-docs/language/built-ins.md
+M  140f08755364b946ae57dffe1f42f89f39ae350c  pine-script-docs/language/conditional-structures.md
+M  e0b0a56583d336870c715bfafcc57e87926da24a  pine-script-docs/language/enums.md
+M  80cf0a843f90633886169720799abdadddbcf85f  pine-script-docs/language/execution-model.md
+M  7e48947f98294cee396457ac4eb7838104537634  pine-script-docs/language/identifiers.md
+M  1433e363deb041eea541b0a5b067d9fe84b787b8  pine-script-docs/language/loops.md
+M  6e433c0b0923c57b5c9ffa42deee4dcbf83d7d9b  pine-script-docs/language/maps.md
+M  a88e73b4e8162273f856387077916a6d07ad8db6  pine-script-docs/language/matrices.md
+M  ce851208d4b392e8cd754834cfc37d8ca2afd166  pine-script-docs/language/methods.md
+M  cbf8f7b098f212f79fdaddcfaa7b564e747e3098  pine-script-docs/language/objects.md
+M  a3203fe431cb7ddf3299d8be4b5d59bb083919e0  pine-script-docs/language/operators.md
+M  c4e19005cbeb988fe1da87ee9a4f6bede24aa851  pine-script-docs/language/script-structure.md
+M  89b05fedc056dba413fce3fd586517efcd56d00e  pine-script-docs/language/type-system.md
+M  72c9821890e17072e73a5f907d446c0abef1047f  pine-script-docs/language/user-defined-functions.md
+M  b6d5e9263f9a04de2fcf890eaf0d95e356e1171e  pine-script-docs/language/variable-declarations.md
+M  1d91609b320b41ac6e1c07e3c2139510b3d939fe  pine-script-docs/visuals/backgrounds.md
+M  1fad032602509bac3fd887f3a6b7eb7ecf8e12c2  pine-script-docs/visuals/bar-coloring.md
+M  082b7c44b86f4caf4e0dd23e3b9c7f96b931497d  pine-script-docs/visuals/bar-plotting.md
+M  fbb8c58b9020bda9835e0003c8de3df9e7d8f60f  pine-script-docs/visuals/colors.md
+M  9103ea4235247e565431f208fbb7d77a47f8bd7a  pine-script-docs/visuals/fills.md
+M  888a2f0d57ebe7f86d11d6b02e335d790278783f  pine-script-docs/visuals/levels.md
+M  a00b5c6bedd245f8382d3a555c62884ae82316d7  pine-script-docs/visuals/lines-and-boxes.md
+M  e82607c6daa9f4414c9a63958c438fee5c5e2b5f  pine-script-docs/visuals/overview.md
+M  dfec395546e2f379ae26cc4cb57ebcab68f2daee  pine-script-docs/visuals/plots.md
+M  c3af4914e574cbc7298cc862e8fa29af34f3c2b6  pine-script-docs/visuals/tables.md
+M  97bc681b6c7adfd69621d63b60e349a8354d909f  pine-script-docs/visuals/text-and-shapes.md
+M  dc3194d1956814fb94204cf6a5ac1734efdf3cd0  pine-script-reference/Annotations.md
+M  9252dbfa5922fd355cedfcfece86046b307284e1  pine-script-reference/Constants.md
+M  f04c0ae594c357dac246e8a91e43e44cc02a5878  pine-script-reference/Functions.md
+M  eeadd09d1614136068f658c7a93f60cfc10dda67  pine-script-reference/Keywords.md
+M  786c249589d4b028e9e8772dcb06e0f9ac21cfc9  pine-script-reference/Operators.md
+M  14929b08bac00875fab7a28d9e357b830cec2efd  pine-script-reference/Types.md
+M  d2e501458e03637ea169b053cd25ec5b732901d7  pine-script-reference/Variables.md

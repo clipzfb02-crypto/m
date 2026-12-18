@@ -1,0 +1,23 @@
+$ python3 -I pine_docs_mirror_check.py $SP/docsrc/jabez4jc_pinescriptv6 $SP/docsrc/mmmy_pine-script-doc-v6   # the scratchpad snapshot the KB read
+J jabez4jc_pinescriptv6: 134 manifest files; identical 134, different 0, missing 0
+M mmmy_pine-script-doc-v6: 62 manifest files; identical 62, different 0, missing 0
+
+$ python3 -I pine_docs_mirror_check.py <jabez4jc/pinescriptv6 HEAD 3998987: fresh bare clone, tree exported with git archive> <fresh clone of mmmy/pine-script-doc-v6 at 57c7376>   # 2026-12-17
+J jabez_public: 134 manifest files; identical 118, different 16, missing 0
+  different: .claude-plugin/plugin.json
+  different: LLM_MANIFEST.md
+  different: README.md
+  different: concepts/alerts.md
+  different: concepts/non_standard_charts_data.md
+  different: concepts/repainting.md
+  different: concepts/strategies.md
+  different: faq/alerts.md
+  different: faq/strategies.md
+  different: package-lock.json
+  different: package.json
+  different: reference/INDEX.md
+  different: reference/constants.md
+  different: reference/core.md
+  different: release_notes.md
+  different: writing_scripts/limitations.md
+M mmmy_fresh: 62 manifest files; identical 62, different 0, missing 0

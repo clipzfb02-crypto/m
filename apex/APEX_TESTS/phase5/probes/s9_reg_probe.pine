@@ -1,0 +1,51 @@
+// s9_reg_probe.pine: appended to apex/APEX_ULTIMATE.pine by behavioural/S9.sh B8 (run_pinets.mjs --append), never
+// shipped. It reads the M15 registry snapshot fxReg (ARCH §3.1 row 15, §6.1; FEATURE_REGISTRY §10.3) after the engine
+// and checks, per row and bar, that the row holds the interface value it names (exact, na = na) and the feature state
+// of the S9 rules; it plots one 0/1 flag and the state per row, the row count, the id sequence check and the sum of
+// the directional weights (0). The expected values are the script's own interfaces as of the last engine bar.
+f_pEq(float a, float b) =>
+    (na(a) and na(b)) or (not na(a) and not na(b) and a == b) ? 1 : 0
+f_pRow(int i, float x, int dqx) =>
+    Feat f = fxReg.get(i)
+    f_pEq(f.value, x) == 1 and f.dq == dqx ? 1 : 0
+float pWdir = 0.0
+for f in fxReg
+    pWdir += math.abs(f.wDir)
+string pIds = ""
+for f in fxReg
+    pIds += f.id + ";"
+int pIdOk = pIds == "NRM-02;NRM-03;NRM-05;DQ-06;STR-02;TRD-01;VOL-01;VOL-03;VOL-04;VOL-05;VLM-01;HTF-01;HTF-01;HTF-01;HTF-03;SES-01;SES-03;SES-04;INT-02;" ? 1 : 0
+int pWorst = math.max(dqData, dqChart, evList == EVL_OK ? DQ_OK : DQ_DEGRADED, vState == VS_WARMUP ? DQ_WARMING : DQ_OK)
+plot(fxReg.size(), "probe reg size")
+plot(pIdOk, "probe reg ids")
+plot(pWdir, "probe reg wDir")
+plot(e4Ran ? f_pRow(FX_A, atr14, dqA) : na, "probe row NRM-02")
+plot(e4Ran ? f_pRow(FX_ABAR, atr100, dqAbar) : na, "probe row NRM-03")
+plot(e4Ran ? f_pRow(FX_LVR, lvr, math.max(dqA, dqAbar)) : na, "probe row NRM-05")
+plot(e4Ran ? f_pRow(FX_DQ, pWorst, DQ_VALID) : na, "probe row DQ-06")
+plot(e4Ran ? f_pRow(FX_STR, sStr, sStr == 0 ? DQ_NEUTRAL : DQ_VALID) : na, "probe row STR-02")
+plot(e4Ran ? f_pRow(FX_TRD, trState, na(trState) ? DQ_INSUFFICIENT : DQ_VALID) : na, "probe row TRD-01")
+plot(e4Ran ? f_pRow(FX_PI, volPi, na(volPi) ? DQ_INSUFFICIENT : DQ_VALID) : na, "probe row VOL-01")
+plot(e4Ran ? f_pRow(FX_VST, vState, vState == VS_WARMUP ? DQ_INSUFFICIENT : DQ_VALID) : na, "probe row VOL-03")
+plot(e4Ran ? f_pRow(FX_TERC, terc, na(terc) ? DQ_INSUFFICIENT : DQ_VALID) : na, "probe row VOL-04")
+plot(e4Ran ? f_pRow(FX_SHOCK, shockAge, atrL > 0 ? DQ_VALID : na(atrL) ? DQ_INSUFFICIENT : DQ_INVALID) : na, "probe row VOL-05")
+plot(e4Ran ? f_pRow(FX_WV, wV, bar_index < WV_FROM ? DQ_INSUFFICIENT : na(volume) ? DQ_MISSING : DQ_VALID) : na, "probe row VLM-01")
+plot(e4Ran ? f_pRow(FX_HTF, sH, qH == 1 ? DQ_VALID : DQ_UNAVAILABLE) : na, "probe row HTF-01 HTF")
+plot(e4Ran ? f_pRow(FX_STF, sS, qS == 1 ? DQ_VALID : DQ_UNAVAILABLE) : na, "probe row HTF-01 STF")
+plot(e4Ran ? f_pRow(FX_EXE, sE, qE == 1 ? DQ_VALID : DQ_UNAVAILABLE) : na, "probe row HTF-01 EXE")
+plot(e4Ran ? f_pRow(FX_AC, s18.ac, na(s18.ac) ? DQ_UNAVAILABLE : DQ_VALID) : na, "probe row HTF-03")
+plot(e4Ran ? f_pRow(FX_SLOT, slotIdx, na(slotIdx) ? DQ_UNAVAILABLE : DQ_VALID) : na, "probe row SES-01")
+plot(e4Ran ? f_pRow(FX_THINW, thinWin ? 1 : 0, DQ_VALID) : na, "probe row SES-03")
+plot(e4Ran ? f_pRow(FX_BRK, brkN, brkOK ? DQ_VALID : DQ_UNAVAILABLE) : na, "probe row SES-04")
+plot(e4Ran ? f_pRow(FX_EVT, evDecision, evList == EVL_OK ? DQ_VALID : DQ_UNAVAILABLE) : na, "probe row INT-02")
+plot(fxReg.get(FX_PI).dq, "probe dq VOL-01")
+plot(fxReg.get(FX_VST).dq, "probe dq VOL-03")
+plot(fxReg.get(FX_WV).dq, "probe dq VLM-01")
+plot(fxReg.get(FX_DQ).value, "probe val DQ-06")
+plot(fxReg.get(FX_STR).dq, "probe dq STR-02")
+plot(fxReg.get(FX_HTF).dq, "probe dq HTF-01 HTF")
+plot(e4Ran ? (s16.chg ? 1 : 0) : na, "probe regime chg")
+plot(e4Ran ? str.length(regimeLbl) : na, "probe regime lbl len")
+plot(e4Ran and str.contains(regimeLbl, "abnormal") ? 1 : 0, "probe regime abnormal")
+plot(e4Ran and str.startswith(regimeLbl, "EXPANDED") ? 1 : 0, "probe regime expanded")
+plot(e4Ran ? s09.slotMin : na, "probe slotMin")

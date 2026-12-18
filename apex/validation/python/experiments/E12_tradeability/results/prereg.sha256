@@ -1,0 +1,8 @@
+15bb79edb049511fd3a84411bd70cd32358ea4243a1957113bb5c1bf12c34f98  prereg_frozen_secA.md
+# section A of apex/research/experiments/E12_tradeability.md (lines '## A. PRE-REGISTRATION' .. end of A9)
+# hashed 2026-11-29 07:31:35 UTC on resume. Section A text unchanged since it was written 2026-11-27 09:57 UTC (file mtime 2026-11-27 09:58).
+# The original run was interrupted before it computed any E12 outcome and before it stored this hash.
+# Not blind for Part 1/Part 4 descriptives: the R4a atlas scripts (scratchpad r4a_tools T1-T3, 2026-11-28) computed similar CMR/gap/event numbers from the same definitions.
+# Blind for Part 2 (stops/R:R) and Part 3 (TQ out-of-sample test): no E12 stop, R:R or TQ outcome had been computed by anyone.
+ef433399a397137e3c0b38c4757032eb6d11dd087e867f3838fcc20d3b274ad1  prereg_addendum_A10.md
+# hashed 2026-11-29 07:43:29 UTC, before e12_h3e.py was written or run

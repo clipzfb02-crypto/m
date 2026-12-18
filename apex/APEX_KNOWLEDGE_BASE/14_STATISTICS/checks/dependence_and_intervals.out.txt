@@ -1,0 +1,39 @@
+PART 1  Exact coverage of nominal 95% intervals (iid binomial)
+    n      p    Wald  Wilson
+   20   0.50   0.959   0.959
+   20   0.80   0.921   0.956
+   20   0.90   0.876   0.957
+   20   0.97   0.456   0.979
+   50   0.50   0.935   0.935
+   50   0.80   0.938   0.951
+   50   0.90   0.879   0.970
+   50   0.97   0.781   0.937
+  100   0.50   0.943   0.943
+  100   0.80   0.933   0.941
+  100   0.90   0.932   0.936
+  100   0.97   0.802   0.969
+  200   0.50   0.944   0.944
+  200   0.80   0.941   0.958
+  200   0.90   0.927   0.956
+  200   0.97   0.933   0.944
+
+Minimum coverage over p = 0.010, 0.011, ..., 0.990
+  n   20: Wald min 0.182 at p 0.010; Wilson min 0.899 at p 0.973; mean over grid Wald 0.860 Wilson 0.954
+  n   50: Wald min 0.395 at p 0.010; Wilson min 0.895 at p 0.989; mean over grid Wald 0.914 Wilson 0.952
+  n  100: Wald min 0.633 at p 0.010; Wilson min 0.921 at p 0.010; mean over grid Wald 0.933 Wilson 0.951
+  n  200: Wald min 0.800 at p 0.985; Wilson min 0.933 at p 0.020; mean over grid Wald 0.942 Wilson 0.951
+  n  500: Wald min 0.871 at p 0.990; Wilson min 0.935 at p 0.026; mean over grid Wald 0.946 Wilson 0.950
+
+PART 2  Design effect of every-bar overlapping H-bar outcomes on one driftless Gaussian path
+H = 20: 400 streams x 5000 origins, 8 sub-steps per bar, touch distance d = 3.016 sd
+    sum: true deff  19.33 (+-1.37 sampling sd), theory  19.97; block estimate mean W=2H  16.75 (-13%), W=4H  18.43 (-5%); n_eff =    259 of 5000
+   sign: true deff  14.75 (+-1.04 sampling sd), theory  14.60; block estimate mean W=2H  12.42 (-16%), W=4H  13.51 (-8%); n_eff =    339 of 5000 p = 0.501
+  touch: true deff  12.16 (+-0.86 sampling sd), theory   none; block estimate mean W=2H  10.28 (-15%), W=4H  11.04 (-9%); n_eff =    411 of 5000 p = 0.472
+  deff/H: sum 0.967, sign theory (1 + 2H(1 - 2/pi))/H = 0.777
+
+H = 60: 400 streams x 5000 origins, 8 sub-steps per bar, touch distance d = 5.225 sd
+    sum: true deff  58.69 (+-4.16 sampling sd), theory  59.76; block estimate mean W=2H  49.89 (-15%), W=4H  54.72 (-7%); n_eff =     85 of 5000
+   sign: true deff  42.27 (+-2.99 sampling sd), theory  43.49; block estimate mean W=2H  37.32 (-12%), W=4H  40.60 (-4%); n_eff =    118 of 5000 p = 0.501
+  touch: true deff  33.78 (+-2.39 sampling sd), theory   none; block estimate mean W=2H  30.33 (-10%), W=4H  32.42 (-4%); n_eff =    148 of 5000 p = 0.485
+  deff/H: sum 0.978, sign theory (1 + 2H(1 - 2/pi))/H = 0.743
+

@@ -1,0 +1,38 @@
+== ES_15m
+  ES_15m_C1M IS: R10c trades 255, E12 trades 255, same decision bars True, same entries/exits True
+  ES_15m_C1M OOS: R10c trades 172, E12 trades 172, same decision bars True, same entries/exits True
+  m_h max |diff| vs E12: 0.00e+00
+  ES: OOS n 172 bot/top 56/64 R_net bot -0.0394 top -0.3434 d_net +0.3040 [own MBB +0.060, +0.490] rho(TQ,Rn) -0.309 rho(-CRR,Rn) +0.296 rho(TQ,CRR) +0.721
+  MES: OOS n 172 bot/top 55/64 R_net bot -0.0791 top -0.3475 d_net +0.2684 [own MBB +0.036, +0.458] rho(TQ,Rn) -0.309 rho(-CRR,Rn) +0.307 rho(TQ,CRR) +0.699
+== BTC_1h
+  BTC_1h_BTC1H IS: R10c trades 3747, E12 trades 3747, same decision bars True, same entries/exits True
+  BTC_1h_BTC1H OOS: R10c trades 2523, E12 trades 2523, same decision bars True, same entries/exits True
+  m_h max |diff| vs E12: 0.00e+00
+  BTC: OOS n 2523 bot/top 933/788 R_net bot -0.0791 top -0.2326 d_net +0.1535 [own MBB +0.070, +0.250] rho(TQ,Rn) -0.209 rho(-CRR,Rn) +0.215 rho(TQ,CRR) +0.568
+== A10_NQ_5m
+  in-out guard bars flagged: 1 (incl. roll guard)
+  A10 NQ 5m: trades 1286 (E12 1286); OK/MARG/POOR 1005/170/111 (E12 1005/170/111); R_net OK -0.0862 (E12 -0.0862) POOR -0.2546 (E12 -0.2546); d POOR-OK -0.1684 [own MBB -0.535, +0.151] (E12 -0.1684 [-0.520, +0.128])
+  A10 MNQ 5m: trades 1286 (E12 1286); OK/MARG/POOR 773/288/225 (E12 773/288/225); R_net OK -0.0477 (E12 -0.0477) POOR -0.3014 (E12 -0.3014); d POOR-OK -0.2537 [own MBB -0.460, -0.056] (E12 -0.2537 [-0.468, -0.054])
+== A10_NQ_15m
+  in-out guard bars flagged: 1 (incl. roll guard)
+  A10 NQ 15m: trades 431 (E12 431); OK/MARG/POOR 402/19/10 (E12 402/19/10); R_net OK 0.0226 (E12 0.0226) POOR -0.4290 (E12 -0.4290); not evaluable (<30 in a band)
+  A10 MNQ 15m: trades 431 (E12 431); OK/MARG/POOR 361/52/18 (E12 361/52/18); R_net OK 0.0037 (E12 0.0037) POOR -0.7019 (E12 -0.7019); not evaluable (<30 in a band)
+== A10_NQ_1m
+  in-out guard bars flagged: 1 (incl. roll guard)
+  A10 NQ 1m: trades 6554 (E12 6554); OK/MARG/POOR 3148/1660/1746 (E12 3148/1660/1746); R_net OK -0.0360 (E12 -0.0360) POOR -0.1439 (E12 -0.1439); d POOR-OK -0.1079 [own MBB -0.186, -0.021] (E12 -0.1079 [-0.189, -0.025])
+  A10 MNQ 1m: trades 6554 (E12 6554); OK/MARG/POOR 1759/1849/2946 (E12 1759/1849/2946); R_net OK -0.0397 (E12 -0.0397) POOR -0.1755 (E12 -0.1755); d POOR-OK -0.1358 [own MBB -0.187, -0.079] (E12 -0.1358 [-0.188, -0.081])
+== CMR
+  NQ 1m NQL: windows 1046279 (E12 1046279); median MFE_dir 28.000 (E12 28.000); cost 3.652; CMR_MFE 0.1304 (E12 0.1304)
+  ES 1m C1M: windows 83656 (E12 83656); median MFE_dir 12.000 (E12 12.000); cost 2.461; CMR_MFE 0.2051 (E12 0.2051)
+  BTC 1h: windows 78945 (E12 78945); median MFE_dir 107.210 (E12 107.210); cost 12.500; CMR_MFE 0.1166 (E12 0.1166)
+== ALT_TARGETS
+  NQ 5m NQL up: target differs on 13075 of 206753 bars (6.32%)
+  NQ 5m NQL dn: target differs on 12388 of 209666 bars (5.91%)
+  BTC 1h up: target differs on 3346 of 77979 bars (4.29%)
+  BTC 1h dn: target differs on 2470 of 79026 bars (3.13%)
+== NQ_1m
+  NQ_1m_NQL IS: R10c trades 49358, E12 trades 49358, same decision bars True, same entries/exits True
+  NQ_1m_NQL OOS: R10c trades 32853, E12 trades 32853, same decision bars True, same entries/exits True
+  m_h max |diff| vs E12: 0.00e+00
+  NQ: OOS n 32853 bot/top 8818/13137 R_net bot -0.0603 top -0.1757 d_net +0.1155 [own MBB +0.090, +0.141] rho(TQ,Rn) -0.236 rho(-CRR,Rn) +0.218 rho(TQ,CRR) +0.558
+  MNQ: OOS n 32853 bot/top 7378/14324 R_net bot -0.1103 top -0.2313 d_net +0.1210 [own MBB +0.099, +0.145] rho(TQ,Rn) -0.221 rho(-CRR,Rn) +0.244 rho(TQ,CRR) +0.442

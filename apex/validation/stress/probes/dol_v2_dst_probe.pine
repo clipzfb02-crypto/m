@@ -1,0 +1,9 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// E13 DST PROBE (appended by run_stress.mjs at run time; NOT part of the indicator)
+// Exposes the killzone code and the daily-boundary flag of DOL Engine v2 so that
+// dst_check.py can compare them with exchange-local clock times across the DST
+// transitions (scenarios S30-S32). Reads globals only; changes no state.
+// ═══════════════════════════════════════════════════════════════════════════════
+plot(kz, "_p kz", display = display.data_window)
+plot(pdNew ? 1 : 0, "_p dnew", display = display.data_window)
+plot(pwNew ? 1 : 0, "_p wnew", display = display.data_window)

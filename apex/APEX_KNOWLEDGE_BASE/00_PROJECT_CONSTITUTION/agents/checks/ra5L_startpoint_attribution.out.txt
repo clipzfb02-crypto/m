@@ -1,0 +1,115 @@
+# command: python3 -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/ra5_startpoint_attribution.py --set ra5L --runs <scratch dir with the six ra5L run JSONs>
+# git HEAD: a620f04a2c9b45c68835e67f27351471a387fc9b; run_utc: 2026-12-17T10:39:26Z
+# runs: build copy SHA-256 3f8d214db6c133ee60486bc2220faf2b06830b8e3e183adcbde16910d827e931 + probe copy SHA-256 ed1edddf2d6d7799609b…; PineTS 0.13.1, node v22.23.5
+# data: CL_1h.csv.gz SHA-256 eee0ca8720e89f8f…, 4520 bars, with --lower CL_5m.csv.gz@5 (SHA-256 5f7d55c243d5d105…, 16609 bars from 2026-01-20); EURUSD_15M_1h.csv.gz SHA-256 ebd21863383daeda…, 6107 bars (2022-10-09 to 2023-10-02), with --lower EURUSD_15M_15m.csv.gz@15 (SHA-256 b28410f3b701260b…, 24424 bars)
+# every run log lists the 30-minute request as served (no MISSING line)
+
+set ra5L: CL1h = CL_1h.csv.gz, EU15h = EURUSD_15M_1h.csv.gz
+1. Evaluator verdicts (t5_eval.py pair; descriptive: R-103 NOT APPLICABLE on a file no gate names)
+
+  CL1h skip 1000: chart CL_1h.csv.gz, later bars 3520, within 120, pair FAIL
+    'DOL Price' [target]: PASS | n_dis 39, by_cause {'W': 13, 'P': 24, 'S': 1}, unattributed 1 at [16], unatt_btc 17, cap 0.7129%
+    'Target ▲ price [L1]' [target]: PASS | n_dis 37, by_cause {'W': 13, 'P': 21, 'S': 2}, unattributed 1 at [16], unatt_btc 17, cap 0.6558%
+    'Target ▼ price [L1]' [target]: PASS | n_dis 29, by_cause {'W': 13, 'P': 15, 'S': 1}, unattributed 0 at [], unatt_btc 0, cap 0.4562%
+    'Swept DOL Price' [target]: PASS | n_dis 7, by_cause {'lag:P': 6}, unattributed 1 at [17], unatt_btc 18, cap 0.1711%
+    'DOL Dist ATR [L2]' [seed-law]: FAIL | n_dis 254, by_cause {'tgt:W': 13, 'tgt:P': 24, 'tgt:S': 1, 'seed': 213}, unattributed 3 at [16, 253, 264], unatt_btc 265, n* 253, reasons {'j >= n* or n* above the ceiling': 2}
+    'Dist ▲ ATR [L2]' [seed-law]: FAIL | n_dis 252, by_cause {'tgt:W': 13, 'tgt:P': 21, 'tgt:S': 2, 'seed': 213}, unattributed 3 at [16, 253, 264], unatt_btc 265, n* 253, reasons {'j >= n* or n* above the ceiling': 2}
+    'Dist ▼ ATR [L2]' [seed-law]: FAIL | n_dis 247, by_cause {'tgt:W': 13, 'tgt:P': 15, 'tgt:S': 1, 'seed': 217}, unattributed 1 at [253], unatt_btc 254, n* 253, reasons {'j >= n* or n* above the ceiling': 1}
+    tail-only: PARITY S9 vState [L4] PASS (tail 100.0%); Vol percentile [L2] PASS (tail 100.0%); Range q10 at H [L2] FAIL (tail 0.0%); Range q90 at H [L2] FAIL (tail 0.0%); Range coverage [R] FAIL (tail 69.4%); PARITY S11 q10H [L2] FAIL (tail 0.0%); PARITY S11 q50H [L2] FAIL (tail 0.0%); PARITY S11 q90H [L2] FAIL (tail 0.0%); PARITY S11 M_Hg [L2] FAIL (tail 0.7%); PARITY S11 EM_H [L2] FAIL (tail 0.4%)
+    ring (R-94, b 1013): PASS, failed clauses []
+    hooks: record unit mismatches 0, unit recompute max rel {'full': 2.741e-10, 'later': 2.741e-10} (atr14), max nsN 39, max rN 27
+
+  CL1h skip 2000: chart CL_1h.csv.gz, later bars 2520, within 120, pair FAIL
+    'DOL Price' [target]: PASS | n_dis 62, by_cause {'W': 13, 'P': 38, 'S': 3}, unattributed 8 at [19, 20, 21, 22, 23, 24, 27, 28], unatt_btc 29, cap 1.6354%
+    'Target ▲ price [L1]' [target]: PASS | n_dis 21, by_cause {'W': 13, 'P': 8}, unattributed 0 at [], unatt_btc 0, cap 0.3191%
+    'Target ▼ price [L1]' [target]: FAIL | n_dis 79, by_cause {'W': 13, 'P': 53, 'S': 2}, unattributed 11 at [19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29], unatt_btc 30, cap 2.1939%
+    'Swept DOL Price' [target]: PASS | n_dis 10, by_cause {'lag:W': 1, 'lag:P': 8}, unattributed 1 at [25], unatt_btc 26, cap 0.3191%
+    'DOL Dist ATR [L2]' [seed-law]: PASS | n_dis 260, by_cause {'tgt:W': 13, 'tgt:P': 38, 'tgt:S': 3, 'seed': 198}, unattributed 8 at [19, 20, 21, 22, 23, 24, 27, 28], unatt_btc 29, n* 248, reasons {}
+    'Dist ▲ ATR [L2]' [seed-law]: PASS | n_dis 239, by_cause {'tgt:W': 13, 'tgt:P': 8, 'seed': 218}, unattributed 0 at [], unatt_btc 0, n* 248, reasons {}
+    'Dist ▼ ATR [L2]' [seed-law]: PASS | n_dis 267, by_cause {'tgt:W': 13, 'tgt:P': 53, 'tgt:S': 2, 'seed': 188}, unattributed 11 at [19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29], unatt_btc 30, n* 248, reasons {}
+    tail-only: PARITY S9 vState [L4] PASS (tail 100.0%); Vol percentile [L2] PASS (tail 100.0%); Range q10 at H [L2] FAIL (tail 0.0%); Range q90 at H [L2] FAIL (tail 0.0%); Range coverage [R] FAIL (tail 69.4%); PARITY S11 q10H [L2] FAIL (tail 0.0%); PARITY S11 q50H [L2] FAIL (tail 0.0%); PARITY S11 q90H [L2] FAIL (tail 0.0%); PARITY S11 M_Hg [L2] FAIL (tail 0.0%); PARITY S11 EM_H [L2] FAIL (tail 0.0%)
+    ring (R-94, b 1013): FAIL, failed clauses ['C3']
+    hooks: record unit mismatches 0, unit recompute max rel {'full': 2.741e-10, 'later': 2.741e-10} (atr14), max nsN 39, max rN 27
+
+  EU15h skip 1000: chart EURUSD_15M_1h.csv.gz, later bars 5107, within 120, pair FAIL
+    'DOL Price' [target]: PASS | n_dis 33, by_cause {'W': 13, 'P': 20}, unattributed 0 at [], unatt_btc 0, cap 0.3926%
+    'Target ▲ price [L1]' [target]: PASS | n_dis 33, by_cause {'W': 13, 'P': 20}, unattributed 0 at [], unatt_btc 0, cap 0.3926%
+    'Target ▼ price [L1]' [target]: PASS | n_dis 20, by_cause {'W': 13, 'P': 7}, unattributed 0 at [], unatt_btc 0, cap 0.1374%
+    'Swept DOL Price' [target]: PASS | n_dis 7, by_cause {'lag:W': 4, 'lag:P': 3}, unattributed 0 at [], unatt_btc 0, cap 0.0589%
+    'DOL Dist ATR [L2]' [seed-law]: FAIL | n_dis 221, by_cause {'tgt:W': 13, 'tgt:P': 20}, unattributed 188 at [27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38] ..., unatt_btc 248, n* 262, reasons {'exported unit != recomputed': 188}
+    'Dist ▲ ATR [L2]' [seed-law]: FAIL | n_dis 211, by_cause {'tgt:W': 13, 'tgt:P': 20}, unattributed 178 at [27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38] ..., unatt_btc 248, n* 262, reasons {'exported unit != recomputed': 178}
+    'Dist ▼ ATR [L2]' [seed-law]: FAIL | n_dis 221, by_cause {'tgt:W': 13, 'tgt:P': 7}, unattributed 201 at [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] ..., unatt_btc 248, n* 262, reasons {'exported unit != recomputed': 201}
+    tail-only: PARITY S9 vState [L4] PASS (tail 100.0%); Vol percentile [L2] PASS (tail 100.0%); Range q10 at H [L2] FAIL (tail 0.0%); Range q90 at H [L2] FAIL (tail 0.0%); Range coverage [R] FAIL (tail 13.9%); PARITY S11 q10H [L2] FAIL (tail 0.0%); PARITY S11 q50H [L2] FAIL (tail 0.0%); PARITY S11 q90H [L2] FAIL (tail 0.0%); PARITY S11 M_Hg [L2] FAIL (tail 0.0%); PARITY S11 EM_H [L2] FAIL (tail 0.0%)
+    ring (R-94, b 1013): PASS, failed clauses []
+    hooks: record unit mismatches 5650, unit recompute max rel {'full': 7.34417e-08, 'later': 7.34417e-08} (atr14), max nsN 21, max rN 16
+
+  EU15h skip 2000: chart EURUSD_15M_1h.csv.gz, later bars 4107, within 120, pair FAIL
+    'DOL Price' [target]: FAIL | n_dis 105, by_cause {'W': 13, 'P': 85, 'S': 5}, unattributed 2 at [567, 568], unatt_btc 569, cap 2.1983%
+    'Target ▲ price [L1]' [target]: PASS | n_dis 35, by_cause {'W': 13, 'P': 22}, unattributed 0 at [], unatt_btc 0, cap 0.5374%
+    'Target ▼ price [L1]' [target]: FAIL | n_dis 99, by_cause {'W': 13, 'P': 86}, unattributed 0 at [], unatt_btc 0, cap 2.1006%
+    'Swept DOL Price' [target]: FAIL | n_dis 19, by_cause {'lag:W': 2, 'lag:P': 15, 'lag:S': 1}, unattributed 1 at [568], unatt_btc 569, cap 0.3908%
+    'DOL Dist ATR [L2]' [seed-law]: FAIL | n_dis 270, by_cause {'tgt:W': 13, 'tgt:P': 85, 'tgt:S': 5}, unattributed 167 at [30, 31, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56] ..., unatt_btc 569, n* 276, reasons {'exported unit != recomputed': 165}
+    'Dist ▲ ATR [L2]' [seed-law]: FAIL | n_dis 247, by_cause {'tgt:W': 13, 'tgt:P': 22}, unattributed 212 at [17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28] ..., unatt_btc 246, n* 276, reasons {'exported unit != recomputed': 212}
+    'Dist ▼ ATR [L2]' [seed-law]: FAIL | n_dis 265, by_cause {'tgt:W': 13, 'tgt:P': 86}, unattributed 166 at [30, 31, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56] ..., unatt_btc 240, n* 276, reasons {'exported unit != recomputed': 166}
+    tail-only: PARITY S9 vState [L4] PASS (tail 100.0%); Vol percentile [L2] PASS (tail 100.0%); Range q10 at H [L2] FAIL (tail 0.0%); Range q90 at H [L2] FAIL (tail 0.0%); Range coverage [R] FAIL (tail 0.0%); PARITY S11 q10H [L2] FAIL (tail 0.0%); PARITY S11 q50H [L2] FAIL (tail 0.0%); PARITY S11 q90H [L2] FAIL (tail 0.0%); PARITY S11 M_Hg [L2] FAIL (tail 0.0%); PARITY S11 EM_H [L2] FAIL (tail 0.0%)
+    ring (R-94, b 1013): FAIL, failed clauses ['C3']
+    hooks: record unit mismatches 4644, unit recompute max rel {'full': 7.34417e-08, 'later': 7.34417e-08} (atr14), max nsN 21, max rN 16
+
+2. Follow-up readings from the run JSONs in <scratch>/ra5L
+
+  CL1h full run: (d) harness alert events 5008 over 4520 bars = 2504 alert() calls (55.4 per 100 bars) + 2504 alertcondition() mirrors
+        alert() 'New DOL Target Active': 1418 (31.4 per 100 bars)
+        alert() 'DOL Target Swept': 676 (15.0 per 100 bars)
+        alert() 'New iFVG Formed': 410 (9.1 per 100 bars)
+
+  CL1h skip 1000:
+    DOL Price differs on 39 of 3520 bars; the last at j = 111
+    (a) DOL on opposite sides of the close: 23 bars {'unattributed': 1, 'P': 22}, j 16..111
+        DOL differences at j >= 513 (after the later chart's warm-up): 0 bars {}
+    (b) levels formed after the later start, compared by (src, kind, formT): 1286; price sets differ: 0 []
+    (c) ATR14 median 0.329933; one 1e-10 quantum = 3.03e-10 of it (R-68 tolerance 1e-9 relative)
+        seed-law bars left unattributed while their target agrees: 2; exported-vs-recomputed rel at them: max 2.47e-10, 0 above 1e-9
+        j 253: exported atr14 full 0.2639056223 later 0.263905622: differ by -3 quanta, rel 1.14e-09; unrounded recompute rel 9.55e-10; exported vs recomputed rel (full) 9.87e-11
+        j 264: exported atr14 full 0.1747060182 later 0.174706018: differ by -2 quanta, rel 1.14e-09; unrounded recompute rel 6.39e-10; exported vs recomputed rel (full) 2.47e-10
+
+  CL1h skip 2000:
+    DOL Price differs on 62 of 2520 bars; the last at j = 424
+    (a) DOL on opposite sides of the close: 43 bars {'P': 34, 'S': 3, 'unattributed': 6}, j 14..424
+        DOL differences at j >= 513 (after the later chart's warm-up): 0 bars {}
+    (b) levels formed after the later start, compared by (src, kind, formT): 919; price sets differ: 0 []
+    (c) ATR14 median 0.361243; one 1e-10 quantum = 2.77e-10 of it (R-68 tolerance 1e-9 relative)
+        seed-law bars left unattributed while their target agrees: 0
+
+  EU15h full run: (d) harness alert events 6718 over 6107 bars = 3359 alert() calls (55.0 per 100 bars) + 3359 alertcondition() mirrors
+        alert() 'New DOL Target Active': 1921 (31.5 per 100 bars)
+        alert() 'DOL Target Swept': 928 (15.2 per 100 bars)
+        alert() 'New iFVG Formed': 510 (8.4 per 100 bars)
+
+  EU15h skip 1000:
+    DOL Price differs on 33 of 5107 bars; the last at j = 54
+    (a) DOL on opposite sides of the close: 11 bars {'P': 11}, j 19..51
+        DOL differences at j >= 513 (after the later chart's warm-up): 0 bars {}
+    (b) levels formed after the later start, compared by (src, kind, formT): 1808; price sets differ: 0 []
+    (c) ATR14 median 0.00136489; one 1e-10 quantum = 7.33e-08 of it (R-68 tolerance 1e-9 relative)
+        seed-law bars left unattributed while their target agrees: 201; exported-vs-recomputed rel at them: max 2.94e-08, 190 above 1e-9
+        j 20: exported atr14 full 0.0018435327 later 0.00173863: differ by -1049027 quanta, rel 0.0569; unrounded recompute rel 0.0569; exported vs recomputed rel (full) 1.35e-08
+        j 21: exported atr14 full 0.0020918518 later 0.0019944421: differ by -974097 quanta, rel 0.0466; unrounded recompute rel 0.0466; exported vs recomputed rel (full) 7.67e-09
+        j 22: exported atr14 full 0.0021367195 later 0.0020462677: differ by -904518 quanta, rel 0.0423; unrounded recompute rel 0.0423; exported vs recomputed rel (full) 2.03e-08
+        j 247: exported atr14 full 0.0020518453 later 0.0020518452: differ by -1 quanta, rel 4.87e-08; unrounded recompute rel 2.53e-09; exported vs recomputed rel (full) 2.38e-08
+
+  EU15h skip 2000:
+    DOL Price differs on 105 of 4107 bars; the last at j = 1184
+    (a) DOL on opposite sides of the close: 83 bars {'P': 76, 'S': 5, 'unattributed': 2}, j 16..1181
+        DOL differences at j >= 513 (after the later chart's warm-up): 28 bars {'P': 23, 'S': 3, 'unattributed': 2}, j 555..1184
+        j 555: close 1.05324, full DOL 1.05011 (-2.13 ATR), later DOL 1.05644 (+2.18 ATR), cause P
+        j 568: close 1.05527, full DOL 1.0596 (+2.75 ATR), later DOL 1.05244 (-1.79 ATR), cause unattributed
+        j 1167: close 1.09866, full DOL 1.10148 (+1.64 ATR), later DOL 1.10329 (+2.69 ATR), cause P
+        j 1176: close 1.10021, full DOL 1.10148 (+0.97 ATR), later DOL 1.10329 (+2.35 ATR), cause P
+        j 1184: close 1.10148, full DOL 1.10267 (+0.91 ATR), later DOL 1.10329 (+1.38 ATR), cause P
+    (b) levels formed after the later start, compared by (src, kind, formT): 1457; price sets differ: 0 []
+    (c) ATR14 median 0.00129968; one 1e-10 quantum = 7.69e-08 of it (R-68 tolerance 1e-9 relative)
+        seed-law bars left unattributed while their target agrees: 212; exported-vs-recomputed rel at them: max 4.3e-08, 207 above 1e-9
+        j 17: exported atr14 full 0.0028698522 later 0.0025988897: differ by -2709625 quanta, rel 0.0944; unrounded recompute rel 0.0944; exported vs recomputed rel (full) 1.34e-08
+        j 18: exported atr14 full 0.0027698628 later 0.0025182547: differ by -2516081 quanta, rel 0.0908; unrounded recompute rel 0.0908; exported vs recomputed rel (full) 2.62e-09
+        j 19: exported atr14 full 0.0027113012 later 0.0024776651: differ by -2336361 quanta, rel 0.0862; unrounded recompute rel 0.0862; exported vs recomputed rel (full) 1.3e-08
+        j 245: exported atr14 full 0.0014247609 later 0.0014247608: differ by -1 quanta, rel 7.02e-08; unrounded recompute rel 8.73e-09; exported vs recomputed rel (full) 2.93e-08

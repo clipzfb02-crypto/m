@@ -1,0 +1,27 @@
+H3a (P0): evaluable, holds, reversed with CI excluding 0
+  BASE|sp|all|g1: 25, 0, 14
+  LOW|sp|all|g1: 25, 0, 13
+  STRESS|sp|all|g1: 25, 0, 16
+  BASE|sf|all|g1: 25, 0, 14
+  BASE|sp|complete|g1: 25, 0, 14
+  BASE|sp|all|g2: 12, 0, 5
+  P1: evaluable 23, holds 1 ['YM_1h_C1H'], reversed 2
+  P2: evaluable 2, holds 0 [], reversed 0
+  BH: cells 50, rejections 0, min adjusted p 0.970
+H3b: d_gross CI includes 0 in 17; positive excl. 8 (n_oos [143, 171, 172, 172, 198, 518, 2198, 2198]); negative excl. 0
+H3c: holds in 6 ['NQ_1m_NQL', 'MNQ_1m_NQL', 'NQ_5m_NQL', 'MNQ_5m_NQL', 'ES_1h_C1H', 'BTC_1h_BTC1H']; OK band worse in 5
+H3d: rho(TQ)<0 excl 23; rho(-CRR)>0 excl 23; rho(-CMR)>0 excl 3; rho(-CMR) CI incl 0 22
+  by price series x TF: 18 cells, reversed in 11 (any instrument), holds in 0
+A10: evaluable rows 10; POOR worse than OK 10; CI excludes 0 9; NQ primary holds 1 of 3; TQ bottom > top in 12 of 12
+T3d columns: ['dataset', 'quintile', 'n', 'crr_med', 'Rn_mean', 'drag_mean', 'resid']
+B2 all bars: S ATR p50 1.69-2.30; D ATR p50 1.61-2.36; RRn p50 futures 0.61-1.04; P(RRn>=1) futures 0.359-0.514; P(RRn>=2) futures 0.172-0.298; RRg p50 0.87-1.17; no stop 0.045-0.064; no target 0.005-0.051
+  E-mini 1m: P(CRR>=0.10) 0.509-0.803
+  E-mini 5m: P(CRR>=0.10) 0.223-0.494
+  E-mini 15m: P(CRR>=0.10) 0.097-0.272
+  E-mini 1h: P(CRR>=0.10) 0.020-0.139
+P1 onsets: S ATR p50 2.17-2.97; D ATR p50 0.99-1.69; RRn p50 futures 0.30-0.68
+  onset CRR p50 below all-bars CRR p50 in 36 of 36
+  sweep_events|swing_p3_buf0.10 15m/1h: S ATR p50 0.36-0.72; RRn p50 2.55-5.25
+  sweep_events|swept_level_stop 15m/1h: S ATR p50 0.99-1.58; RRn p50 1.41-2.66
+  wide buffer: adds S -0.06-0.20 ATR (median 0.20); CRR p50 falls 4.4%-11.6% (median 9.9%); RRn p50 falls -0.2%-11.1% (median 9.5%)
+  p = 5: adds S 0.31-0.68 ATR (median 0.56); CRR p50 falls 12.6%-25.7% (median 22.0%); RRn p50 falls 14.4%-25.7% (median 21.0%)

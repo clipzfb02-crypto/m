@@ -1,0 +1,11 @@
+09:19:37 e12_qc.py rc=0
+09:20:43 e12_part1.py rc=0
+09:28:06 run_p23.sh rc=0
+09:31:29 e12_p3_summary.py rc=0
+09:32:13 e12_p3_diag.py rc=0
+09:32:26 e12_h3e.py rc=0
+09:33:17 e12_part4.py rc=0
+09:33:22 e12_tables.py rc=0
+DIFFERS results/qc.txt
+result files byte-identical: 57; differing: 1 (qc.txt differs only in its timing lines)
+npz files 27, arrays differing 0, trade rows compared 430730

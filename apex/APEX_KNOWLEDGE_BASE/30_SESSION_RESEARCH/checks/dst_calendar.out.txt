@@ -1,0 +1,40 @@
+KB30 check S1 - DST calendar 2026-2028 (IANA rules via zoneinfo)
+
+== 2026
+  US     clock changes: 2026-03-08 on, 2026-11-01 off
+  UK     clock changes: 2026-03-29 on, 2026-10-25 off
+  Sydney clock changes: 2026-04-05 off, 2026-10-04 on
+  day shares: US-DT/UK-DT 210 (57.5%), US-DT/UK-ST 28 (7.7%), US-ST/UK-ST 127 (34.8%)
+  mismatch 2026-03-08 .. 2026-03-28 (US-DT/UK-ST): 21 calendar days, 15 weekdays
+  mismatch 2026-10-25 .. 2026-10-31 (US-DT/UK-ST): 7 calendar days, 5 weekdays
+
+== 2027
+  US     clock changes: 2027-03-14 on, 2027-11-07 off
+  UK     clock changes: 2027-03-28 on, 2027-10-31 off
+  Sydney clock changes: 2027-04-04 off, 2027-10-03 on
+  day shares: US-DT/UK-DT 217 (59.5%), US-DT/UK-ST 21 (5.8%), US-ST/UK-ST 127 (34.8%)
+  mismatch 2027-03-14 .. 2027-03-27 (US-DT/UK-ST): 14 calendar days, 10 weekdays
+  mismatch 2027-10-31 .. 2027-11-06 (US-DT/UK-ST): 7 calendar days, 5 weekdays
+
+== 2028
+  US     clock changes: 2028-03-12 on, 2028-11-05 off
+  UK     clock changes: 2028-03-26 on, 2028-10-29 off
+  Sydney clock changes: 2028-04-02 off, 2028-10-01 on
+  day shares: US-DT/UK-DT 217 (59.3%), US-DT/UK-ST 21 (5.7%), US-ST/UK-ST 128 (35.0%)
+  mismatch 2028-03-12 .. 2028-03-25 (US-DT/UK-ST): 14 calendar days, 10 weekdays
+  mismatch 2028-10-29 .. 2028-11-04 (US-DT/UK-ST): 7 calendar days, 5 weekdays
+
+== session boundaries in ET and on the CME grid (18:00 ET anchor), by regime
+session                              regime                   ET window      30m   1h   2h   4h
+London 07:00-10:00 Europe/London     US-ST/UK-ST              02:00-05:00   exact exact     -     -
+London 07:00-10:00 Europe/London     US-DT/UK-ST (mismatch)   03:00-06:00   exact exact     - EMPTY
+London 07:00-10:00 Europe/London     US-DT/UK-DT              02:00-05:00   exact exact     -     -
+Tokyo 09:00-13:00 Asia/Tokyo         US-ST/UK-ST              19:00-23:00   exact exact     -     -
+Tokyo 09:00-13:00 Asia/Tokyo         US-DT/UK-ST (mismatch)   20:00-00:00   exact exact exact     -
+Tokyo 09:00-13:00 Asia/Tokyo         US-DT/UK-DT              20:00-00:00   exact exact exact     -
+NY AM 09:30-12:00 America/New_York   US-ST/UK-ST              09:30-12:00   exact     -     -     -
+NY AM 09:30-12:00 America/New_York   US-DT/UK-ST (mismatch)   09:30-12:00   exact     -     -     -
+NY AM 09:30-12:00 America/New_York   US-DT/UK-DT              09:30-12:00   exact     -     -     -
+NY PM 13:30-16:00 America/New_York   US-ST/UK-ST              13:30-16:00   exact     -     -     -
+NY PM 13:30-16:00 America/New_York   US-DT/UK-ST (mismatch)   13:30-16:00   exact     -     -     -
+NY PM 13:30-16:00 America/New_York   US-DT/UK-DT              13:30-16:00   exact     -     -     -

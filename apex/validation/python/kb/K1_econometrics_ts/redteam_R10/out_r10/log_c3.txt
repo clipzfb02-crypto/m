@@ -1,0 +1,8 @@
+
+=== C3 seasonality simulation with a realistic clock ===
+  NQ 1h first-half NY-hour profile of mean r^2: max/min = 53.1
+  real NQ profile  true pers 0.95: raw fit pers median 0.840 (range 0.788-0.940; >=0.999 in 0%; alpha median 0.291) | deseasonalised median 0.953
+  real NQ profile  true pers 0.99: raw fit pers median 1.000 (range 0.807-1.000; >=0.999 in 65%; alpha median 0.301) | deseasonalised median 0.990
+  30x spike        true pers 0.95: raw fit pers median 1.000 (range 1.000-1.000; >=0.999 in 100%; alpha median 0.756) | deseasonalised median 0.946
+  30x spike        true pers 0.99: raw fit pers median 1.000 (range 1.000-1.000; >=0.999 in 100%; alpha median 0.732) | deseasonalised median 0.989
+  Pre-specified criterion (real-shaped clock, both settings): raw median < deseasonalised median -> 1/2

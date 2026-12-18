@@ -1,0 +1,30 @@
+I2. Premium/discount race re-baselined: study null p vs zero-drift horizon-conditioned F-34 null
+    edge = mean(y) - mean(null), pp; z cluster-robust (200-bar blocks). s1 = 0.625 ATR14 per bar.
+
+CME1h pivot: decided n = 9751, undecided dropped = 9 (0.1%); W/ATR median 5.2 [p10 3.2, p90 8.8]; tau = s1^2 T / W^2 median 5.500
+  zone       n      hit    null p  edge_p (z)      null F34  edge_F34 (z)    F34 edge at s1 x0.8 / x1.25
+  deep DISC   2038   15.4   13.2    +2.1 (+1.9)     13.2     +2.2 (+1.9)       +2.2 /  +2.2
+  DISC        2184   39.8   37.5    +2.4 (+1.3)     37.4     +2.4 (+1.3)       +2.4 /  +2.4
+  PREM        2240   59.8   62.7    -2.9 (-1.6)     62.8     -3.0 (-1.6)       -3.0 /  -2.9
+  deep PREM   3289   87.6   88.4    -0.8 (-0.9)     88.6     -0.9 (-1.0)       -1.0 /  -0.9
+
+CME1h ipda20: decided n = 7950, undecided dropped = 433 (5.2%); W/ATR median 24.5 [p10 14.6, p90 42.7]; tau = s1^2 T / W^2 median 0.253
+  zone       n      hit    null p  edge_p (z)      null F34  edge_F34 (z)    F34 edge at s1 x0.8 / x1.25
+  deep DISC    728   13.5   14.4    -1.0 (-0.3)      9.8     +3.7 (+1.0)       +5.9 /  +1.9
+  DISC        1326   36.6   38.2    -1.6 (-0.3)     34.1     +2.4 (+0.4)       +5.3 /  +0.5
+  PREM        2240   78.6   63.4   +15.2 (+3.7)     70.1     +8.4 (+2.1)       +4.4 / +11.5
+  deep PREM   3656   93.5   88.3    +5.3 (+3.2)     95.0     -1.5 (-0.9)       -3.4 /  +0.7
+
+BTC1h pivot: decided n = 26147, undecided dropped = 2 (0.0%); W/ATR median 4.4 [p10 2.7, p90 7.5]; tau = s1^2 T / W^2 median 29.898
+  zone       n      hit    null p  edge_p (z)      null F34  edge_F34 (z)    F34 edge at s1 x0.8 / x1.25
+  deep DISC   4601   14.9   15.4    -0.5 (-0.6)     15.4     -0.5 (-0.6)       -0.5 /  -0.5
+  DISC        6882   39.7   37.5    +2.2 (+2.1)     37.5     +2.2 (+2.1)       +2.2 /  +2.2
+  PREM        7379   63.6   62.8    +0.8 (+0.8)     62.8     +0.8 (+0.8)       +0.8 /  +0.8
+  deep PREM   7285   87.4   86.0    +1.3 (+2.3)     86.0     +1.3 (+2.3)       +1.3 /  +1.3
+
+BTC1h ipda20: decided n = 23016, undecided dropped = 1101 (4.6%); W/ATR median 26.5 [p10 16.9, p90 43.1]; tau = s1^2 T / W^2 median 0.830
+  zone       n      hit    null p  edge_p (z)      null F34  edge_F34 (z)    F34 edge at s1 x0.8 / x1.25
+  deep DISC   4182   16.8   15.1    +1.7 (+0.6)     13.0     +3.8 (+1.2)       +5.5 /  +2.8
+  DISC        5630   43.3   37.6    +5.6 (+1.5)     36.3     +6.9 (+1.9)       +8.4 /  +6.2
+  PREM        5526   66.6   62.5    +4.1 (+1.2)     63.4     +3.3 (+0.9)       +2.1 /  +3.8
+  deep PREM   7678   91.7   87.4    +4.3 (+3.2)     88.7     +3.1 (+2.3)       +1.8 /  +3.8

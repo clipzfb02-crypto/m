@@ -1,0 +1,28 @@
+//@version=6
+indicator("K3 proto: fixed-coefficient logistic", overlay = false)
+// Research prototype (not production). Coefficients fitted offline on the first 70% of NQ 1h and frozen.
+H = 10
+hh = ta.highest(high, 20)
+ll = ta.lowest(low, 20)
+rng = hh - ll
+f1 = (close - close[20]) / rng
+f2 = (close - ta.sma(close, 50)) / rng
+f3 = (high - low) / rng
+f4 = (close - ll) / rng - 0.5
+mu1 = 0.09724501042797011
+sd1 = 0.5140050338964365
+mu2 = 0.15253644361089896
+sd2 = 0.5054667817527123
+mu3 = 0.20594981860012757
+sd3 = 0.1544988166506364
+mu4 = 0.08915260167084862
+sd4 = 0.2948481650266369
+float p = na
+if not na(f1) and not na(f2) and not na(f3) and not na(f4)
+    float z = 0.23102693450593273
+    z += -0.11679520307953478 * (f1 - mu1) / sd1
+    z += -0.0465756708129804 * (f2 - mu2) / sd2
+    z += -0.013639729531073857 * (f3 - mu3) / sd3
+    z += 0.050803531657434085 * (f4 - mu4) / sd4
+    p := 1.0 / (1.0 + math.exp(-z))
+plot(p, "p_logit")

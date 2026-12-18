@@ -1,0 +1,19 @@
+{
+  "name": "DOL Engine v2 baseline",
+  "notes": "Contract for the frozen DOL Engine v2 baseline (2448 lines). The probe exposes the active target (Level object) and the alert conditions. Default inputs (Day Trading: D / 240 / 60; Calculation Depth 5000).",
+  "probe": "probes/dol_v2_probe.pine",
+  "inputs": {},
+  "warmup": 50,
+  "always_defined": ["Draw Direction D", "_p atr"],
+  "always_defined_after": {"_p atr": 14},
+  "ranges": {"DOL Score": [0, 100], "DOL PoT %": [0, 100], "Ledger Hit %": [0, 100], "Draw Direction D": [-1, 1]},
+  "joint_defined": [["DOL Price", "DOL Score", "DOL PoT %", "_p side", "_p top", "_p bottom", "_p id"]],
+  "target": {"price": "DOL Price", "side": "_p side", "top": "_p top", "bottom": "_p bottom", "id": "_p id"},
+  "projection_plots": [],
+  "signal_plots": ["DOL Price", "DOL Score", "DOL PoT %", "Draw Direction D", "Ledger Hit %", "_p side", "_p id", "_p annNow", "_p drawFlip", "_p newIfvg", "_p liveSweep"],
+  "confirmed_events": ["_p annNow", "_p drawFlip", "_p newIfvg"],
+  "live_events": ["_p liveSweep"],
+  "live_plots": ["DOL PoT %"],
+  "calc_window_bars": 5000,
+  "max_drawings": {"lines": 500, "boxes": 500, "labels": 500, "polylines": 100}
+}

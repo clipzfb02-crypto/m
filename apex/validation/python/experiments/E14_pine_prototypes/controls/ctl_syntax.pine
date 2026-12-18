@@ -1,0 +1,4 @@
+//@version=6
+indicator("ctl syntax")
+float a = (close + 
+plot(a)

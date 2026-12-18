@@ -1,0 +1,38 @@
+//@version=6
+indicator("K3 proto: depth-3 tree as nested ifs", overlay = false)
+// Research prototype (not production). Generated from a fitted sklearn tree by t3_build.py.
+H = 10
+hh = ta.highest(high, 20)
+ll = ta.lowest(low, 20)
+rng = hh - ll
+f1 = (close - close[20]) / rng
+f2 = (close - ta.sma(close, 50)) / rng
+f3 = (high - low) / rng
+f4 = (close - ll) / rng - 0.5
+
+f_tree(float x1, float x2, float x3, float x4) =>
+    float p = na
+    if x2 <= 0.3425613045692444
+        if x2 <= 0.07513279840350151
+            if x2 <= -0.04034152626991272
+                p := 0.5964240102171137
+            else
+                p := 0.4473684210526316
+        else
+            if x3 <= 0.18624822050333023
+                p := 0.6708074534161491
+            else
+                p := 0.54858934169279
+    else
+        if x4 <= 0.14260084182024002
+            p := 0.6048951048951049
+        else
+            if x2 <= 0.6433222591876984
+                p := 0.4585492227979275
+            else
+                p := 0.5283333333333333
+    p
+float pt = na
+if not na(f1) and not na(f2) and not na(f3) and not na(f4)
+    pt := f_tree(f1, f2, f3, f4)
+plot(pt, "p_tree")

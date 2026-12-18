@@ -1,0 +1,105 @@
+// s7_pool_probe.pine · appended to apex/APEX_ULTIMATE.pine by behavioural/S7.sh (run_pinets.mjs --append). Test-only:
+// never part of the shipped file. It reads the engine's globals after the bar's engine block (BUILD_PLAN S7; ARCH §3.1
+// rows 04-05, §6.1; DOL §3.2-§3.5, §4.2-§4.3; §20.2 R-13, R-56, R-57).
+// Per engine bar (e4Ran), each value must be 0 on every bar:
+//   span   region members farther than 0.75·A_t from the region's nearest member (bounded span, no chaining)
+//   prim   regions whose primary member is not a member at the smallest distance from the close
+//   count  regions whose nMembers, nIndep (distinct formT), lo or hi disagree with their members (regionId)
+//   cover  pool members in no region while fewer than 40 regions exist
+//   bits   members whose RC_REGION_MULTI / RC_CONFLUENCE bit disagrees with the region's nIndep >= 2 / nFam >= 2
+//   state  pool objects outside states 3-4, parked objects outside state 3, zone test != KD 2-5 (R-56)
+//   key    objects with an na keyTk or formT, or a zone whose keyTk is not its near edge at creation (oBot for side
+//          +1, oTop for side -1; zones never merge, so oTop / oBot are their creation bounds). A point's key price is
+//          not recomputable after an outward merge; behavioural/S7.sh compares the calendar keys with the reference.
+// Last bar: one label per lqPool, lqReg, imPark and dead-ring object, text
+//   "S7|pool|kind|src|tfSec|keyTk|formT|price|st|rc|confBar", "S7|reg|kind|src|tfSec|keyTk|formT|price|confBar",
+//   "S7|park|...", "S7|dead|kind|keyTk|formT", and "S7|bar|bar_index|time|close|atr14|atrE|mintick".
+int prSpan  = 0
+int prPrim  = 0
+int prCount = 0
+int prCover = 0
+int prBits  = 0
+int prState = 0
+int prKey   = 0
+if e4Ran
+    float prSp = REGION_SPAN * atr14
+    float prEp = syminfo.mintick * 1e-6
+    for [rid, r] in lqRegions
+        int        nM  = 0
+        float      lo  = na
+        float      hi  = na
+        float      d0  = na
+        float      p0  = na
+        array<int> fts = array.new<int>()   // cap 120 (the pool's maximum)
+        for l in lqPool
+            if l.regionId == rid
+                nM += 1
+                lo := na(lo) ? l.price : math.min(lo, l.price)
+                hi := na(hi) ? l.price : math.max(hi, l.price)
+                float d = math.abs(l.price - close)
+                if na(d0) or d < d0
+                    d0 := d
+                    p0 := l.price
+                if not fts.includes(l.formT)
+                    fts.push(l.formT)
+        bool pOk = false
+        for l in lqPool
+            if l.regionId == rid
+                if math.abs(l.price - p0) > prSp + prEp
+                    prSpan += 1
+                if f_has(l.rc, RC_REGION_MULTI) != (r.nIndep >= 2)
+                    prBits += 1
+                if f_has(l.rc, RC_CONFLUENCE) != (r.nFam >= 2)
+                    prBits += 1
+                if l.id == r.pId and math.abs(l.price - close) == d0
+                    pOk := true
+        if not pOk
+            prPrim += 1
+        if nM != r.nMembers or fts.size() != r.nIndep or lo != r.lo or hi != r.hi or nM == 0
+            prCount += 1
+    if lqRegions.size() < REGION_CAP
+        for l in lqPool
+            if l.regionId < 0
+                prCover += 1
+    for l in lqPool
+        if (l.st != ST_CONFIRMED and l.st != ST_ACTIVE) or l.isZone() != (l.kind >= 2 and l.kind <= 5)
+            prState += 1
+        if na(l.keyTk) or na(l.formT) or (l.isZone() and l.keyTk != math.round((l.side == 1 ? l.oBot : l.oTop) / syminfo.mintick))
+            prKey += 1
+    for l in imPark
+        if l.st != ST_CONFIRMED or not l.isZone()
+            prState += 1
+        if na(l.keyTk) or na(l.formT) or l.keyTk != math.round((l.side == 1 ? l.oBot : l.oTop) / syminfo.mintick)
+            prKey += 1
+plot(e4Ran ? prSpan : na, "PROBE S7 span")
+plot(e4Ran ? prPrim : na, "PROBE S7 prim")
+plot(e4Ran ? prCount : na, "PROBE S7 count")
+plot(e4Ran ? prCover : na, "PROBE S7 cover")
+plot(e4Ran ? prBits : na, "PROBE S7 bits")
+plot(e4Ran ? prState : na, "PROBE S7 state")
+plot(e4Ran ? prKey : na, "PROBE S7 key")
+
+if barstate.islast
+    label.new(bar_index, close, "S7|bar|" + str.tostring(bar_index) + "|" + str.tostring(time) + "|" + str.tostring(close) + "|" +
+      str.tostring(atr14) + "|" + str.tostring(atrE) + "|" + str.tostring(syminfo.mintick))
+    for l in lqPool
+        label.new(bar_index, close, "S7|pool|" + str.tostring(l.kind) + "|" + str.tostring(l.src) + "|" + str.tostring(l.tfSec) + "|" +
+          str.tostring(l.keyTk) + "|" + str.tostring(l.formT) + "|" + str.tostring(l.price) + "|" + str.tostring(l.st) + "|" +
+          str.tostring(l.rc) + "|" + str.tostring(l.confBar))
+    for e in lqReg
+        label.new(bar_index, close, "S7|reg|" + str.tostring(e.kind) + "|" + str.tostring(e.src) + "|" + str.tostring(e.tfSec) + "|" +
+          str.tostring(e.keyTk) + "|" + str.tostring(e.formT) + "|" + str.tostring(e.price) + "|" + str.tostring(e.confBar))
+    for l in imPark
+        label.new(bar_index, close, "S7|park|" + str.tostring(l.kind) + "|" + str.tostring(l.src) + "|" + str.tostring(l.tfSec) + "|" +
+          str.tostring(l.keyTk) + "|" + str.tostring(l.formT) + "|" + str.tostring(l.price) + "|" + str.tostring(l.st) + "|" +
+          str.tostring(l.rc) + "|" + str.tostring(l.confBar))
+    for [i, k] in deadKeys.kind
+        label.new(bar_index, close, "S7|dead|" + str.tostring(k) + "|" + str.tostring(deadKeys.tk.get(i)) + "|" + str.tostring(deadKeys.t.get(i)))
+
+// Context for behavioural/S7.sh: the engine-bar flag, M01's HOLE flag (ARCH §20.2 R-3, R-25) and the style source
+// switches as a bit mask (ARCH §17.2; 1 chart swings, 2 HTF swings, 4 STF swings, 8 PD, 16 PW, 32 PM, 64 sessions,
+// 128 EQ, 256 range edges, 512 chart FVG, 1024 HTF FVG)
+plot(e4Ran ? 1 : 0, "PROBE S7 engine")
+plot(holeBar ? 1 : 0, "PROBE S7 hole")
+plot((onSw ? 1 : 0) + (onHtfSw ? 2 : 0) + (onStfSw ? 4 : 0) + (onPd ? 8 : 0) + (onPw ? 16 : 0) + (onPm ? 32 : 0) + (onSess ? 64 : 0) +
+  (onEq ? 128 : 0) + (onRng ? 256 : 0) + (onFvg ? 512 : 0) + (onHfvg ? 1024 : 0), "PROBE S7 switches")

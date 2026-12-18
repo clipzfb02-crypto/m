@@ -1,0 +1,24 @@
+V1 THIN (RVOL <= 0.3) vs clock window, NQL 5m
+bars with RVOL defined: 206992 of 209752
+THIN share of RVOL-defined bars: 0.0280 (5797)
+clock-window bars (16:00-18:00 ET) among RVOL-defined: 8699
+P(THIN | clock window) = 0.1261
+P(THIN | outside window) = 0.0237
+P(clock window | THIN) = 0.1892
+short trading days: 4 of 767 (median bars/day 276)
+P(THIN | short day) = 0.3221
+P(THIN | normal day) = 0.0273
+P(short day | THIN) = 0.0281
+share of THIN bars on the top 5% of days (38 days): 0.4476
+median volume per bar: clock window 646, NY AM 09:30-12:00 6808, all 620
+median RVOL: clock window 0.844, NY AM 0.958, all 0.934
+THIN share by ET hour: 00:0.032, 01:0.023, 02:0.026, 03:0.018, 04:0.017, 05:0.016, 06:0.018, 07:0.019, 08:0.032, 09:0.030, 10:0.029, 11:0.027, 12:0.027, 13:0.003, 14:0.001, 15:0.006, 16:0.126, 18:0.051, 19:0.043, 20:0.023, 21:0.021, 22:0.026, 23:0.029
+30-min-slot RVOL, median by bar position in slot (0 = first 5m bar): 0:1.123, 1:0.947, 2:0.900, 3:0.900, 4:0.886, 5:0.875
+slot 09:30 median RVOL by minute: 30:1.50, 35:1.05, 40:0.92, 45:0.91, 50:0.83, 55:0.70 | THIN share: 30:0.028, 35:0.027, 40:0.027, 45:0.028, 50:0.031, 55:0.033
+slot 16:00 median RVOL by minute: 00:3.11, 05:1.05, 10:0.75, 15:0.41, 20:0.28, 25:0.24 | THIN share: 00:0.000, 05:0.000, 10:0.008, 15:0.266, 20:0.566, 25:0.654
+slot 18:00 median RVOL by minute: 00:1.93, 05:1.00, 10:0.85, 15:0.75, 20:0.70, 25:0.61 | THIN share: 00:0.000, 05:0.020, 10:0.034, 15:0.070, 20:0.091, 25:0.157
+slot 08:30 median RVOL by minute: 30:1.24, 35:1.02, 40:0.97, 45:0.89, 50:0.84, 55:0.82 | THIN share: 30:0.025, 35:0.044, 40:0.040, 45:0.046, 50:0.049, 55:0.050
+HH:MM-slot RVOL: THIN share 0.0174 (3609 of 206992); P(THIN | clock window) 0.0023; P(short day | THIN) 0.0407
+agreement of THIN flags where both defined: 0.9863; THIN(30-min) and not THIN(HH:MM): 2512; THIN(HH:MM) and not THIN(30-min): 324
+Spearman(RVOL 30-min slot, RVOL HH:MM slot) = 0.921
+HH:MM-slot THIN share by ET hour: 00:0.024, 01:0.018, 02:0.016, 03:0.012, 04:0.013, 05:0.013, 06:0.015, 07:0.017, 08:0.028, 09:0.025, 10:0.029, 11:0.027, 12:0.027, 13:0.002, 14:0.001, 15:0.000, 16:0.002, 18:0.026, 19:0.032, 20:0.015, 21:0.017, 22:0.020, 23:0.020

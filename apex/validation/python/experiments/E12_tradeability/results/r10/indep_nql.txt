@@ -1,0 +1,12 @@
+== NQ 5min
+IS: R10 trades 9857, E12 trades 9857, same decision bars True, same exit prices True
+OOS: R10 trades 6510, E12 trades 6510, same decision bars True, same exit prices True
+OOS n 6510  n_bot 2009 n_top 2369  R_net bottom -0.0250 top -0.0956  d_net 0.0706
+== NQ 15min
+IS: R10 trades 3291, E12 trades 3291, same decision bars True, same exit prices True
+OOS: R10 trades 2198, E12 trades 2198, same decision bars True, same exit prices True
+OOS n 2198  n_bot 717 n_top 723  R_net bottom 0.0209 top -0.1682  d_net 0.1891
+== NQ 1h
+IS: R10 trades 817, E12 trades 817, same decision bars True, same exit prices True
+OOS: R10 trades 541, E12 trades 541, same decision bars True, same exit prices True
+OOS n 541  n_bot 190 n_top 181  R_net bottom 0.0001 top 0.0473  d_net -0.0473

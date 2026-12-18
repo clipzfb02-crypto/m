@@ -1,0 +1,34 @@
+MS1 burst specificity (agent 02). Frozen rule in the file header.
+
+== NQL 5m: bars 209752, sweep bars 19078 (9.1%), shock bars (TR >= 3*A[t-1]) 2448 (1.17%); share of sweep bars that are shock bars 9.00%; median x on sweep bars 1.41 vs non-sweep 0.85
+  K= 3: raw 1.154 | R1 (B10 replication) 1.102 | R2b rr-only vs non-sweep 1.118 [1.108, 1.128] | R2 rr x own-range vs non-sweep 1.004 [0.996, 1.013] n 19076 | R3 large non-sweep bars 1.271 [1.257, 1.286] n 13540
+  K=10: raw 1.103 | R1 (B10 replication) 1.065 | R2b rr-only vs non-sweep 1.076 [1.065, 1.087] | R2 rr x own-range vs non-sweep 0.989 [0.979, 0.999] n 19076 | R3 large non-sweep bars 1.196 [1.180, 1.212] n 13540
+  K=30: raw 1.080 | R1 (B10 replication) 1.070 | R2b rr-only vs non-sweep 1.082 [1.068, 1.095] | R2 rr x own-range vs non-sweep 0.987 [0.975, 0.999] n 19075 | R3 large non-sweep bars 1.201 [1.183, 1.221] n 13540
+
+== NQL 1h: bars 17488, sweep bars 1560 (8.9%), shock bars (TR >= 3*A[t-1]) 498 (2.86%); share of sweep bars that are shock bars 18.27%; median x on sweep bars 1.74 vs non-sweep 0.74
+  K= 3: raw 1.282 | R1 (B10 replication) 1.277 | R2b rr-only vs non-sweep 1.324 [1.282, 1.364] | R2 rr x own-range vs non-sweep 0.994 [0.963, 1.025] n 1463 | R3 large non-sweep bars 1.612 [1.562, 1.662] n 1071
+  K=10: raw 1.094 | R1 (B10 replication) 1.233 | R2b rr-only vs non-sweep 1.273 [1.229, 1.318] | R2 rr x own-range vs non-sweep 1.016 [0.978, 1.056] n 1463 | R3 large non-sweep bars 1.501 [1.452, 1.557] n 1070
+  K=30: raw 1.025 | R1 (B10 replication) 1.094 | R2b rr-only vs non-sweep 1.108 [1.069, 1.144] | R2 rr x own-range vs non-sweep 1.003 [0.967, 1.041] n 1459 | R3 large non-sweep bars 1.188 [1.142, 1.238] n 1069
+
+== ES 5m: bars 16786, sweep bars 1521 (9.1%), shock bars (TR >= 3*A[t-1]) 184 (1.10%); share of sweep bars that are shock bars 8.81%; median x on sweep bars 1.37 vs non-sweep 0.85
+  K= 3: raw 1.120 | R1 (B10 replication) 1.082 | R2b rr-only vs non-sweep 1.097 [1.067, 1.132] | R2 rr x own-range vs non-sweep 1.002 [0.971, 1.037] n 1444 | R3 large non-sweep bars 1.269 [1.233, 1.310] n 1108
+  K=10: raw 1.075 | R1 (B10 replication) 1.055 | R2b rr-only vs non-sweep 1.067 [1.038, 1.095] | R2 rr x own-range vs non-sweep 1.006 [0.979, 1.032] n 1444 | R3 large non-sweep bars 1.205 [1.160, 1.252] n 1108
+  K=30: raw 1.047 | R1 (B10 replication) 1.049 | R2b rr-only vs non-sweep 1.058 [1.029, 1.094] | R2 rr x own-range vs non-sweep 0.984 [0.956, 1.014] n 1443 | R3 large non-sweep bars 1.206 [1.148, 1.277] n 1107
+
+== GC 5m: bars 13000, sweep bars 1155 (8.9%), shock bars (TR >= 3*A[t-1]) 194 (1.50%); share of sweep bars that are shock bars 11.34%; median x on sweep bars 1.46 vs non-sweep 0.84
+  K= 3: raw 1.166 | R1 (B10 replication) 1.143 | R2b rr-only vs non-sweep 1.163 [1.113, 1.218] | R2 rr x own-range vs non-sweep 1.051 [1.008, 1.100] n 1086 | R3 large non-sweep bars 1.244 [1.193, 1.305] n 804
+  K=10: raw 1.090 | R1 (B10 replication) 1.090 | R2b rr-only vs non-sweep 1.102 [1.066, 1.140] | R2 rr x own-range vs non-sweep 1.018 [0.985, 1.052] n 1085 | R3 large non-sweep bars 1.203 [1.142, 1.265] n 801
+  K=30: raw 1.057 | R1 (B10 replication) 1.080 | R2b rr-only vs non-sweep 1.090 [1.057, 1.124] | R2 rr x own-range vs non-sweep 0.997 [0.963, 1.031] n 1079 | R3 large non-sweep bars 1.192 [1.117, 1.268] n 801
+
+== BTC 1h: bars 52565, sweep bars 4695 (8.9%), shock bars (TR >= 3*A[t-1]) 1130 (2.15%); share of sweep bars that are shock bars 17.57%; median x on sweep bars 1.80 vs non-sweep 0.79
+  K= 3: raw 1.214 | R1 (B10 replication) 1.196 | R2b rr-only vs non-sweep 1.225 [1.200, 1.250] | R2 rr x own-range vs non-sweep 1.021 [0.999, 1.042] n 4618 | R3 large non-sweep bars 1.317 [1.284, 1.350] n 2782
+  K=10: raw 1.110 | R1 (B10 replication) 1.131 | R2b rr-only vs non-sweep 1.150 [1.123, 1.179] | R2 rr x own-range vs non-sweep 1.010 [0.986, 1.035] n 4617 | R3 large non-sweep bars 1.213 [1.180, 1.245] n 2780
+  K=30: raw 1.063 | R1 (B10 replication) 1.103 | R2b rr-only vs non-sweep 1.117 [1.084, 1.148] | R2 rr x own-range vs non-sweep 0.988 [0.960, 1.017] n 4617 | R3 large non-sweep bars 1.186 [1.143, 1.235] n 2779
+
+== BTC 15m: bars 210255, sweep bars 18614 (8.9%), shock bars (TR >= 3*A[t-1]) 3742 (1.78%); share of sweep bars that are shock bars 14.78%; median x on sweep bars 1.65 vs non-sweep 0.82
+  K= 3: raw 1.244 | R1 (B10 replication) 1.205 | R2b rr-only vs non-sweep 1.241 [1.225, 1.257] | R2 rr x own-range vs non-sweep 1.076 [1.062, 1.090] n 18604 | R3 large non-sweep bars 1.294 [1.274, 1.313] n 11809
+  K=10: raw 1.140 | R1 (B10 replication) 1.136 | R2b rr-only vs non-sweep 1.158 [1.142, 1.173] | R2 rr x own-range vs non-sweep 1.026 [1.012, 1.040] n 18604 | R3 large non-sweep bars 1.227 [1.206, 1.249] n 11809
+  K=30: raw 1.073 | R1 (B10 replication) 1.105 | R2b rr-only vs non-sweep 1.121 [1.101, 1.142] | R2 rr x own-range vs non-sweep 1.001 [0.983, 1.021] n 18603 | R3 large non-sweep bars 1.203 [1.179, 1.224] n 11808
+
+K=3 per-series classification: ['large-bar', 'large-bar', 'large-bar', 'specific', 'large-bar', 'specific']
+Decision (frozen rule): large-bar effect (specific 2, large-bar 4, of 6)

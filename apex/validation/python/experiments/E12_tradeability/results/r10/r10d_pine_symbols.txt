@@ -1,0 +1,36 @@
+## R10 third pass re-run of r10c_pine_symbols.sh (BEFORE = c096979 sketch; AFTER = sketch at 4942c5a, before the third-pass halt fix)
+## BTC 1h Auto (before / after)
+OK PineTS 0.13.1 | 1500 bars | 962 ms | 7 plots | 0 alert events | 0 runtime warnings
+OK PineTS 0.13.1 | 1500 bars | 1372 ms | 13 plots | 0 alert events | 0 runtime warnings
+## EURUSD 1h Manual (before / after)
+OK PineTS 0.13.1 | 1500 bars | 1399 ms | 7 plots | 0 alert events | 0 runtime warnings
+OK PineTS 0.13.1 | 1500 bars | 953 ms | 13 plots | 0 alert events | 0 runtime warnings
+## stock with root CL (CL 1h prices) Auto (before / after), Manual (after)
+OK PineTS 0.13.1 | 1500 bars | 1086 ms | 7 plots | 0 alert events | 0 runtime warnings
+OK PineTS 0.13.1 | 1500 bars | 959 ms | 13 plots | 0 alert events | 0 runtime warnings
+OK PineTS 0.13.1 | 1500 bars | 1047 ms | 13 plots | 0 alert events | 0 runtime warnings
+## EUREX futures (ES 1h prices) Manual (before / after)
+OK PineTS 0.13.1 | 1500 bars | 961 ms | 7 plots | 0 alert events | 0 runtime warnings
+OK PineTS 0.13.1 | 1500 bars | 1036 ms | 13 plots | 0 alert events | 0 runtime warnings
+## CL futures NYMEX 1h Auto (after; CME rules must still apply)
+OK PineTS 0.13.1 | 1500 bars | 1002 ms | 13 plots | 0 alert events | 0 runtime warnings
+## NQ 5m: tier F event and a stale list (after); a future event (after)
+OK PineTS 0.13.1 | 16787 bars | 8689 ms | 13 plots | 0 alert events | 0 runtime warnings
+OK PineTS 0.13.1 | 500 bars | 522 ms | 13 plots | 0 alert events | 0 runtime warnings
+## summary
+btc_before.json: bars 1500; cost bp outside 16-18 ET 12.5-12.5, inside 13.75-13.75; cost na bars 0; thin bars 124; break bars 0
+btc_after.json: bars 1500; cost bp outside 16-18 ET 12.5-12.5, inside 12.5-12.5; cost na bars 0; thin bars 0; break bars 0; hasPre 1500; isCME 0
+fx_before.json: bars 1500; cost bp outside 16-18 ET 5.015e+04-5.389e+04, inside 5.022e+04-5.378e+04; cost na bars 0; thin bars 125; break bars 0
+fx_after.json: bars 1500; cost bp outside 16-18 ET 10.17-10.19, inside 10.17-10.19; cost na bars 0; thin bars 0; break bars 0; hasPre 0; isCME 0
+stock_before.json: bars 1500; cost bp outside 16-18 ET 779.3-985.1, inside 798.8-979.5; cost na bars 0; thin bars 62; break bars 0
+stock_after.json: bars 1500; cost bp outside 16-18 ET na, inside na; cost na bars 1500; thin bars 0; break bars 0; hasPre 0; isCME 0
+stockman_after.json: bars 1500; cost bp outside 16-18 ET 12.59-13.27, inside 12.65-13.25; cost na bars 0; thin bars 0; break bars 0; hasPre 0; isCME 0
+eurex_before.json: bars 1500; cost bp outside 16-18 ET 2.005-2.53, inside 2.839-3.452; cost na bars 0; thin bars 64; break bars 712
+eurex_after.json: bars 1500; cost bp outside 16-18 ET 2.005-2.53, inside 2.018-2.455; cost na bars 0; thin bars 0; break bars 0; hasPre 0; isCME 0
+clfut_after.json: bars 1500; cost bp outside 16-18 ET 3.366-4.255, inside 4.769-5.848; cost na bars 0; thin bars 62; break bars 714; hasPre 1500; isCME 1500
+nq_F_after.json: bars 16787; event risk unknown at the last bar 1
+  evApoor: 5 bars, 01-28 13:50 .. 01-28 14:10
+  evAmarg: 21 bars, 01-28 14:15 .. 01-28 15:55
+nq_future_after.json: bars 500; event risk unknown at the last bar 0
+  evApoor: 0 bars
+  evAmarg: 0 bars

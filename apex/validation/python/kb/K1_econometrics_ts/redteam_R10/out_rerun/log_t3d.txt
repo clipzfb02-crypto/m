@@ -1,0 +1,19 @@
+=== T3d (post-hoc) GARCH(1,1)-t persistence: raw vs hour-of-day deseasonalised; BTC by calendar year ===
+NQ 1h full n=6270: raw alpha=0.405 beta=0.595 pers=1.0000 nu=2.88 | deseas alpha=0.078 beta=0.922 pers=1.0000 nu=3.61 (hour profile max/min of mean r^2 = 53.1)
+ES 1h full n=6269: raw alpha=0.413 beta=0.587 pers=1.0000 nu=2.98 | deseas alpha=0.089 beta=0.911 pers=1.0000 nu=3.60 (hour profile max/min of mean r^2 = 47.4)
+YM 1h full n=6269: raw alpha=0.523 beta=0.477 pers=1.0000 nu=2.80 | deseas alpha=0.100 beta=0.900 pers=1.0000 nu=3.02 (hour profile max/min of mean r^2 = 22.1)
+RTY 1h full n=6269: raw alpha=0.529 beta=0.471 pers=1.0000 nu=2.88 | deseas alpha=0.094 beta=0.902 pers=0.9957 nu=3.25 (hour profile max/min of mean r^2 = 32.0)
+CL 1h full n=4519: raw alpha=0.325 beta=0.675 pers=1.0000 nu=2.95 | deseas alpha=0.044 beta=0.952 pers=0.9962 nu=3.29 (hour profile max/min of mean r^2 = 83.8)
+BTC 1h full n=79056: raw alpha=0.078 beta=0.922 pers=1.0000 nu=3.26 | deseas alpha=0.075 beta=0.916 pers=0.9912 nu=3.34 (hour profile max/min of mean r^2 = 2.2)
+   BTC 2016 n=8783: raw alpha=0.084 beta=0.915 pers=0.9990 | deseas alpha=0.089 beta=0.911 pers=1.0000
+   BTC 2017 n=8760: raw alpha=0.100 beta=0.900 pers=1.0000 | deseas alpha=0.096 beta=0.904 pers=1.0000
+   BTC 2018 n=8760: raw alpha=0.043 beta=0.957 pers=1.0000 | deseas alpha=0.043 beta=0.957 pers=1.0000
+   BTC 2019 n=8760: raw alpha=0.052 beta=0.948 pers=1.0000 | deseas alpha=0.041 beta=0.959 pers=1.0000
+   BTC 2020 n=8784: raw alpha=0.080 beta=0.920 pers=1.0000 | deseas alpha=0.076 beta=0.924 pers=1.0000
+   BTC 2021 n=8760: raw alpha=0.038 beta=0.961 pers=0.9991 | deseas alpha=0.039 beta=0.961 pers=0.9994
+   BTC 2022 n=8760: raw alpha=0.078 beta=0.922 pers=1.0000 | deseas alpha=0.068 beta=0.932 pers=1.0000
+   BTC 2023 n=8760: raw alpha=0.234 beta=0.766 pers=1.0000 | deseas alpha=0.133 beta=0.867 pers=1.0000
+   BTC 2024 n=8784: raw alpha=0.275 beta=0.725 pers=1.0000 | deseas alpha=0.161 beta=0.839 pers=1.0000
+
+CME 1h: raw pers range 1.0000-1.0000; deseas pers range 0.9957-1.0000; deseas pers < 0.999 in 2 of 5
+BTC per-year raw pers: median 1.0000 range 0.9990-1.0000; < 0.999 in 0 of 9

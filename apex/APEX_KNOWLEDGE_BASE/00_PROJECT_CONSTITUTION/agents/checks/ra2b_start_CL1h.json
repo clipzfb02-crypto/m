@@ -1,0 +1,465 @@
+{
+ "meta": {
+  "script": "/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/agent10/apex_copy.pine",
+  "script_sha256": "3f8d214db6c133ee60486bc2220faf2b06830b8e3e183adcbde16910d827e931",
+  "data": "../data/CL_1h.csv.gz",
+  "data_sha256": "eee0ca8720e89f8f1e7efdab1ea8aabb1384818b14de26e18ed295b96e78abff",
+  "lower": [],
+  "native_htf": [],
+  "other_symbols": [],
+  "chart_tf": "60",
+  "symbol": "NYMEX:CL1!",
+  "aggregation": "session",
+  "inputs": {},
+  "pinets": "0.13.1",
+  "node": "v22.23.5",
+  "appended": [],
+  "display_offsets": true,
+  "bars": 4520,
+  "modes": [
+   "start"
+  ],
+  "started": "2026-12-16T23:03:35.855Z",
+  "finished": "2026-12-16T23:08:01.833Z"
+ },
+ "results": [
+  {
+   "mode": "start",
+   "N": 4520,
+   "skips": [
+    1000,
+    2000
+   ],
+   "signals": [
+    "DOL Price",
+    "Swept DOL Price",
+    "DOL Dist ATR [L2]",
+    "Target ▲ price [L1]",
+    "Target ▼ price [L1]",
+    "Draw Score ▲ [K2·L4]",
+    "Draw Score ▼ [K2·L4]",
+    "Range q10 at H [L2]",
+    "Range q90 at H [L2]"
+   ],
+   "min_agree": 0.98,
+   "converge_within": 120,
+   "tail": 1000,
+   "runs": [
+    {
+     "skip": 1000,
+     "start_time": "2025-08-29T15:00:00Z",
+     "ms": 92450,
+     "signals": {
+      "DOL Price": {
+       "compared": 3520,
+       "mismatches": 39,
+       "agree_pct": 98.892,
+       "first_mismatch": {
+        "bar": 1000,
+        "time": "2025-08-29T15:00:00Z",
+        "ref": 64.72,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 1111,
+        "time": "2025-09-05T13:00:00Z",
+        "ref": 61.29,
+        "test": 63.18
+       },
+       "converged_after_bar": 1112,
+       "bars_to_converge": 112,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Swept DOL Price": {
+       "compared": 3520,
+       "mismatches": 7,
+       "agree_pct": 99.8011,
+       "first_mismatch": {
+        "bar": 1017,
+        "time": "2025-09-01T09:00:00Z",
+        "ref": 64.12,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 1112,
+        "time": "2025-09-05T14:00:00Z",
+        "ref": 61.29,
+        "test": null
+       },
+       "converged_after_bar": 1113,
+       "bars_to_converge": 113,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "DOL Dist ATR [L2]": {
+       "compared": 3520,
+       "mismatches": 156,
+       "agree_pct": 95.5682,
+       "first_mismatch": {
+        "bar": 1000,
+        "time": "2025-08-29T15:00:00Z",
+        "ref": 1.8602643615,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 1156,
+        "time": "2025-09-09T12:00:00Z",
+        "ref": 1.2571474163,
+        "test": 1.2571492354
+       },
+       "converged_after_bar": 1157,
+       "bars_to_converge": 157,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Target ▲ price [L1]": {
+       "compared": 3520,
+       "mismatches": 37,
+       "agree_pct": 98.9489,
+       "first_mismatch": {
+        "bar": 1000,
+        "time": "2025-08-29T15:00:00Z",
+        "ref": 64.72,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 1043,
+        "time": "2025-09-02T14:00:00Z",
+        "ref": 65.43,
+        "test": null
+       },
+       "converged_after_bar": 1044,
+       "bars_to_converge": 44,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Target ▼ price [L1]": {
+       "compared": 3520,
+       "mismatches": 29,
+       "agree_pct": 99.1761,
+       "first_mismatch": {
+        "bar": 1000,
+        "time": "2025-08-29T15:00:00Z",
+        "ref": 63.35,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 1111,
+        "time": "2025-09-05T13:00:00Z",
+        "ref": 61.29,
+        "test": null
+       },
+       "converged_after_bar": 1112,
+       "bars_to_converge": 112,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Draw Score ▲ [K2·L4]": {
+       "compared": 3520,
+       "mismatches": 836,
+       "agree_pct": 76.25,
+       "first_mismatch": {
+        "bar": 1000,
+        "time": "2025-08-29T15:00:00Z",
+        "ref": 34,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 2009,
+        "time": "2025-10-30T14:00:00Z",
+        "ref": 80,
+        "test": 81
+       },
+       "converged_after_bar": 2010,
+       "bars_to_converge": 1010,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Draw Score ▼ [K2·L4]": {
+       "compared": 3520,
+       "mismatches": 797,
+       "agree_pct": 77.358,
+       "first_mismatch": {
+        "bar": 1000,
+        "time": "2025-08-29T15:00:00Z",
+        "ref": 11,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 2008,
+        "time": "2025-10-30T13:00:00Z",
+        "ref": 84,
+        "test": 85
+       },
+       "converged_after_bar": 2009,
+       "bars_to_converge": 1009,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Range q10 at H [L2]": {
+       "compared": 3520,
+       "mismatches": 3286,
+       "agree_pct": 6.6477,
+       "first_mismatch": {
+        "bar": 1232,
+        "time": "2025-09-12T19:00:00Z",
+        "ref": 60.86546812951095,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 4519,
+        "time": "2026-04-15T22:00:00Z",
+        "ref": 82.5296302251813,
+        "test": 82.21002728878375
+       },
+       "converged_after_bar": 4520,
+       "bars_to_converge": 3520,
+       "tail_compared": 1000,
+       "tail_mismatches": 1000,
+       "tail_agree_pct": 0
+      },
+      "Range q90 at H [L2]": {
+       "compared": 3520,
+       "mismatches": 3287,
+       "agree_pct": 6.6193,
+       "first_mismatch": {
+        "bar": 1232,
+        "time": "2025-09-12T19:00:00Z",
+        "ref": 64.37259817283002,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 4519,
+        "time": "2026-04-15T22:00:00Z",
+        "ref": 101.63075050713701,
+        "test": 101.22694524551235
+       },
+       "converged_after_bar": 4520,
+       "bars_to_converge": 3520,
+       "tail_compared": 1000,
+       "tail_mismatches": 1000,
+       "tail_agree_pct": 0
+      }
+     },
+     "pass": false
+    },
+    {
+     "skip": 2000,
+     "start_time": "2025-10-30T05:00:00Z",
+     "ms": 68050,
+     "signals": {
+      "DOL Price": {
+       "compared": 2520,
+       "mismatches": 62,
+       "agree_pct": 97.5397,
+       "first_mismatch": {
+        "bar": 2000,
+        "time": "2025-10-30T05:00:00Z",
+        "ref": 60.43,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 2424,
+        "time": "2025-11-25T16:00:00Z",
+        "ref": 56.33,
+        "test": 58.9
+       },
+       "converged_after_bar": 2425,
+       "bars_to_converge": 425,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Swept DOL Price": {
+       "compared": 2520,
+       "mismatches": 10,
+       "agree_pct": 99.6032,
+       "first_mismatch": {
+        "bar": 2008,
+        "time": "2025-10-30T13:00:00Z",
+        "ref": 59.7,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 2423,
+        "time": "2025-11-25T15:00:00Z",
+        "ref": 57.11,
+        "test": null
+       },
+       "converged_after_bar": 2424,
+       "bars_to_converge": 424,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "DOL Dist ATR [L2]": {
+       "compared": 2520,
+       "mismatches": 170,
+       "agree_pct": 93.254,
+       "first_mismatch": {
+        "bar": 2000,
+        "time": "2025-10-30T05:00:00Z",
+        "ref": 0.8554968227,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 2424,
+        "time": "2025-11-25T16:00:00Z",
+        "ref": 3.5304903078,
+        "test": 3.5031221658
+       },
+       "converged_after_bar": 2425,
+       "bars_to_converge": 425,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Target ▲ price [L1]": {
+       "compared": 2520,
+       "mismatches": 21,
+       "agree_pct": 99.1667,
+       "first_mismatch": {
+        "bar": 2000,
+        "time": "2025-10-30T05:00:00Z",
+        "ref": 60.43,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 2034,
+        "time": "2025-10-31T16:00:00Z",
+        "ref": 61.39,
+        "test": 61.22
+       },
+       "converged_after_bar": 2035,
+       "bars_to_converge": 35,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Target ▼ price [L1]": {
+       "compared": 2520,
+       "mismatches": 79,
+       "agree_pct": 96.8651,
+       "first_mismatch": {
+        "bar": 2000,
+        "time": "2025-10-30T05:00:00Z",
+        "ref": 59.7,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 2425,
+        "time": "2025-11-25T17:00:00Z",
+        "ref": 56.33,
+        "test": 57.1
+       },
+       "converged_after_bar": 2426,
+       "bars_to_converge": 426,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Draw Score ▲ [K2·L4]": {
+       "compared": 2520,
+       "mismatches": 898,
+       "agree_pct": 64.3651,
+       "first_mismatch": {
+        "bar": 2000,
+        "time": "2025-10-30T05:00:00Z",
+        "ref": 79,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 3003,
+        "time": "2026-01-12T20:00:00Z",
+        "ref": 81,
+        "test": 82
+       },
+       "converged_after_bar": 3004,
+       "bars_to_converge": 1004,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Draw Score ▼ [K2·L4]": {
+       "compared": 2520,
+       "mismatches": 852,
+       "agree_pct": 66.1905,
+       "first_mismatch": {
+        "bar": 2000,
+        "time": "2025-10-30T05:00:00Z",
+        "ref": 43,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 3010,
+        "time": "2026-01-13T04:00:00Z",
+        "ref": 55,
+        "test": 56
+       },
+       "converged_after_bar": 3011,
+       "bars_to_converge": 1011,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Range q10 at H [L2]": {
+       "compared": 2520,
+       "mismatches": 2520,
+       "agree_pct": 0,
+       "first_mismatch": {
+        "bar": 2000,
+        "time": "2025-10-30T05:00:00Z",
+        "ref": 57.95418084852141,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 4519,
+        "time": "2026-04-15T22:00:00Z",
+        "ref": 82.5296302251813,
+        "test": 84.3398839404027
+       },
+       "converged_after_bar": 4520,
+       "bars_to_converge": 2520,
+       "tail_compared": 1000,
+       "tail_mismatches": 1000,
+       "tail_agree_pct": 0
+      },
+      "Range q90 at H [L2]": {
+       "compared": 2520,
+       "mismatches": 2520,
+       "agree_pct": 0,
+       "first_mismatch": {
+        "bar": 2000,
+        "time": "2025-10-30T05:00:00Z",
+        "ref": 62.81840929496347,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 4519,
+        "time": "2026-04-15T22:00:00Z",
+        "ref": 101.63075050713701,
+        "test": 103.0869224455753
+       },
+       "converged_after_bar": 4520,
+       "bars_to_converge": 2520,
+       "tail_compared": 1000,
+       "tail_mismatches": 1000,
+       "tail_agree_pct": 0
+      }
+     },
+     "pass": false
+    }
+   ],
+   "pass": false
+  }
+ ],
+ "pass": false
+}
