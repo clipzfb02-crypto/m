@@ -176,7 +176,8 @@ for i, r in enumerate(L[1:2201]):
     f = r.split(",")
     if 1200 <= i < 1300 or 1700 <= i < 1800: f[5] = "0"
     out.append(",".join(f))
-gzip.open(dst, "wt").write("\n".join(out) + "\n")' $DATA/NQ_1h.csv.gz "$VOLF"
+with open(dst, "wb") as fh, gzip.GzipFile(filename="", mode="wb", fileobj=fh, mtime=0) as g:   # deterministic bytes (run cache key)
+    g.write(("\n".join(out) + "\n").encode())' $DATA/NQ_1h.csv.gz "$VOLF"
 run nq_vol "$VOLF" "${NQ[@]}" --inputs "{$VAL,$CUR}" || rc=1
 if [ -f "$D/nq_vol.json" ]; then
   parity nq_vol 60 --events "2026-12-31 10:00 B"
@@ -210,7 +211,8 @@ tail -8 "$D/b9_live.txt" | sed 's/^/  | /'
 $PYB -c '
 import json, sys
 d = json.load(open(sys.argv[1]))
-lv = d.get("live") or next((v for v in d.values() if isinstance(v, dict) and v.get("mode") == "live"), d)
+res = d.get("results", [])
+lv = next((v for v in (res if isinstance(res, list) else res.values()) if isinstance(v, dict) and v.get("mode") == "live"), {})
 al = lv.get("alerts", {}); sm = al.get("sample", [])
 badc = sum(1 for v in lv.get("signals", {}).values() if v["confirmed_mismatches"] or v["bars_without_confirmed_update"])
 uns = [e for e in sm if e.get("confirmed") is False and not str(e.get("message", "")).startswith("PROVISIONAL")]
