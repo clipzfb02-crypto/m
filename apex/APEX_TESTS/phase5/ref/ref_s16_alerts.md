@@ -42,6 +42,10 @@
     inside a bundle. On the S10 v2 run it reports 3 bundles on one bar (the v2 calls S16 removes).
   - **V4:** the card's "placeholders name surviving titles only" (L653) was not checked; each distinct
     `alertcondition` message is now checked (`check_condition_message`), and the CLI exits 1 unless `pass`.
+- **Rulings verified:** 2026-12-18, by the S16 rulings verifier: R-122…R-141 checked against the card, ARCH, the
+  binding user decisions and VALIDATION_PLAN DEV-56…DEV-72; 12 hand-worked cases touching R-122…R-135, R-138, R-139
+  agree with `simulate()`, `message()` and the scan, and the 26 probe titles agree across ARCH, the card and
+  `S16_TITLES`. No code change; §4 A6, A8 and A9 now cite R-128/R-141, R-122 and R-132.
 - **Independence:** written only from the documents below. It never reads `apex/APEX_ULTIMATE.pine` or its snapshots.
   - BUILD_PLAN `### S16 · M24 DOL alerts` (L608-724 before the 2026-12-18 rulings were written into it; cited below as "card L…");
   - ARCH header L13 (class 8 OFF), §7.2 L484-492, §14 R-106 note L1208, §15 rules 8, 10 and 14 (L1279, L1281,
@@ -143,10 +147,10 @@ CSV headers are the field names; JSON is a list of rows or `{"rows": [...], "par
 | A3 | A held-back class 8 change is announced on the first later engine bar on which it is still shown and R1/R2 allow it; a target no longer shown is not announced | card L620, L660; VP L1487 |
 | A4 | Class 9: T_σ(t−1) exists and its trade-through destination on this bar is 7, 8 or 12 (L7, L6, Z3); 11 (Z4 crop) is not reached; independent of class 8 (no `lastAnnId` gate) | card L621, L628; ARCH L1818 item 6 "Class 9"; VP L1460-1461, L1487 |
 | A5 | Class 10: selected destination 8 with a rank at t−1; class 11: 9; class 12: 10; per side; independent of the shown DOL | card L622-624, L629; R-5; R-92 |
-| A6 | Class 13: the first engine bar with 0 ≤ e − `time_close` ≤ max(30 min, chart TF), once per tier-A event | card L625; R-85 L1797 |
+| A6 | Class 13: the first engine bar with 0 ≤ e − `time_close` ≤ max(30 min, chart TF), once per tier-A event (tiers A and A-FOMC, never B); the event is used up on that bar whether it fired or R2 held it | card L625; R-85 L1797; R-128, R-141 |
 | A7 | Class 14: a subsystem j ∈ {volatility, chart type, events, volume} is DEGRADED or BLOCKED after OK or WARMING on the previous engine bar; all OK before the first engine bar; price and feed never; key (14, j, bar time) | card L626, L657; ARCH L1818 item 6 "Class 14"; VP L1460 |
-| A8 | Class 15: a new iFVG on the side | card L627 |
-| A9 | Keys: (8, side, key); (class, side, level key) for 9-12 and 15; (13, event time); (14, j, transition bar time) | card L657; VP L1486 |
+| A8 | Class 15: a new iFVG (not absorbed) on the side: ▲ when it lies above the close, ▼ below; one event per side per bar, the FVG with the latest `formT` (the probe's "s16 ifvg up/dn", "s16 ifvgFt up/dn") | card L627; R-122 |
+| A9 | Keys: (8, side, key); (9, σ(t−1), the key of T_σ(t−1)); (class, side, `selKind`, `selTk`, `selFt`) for 10-12; (15, side, the inverted FVG's `formT`); (13, event time); (14, j, transition bar time) | card L657; VP L1486; R-132 |
 | A10 | R1: a key that fired does not fire on the next 10 engine bars (fires at n block n+1…n+10; n+11 is free) | card L658; VP L1484 |
 | A11 | R2: a class that fired on 3 of the previous 4 engine bars does not fire (so never 4 of 5) | card L659; VP L1485 |
 | A12 | Classes 9-15: a held event is counted, flagged in the held mask and never sent later | card L660; VP L1487 |
