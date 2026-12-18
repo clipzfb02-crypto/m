@@ -1895,3 +1895,34 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
   - The new texts restate the rules in the engine's terms; X-ALERT and its numbers are unchanged, and no threshold of this plan is relaxed. The S17 gates of R-149 are build gates on generated data, not plan statistics; RT-21 is report only, so no real-data rate can tune Δ_hold or N_hold in Phase 6.
 - **Time:** 2026-12-18T18:30Z.
 - **Results seen:** no Phase 6 result and no D1-D10 window read. The synthetic replay above (generated data, DATA_TOUCH §5 item 4) chose Δ_hold and N_hold. The real-data figure cited in ARCH R-142's intro (ES 5m shown (side, key) changing on 0.215 of bars, 22% returns within 10 bars) is DEV-58's, already disclosed there and not recomputed.
+
+### DEV-74 · DEV-73 revised after review: the hold counts N_CH bars; a reached target is never shown again; the replay recomputes what it checks; RT-21 gains per-bar columns; new RT-22 (HTF opposition, report only) (DEV-73; ARCH §20.2 R-142, R-144, R-145, R-148, R-149 as revised 2026-12-18)
+
+- **Old** (quoted, DEV-73):
+  - **X-DOL, first bullet:** "on every engine bar, the shown (side, key) and "DOL side" equal ARCH §20.2 R-142's hold replayed from the probe's R-148 fields (the replay reads the exported priors and never recomputes a distance);"
+  - **X-DOL, class 9 sentence (part):** "… (a point level's L6 or L7; a zone's first entry, Z3 or Z4), at most once per hold, …"
+  - **New X-HOLD (part):** "(N_hold = ⌈H/5⌉ BALANCED, ⌈H/10⌉ FAST)"
+  - **Test 47 (part):** "class 9 and the outcome line "previous: … reached ✓ [L1]" on the bar of the first one-tick trade-through of the shown target's near price, zones included (R-144)"
+  - **RT-21 (Phase 6 status, part):** "changes per 100 engine bars, reached while shown, abandoned then reached within H of its start, ping-pong (a key shown again within 10 bars), cause shares"
+  - **§3.4 P6-S1 (part):** "Until SUT-R implements R-142, R-144 and R-146 (R-148), the shown-target fields of P6-S1 and VP-R6 are NOT RUN with the cause "SUT-R hold pending", never a pass."
+- **New:**
+  - **X-DOL, first bullet:** "on every engine bar, the shown (side, key) and "DOL side" equal ARCH §20.2 R-142's hold replayed by `dol_hold_eval.py` replay (i): step 1 recomputed from OHLC and the exported `dolP1` on the tick grid, the candidates from the T₊/T₋ keys and the replay's own `dolHit` set, and every compared `pPrior` recomputed from the exported d, H, `priorCell` and lvr; `hCh`, `dolWhy`, the flag events and the exported rival are compared, never taken as inputs;"
+  - **X-DOL, class 9 sentence (part):** "… (a point level's L6 or L7; a zone's first entry, Z3 or Z4; compared on the tick grid, equality not a hit), at most once per object (R-144's `dolHit`), …"; the rest of DEV-73's sentence stands.
+  - **X-HOLD (part):** "(N_hold = N_CH: 2 BALANCED, 1 FAST)", and it gains: "an object whose hold ended as reached never starts a hold or counts as a rival again; on at most N_hold − 1 consecutive engine bars is the shown target's `pPrior` 0.20 or more below the best candidate's".
+  - **Test 47 (part):** "class 9 and the outcome line "previous: … reached ✓ [L1]" on the bar of the first one-tick trade-through of the shown target's near price, zones included, and never again for that object (R-144)".
+  - **RT-21 (Phase 6 status, part):** "changes per 100 engine bars, per-bar reach within H (the shown target of an engine bar traded through within the next H bars), the share of bars on which a candidate's `pPrior` is ≥ the shown target's + 0.20, the mean prior shortfall, reached while shown, abandoned then reached within H of its start, ping-pong (the same R-148 key (kind, keyTk, formT) starting a hold within 10 engine bars of an earlier start), cause shares"; the rest of RT-21 stands.
+  - **§3.4 P6-S1 (part):** the sentence stands, and "SUT-R implements" means: SUT-R's own hold agrees on every engine bar with `dol_hold_eval.py` replay (i) run on SUT-R's R-148 fields. `36_APEX_ARCHITECTURE/checks/r142_dol_hold_sim.py` is evidence for the parameter choice only and is not a parity oracle.
+  - **§3.6, new row** (report only, non-blocking; no hypothesis test, so no Holm family):
+
+| ID | Question | Status in Phase 6 | What changes if it passes |
+|---|---|---|---|
+| RT-22 DOL-HTF | on 5m charts with the D, 4H and 1H bias rows, is a shown target whose side at least 2 of the 3 rows oppose reached within H less often than one not opposed, at the same distance? | run on D1-D4 and D11 (DEV-70), 5m only, SUT-R: reach within H of the shown target, opposed (≥ 2 of 3 rows) vs not, matched on d in 0.5-ATR bins, with a block-bootstrap CI; D1-D4 labelled design-in-sample (DATA_TOUCH §5 item 1) | nothing in v1 (ARCH R-145: no weight without a passed pre-registered test); a gap would only route a pre-registered test on a FRESH window |
+
+- **Reason:** two independent reviews of ARCH R-142…R-149 (commit fc6e09e), re-run on the revised `checks/r142_dol_hold_sim.py` (synthetic walks only, SUT-R's own keys and priors):
+  - the first hold (Δ 0.20 for ⌈H/5⌉ = 12 bars at H = 60) raised "reached while shown" only by holding longer. The target shown on an engine bar was traded through within H on 0.596 of bars, against 0.745 under R-19, and a candidate at least 0.20 more likely was available on 0.357 of bars. R-142 now holds for N_CH bars: 14.7 changes per 100 engine bars (R-19 23.9), per-bar reach 0.699, that share 0.094;
+  - a reached zone, cropped outward by Z4, stayed T of its side and was shown again on the same bar (ping-pong by key 0.141 against DEV-73's figure of 0.001, which keyed on price);
+  - the plan's replay read the engine's own rival and priors, so a wrong `pPrior(dolLv)` or a wrong constant could pass; the rates cannot catch a wrong constant, so S17 adds planted controls PC-HOLD2-PC-HOLD7 (ARCH R-149);
+  - R-145's evidence covered D/4H on 1H charts and 1H/15m on 5m charts, not D/4H/1H on 5m; RT-22 reports that case without giving it a weight.
+  - No threshold of this plan is relaxed: X-DOL, X-HOLD and test 47 become stricter, RT-21 and RT-22 are report only, and P6-S1's NOT RUN cause stands.
+- **Time:** 2026-12-18T19:05Z.
+- **Results seen:** no Phase 6 result and no D1-D10 window read. The values above come from generated walks (DATA_TOUCH §5 item 4); they chose N_hold = N_CH. The user is asked to confirm Δ_hold and N_hold before S17 (SPEC_RECONCILIATION row 12-13); a different choice changes the constants and ARCH R-149's gate values, not this entry's rules.
