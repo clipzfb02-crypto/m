@@ -86,12 +86,24 @@ def collect_samples(s: R.Series, Hs: Sequence[int], cfg: Optional[R.PoolConfig] 
     return df, st
 
 
-def split_is_oos(df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Chronological halves by sample bar (IS first). Samples on the median bar go to IS."""
+IS_FRAC = 0.60                                     # atlas 03 register: chronological 60/40 split, purge
+
+
+def split_is_oos(df: pd.DataFrame, frac: float = IS_FRAC, purge: Optional[int] = None
+                 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Chronological IS/OOS split of the sample bars (atlas 03 "Phase 6 experiment register": chronological 60/40
+    split, purge and embargo). The cut is the bar at `frac` of the sampled bar span; OOS = samples at or after it.
+    Purge: an IS sample whose outcome window t+1..t+H reaches the cut is dropped, with H = `purge` or, by default, the
+    largest H of the frame's hitH columns (0 when it has none). Train precedes test, so the purge is the embargo."""
     if not len(df):
         return df, df
-    med = np.median(df["t"].to_numpy())
-    return df[df["t"] <= med], df[df["t"] > med]
+    t = df["t"].to_numpy()
+    if purge is None:
+        hs = [int(c[3:]) for c in df.columns if str(c).startswith("hit") and str(c)[3:].isdigit()]
+        purge = max(hs) if hs else 0
+    lo, hi = int(t.min()), int(t.max())
+    cut = lo + frac * (hi - lo)
+    return df[t + purge < cut], df[t >= cut]
 
 
 def base_design(d: np.ndarray, knots: np.ndarray) -> np.ndarray:
@@ -135,8 +147,8 @@ def rt2(series: List[R.Series], Hs: Sequence[int] = (30, 60), step: int = 5) -> 
         df, st = collect_samples(s, Hs, step=step)
         for count in ("engine", "lineage"):
             col = "eq" if count == "engine" else "eq_lin"
-            is_, oos = split_is_oos(df)
             for H in Hs:
+                is_, oos = split_is_oos(df, purge=H)
                 y = f"hit{H}"
                 row = {"series": s.label, "tf": R.tf_label(s.tf), "count": count, "H": H,
                        "pairs": {"exact": st.pairs_exact, "inside": st.pairs_inside, "beyond": st.pairs_beyond},
@@ -248,7 +260,7 @@ def _rt3_one(df: pd.DataFrame, H: int, label: str, tf: str) -> dict:
     y = f"hit{H}"
     row = {"series": label, "tf": tf, "H": H}
     v = df[np.isfinite(df[y])]
-    is_, oos = split_is_oos(v)
+    is_, oos = split_is_oos(v, purge=H)
     if len(is_) < 200 or len(oos) < 200:
         row["status"] = "NOT COMPUTABLE (fewer than 200 samples IS or OOS)"
         return row
@@ -428,9 +440,12 @@ def blind_parts(s: R.Series, df: pd.DataFrame) -> List[Tuple[str, pd.DataFrame]]
     if s.root in BLIND_ROOTS:
         return [("blind", df)]
     rest = "not blind" if s.root in NOT_BLIND_ROOTS else "outside the plan set"
-    if s.fresh_from is not None and s.fresh_reason.startswith("D11") and len(df):
-        d11 = df["time"].to_numpy() >= s.fresh_from
-        return [("blind (D11)", df[d11]), (rest, df[~d11])]
+    if len(df) and s.root in R.CME_ROOTS:
+        # the estimand is CME only; D11 is a date cut (DEV-70), not the series' fresh mark: a --fresh window that starts earlier or later
+        # must not move it
+        d11 = df["time"].to_numpy() >= R.D11_CUT_MS
+        if d11.any():
+            return [("blind (D11)", df[d11]), (rest, df[~d11])]
     return [(rest, df)]
 
 

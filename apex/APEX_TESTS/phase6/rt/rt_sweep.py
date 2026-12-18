@@ -8,7 +8,7 @@ BTC 15m) plus D2 5m. Report only: nothing changes in v1 (sigma_eff stays out; LE
 rt construction (the engine's band and pBase are not exported per probe, so both are rebuilt here):
   * x_j = TR_j / A_{j-1} (Wilder ATR 14). For a probe at t, j* = argmax x over t-3..t, xr = x_{j*}; sweep = 1 if a
     live rt pool (rtcore.walk_pools) was traded through on j*, closed = 1 if j*'s close is also beyond that pool's
-    price. x deciles are cut on the IS half (chronological halves).
+    price. x deciles are cut on the IS part (chronological 60/40, IS samples purged H bars before the cut).
   * forecast band: |C_{t+H} - C_t| <= q * A_t * sqrt(H); q is the IS 80% quantile of z = |dC|/(A sqrt H). With the x
     term, z / xr^g with g the IS least-squares slope of ln z on ln xr, and q re-fitted the same way. Coverage OOS by
     x decile, nominal 80%.
@@ -84,8 +84,12 @@ def band_rows(s: R.Series, H: int, step: int, jstar: np.ndarray, x: np.ndarray) 
         return {"status": "NOT COMPUTABLE (fewer than 200 probes)"}
     z = np.abs(s.c[t + H] - s.c[t]) / (A[t] * np.sqrt(H))
     xr = np.maximum(x[jstar[t]], 1e-3)
-    half = len(t) // 2
-    i_is, i_oos = np.arange(half), np.arange(half, len(t))
+    # the same chronological 60/40 split with an H-bar purge as rt_liq.split_is_oos (the band reads C_{t+H})
+    cut = t[0] + L.IS_FRAC * (t[-1] - t[0])
+    i_is, i_oos = np.flatnonzero(t + H < cut), np.flatnonzero(t >= cut)
+    if len(i_is) < 100 or len(i_oos) < 100:
+        return {"status": "NOT COMPUTABLE (fewer than 100 probes IS or OOS)"}
+    half = len(i_is)
     q0 = float(np.quantile(z[i_is], NOMINAL))
     lz, lx = np.log(z[i_is] + 1e-3), np.log(xr[i_is])
     g = float(np.polyfit(lx, lz, 1)[0]) if np.std(lx) > 0 else 0.0
@@ -135,7 +139,7 @@ def rt15(series: List[R.Series], Hs: Sequence[int] = (20, 60), step: int = 5) ->
                 row["pbase"] = {"status": "NOT COMPUTABLE (fewer than 400 samples)"}
                 out["rows"].append(row)
                 continue
-            is_, oos = L.split_is_oos(v)
+            is_, oos = L.split_is_oos(v, purge=H)
             knots = R.rcs_knots(np.log(np.maximum(is_["d"].to_numpy(), 0.05)), 5)
             X0 = lambda d: L.base_design(d["d"].to_numpy(), knots)                          # noqa: E731
             X1 = lambda d: np.column_stack([X0(d), np.log(d["xr"].to_numpy())])           # noqa: E731

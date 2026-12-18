@@ -299,6 +299,27 @@ class TestCal(unittest.TestCase):
         self.assertAlmostEqual(float(sc["p_a"].iloc[-1]), 0.3 + 0.2 * 2995 / 3045, delta=0.03)
         self.assertGreater(float(sc["p_c"].iloc[-1]), 0.3)
 
+    def test_dev_test_split_is_vp_2_2(self):
+        # 10,000 bars, fresh from bar 8,000: n_old = 8,000, DEV = t < 5,600, TEST = t >= 5,600 + 60 + 513 = 6,173,
+        # old probes resolving inside the fresh window (t + 60 >= 8,000) are dropped
+        s = walk(n=10_000)
+        s.fresh_from, s.fresh_reason = int(s.time[8000]), "synthetic"
+        t = np.arange(0, 10_000, 7)
+        sc = pd.DataFrame({"t": t, "fresh": t >= 8000})
+        parts, info = C.dev_test_fresh(sc, s, 60)
+        self.assertEqual((info["bars_non_fresh"], info["dev_end_bar"], info["test_start_bar"]), (8000, 5600, 6173))
+        self.assertEqual(int(parts["DEV"]["t"].max()), int(t[t < 5600].max()))
+        self.assertEqual(int(parts["TEST"]["t"].min()), int(t[t >= 6173].min()))
+        self.assertEqual(int(parts["TEST"]["t"].max()), int(t[t + 60 < 8000].max()))
+        self.assertEqual(int(parts["FRESH"]["t"].min()), int(t[t >= 8000].min()))
+        self.assertFalse(set(parts["DEV"]["t"]) & set(parts["TEST"]["t"]))
+        # no fresh window: the whole series is the dataset
+        s2 = walk(n=1000)
+        sc2 = pd.DataFrame({"t": np.arange(1000), "fresh": False})
+        parts, info = C.dev_test_fresh(sc2, s2, 20)
+        self.assertEqual((info["dev_end_bar"], info["test_start_bar"], len(parts["FRESH"])), (700, 1233, 0))
+        self.assertEqual(len(parts["TEST"]), 0)
+
     def test_rt5_no_fresh(self):
         r = C.rt5([walk(n=6000)], Hs=(30,))
         self.assertEqual(r["status"], "RUN")
@@ -330,6 +351,25 @@ class TestLiq(unittest.TestCase):
         parts = L.blind_parts(es, df)
         self.assertEqual([(c, len(d)) for c, d in parts], [("blind (D11)", 1), ("not blind", 1)])
         self.assertEqual([c for c, _ in L.blind_parts(bt, df)], ["outside the plan set"])
+
+    def test_blind_parts_d11_is_a_date_not_the_fresh_mark(self):
+        # an ES series whose caller-marked FRESH window starts before D11: only bars >= the D11 cut are "blind (D11)"
+        df = pd.DataFrame({"time": [R.D11_CUT_MS - 2 * 86_400_000, R.D11_CUT_MS - 1, R.D11_CUT_MS, R.D11_CUT_MS + 1]})
+        es = mk_series([(2, 1, 1.5)] * 2, sym="ES", start="2026-06-01")
+        es.fresh_from, es.fresh_reason = R.D11_CUT_MS - 3 * 86_400_000, "marked FRESH by the caller"
+        self.assertEqual([(c, len(d)) for c, d in L.blind_parts(es, df)], [("blind (D11)", 2), ("not blind", 2)])
+        es.fresh_from, es.fresh_reason = None, ""                       # no fresh mark at all: same split
+        self.assertEqual([(c, len(d)) for c, d in L.blind_parts(es, df)], [("blind (D11)", 2), ("not blind", 2)])
+
+    def test_split_is_oos_60_40_with_purge(self):
+        # sample bars 0..100: cut at bar 60; with H = 10 the IS part keeps t + 10 < 60, i.e. t <= 49
+        df = pd.DataFrame({"t": np.arange(101), "hit10": 1.0, "hit5": 0.0})
+        is_, oos = L.split_is_oos(df)
+        self.assertEqual((int(is_["t"].max()), int(oos["t"].min()), len(oos)), (49, 60, 41))
+        is_, oos = L.split_is_oos(df, purge=5)
+        self.assertEqual(int(is_["t"].max()), 54)
+        is_, oos = L.split_is_oos(df.drop(columns=["hit10", "hit5"]))       # no outcome column: no purge
+        self.assertEqual(int(is_["t"].max()), 59)
 
     def test_rt13_incomplete_blind_set(self):
         r = L.rt13([walk(sym="YM", tf="5m", n=3000)])
@@ -451,6 +491,34 @@ class TestCLI(unittest.TestCase):
     def test_usage(self):
         self.assertEqual(rt.main(["--only", "RT-99"]), 2)
         self.assertEqual(rt.main(["--series", "x.csv,ES"]), 2)
+
+    def test_later_fresh_mark_keeps_d11(self):
+        s = mk_series([(2, 1, 1.5)] * 4, sym="ES", start="2026-12-16T22:00Z")       # bars 22:00 .. 01:00 UTC
+        self.assertEqual(s.fresh_from, R.D11_CUT_MS)
+        rt.mark_fresh(s, R.D11_CUT_MS + 3_600_000, "later mark")
+        self.assertEqual((s.fresh_from, int(s.fresh_mask().sum())), (R.D11_CUT_MS, 2))
+        rt.mark_fresh(s, R.D11_CUT_MS - 3_600_000, "earlier mark")                  # an earlier mark widens it
+        self.assertEqual((s.fresh_from, int(s.fresh_mask().sum())), (R.D11_CUT_MS - 3_600_000, 3))
+        old = mk_series([(2, 1, 1.5)] * 4, sym="ES", start="2026-06-01")             # no D11 bars: the mark stands
+        rt.mark_fresh(old, int(old.time[2]), "mark")
+        self.assertEqual(int(old.fresh_mask().sum()), 2)
+
+    def test_row_error_is_family_error(self):
+        s = walk(n=1500, seed=3)
+        p = os.path.join(self.tmp, "es5.csv")
+        pd.DataFrame({"time": s.time, "open": s.o, "high": s.h, "low": s.l, "close": s.c}).to_csv(p, index=False)
+        out = os.path.join(self.tmp, "rt.json")
+        keep = rt.BUILT["RT-6"]
+
+        def boom(ss, a):
+            raise RuntimeError("planted")
+        rt.BUILT["RT-6"] = boom
+        try:
+            rc = rt.main(["--series", f"{p},ES,5m", "--only", "RT-6", "--out", out])
+        finally:
+            rt.BUILT["RT-6"] = keep
+        rep = json.load(open(out))
+        self.assertEqual((rc, rep["families"], rep["rows"]["RT-6"]["status"]), (5, {"RT-1..7": "ERROR"}, "ERROR"))
 
     def test_fresh_arg(self):
         self.assertEqual(rt.parse_fresh_arg("NQ/60=2027-01-04T00:00Z:new download")[1:],

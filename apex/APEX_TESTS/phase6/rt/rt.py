@@ -15,7 +15,7 @@ are non-blocking: rt never reports FAIL to the runner.
 
 Exit codes (runner plug-in contract, runner/suite.json): 0 = every RT-1..RT-7 row ran (family "RT-1..7" PASS in
 the sense "complete"); 3 = NOT RUN (no input, a dry run, or some RT-1..7 row could not run); 2 = usage error;
-4 = data-lab path refused.
+4 = data-lab path refused; 5 = an RT-1..7 row raised (family "ERROR"; the runner reads any other code as ERROR).
 """
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ RT_VERSION = "1.0.0"
 VP_PATH = os.path.join(R.ROOT, "apex", "APEX_KNOWLEDGE_BASE", "33_VALIDATION", "VALIDATION_PLAN.md")
 PREREG = os.path.join(R.P6, "prereg.sha256")
 FAMILY = "RT-1..7"
-EXIT_PASS, EXIT_USAGE, EXIT_NOT_RUN, EXIT_REFUSED = 0, 2, 3, 4
+EXIT_PASS, EXIT_USAGE, EXIT_NOT_RUN, EXIT_REFUSED, EXIT_ERROR = 0, 2, 3, 4, 5
 DRY_LABEL = "DRY RUN, not a Phase 6 result"
 
 # id -> (callable or None, plan text, status when not built here)
@@ -163,6 +163,17 @@ def synthetic_series() -> List[R.Series]:
     return out
 
 
+def mark_fresh(s: R.Series, ms: int, reason: str) -> None:
+    """A caller-marked FRESH window (DATA_TOUCH class). D11 bars (DEV-70: open time >= 2026-12-17 00:00 UTC) are
+    FRESH by declaration, so a mark that starts later never un-freshens them: the window starts at the earlier of
+    the two."""
+    if s.n and s.time[-1] >= R.D11_CUT_MS and R.D11_CUT_MS < ms:
+        s.fresh_from = R.D11_CUT_MS
+        s.fresh_reason = f"D11 (DEV-70) from 2026-12-17 00:00 UTC; caller's later mark {R._iso(ms)}: {reason}"
+        return
+    s.fresh_from, s.fresh_reason = ms, reason
+
+
 def load_specs(args) -> List[dict]:
     specs = [parse_series_arg(v) for v in (args.series or [])]
     man = args.manifest or os.environ.get("APEX_RT_MANIFEST")
@@ -202,8 +213,8 @@ def run(args, argv: List[str]) -> int:
                 print(f"rt: {e}", file=sys.stderr)
                 return EXIT_REFUSED
             if sp.get("fresh_from"):
-                s.fresh_from = R.parse_time_ms(sp["fresh_from"])
-                s.fresh_reason = sp.get("fresh_reason", "marked FRESH in the manifest (DATA_TOUCH class)")
+                mark_fresh(s, R.parse_time_ms(sp["fresh_from"]),
+                           sp.get("fresh_reason", "marked FRESH in the manifest (DATA_TOUCH class)"))
             series.append(s)
         for sym, tf, ms, reason in fresh:
             hit = [s for s in series if s.symbol == sym and R.tf_label(s.tf) == tf]
@@ -211,7 +222,7 @@ def run(args, argv: List[str]) -> int:
                 print(f"rt: --fresh names {sym}/{tf}, which is not among the series", file=sys.stderr)
                 return EXIT_USAGE
             for s in hit:
-                s.fresh_from, s.fresh_reason = ms, reason
+                mark_fresh(s, ms, reason)
     rep = {"header": header(argv, series, args.dry_run), "rows": {}}
     for rid in ORDER:
         if only and rid not in only:
@@ -234,13 +245,18 @@ def run(args, argv: List[str]) -> int:
             rep["rows"][rid] = {"id": rid, "title": title, "status": st, "reason": why}
     req = ["RT-%d" % i for i in range(1, 8)]
     complete = all(rep["rows"][r].get("status") == "RUN" for r in req)
+    errored = [r for r in req if rep["rows"][r].get("status") == "ERROR"]
     fam = "PASS" if (complete and not args.dry_run and series) else "NOT RUN"
+    if errored:                      # a crash is an ERROR for the runner, never a silent NOT RUN
+        fam = "ERROR"
     rep["families"] = {FAMILY: fam}
     rep["family_note"] = ("research rows are non-blocking (VP §3.6); 'PASS' means every RT-1..RT-7 row ran, not that "
                           "any hypothesis passed; the per-row decisions are in rows.*.decision")
+    if errored:
+        rep["family_note"] += "; ERROR in " + ", ".join(errored)
     if args.dry_run:
-        rep["families"] = {FAMILY: "NOT RUN"}
-        rep["family_note"] = DRY_LABEL
+        rep["families"] = {FAMILY: "ERROR" if errored else "NOT RUN"}
+        rep["family_note"] = DRY_LABEL + ("; ERROR in " + ", ".join(errored) if errored else "")
     if args.out:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)) or ".", exist_ok=True)
         with open(args.out, "w") as f:
@@ -248,6 +264,8 @@ def run(args, argv: List[str]) -> int:
         with open(os.path.splitext(args.out)[0] + ".md", "w") as f:
             f.write(markdown(rep))
     print(summary(rep))
+    if errored:
+        return EXIT_ERROR
     return EXIT_PASS if fam == "PASS" else EXIT_NOT_RUN
 
 

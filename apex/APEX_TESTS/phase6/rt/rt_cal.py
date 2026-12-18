@@ -305,6 +305,30 @@ def score(sc: pd.DataFrame) -> dict:
     return res
 
 
+DEV_FRAC = 0.70          # VP §2.2 (frozen): DEV = the first 70% of each dataset by time, TEST = the last 30%
+EMBARGO_EXTRA = 513      # VP §2.2 / §5 item 3: an embargo of H + 513 bars between DEV and TEST
+
+
+def dev_test_fresh(sc: pd.DataFrame, s: R.Series, H: int) -> Tuple[Dict[str, pd.DataFrame], dict]:
+    """VP §2.2's DEV/TEST split of the non-fresh bars plus the FRESH window.
+    The dataset is the series' bars before its fresh window (all bars when it has none). cut = floor(0.70 * n_old)
+    in bar order (bars are in time order): DEV = probes issued at t < cut; TEST = probes issued at
+    t >= cut + H + 513 (the embargo); old probes whose outcome window t+1..t+H reaches the fresh window are dropped
+    (it stays untouched by DEV/TEST); FRESH = probes issued inside the fresh window."""
+    fm = s.fresh_mask()
+    n_old = int(np.argmax(fm)) if fm.any() else s.n
+    cut = int(math.floor(DEV_FRAC * n_old))
+    t0 = cut + H + EMBARGO_EXTRA
+    t = sc["t"].to_numpy()
+    fresh = sc["fresh"].to_numpy(dtype=bool)
+    old_ok = (~fresh) & (t + H < n_old)
+    parts = {"DEV": sc[old_ok & (t < cut)], "TEST": sc[old_ok & (t >= t0)], "FRESH": sc[fresh]}
+    info = {"rule": "VP §2.2: DEV = first 70% of the non-fresh bars, TEST = last 30% after an embargo of H + 513 bars",
+            "bars_non_fresh": n_old, "dev_end_bar": cut, "test_start_bar": t0,
+            "n": {k: int(len(v)) for k, v in parts.items()}}
+    return parts, info
+
+
 def rt5(series: List[R.Series], Hs: Sequence[int] = (30, 60), W_cal: Optional[int] = None) -> dict:
     out = {"id": "RT-5", "title": "P3/P4 gated online Platt challenger vs OE50 (C-06); DEV-68 three arms",
            "rows": [], "notes": [__doc__.strip().split("\n\n")[1].replace("\n", " ")]}
@@ -318,10 +342,7 @@ def rt5(series: List[R.Series], Hs: Sequence[int] = (30, 60), W_cal: Optional[in
                 out["rows"].append(row)
                 continue
             sc = run_arms(pr, H, s.tfm, W_cal)
-            fresh = sc[sc["fresh"]]
-            old = sc[~sc["fresh"]]
-            med = np.median(old["t"]) if len(old) else NaN
-            parts = {"DEV": old[old["t"] <= med], "TEST": old[old["t"] > med], "FRESH": fresh}
+            parts, row["split"] = dev_test_fresh(sc, s, H)
             row["parts"] = {k: score(v) if len(v) else {"n": 0} for k, v in parts.items()}
             row["status"] = "ok"
             for arm in wins:
@@ -339,11 +360,14 @@ def rt5(series: List[R.Series], Hs: Sequence[int] = (30, 60), W_cal: Optional[in
             verdict[name] = "NOT COMPUTABLE"
         elif any(w[2] is None for w in ws):
             verdict[name] = "cannot replace OE50: no fresh-data probes on at least one stream (OE50 stays)"
+        elif any(w[0] is None or w[1] is None for w in ws):
+            verdict[name] = "cannot replace OE50: no DEV or no TEST probes on at least one stream (OE50 stays)"
         else:
             verdict[name] = "wins on DEV, TEST and FRESH on every stream" if all(all(w) for w in ws) \
                 else "does not win everywhere (OE50 stays)"
     out["decision"] = {"rule": "an arm replaces OE50 only if it wins on DEV and TEST and on fresh data (VP §3.6, DEV-68)."
-                               " Win (rt reading): log-loss gain over arm (a) with the 95% day-block CI above 0.",
+                               " Win (rt reading): log-loss gain over arm (a) with the 95% day-block CI above 0. DEV/TEST as VP §2.2 "
+                               "defines them (first 70% / last 30% of the non-fresh bars, embargo H + 513 bars).",
                        "verdict": verdict}
     out["status"] = "RUN" if series else "NOT RUN"
     out["reason"] = "" if series else "no series given (VP: D1-D4)"

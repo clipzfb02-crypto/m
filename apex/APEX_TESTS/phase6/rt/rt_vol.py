@@ -386,7 +386,7 @@ def _reach_gain(df: pd.DataFrame, st: np.ndarray, H: int) -> dict:
     v = df[np.isfinite(df[y])].copy()
     v["state"] = st[v["t"].to_numpy()]
     v = v[v["state"] >= 0]
-    is_, oos = L.split_is_oos(v)
+    is_, oos = L.split_is_oos(v, purge=H)
     if len(is_) < 200 or len(oos) < 200:
         return {"gain_pct": NaN, "status": "NOT COMPUTABLE (fewer than 200 samples IS or OOS)"}
     knots = R.rcs_knots(np.log(np.maximum(is_["d"].to_numpy(), 0.05)), 5)
