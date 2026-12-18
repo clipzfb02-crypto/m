@@ -1,4 +1,4 @@
-"""sutr_signal: M23 Signal Engine (step E14) and M24 Alert Engine (step E16) of SUT-R.
+"""sutr_signal: M23 Signal Engine (step E14) and M24 Alert Engine (step E16, rewritten for R-106) of SUT-R.
 
 Written from apex/APEX_ARCHITECTURE.md ("ARCH") §12.1-§12.8, §9.5, §6.3 (signal machine), §11.3, §13.6 plots 1, 2,
 11, 12, 17, §14, §15 rules 10, 14-16 and the design rulings §20.2 R-5, R-42, R-44, R-47-R-51, R-59; APEX_MATHEMATICS.md
@@ -8,12 +8,22 @@ conventions ARCH adopts. Never from apex/APEX_ULTIMATE.pine, its snapshots or in
 for its fill-rule choices D1-D9; its arithmetic is re-implemented here bar by bar, not imported.
 
 What this file provides (README "Function signatures")
-    M23  init_m23(ctx) -> M23StateX; step_m23(ctx, es, bar, bo) -> M23OutX
-    M24  init_m24(ctx) -> M24StateX; step_m24(ctx, es, bar, bo) -> M24Out; live_m24(ctx, es, bar, live) -> [AlertEvent]
+    M23  init_m23(ctx) -> M23StateX; step_m23(ctx, es, bar, bo) -> M23OutX    (REMOVED by R-106 in the Pine; kept
+         here until the integrator switches it off, gap G13)
+    M24  init_m24(ctx) -> M24StateX; step_m24(ctx, es, bar, bo) -> M24OutX; live_m24(ctx, es, bar, live) -> [AlertEvent]
 The logic itself lives in m23_core(st, SigIn, SigCfg) and m24_core(st, AlertIn): pure functions of plain per-bar
 records, so they are testable without the other modules. gather_m23 / gather_m24 build those records from
 BarOutputs; every field they read from another module is a plain field of SigIn / AlertIn, so the integrator can
 see (and rewire) exactly what M23/M24 consume.
+
+M24 after R-106 (gap G5, 2026-12-18; section 9; notes/r106_alerts.md has every reading and change request)
+    Written from ARCH §20.2 R-106 items 5, 6 and 12, R-111, R-122 ... R-141 and VALIDATION_PLAN DEV-57 / DEV-58 only.
+    Classes 1-7, the marker and scenario templates, TAG / TESTED_TEXT and the old ALERTCOND are gone; M24 reads no
+    M23 output. Classes 8-15: one line each in R-122's exact text, R-123's suffix on every line, R-124's order, the
+    scope rules R1 (10 engine bars per key) and R2 (3 of the previous 4 engine bars per class) on the engine flags
+    (R-127), class 8 deferring a held change, classes 9-15 dropping (counted, held bit) a held event, R-111's AND with
+    stdChart on classes 8-12 and 15, R-139's eight alertconditions, R-138's provisional line. The superseded M24
+    readings AI-S14 ... AI-S19, AI-S27 ... AI-S29 and the M24 part of AI-S35 (now: A <= 0 in <d>) no longer apply.
 
 Order inside step E14 (ARCH §4.2 E14):
     1. the open O7 ledger records (marker, mirror, placebo) take every bar since their last update; the records
@@ -153,12 +163,13 @@ Run the tests:  $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/test
 """
 from __future__ import annotations
 
+import bisect
 import math
 import statistics
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -183,54 +194,12 @@ CRR_OK = 0.05                           # tradeability OK: CRR' < 0.05 (placebo 
 TIER_A = frozenset({int(EventTier.A), int(EventTier.A_FOMC)})
 RANGE_FULL = "Full"                     # "Range needed for markers" = Full -> cone NORMAL only
 SIZING_FIXED = "Fixed contracts"
-NAME_CACHE = 256                        # M24 name cache of pool keys (AI-S29)
+NAME_CACHE = 256                        # M24 name cache of pool keys (AI-S29; R-92)
 N = Reason                              # short alias inside this file
 
-NOT_EDGE = "(not an edge)"
-#: type tag of each alert class (AI-S28; ARCH §7.2-§7.3, f_tag format)
-TAG: Dict[int, str] = {1: "[L4]", 2: "[L4]", 3: "[L3]", 4: "[L3]", 5: "[L4]", 6: "[L3]", 7: "[L4]", 8: "[K2·L4]",
-                       9: "[L3]", 10: "[L3]", 11: "[L3]", 12: "[L3]", 13: "[L1]", 14: "[L2]", 15: "[L3]", 16: "[L3]"}
-#: the static "Tested" sentence of the qualified-state message (ARCH §14 template; E2 flag per §12.7 and R-51)
-TESTED_TEXT = ("Tested: this geometry no positive net R in 32 cells, CI below 0 in 22 (E17); "
-               "toward-nearer liquidity −0.09 R/trade (E2) [provisional].")
-#: alertcondition titles = the class names of the ARCH §14 table; constant messages are SUT-R's (AI-S14, AI-S28)
-ALERTCOND: Dict[int, Tuple[str, str]] = {
-    1: ("Qualified BUY state", 'APEX ▲ QUALIFIED BUY STATE (not an edge) [L4] · {{ticker}} {{interval}} · '
-                               '{{close}} · stop {{plot("Stop price [L3]")}} · CRR′ {{plot("CRR′ [L2]")}}'),
-    2: ("Qualified SELL state", 'APEX ▼ QUALIFIED SELL STATE (not an edge) [L4] · {{ticker}} {{interval}} · '
-                                '{{close}} · stop {{plot("Stop price [L3]")}} · CRR′ {{plot("CRR′ [L2]")}}'),
-    3: ("Scenario invalidated", "APEX ✕ SCENARIO INVALIDATED (not an edge) [L3] · {{ticker}} {{interval}} · "
-                                "{{close}}"),
-    4: ("Scenario target reached", "APEX ✓ TARGET REACHED (not an edge) [L3] · {{ticker}} {{interval}} · {{close}}"),
-    5: ("Scenario side changed", 'APEX ↺ SCENARIO SIDE CHANGED (not an edge) [L4] · {{ticker}} {{interval}} · '
-                                 'now {{plot("APEX state −1/0/+1 [L4]")}}'),
-    6: ("Scenario expired", "APEX EXP SCENARIO EXPIRED (not an edge) [L3] · {{ticker}} {{interval}} · {{close}}"),
-    7: ("Back to NEUTRAL", "APEX · BACK TO NEUTRAL (not an edge) [L4] · {{ticker}} {{interval}} · {{close}}"),
-    8: ("New leading target ▲ / ▼", 'APEX · NEW LEADING TARGET (not an edge) [K2·L4] · {{ticker}} {{interval}} · '
-                                    '▲ {{plot("Target ▲ price [L1]")}} · ▼ {{plot("Target ▼ price [L1]")}}'),
-    9: ("Leading target traded through", "APEX · LEADING TARGET TRADED THROUGH (not an edge) [L3] · {{ticker}} "
-                                         "{{interval}} · {{close}}"),
-    10: ("Liquidity sweep (confirmed)", "APEX · LIQUIDITY SWEEP (confirmed) (not an edge) [L3] · {{ticker}} "
-                                        "{{interval}} · {{close}}"),
-    11: ("Reclaim", "APEX · RECLAIM (not an edge) [L3] · {{ticker}} {{interval}} · {{close}}"),
-    12: ("Accepted beyond", "APEX · ACCEPTED BEYOND (not an edge) [L3] · {{ticker}} {{interval}} · {{close}}"),
-    13: ("Tier-A event ahead", "APEX · TIER-A EVENT AHEAD [L1] · {{ticker}} {{interval}} · within 30 min"),
-    14: ("Data quality BLOCKED", "APEX · DATA QUALITY BLOCKED [L2] · {{ticker}} {{interval}}"),
-    15: ("New iFVG", "APEX · NEW iFVG [L3] · {{ticker}} {{interval}} · {{close}}"),
-}
-LEVEL_KEY_CLASSES = frozenset({1, 2, 8, 9, 10, 11, 12})
-SCEN_END_CLASS = {int(ScenState.INVALIDATED): 3, int(ScenState.TARGET): 4, int(ScenState.EXPIRED): 6}
-END_WORDS = {int(ScenState.INVALIDATED): "invalidated", int(ScenState.TARGET): "target reached",
-             int(ScenState.EXPIRED): "expired", int(ScenState.REPLACED): "replaced"}
 CLOSED_STATUSES = frozenset({int(TradeStatus.TARGET), int(TradeStatus.STOP), int(TradeStatus.TIME)})
 #: DOL §5.4 aggregate destinations (7b, 8, 9, 10, 11, 12, 13) and the alert class of each selected destination
 AGG_DEST = frozenset({7, 8, 9, 10, 11, 12, 13})
-LIFE_CLASS = {int(LiqState.REJECTED): (10, "LIQUIDITY SWEEP (confirmed)", " · rejected"),
-              int(LiqState.RECLAIMED): (11, "RECLAIM", ""),
-              int(LiqState.ACCEPTED): (12, "ACCEPTED BEYOND", "")}
-#: lifecycle destinations of a trade-through of T (L6 -> 8, L7 -> 7b, Z3 -> 12, Z4 -> 11; DOL §5.4 tradedBest)
-TRADE_THROUGH_DEST = frozenset({7, 8, 11, 12})
-
 
 # =====================================================================================================================
 # 1b. Float comparisons (ARCH §20.2 R-72; MATH §0.3)
@@ -1078,131 +1047,158 @@ def step_m23(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOutp
 
 
 # =====================================================================================================================
-# 9. M24 Alert Engine (ARCH §14; §15 rule 10; R-51)
+# 9. M24 Alert Engine after R-106 (ARCH §20.2 R-106 items 6 and 12, R-111, R-122 ... R-141; §14 note; VALIDATION_PLAN
+#    DEV-57, DEV-58, X-ALERT, X-DOL). Classes 8-15 and the opt-in provisional sweep; classes 1-7 are REMOVED by R-106.
 # =====================================================================================================================
 
-@dataclass
-class M24StateX(M24State):
-    """M24 state: the last key per class (ARCH §14) plus the one-bar snapshot classes 9-12 print (AI-S29)."""
-    prevBest: Dict[int, Optional[Tuple[Key, str, float, Optional[int]]]] = field(
-        default_factory=lambda: {1: None, -1: None})       # side -> (key, name, price, DS) at the last engine bar
-    prevNRank: Dict[int, int] = field(default_factory=lambda: {1: 0, -1: 0})
-    names: "OrderedDict[Key, str]" = field(default_factory=OrderedDict)   # pool key -> display name (<= 256)
+CLASSES: Tuple[int, ...] = (8, 9, 10, 11, 12, 13, 14, 15)
+STD_GATED = frozenset({8, 9, 10, 11, 12, 15})          # R-111: ANDed with stdChart at output; 13 and 14 keep their rules
+R1_SCOPE = 10                                          # DEV-58 (R1): a fired key does not fire on the next 10 engine bars
+R2_WINDOW, R2_MAX = 4, 3                               # DEV-58 (R2): fired on >= 3 of the previous 4 engine bars -> held
+ALERT_DEFAULT_R106 = frozenset({9})                    # R-106 item 6: class 9 ON; 8 OFF (EP-5, amended 2026-12-18); rest OFF
+#: class 9 (R-106 item 6, R-122, DEV-57): destinations that leave the live states -> the detail words of the line
+REACH_DEST: Dict[int, str] = {int(LiqState.SWEPT): "traded through [L3]", int(LiqState.REJECTED): "traded through [L3]",
+                              int(LiqState.CONSUMED): "filled to its midpoint [L3]"}
+#: classes 10-12 from M06's selected event per side (R-5, R-51, R-106 item 6): destination -> class
+LIFE_CLASS: Dict[int, int] = {int(LiqState.REJECTED): 10, int(LiqState.RECLAIMED): 11, int(LiqState.ACCEPTED): 12}
+#: R-122 words of classes 10-12: (name, ▲ detail, ▼ detail)
+LIFE_WORDS: Dict[int, Tuple[str, str, str]] = {
+    10: ("liquidity sweep", "traded above and closed back below [L3]", "traded below and closed back above [L3]"),
+    11: ("reclaim", "closed back below after closing above [L3]", "closed back above after closing below [L3]"),
+    12: ("accepted beyond", "3 closes above [L3]", "3 closes below [L3]")}
+NOT_SIGNAL = "not a trade signal"
+EVENT_AHEAD_MS = 30 * 60 * 1000                         # R-85: max(30 min, chart TF)
+# R-106 item 12: six subsystems in R-73's slot order, R-73's codes
+DQ_J: Tuple[str, ...] = ("price", "volatility", "chart type", "events", "volume", "feed")
+DQ_OK, DQ_DEG, DQ_BLK, DQ_WARM = 0, 1, 2, 3
+DQ_RANK = {DQ_OK: 0, DQ_DEG: 1, DQ_WARM: 2, DQ_BLK: 3}  # BLOCKED > WARMING > DEGRADED > OK (built constants 13 > 12 > 11)
+WARM_BARS, WV_FROM, SLOT_WARM = 513, 99, 5             # R-106 item 12; R-126 (n = bar_index)
+#: class 14 <what> (R-122, R-130): the only moves item 12's states allow
+CLASS14_WHAT: Dict[int, str] = {2: "non-standard chart type", 3: "no current event list", 4: "no volume data"}
+#: the eight alertcondition() titles and constant messages, exactly (R-139)
+ALERTCOND: Dict[int, Tuple[str, str]] = {
+    8: ("APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · DOL side {{plot("DOL side −1/0/+1 '
+                               '[K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot("Target ▼ '
+                               'price [L1]")}} [L1] · not a trade signal'),
+    9: ("APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the previous "
+                                   "bar was traded through [L3] · not a trade signal"),
+    10: ("APEX liquidity sweep", "APEX liquidity sweep · {{ticker}} {{interval}} · a nearby level was traded through "
+                                 "and the bar closed back [L3] · not a trade signal"),
+    11: ("APEX reclaim", "APEX reclaim · {{ticker}} {{interval}} · price closed back across a level it had closed "
+                         "beyond [L3] · not a trade signal"),
+    12: ("APEX accepted beyond", "APEX accepted beyond · {{ticker}} {{interval}} · 3 closes beyond a level [L3] · "
+                                 "not a trade signal"),
+    13: ("APEX tier-A event ahead", "APEX tier-A event ahead · {{ticker}} {{interval}} · a tier-A event from your list "
+                                    "is due soon [L1] · not a trade signal"),
+    14: ("APEX data quality warning", "APEX data quality warning · {{ticker}} {{interval}} · a data source became "
+                                      "unavailable [L1] · not a trade signal"),
+    15: ("APEX new iFVG", "APEX new iFVG · {{ticker}} {{interval}} · a gap was closed through and flipped [L3] · "
+                          "not a trade signal"),
+}
 
 
-@dataclass
-class AlertIn:
-    """Everything M24 reads on one engine bar, as plain fields (In(t) plus M23's rings)."""
-    i: int
-    time: int
-    tick: float
-    ticker: str
-    tfText: str
-    tfSec: int
-    H: int
-    mode: int
-    toggles: Dict[int, bool]
-    m23: M23OutX
-    close: float = NaN                                                # C_t
-    atr: float = NaN                                                  # A_t
-    markerRing: Sequence[Trade] = ()                                  # es.m23.closed[MARKER]
-    timeOf: Callable[[int], int] = lambda b: 0
-    newLead: Dict[int, bool] = field(default_factory=lambda: {1: False, -1: False})     # M17
-    best: Dict[int, Optional[Liq]] = field(default_factory=lambda: {1: None, -1: None})
-    dAtr: Dict[int, float] = field(default_factory=lambda: {1: NaN, -1: NaN})
-    ds: Dict[int, Optional[int]] = field(default_factory=lambda: {1: None, -1: None})
-    nRanked: Dict[int, int] = field(default_factory=lambda: {1: 0, -1: 0})
-    tradedBest: Dict[int, bool] = field(default_factory=lambda: {1: False, -1: False})  # M06
-    events: Sequence[Any] = ()                                        # M06 LifeEvent list
-    poolNames: Dict[Key, str] = field(default_factory=dict)           # names of the pool objects now (AI-S29)
-    aheadA30: bool = False                                            # M14
-    dq: Dict[str, int] = field(default_factory=dict)                  # M01
-    dqBlockedNow: Sequence[str] = ()
-    newIfvg: bool = False                                             # M07
-    cmp: str = COMPARE_DEFAULT                                        # scenario "m24_compare" (R-72)
+# ---- formatting parts of R-122 ---------------------------------------------------------------------------------------
+def tf_r122(tf_sec: int) -> str:
+    """R-122 <tf> from timeframe.multiplier: seconds "<m>s"; minutes "<m/60>h" when m % 60 = 0 else "<m>m"; "<m>D",
+    "<m>W", "<m>M" (1M = 2,628,003 s, sutr_types.tf_seconds)."""
+    s = int(tf_sec)
+    if s >= 2_628_003 and s % 2_628_003 == 0:
+        return f"{s // 2_628_003}M"
+    if s < 60 or s % 60:
+        return f"{s}s"
+    if s < 86_400:
+        m = s // 60
+        return f"{m // 60}h" if m % 60 == 0 else f"{m}m"
+    if s % 604_800 == 0:
+        return f"{s // 604_800}W"
+    return f"{s // 86_400}D"
 
 
-def _cost_word(cs: int) -> str:
-    return "manual" if int(cs) == int(CostState.MANUAL) else "est."
+def fmt_date(t_ms: Optional[int]) -> str:
+    """R-122 <date>: str.format_time(formT, "yyyy-MM-dd", "America/New_York")."""
+    if t_ms is None:
+        return "n/a"
+    return datetime.fromtimestamp(int(t_ms) / 1000.0, ET).strftime("%Y-%m-%d")
 
 
-def _events_text(sn: Snap) -> str:
-    if sn.listState == int(EventListState.EMPTY):
-        return "unknown (no list)"
-    if sn.listState == int(EventListState.STALE):
-        return "unknown (stale list)"
-    return "registered event in horizon" if sn.evInH else "none in horizon"
+def fmt_clock(t_ms: int) -> str:
+    """R-122 <clock>: "yyyy-MM-dd HH:mm", New York."""
+    return datetime.fromtimestamp(int(t_ms) / 1000.0, ET).strftime("%Y-%m-%d %H:%M")
 
 
-def _range_status(cs: int) -> str:
-    return {int(ConeStatus.PROVISIONAL): " (provisional)", int(ConeStatus.U0): " (not regime-adjusted)",
-            int(ConeStatus.NONE): " (none)"}.get(cs, "")
+def base_name(liq: Any, chart_tf_sec: int) -> str:
+    """R-122 <name> = f_levelName(kind, src, brk): SUT-R's level_name without the " · EQxN" / " · approx" suffixes
+    (they are not functions of kind, src and brk)."""
+    return level_name(liq, chart_tf_sec).split(" · ")[0]
 
 
-def here_text(ring: Sequence[Trade]) -> str:
-    """ARCH §12.7 "Here" short form; "record: collecting (n = k)" below 20 closed markers (F-66; R-59 D14)."""
-    n = len(ring)
-    if n < T.RECORD_MIN:
-        return f"record: collecting (n = {n})"
-    k = sum(1 for r in ring if int(r.status) == int(TradeStatus.TARGET))
-    mean = sum(float(r.netR) for r in ring) / n
-    return f"{k}/{n} target first, {fmt_signed(mean, 2)} R"
+def liq_word(g: int) -> str:
+    """R-134: BSL for ▲, SSL for ▼ on every level line, zones included."""
+    return "BSL" if g > 0 else "SSL"
 
 
-def _head(c: int, words: str, a: AlertIn, *, side: Optional[int] = None) -> str:
-    """'APEX <words> (not an edge) <tag> · <ticker> <tf>' (AI-S28); classes 13-15 carry no "(not an edge)"."""
-    ne = f" {NOT_EDGE}" if c <= 12 or c == 16 else ""
-    return f"APEX {words}{ne} {TAG[c]} · {a.ticker} {a.tfText}"
+def dist_text(px: float, close: float, atr: float, mode: str = COMPARE_DEFAULT) -> Optional[str]:
+    """R-122 <d> = str.tostring(math.abs(P − close) / A, "0.0"); None when A is na (Pine x / 0 is na too: A <= 0 is the
+    one float operator here, R-72)."""
+    if isna(px) or isna(close) or isna(atr) or pine_cmp(atr, "<=", 0.0, mode):
+        return None
+    return fmt_num(abs(px - close) / atr, 1)
 
 
-def msg_qualified(sn: Snap, a: AlertIn) -> str:
-    """ARCH §14 qualified-state template (classes 1, 2) with R-51's honesty text and per-line tags (AI-S28)."""
-    s, tk = sn.side, a.tick
-    c = 1 if s > 0 else 2
-    lbl = "CRR′fix" if sn.fixed else "CRR′"
-    return "\n".join((
-        f"{_head(c, f'{arrow(s)} QUALIFIED {side_word(s)} STATE', a)} · {fmt_px(sn.C, tk)}",
-        f"→ {sn.name} {fmt_px(sn.T, tk)} ({fmt_signed(s * sn.a, 1)} ATR) · stop {fmt_px(sn.I, tk)} "
-        f"({fmt_signed(-s * sn.b, 1)} ATR) · {lbl} {fmt_num(sn.crrGov, 2)} OK ({_cost_word(sn.costState)}) · "
-        f"R:R {fmt_num(sn.rrG, 2)} gross / {fmt_num(sn.rrN, 2)} net · break-even {fmt_num(sn.be, 2)} [L2]",
-        f"{TESTED_TEXT} Here: {here_text(a.markerRing)} [R].",
-        f"Range {sn.H}b: {fmt_px(sn.rangeQ10, tk)}–{fmt_px(sn.rangeQ90, tk)}{_range_status(sn.coneStatus)} [L2]. "
-        f"Events: {_events_text(sn)}. {Mode(sn.mode).name} H{sn.H}."))
+# ---- R-106 item 12 data-quality subsystems ---------------------------------------------------------------------------
+def dq_slots_r106(bo: Any) -> Tuple[int, ...]:
+    """The six slot states (R-106 item 12) from M01's subsystem states, M09's vState and M01.stdChart. Same rule as
+    sutr_engine.dq_slots (written here from item 12 so M24 does not import the engine)."""
+    m01 = getattr(bo, "m01", None)
+    dq = dict(getattr(m01, "dq", {}) or {})
+    m09 = getattr(bo, "m09", None)
+    warm_v = int(dq.get("volatility", 0)) == DQ_WARM or (m09 is not None and T.vstate_code(m09.vState) == -1)
+    std = True if m01 is None else bool(getattr(m01, "stdChart", True))
+    return (int(dq.get("price", 0)), DQ_WARM if warm_v else DQ_OK, DQ_OK if std else DQ_BLK, int(dq.get("events", 0)),
+            int(dq.get("volume", 0)), DQ_OK)
 
 
-def _net_text(sc: ScenX) -> str:
-    tr, sn = sc.trade, sc.snap
-    if tr is None:
-        return "net n/a"
-    if int(tr.status) == int(TradeStatus.INVALID_FILL):
-        return "net n/a (invalid fill)"
-    if int(tr.status) in CLOSED_STATUSES and tr.exitBar == sc.endBar:
-        return f"net {fmt_signed(tr.netR, 2)} R ({_cost_word(sn.costState if sn else CostState.ESTIMATED)})"
-    return "net n/a"
+def dq_worst(slots: Sequence[int], with_feed: bool = False) -> Optional[int]:
+    """Index j of the worst subsystem (R-106 item 12): BLOCKED > WARMING > DEGRADED > OK; ties to the lowest j, except
+    among DEGRADED, where the highest j wins. None when all are OK. The alert suffix never reads the feed."""
+    best: Optional[int] = None
+    for j, c in enumerate(slots):
+        if j == 5 and not with_feed:
+            continue
+        r = DQ_RANK.get(int(c), 0)
+        if r == 0:
+            continue
+        if best is None or r > DQ_RANK[int(slots[best])] or (r == DQ_RANK[DQ_DEG] and r == DQ_RANK[int(slots[best])]):
+            best = j
+    return best
 
 
-def msg_scen_end(sc: ScenX, a: AlertIn) -> str:
-    """Classes 3, 4 (ARCH §14 templates) and 6 (SUT-R's), with R-51's honesty text."""
-    tk, s = a.tick, sc.side
-    frm = f"{side_word(s)} state from {hhmm(sc.emitT)}"
-    if sc.state == int(ScenState.INVALIDATED):
-        return (f"{_head(3, '✕ SCENARIO INVALIDATED', a)} · {frm} · stop {fmt_px(sc.I, tk)} touched at the "
-                f"{hhmm(a.timeOf(sc.endBar))} bar · {_net_text(sc)}")
-    if sc.state == int(ScenState.TARGET):
-        name = sc.snap.name if sc.snap else "target"
-        return (f"{_head(4, '✓ TARGET REACHED', a)} · {name} {fmt_px(sc.T, tk)} · {frm} · "
-                f"{sc.endBar - sc.emitBar} bars · {_net_text(sc)}")
-    return f"{_head(6, 'EXP SCENARIO EXPIRED', a)} · {frm} · {sc.H} bars, neither target nor stop · {_net_text(sc)}"
+def dq_words(j: int, code: int, bar_index: int, slot_min: Optional[int]) -> str:
+    """The chip's words of subsystem j in state `code` (R-106 item 12 as amended by R-111; R-126 counters)."""
+    if j == 1:
+        if bar_index < WARM_BARS:
+            return f"○ warming {int(bar_index)}/{WARM_BARS} [L1]"
+        if slot_min is not None and min(int(slot_min), SLOT_WARM) < SLOT_WARM:
+            return f"○ volatility slots {min(int(slot_min), SLOT_WARM)}/{SLOT_WARM} sessions [L1]"
+        return "○ volatility warming [L1]"
+    if j == 2:
+        return "● non-standard chart: DOL off [L1]"
+    if j == 3:
+        return "◐ event risk unknown [L1]"
+    if j == 4:
+        return f"○ volume warming {int(bar_index)}/{WV_FROM} [L1]" if code == DQ_WARM else "◐ volume unavailable [L1]"
+    if j == 5:
+        return "◐ feed delayed or no recent trade · live · provisional [L1]"
+    return ""                                          # price: OK on every engine bar (item 12), so no words exist
 
 
-def msg_replaced(sc: ScenX, a: AlertIn) -> str:
-    return (f"{_head(5, '↺ SCENARIO SIDE CHANGED', a)} · {side_word(sc.side)} state from {hhmm(sc.emitT)} "
-            f"replaced by a {side_word(-sc.side)} state at the {hhmm(a.time)} bar")
-
-
-def msg_neutral(sc: ScenX, a: AlertIn) -> str:
-    return (f"{_head(7, '· BACK TO NEUTRAL', a)} · {side_word(sc.side)} state from {hhmm(sc.emitT)} ended: "
-            f"{END_WORDS[int(sc.state)]}")
+def dq_suffix_r123(slots: Sequence[int], bar_index: int, slot_min: Optional[int]) -> str:
+    """R-123: " · <worst words>" when the worst subsystem (feed excluded) is not OK, else ""."""
+    j = dq_worst(slots)
+    if j is None:
+        return ""
+    w = dq_words(j, int(slots[j]), bar_index, slot_min)
+    return f" · {w}" if w else ""
 
 
 def select_life_event(events: Sequence[Any], side: int) -> Optional[Any]:
@@ -1214,155 +1210,297 @@ def select_life_event(events: Sequence[Any], side: int) -> Optional[Any]:
     return min(c, key=lambda e: (e.rankPrev is None, e.rankPrev if e.rankPrev is not None else 0, tuple(e.key)))
 
 
-def _dist(px: float, a: AlertIn) -> str:
-    if isna(px) or isna(a.close) or isna(a.atr) or pine_cmp(a.atr, "<=", 0.0, a.cmp):     # A <= 0: R-72 operator
-        return "(n/a ATR)"
-    return f"({fmt_signed((px - a.close) / a.atr, 1)} ATR)"
+def reach_event(prev_side: int, prev_key: Optional[Key], events: Sequence[Any]) -> Optional[Any]:
+    """Class 9's raw event (R-106 item 6, R-125, DEV-57): the LifeEvent of the shown target of the previous engine bar
+    (side σ(t−1), its key) whose destination leaves the live states: 7 (L7), 8 (L6) or 12 (Z3). A Z4 crop (11) is not
+    reached. Shared with M25's "Reached ✓ [L1]", so the label and the event fall on the same bar."""
+    if prev_key is None or prev_side == 0:
+        return None
+    for e in events:
+        if int(e.side) == int(prev_side) and tuple(e.key) == tuple(prev_key) and int(e.toSt) in REACH_DEST:
+            return e
+    return None
 
 
-def _rank_text(st: M24StateX, e: Any, side: int) -> str:
-    pb = st.prevBest.get(side)
-    if pb is not None and tuple(pb[0]) == tuple(e.key):
-        return ds_text(pb[3])
-    if e.rankPrev is not None:
-        return f"rank {int(e.rankPrev)} of {max(int(st.prevNRank.get(side, 0)), int(e.rankPrev))}"
-    return "unranked"
+# ---- the eight line templates (R-122) and the provisional sweep (R-138) -----------------------------------------------
+def msg_new_target(g: int, sym: str, tf: str, px: str, name: str, date: str, d: Optional[str]) -> str:
+    head = f"APEX DOL {arrow(g)} new target · {sym} {tf} · {liq_word(g)} {px} · {name} formed {date}"
+    return f"{head} [L1] · {NOT_SIGNAL}" if d is None else f"{head} · {d} ATR [L2] · {NOT_SIGNAL}"
 
 
-def candidate_events(st: M24StateX, a: AlertIn) -> List[Tuple[int, int, Tuple[Any, ...], str]]:
-    """Every class event of this bar before dedupe: (class, side, dedupe key, message)."""
-    ev: List[Tuple[int, int, Tuple[Any, ...], str]] = []
-    o = a.m23
-    tk = a.tick
-    if o.markEvt != 0 and o.marker is not None:
-        c = 1 if o.markEvt > 0 else 2
-        ev.append((c, o.markEvt, (c, o.markEvt, o.marker.key), msg_qualified(o.marker, a)))
-    sc = o.ended
-    if sc is not None:
-        if sc.state == int(ScenState.REPLACED):
-            ev.append((5, sc.side, (5, sc.side, sc.emitT), msg_replaced(sc, a)))
-        else:
-            c = SCEN_END_CLASS[int(sc.state)]
-            ev.append((c, sc.side, (c, sc.side, sc.emitT), msg_scen_end(sc, a)))
-            ev.append((7, sc.side, (7, sc.side, sc.emitT), msg_neutral(sc, a)))
-    for s in (1, -1):                                               # class 8 (M17 newLead)
-        b = a.best.get(s)
-        if a.newLead.get(s) and b is not None:
-            d = a.dAtr.get(s, NaN)
-            ev.append((8, s, (8, s, b.key()), f"{_head(8, f'· NEW LEADING TARGET {arrow(s)}', a)} · "
-                                              f"{level_name(b, a.tfSec)} {fmt_px(b.price, tk)} "
-                                              f"({fmt_signed(s * d, 1)} ATR) · {ds_text(a.ds.get(s))}"))
-    for s in (1, -1):                                               # class 9 (M06 tradedBest; T of t-1)
-        if not a.tradedBest.get(s):
-            continue
-        pb = st.prevBest.get(s)
-        e = next((x for x in a.events if int(x.side) == s and getattr(x, "wasBest", False)
-                  and int(x.toSt) in TRADE_THROUGH_DEST), None)
-        if pb is not None:
-            k, nm, px, ds = tuple(pb[0]), pb[1], pb[2], pb[3]
-        elif e is not None:                                         # no snapshot (first engine bar): key only
-            k, nm, px, ds = tuple(e.key), key_name(tuple(e.key)), int(e.key[1]) * tk, None
-        else:
-            k, nm, px, ds = None, "target", NaN, None
-        ev.append((9, s, (9, s, k), f"{_head(9, f'· LEADING TARGET TRADED THROUGH {arrow(s)}', a)} · {nm} "
-                                    f"{fmt_px(px, tk)} {_dist(px, a)} · {ds_text(ds)}"))
-    for s in (1, -1):                                               # classes 10-12: the selected event (R-5)
+def msg_reached(g: int, sym: str, tf: str, px: str, name: str, date: str, dest: int) -> str:
+    return (f"APEX DOL {arrow(g)} target reached · {sym} {tf} · {liq_word(g)} {px} · {name} formed {date} · "
+            f"{REACH_DEST[int(dest)]} · {NOT_SIGNAL}")
+
+
+def msg_life(c: int, g: int, sym: str, tf: str, px: str, name: str, date: str) -> str:
+    words, up, dn = LIFE_WORDS[c]
+    return (f"APEX {arrow(g)} {words} · {sym} {tf} · {liq_word(g)} {px} · {name} formed {date} · "
+            f"{up if g > 0 else dn} · {NOT_SIGNAL}")
+
+
+def msg_event_ahead(sym: str, tf: str, e_ms: int, tier: int) -> str:
+    tw = "A-FOMC" if int(tier) == int(EventTier.A_FOMC) else "A"
+    return f"APEX tier-A event ahead · {sym} {tf} · tier {tw} at {fmt_clock(e_ms)} NY [L1] · {NOT_SIGNAL}"
+
+
+def msg_dq(sym: str, tf: str, j: int) -> str:
+    return f"APEX data quality warning · {sym} {tf} · {CLASS14_WHAT[j]} [L1] · {NOT_SIGNAL}"
+
+
+def msg_ifvg(g: int, sym: str, tf: str, bot: str, top: str, date: str) -> str:
+    return (f"APEX {arrow(g)} new iFVG · {sym} {tf} · {bot}–{top} · gap formed {date} · closed through [L3] · "
+            f"{NOT_SIGNAL}")
+
+
+def msg_provisional(g: int, sym: str, tf: str, px: str, name: str, date: str) -> str:
+    return (f"PROVISIONAL APEX DOL {arrow(g)} target traded through · {sym} {tf} · {liq_word(g)} {px} · {name} formed "
+            f"{date} · bar not closed · live · provisional [L1] · {NOT_SIGNAL}")
+
+
+# ---- state, input record and output ----------------------------------------------------------------------------------
+@dataclass
+class M24StateX(M24State):
+    """M24's `var` state (R-106 item 6 "Where"): engine-bar counter, class 8's announced (side, key), the scope-rule
+    memory (R1: key -> engine bar of its last fire; R2: the classes fired on each of the previous 4 engine bars), the
+    held counts, the one-bar snapshot of the shown target and of the pool objects (R-92), class 13's used events
+    (R-128) and the subsystem states of the previous engine bar (class 14)."""
+    nEng: int = 0
+    ann8: Optional[Tuple[int, Key]] = None
+    fired: Dict[Tuple[Any, ...], int] = field(default_factory=dict)
+    recent: Deque[frozenset] = field(default_factory=lambda: deque(maxlen=R2_WINDOW))
+    held: Dict[int, int] = field(default_factory=lambda: {c: 0 for c in CLASSES})
+    sent: Dict[int, int] = field(default_factory=lambda: {c: 0 for c in CLASSES})
+    prevShown: Optional[Dict[str, Any]] = None          # side, key, name, price, formT of T_σ at the last engine bar
+    snap: Dict[Key, Tuple[float, int]] = field(default_factory=dict)        # key -> (price, side) at the last engine bar
+    names: "OrderedDict[Key, str]" = field(default_factory=OrderedDict)     # key -> <name> (LRU, NAME_CACHE)
+    used13: set = field(default_factory=set)
+    prevDq: Tuple[int, ...] = (0, 0, 0, 0, 0, 0)        # R-74: every subsystem counts as OK before the first engine bar
+
+
+@dataclass
+class AlertIn:
+    """Everything M24 reads on one engine bar, as plain fields (In(t); no M23 field)."""
+    i: int
+    time: int
+    timeClose: int
+    tfSec: int
+    tfMs: int
+    tick: float
+    ticker: str
+    toggles: Dict[int, bool] = field(default_factory=lambda: {c: c in ALERT_DEFAULT_R106 for c in CLASSES})
+    std: bool = True                                    # chart.is_standard (M01Out.stdChart; R-111)
+    close: float = NaN                                  # C_t
+    atr: float = NaN                                    # A_t (M02)
+    shownSide: int = 0                                  # M17OutX.classicSide (R-19 hold)
+    shown: Optional[Any] = None                         # M17OutX.classicTarget = T of classicSide
+    events: Sequence[Any] = ()                          # M06Out.events (LifeEvent)
+    objects: Sequence[Any] = ()                         # lqPool + imPark + lqWatch now (next bar's t−1 snapshot)
+    tierEvents: Sequence[Tuple[int, int]] = ()          # M14's (epoch ms, tier) near this bar
+    dq: Tuple[int, ...] = (0, 0, 0, 0, 0, 0)            # R-106 item 12 slot states
+    slotMin: Optional[int] = None                       # M09Out.slotWarmMin (item 12's k)
+    newIfvg: Sequence[Any] = ()                         # iFVGs created by an inversion on this bar (ZoneX.invBar == i)
+    cmp: str = COMPARE_DEFAULT                          # scenario "m24_compare" (R-72)
+
+
+@dataclass
+class M24OutX(M24Out):
+    """M24Out plus the S16 probe fields: masks use bit (class − 8) (R-129); `classMask` keeps sutr_types' bit (class − 1)
+    for the engine's record fields, from the gated flags (R-127)."""
+    engMask: int = 0                                    # the engine flags (before R-111's AND), bit (class − 8)
+    alMask: int = 0                                     # "s16 alMask": the gated flags
+    alHeld: int = 0                                     # "s16 alHeld": held by R1 / R2 (not gated)
+    ann8: Optional[Tuple[int, Key]] = None              # "s16 ann8": class 8's last announced (side, key) after this bar
+    lines: List[Tuple[int, int, Tuple[Any, ...], str]] = field(default_factory=list)   # gated events + R-123 suffix
+    reach: Optional[Dict[str, Any]] = None              # class 9's raw event (before the scope rules)
+    worst: Optional[int] = None                         # worst subsystem j (feed excluded), None = all OK
+
+
+def alert_toggles(alerts: Dict[int, bool]) -> Dict[int, bool]:
+    """The 8 toggles of §17.5 ⑨. sutr_types.ALERT_DEFAULT_ON still holds the pre-R-106 defaults {1 ... 5}; an input map
+    equal to that stale default map is read as R-106's defaults (class 9 ON, the rest OFF). Change request CR-1 in
+    notes/r106_alerts.md."""
+    stale = {int(c): (c in T.ALERT_DEFAULT_ON) for c in AlertClass}
+    if dict(alerts) == stale:
+        return {c: c in ALERT_DEFAULT_R106 for c in CLASSES}
+    return {c: bool(alerts.get(c, False)) for c in CLASSES}
+
+
+def _name_of(st: M24StateX, key: Key) -> str:
+    nm = st.names.get(tuple(key))
+    return nm if nm is not None else key_name(key)
+
+
+def candidates(st: M24StateX, a: AlertIn) -> Dict[int, List[Tuple[int, Tuple[Any, ...], str]]]:
+    """Every class event of this engine bar before the scope rules: class -> [(side, R1 key, line without suffix)], each
+    list in R-124 order (▲ before ▼; class 13 by event time; class 14 by j). Also maintains class 8's reset rule and
+    class 13's used set (R-128: used up on its first in-window engine bar, fired or held)."""
+    sym, tf, tk = a.ticker, tf_r122(a.tfSec), a.tick
+    cand: Dict[int, List[Tuple[int, Tuple[Any, ...], str]]] = {c: [] for c in CLASSES}
+    # class 8: the shown target's (side, key) differs from the last announced one; reset on a bar with no target
+    if a.shown is None or a.shownSide == 0:
+        st.ann8 = None
+    else:
+        g, liq = int(a.shownSide), a.shown
+        sk = (g, tuple(liq.key()))
+        if sk != st.ann8:
+            cand[8].append((g, (8,) + sk, msg_new_target(
+                g, sym, tf, fmt_px(float(liq.price), tk), base_name(liq, a.tfSec), fmt_date(int(liq.formT)),
+                dist_text(float(liq.price), a.close, a.atr, a.cmp))))
+    # class 9: T_σ(t−1) left the live states (destinations 7, 8, 12), whether or not class 8 announced it
+    pv = st.prevShown
+    if pv is not None:
+        e = reach_event(pv["side"], pv["key"], a.events)
+        if e is not None:
+            g = int(pv["side"])
+            cand[9].append((g, (9, g, tuple(pv["key"])), msg_reached(
+                g, sym, tf, fmt_px(pv["price"], tk), pv["name"], fmt_date(pv["formT"]), int(e.toSt))))
+    # classes 10-12: M06's ONE selected event per side (R-5), named and priced as shown at t−1 (R-92)
+    for s in (1, -1):
         e = select_life_event(a.events, s)
-        if e is None or int(e.toSt) not in LIFE_CLASS:
+        if e is None:
             continue
-        c, words, tail = LIFE_CLASS[int(e.toSt)]
-        if c == 10 and e.rankPrev is None:                          # "on a candidate ranked at t-1"
+        c = LIFE_CLASS.get(int(e.toSt))
+        if c is None or (c == 10 and e.rankPrev is None):
             continue
-        k = tuple(e.key)
-        px = float(getattr(e, "price", NaN))
-        if isna(px):
-            px = int(k[1]) * tk
-        pb = st.prevBest.get(s)
-        nm = (pb[1] if pb is not None and tuple(pb[0]) == k else None) or st.names.get(k) or key_name(k)
-        ev.append((c, s, (c, s, k), f"{_head(c, f'· {words} {arrow(s)}', a)} · {nm} {fmt_px(px, tk)} "
-                                    f"{_dist(px, a)} · {_rank_text(st, e, s)}{tail}"))
-    hd = f"{a.ticker} {a.tfText}"
-    if a.aheadA30:
-        ev.append((13, 0, (13, 0, a.time), f"APEX · TIER-A EVENT AHEAD {TAG[13]} · {hd} · within 30 min"))
-    if a.dqBlockedNow:
-        subs = ", ".join(a.dqBlockedNow)
-        ev.append((14, 0, (14, tuple(a.dqBlockedNow), a.time), f"APEX · DATA QUALITY BLOCKED {TAG[14]} · {hd} · {subs}"))
-    if a.newIfvg:
-        ev.append((15, 0, (15, 0, a.time), f"APEX · NEW iFVG {TAG[15]} · {hd} · {fmt_px(a.close, tk)}"))
-    return ev
-
-
-def dq_suffix(dq: Dict[str, int]) -> str:
-    names = [k for k in T.DQ_SUBSYSTEMS if k in dq] + sorted(k for k in dq if k not in T.DQ_SUBSYSTEMS)
-    bad = [f"{k} {T.DQ(int(dq[k])).name}" for k in names if int(dq[k]) != int(T.DQ.OK)]
-    return (" · DQ: " + ", ".join(bad)) if bad else ""
+        key = tuple(e.key)
+        px = st.snap.get(key, (NaN, s))[0]
+        if isna(px):                                    # created and resolved on this bar: its price now
+            px = next((float(x.price) for x in a.objects if tuple(x.key()) == key), NaN)
+        cand[c].append((s, (c, s, key), msg_life(c, s, sym, tf, fmt_px(px, tk), _name_of(st, key),
+                                                 fmt_date(int(key[2])))))
+    # class 13: a tier-A or A-FOMC event with 0 <= e − time_close <= max(30 min, chart TF) (R-85, R-141)
+    hi = a.timeClose + max(EVENT_AHEAD_MS, int(a.tfMs))
+    for e_ms, tier in sorted(a.tierEvents):
+        if int(tier) in TIER_A and a.timeClose <= int(e_ms) <= hi and (int(e_ms), int(tier)) not in st.used13:
+            st.used13.add((int(e_ms), int(tier)))
+            cand[13].append((0, (13, int(e_ms)), msg_event_ahead(sym, tf, int(e_ms), int(tier))))
+    # class 14: OK or WARMING at the previous engine bar -> DEGRADED or BLOCKED now; price and feed never raise it
+    for j in sorted(CLASS14_WHAT):
+        if int(st.prevDq[j]) in (DQ_OK, DQ_WARM) and int(a.dq[j]) in (DQ_DEG, DQ_BLK):
+            cand[14].append((0, (14, j, int(a.time)), msg_dq(sym, tf, j)))
+    # class 15: one new iFVG per side, the latest formT; ▲ when it lies above the close (an up FVG closed through)
+    newest: Dict[int, Any] = {}
+    for z in a.newIfvg:
+        g = -int(z.dir)
+        if g not in newest or int(z.formT) > int(newest[g].formT):
+            newest[g] = z
+    for g in (1, -1):
+        z = newest.get(g)
+        if z is not None:
+            cand[15].append((g, (15, g, int(z.formT)), msg_ifvg(g, sym, tf, fmt_px(float(z.oBot), tk),
+                                                                fmt_px(float(z.oTop), tk), fmt_date(int(z.formT)))))
+    return cand
 
 
 def _remember(st: M24StateX, a: AlertIn) -> None:
-    """Keep this bar's T±, their names and DS, and the pool names for the next bar's classes 9-12 (AI-S29)."""
-    for s in (1, -1):
-        b = a.best.get(s)
-        st.prevBest[s] = None if b is None else (b.key(), level_name(b, a.tfSec), float(b.price), a.ds.get(s))
-        st.prevNRank[s] = int(a.nRanked.get(s, 0))
-    for k, nm in a.poolNames.items():
-        st.names[tuple(k)] = nm
-        st.names.move_to_end(tuple(k))
+    """The t−1 snapshot for the next engine bar: the shown target, σ, the pool objects' prices and names (R-92), the
+    subsystem states (class 14)."""
+    if a.shown is None or a.shownSide == 0:
+        st.prevShown = None
+    else:
+        liq = a.shown
+        st.prevShown = {"side": int(a.shownSide), "key": tuple(liq.key()), "name": base_name(liq, a.tfSec),
+                        "price": float(liq.price), "formT": int(liq.formT)}
+    st.snap = {}
+    for x in a.objects:
+        k = tuple(x.key())
+        st.snap[k] = (float(x.price), int(x.side))
+        if hasattr(x, "src"):                           # Watch has no src: keep the name it had in the pool
+            st.names[k] = base_name(x, a.tfSec)
+            st.names.move_to_end(k)
     while len(st.names) > NAME_CACHE:
         st.names.popitem(last=False)
+    st.prevDq = tuple(int(c) for c in a.dq)
 
 
-def m24_core(st: M24StateX, a: AlertIn) -> M24Out:
-    """Dedupe, bundled alert() in priority order, the alertcondition flags, probe mask and level key (ARCH §14)."""
-    order = {int(c): k for k, c in enumerate(T.ALERT_PRIORITY_SUTR)}
-    cand = sorted(candidate_events(st, a), key=lambda e: (order[e[0]], -e[1]))
-    fired = []
-    for c, s, key, msg in cand:
-        if st.lastKey.get(c) == key:
-            continue
-        st.lastKey[c] = key
-        fired.append((c, s, key, msg))
-    out = M24Out()
-    for c, _, key, _ in fired:
-        out.classMask |= 1 << (c - 1)
-    lk = next((key[2] for c, _, key, _ in fired if c in LEVEL_KEY_CLASSES and key[2] is not None), None)
-    out.levelKey = lk
-    on = [(c, s, key, msg) for c, s, key, msg in fired if a.toggles.get(c, False)]
+def m24_core(st: M24StateX, a: AlertIn) -> M24OutX:
+    """One engine bar of M24: candidates, the scope rules on the engine flags (DEV-58; R-127), R-111's AND, the eight
+    alertconditions, the bundled alert() of the toggled classes with R-123's suffix on every line, the probe masks."""
+    st.nEng += 1
+    n = st.nEng
+    out = M24OutX()
+    cand = candidates(st, a)
+    pv = st.prevShown
+    if cand[9]:
+        e = reach_event(pv["side"], pv["key"], a.events)
+        out.reach = dict(pv, dest=int(e.toSt))
+    fired: List[Tuple[int, int, Tuple[Any, ...], str]] = []
+    eng: set = set()
+    for c in CLASSES:
+        r2 = sum(1 for m in st.recent if c in m) >= R2_MAX
+        for s, key, msg in cand[c]:
+            last = st.fired.get(key)
+            r1 = last is not None and n - last <= R1_SCOPE
+            if r1 or r2:                                # class 8 defers (retried next bar); 9-15 are dropped
+                out.alHeld |= 1 << (c - 8)
+                st.held[c] += 1
+                continue
+            fired.append((c, s, key, msg))
+            eng.add(c)
+    for c, s, key, _ in fired:
+        st.fired[key] = n
+        if c == 8:
+            st.ann8 = (int(key[1]), tuple(key[2]))
+    st.recent.append(frozenset(eng))
+    for k in [k for k, v in st.fired.items() if n - v >= R1_SCOPE]:   # past R1's scope from the next bar on
+        del st.fired[k]
+    out.ann8 = st.ann8
+    out.engMask = sum(1 << (c - 8) for c in eng)
+    gated = [f for f in fired if a.std or f[0] not in STD_GATED]
+    out.worst = dq_worst(a.dq)
+    suffix = dq_suffix_r123(a.dq, a.i, a.slotMin)
+    out.lines = [(c, s, key, msg + suffix) for c, s, key, msg in gated]
+    gc = sorted({c for c, _, _, _ in gated})
+    out.alMask = sum(1 << (c - 8) for c in gc)
+    out.classMask = sum(1 << (c - 1) for c in gc)
+    out.levelKey = next((tuple(key[2]) for c, _, key, _ in gated if 8 <= c <= 12), None)
+    for c in gc:
+        st.sent[c] += 1
+    on = [ln for ln in out.lines if a.toggles.get(ln[0], False)]
     if on:
-        msg = "\n".join(m for _, _, _, m in on) + dq_suffix(a.dq)
-        out.alerts.append(AlertEvent(type="alert", id="alert", message=msg, freq="once_per_bar_close",
-                                     classes=tuple(dict.fromkeys(c for c, _, _, _ in on)),
-                                     keys=tuple(key for _, _, key, _ in on)))
-    for c in dict.fromkeys(c for c, _, _, _ in fired):
+        out.alerts.append(AlertEvent(type="alert", id="alert", message="\n".join(m for _, _, _, m in on),
+                                     freq="once_per_bar_close", classes=tuple(dict.fromkeys(c for c, _, _, _ in on)),
+                                     keys=tuple(k for _, _, k, _ in on)))
+    for c in gc:
         title, text = ALERTCOND[c]
         out.alerts.append(AlertEvent(type="alertcondition", id=f"alertcondition_{c}", message=text, freq=None,
-                                     title=title, classes=(c,), keys=tuple(k for cc, _, k, _ in fired if cc == c)))
+                                     title=title, classes=(c,), keys=tuple(k for cc, _, k, _ in gated if cc == c)))
     _remember(st, a)
     return out
 
 
-def _pool_names(ctx: T.RunContext, es: T.EngineState) -> Dict[Key, str]:
-    m04 = getattr(es, "m04", None)
-    if m04 is None:
-        return {}
-    out: Dict[Key, str] = {}
-    for coll in (getattr(m04, "lqPool", ()), getattr(m04, "imPark", ())):
-        for x in coll:
-            out[x.key()] = level_name(x, ctx.tfSec)
-    return out
-
-
 def gather_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOutputs) -> AlertIn:
-    _need(bo, ("m01", "m02", "m06", "m07", "m14", "m17", "m23"), "M24 step_m24")
-    m17, m06 = bo.m17, bo.m06
+    """AlertIn from In(t): M01, M02, M06, M07, M09, M14, M17 and the M04 / M07 / M14 state. No M23 read (R-106)."""
+    _need(bo, ("m01", "m02", "m06", "m17"), "M24 step_m24")
+    m17 = bo.m17
+    side = int(getattr(m17, "classicSide", m17.leadSide) or 0)
+    shown = getattr(m17, "classicTarget", None) if hasattr(m17, "classicTarget") else \
+        (m17.bestUp if side > 0 else m17.bestDn if side < 0 else None)
+    m04 = getattr(es, "m04", None)
+    objs: List[Any] = []
+    if m04 is not None:
+        for coll in ("lqPool", "imPark", "lqWatch"):
+            objs.extend(getattr(m04, coll, ()) or ())
+    m07s = getattr(es, "m07", None)
+    newz = []
+    if bo.m07 is not None and bool(getattr(bo.m07, "newIfvg", False)) and m07s is not None:
+        newz = [z for z in getattr(m07s, "imIfvg", ()) if getattr(z, "invBar", None) == bar.i]
+    m14s = getattr(es, "m14", None)
+    tier: List[Tuple[int, int]] = []
+    if m14s is not None and getattr(m14s, "events", None):
+        times = getattr(m14s, "times", None) or [e for e, _ in m14s.events]
+        lo = bisect.bisect_left(times, int(bar.timeClose))
+        hi = bisect.bisect_right(times, int(bar.timeClose) + max(EVENT_AHEAD_MS, int(ctx.tfMs)))
+        tier = [(int(e), int(k)) for e, k in m14s.events[lo:hi]]
+    m09 = bo.m09
+    smin = getattr(m09, "slotWarmMin", None) if m09 is not None else None
     return AlertIn(
-        i=bar.i, time=bar.time, tick=float(ctx.sym.mintick), ticker=ctx.sym.ticker, tfText=tf_text(ctx.tfSec),
-        tfSec=ctx.tfSec, H=ctx.H, mode=int(ctx.mode), toggles=dict(ctx.inputs.alerts), m23=bo.m23, close=bar.close,
-        atr=float(bo.m02.atr14), markerRing=list(es.m23.closed[int(TradeRole.MARKER)]),
-        timeOf=lambda b: int(ctx.time[b]), newLead=dict(m17.newLead), best={1: m17.bestUp, -1: m17.bestDn},
-        dAtr={1: float(m17.dAtrUp), -1: float(m17.dAtrDn)}, ds={1: m17.dsUp, -1: m17.dsDn},
-        nRanked={s: len(m17.ranks.get(s, ())) for s in (1, -1)}, tradedBest=dict(m06.tradedBest),
-        events=list(m06.events), poolNames=_pool_names(ctx, es), aheadA30=bool(bo.m14.aheadA30),
-        dq=dict(bo.m01.dq), dqBlockedNow=list(bo.m01.dqBlockedNow), newIfvg=bool(bo.m07.newIfvg),
+        i=bar.i, time=int(bar.time), timeClose=int(bar.timeClose), tfSec=int(ctx.tfSec), tfMs=int(ctx.tfMs),
+        tick=float(ctx.sym.mintick), ticker=ctx.sym.ticker, toggles=alert_toggles(ctx.inputs.alerts),
+        std=bool(getattr(bo.m01, "stdChart", True)), close=float(bar.close), atr=float(bo.m02.atr14),
+        shownSide=side if shown is not None else 0, shown=shown, events=list(bo.m06.events), objects=objs,
+        tierEvents=tier, dq=dq_slots_r106(bo), slotMin=None if smin is None else int(smin), newIfvg=newz,
         cmp=m24_compare(ctx))
 
 
@@ -1371,34 +1509,32 @@ def init_m24(ctx: T.RunContext) -> M24StateX:
     return M24StateX()
 
 
-def step_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOutputs) -> M24Out:
-    if not isinstance(bo.m23, M23OutX):
-        raise TypeError("M24 reads M23OutX (sutr_signal.step_m23); got " + type(bo.m23).__name__)
+def step_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOutputs) -> M24OutX:
+    """E16: classes 8-15 on this engine bar. Reads no M23 output (bo.m23 may be None)."""
     if not isinstance(es.m24, M24StateX):
         raise TypeError("M24 state must be M24StateX (sutr_signal.init_m24); got " + type(es.m24).__name__)
     return m24_core(es.m24, gather_m24(ctx, es, bar, bo))
 
 
 def live_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, live: T.M06Live) -> List[AlertEvent]:
-    """The opt-in provisional sweep alert on the unconfirmed bar (ARCH §14 last row; §15 rules 8, 10): alert() only,
-    once per bar, message starting with "PROVISIONAL", for the displayed targets of the last confirmed bar. Writes
-    no state (AI-S18)."""
-    inp = ctx.inputs
-    if not (inp.provSweep and inp.alerts.get(int(AlertClass.PROVISIONAL_SWEEP), False)):
+    """The opt-in provisional sweep (R-106 item 6, R-138; §17.5 ⑪): on the unconfirmed bar, when the shown DOL `dolLv`
+    of the last confirmed engine bar is traded through intrabar (M06Live.provSweepLive of its side). alert() only,
+    freq once_per_bar, no data-quality suffix; gated only by the ⑪ input. Writes no state."""
+    if not ctx.inputs.provSweep:
         return []
-    lines, keys = [], []
-    tick = float(ctx.sym.mintick)
-    for s in (1, -1):
-        if not live.provSweepLive.get(s):
-            continue
-        tgt = None if es.m17 is None else (es.m17.bestUp if s > 0 else es.m17.bestDn)
-        if tgt is None:
-            continue
-        lines.append(f"PROVISIONAL · APEX liquidity sweep {arrow(s)} (intrabar, not confirmed) {NOT_EDGE} "
-                     f"{TAG[16]} · {ctx.sym.ticker} {tf_text(ctx.tfSec)} · {level_name(tgt, ctx.tfSec)} "
-                     f"{fmt_px(tgt.price, tick)} traded through · live · provisional")
-        keys.append((int(AlertClass.PROVISIONAL_SWEEP), s, tgt.key()))
-    if not lines:
+    st = es.m24
+    pv = getattr(st, "prevShown", None)
+    if pv is None:
         return []
-    return [AlertEvent(type="alert", id="alert", message="\n".join(lines), freq="once_per_bar",
-                       classes=(int(AlertClass.PROVISIONAL_SWEEP),), keys=tuple(keys))]
+    g = int(pv["side"])
+    if not live.provSweepLive.get(g):
+        return []
+    m17 = es.m17                                          # M06's live flag reads M17's committed best of that side
+    best = None if m17 is None else (m17.bestUp if g > 0 else m17.bestDn)
+    if best is None or tuple(best.key()) != tuple(pv["key"]):
+        return []
+    msg = msg_provisional(g, ctx.sym.ticker, tf_r122(ctx.tfSec), fmt_px(pv["price"], float(ctx.sym.mintick)),
+                          pv["name"], fmt_date(pv["formT"]))
+    return [AlertEvent(type="alert", id="alert", message=msg, freq="once_per_bar",
+                       classes=(int(AlertClass.PROVISIONAL_SWEEP),), keys=((int(AlertClass.PROVISIONAL_SWEEP), g,
+                                                                            tuple(pv["key"])),))]
