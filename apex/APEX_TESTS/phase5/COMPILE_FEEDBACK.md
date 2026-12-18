@@ -16,3 +16,10 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
 - 2026-12-17 ~19:10 UTC: RESULT, checkpoint 1 (late, EP-13). On the reviewed S11 file (sha256 3f8d214d…, 6,184 lines), the user reported: "No errors at all". The TradingView compiler accepted S0-S11 with 0 errors. Warnings and visuals were not reported separately, so the follow-up question was asked. This is the first real-compiler result: the offline toolchain (PineTS + lints) agreed with TradingView on S0-S11. There are no open compile errors.
 
 - **2026-12-17 (~19:20 UTC), follow-up to checkpoint 1 (S11 file):** the user answered "All good". That means no yellow warnings, and the indicator drew on the chart. Checkpoint 1 is closed: TradingView compiled it with 0 errors and 0 reported warnings, and it renders. Next: checkpoint 2 after S16.
+
+## Checkpoint 2 (after S16a; file sha256 d60c143c…, 6,987 lines)
+
+- Requested from the user 2026-12-18 (S16 step writer). The file is `apex/APEX_ULTIMATE.pine` at the S16 commit (identical to `apex/APEX_TESTS/phase5/snapshots/S16.pine`). Please paste it into the TradingView Pine Editor, add it to a chart and report: (a) every error, with its line; (b) every yellow warning; (c) whether the DOL target draws with the default settings.
+- New since checkpoint 1 (S12 + S16a): M21 calibration (S12), the eight `alertcondition`s "APEX DOL new target" … "APEX new iFVG" (S16), one bundled `alert()` per bar close, the provisional sweep line, the eight toggles in the "Alerts" group (only "DOL target reached" ON by default), and the data-window plot "DOL side −1/0/+1 [K2·L4]". The S16 milestone (S16b: start-point parity runs) is still to come; it does not change the `.pine`.
+- Also asked (brief item 44; STEP_LOG L5855-5860, the S5 review's EXE ladder): on a 1h chart with the Day Trading style, look at the bias table ("Bias Table" group, "Show Bias Table"; still ON in this build, R-106 turns it OFF by default with the 1-click "Classic DOL look" preset at a later step) and tell us what the EXE row shows (the build shows it N/A when EXE ≤ chart TF).
+- No report yet.

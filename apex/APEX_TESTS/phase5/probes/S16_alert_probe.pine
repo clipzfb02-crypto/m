@@ -1,0 +1,47 @@
+// S16_alert_probe.pine: the test-time alert probe of BUILD_PLAN S16 (ARCH §20.2 R-125, R-129, R-132, R-140). It is
+// appended after the T5 probe (run_pinets.mjs --append, PineTS only; never shipped, never compiled on TradingView) and
+// exports exactly R-132's 26 data-window plots, one row per chart bar. ref_s16_alerts.py --preset s16 reads them by
+// title (S16_TITLES) together with the T5 probe's "t5 T ..." titles. Every value is the engine state after the bar,
+// as E16 leaves it:
+//   s16 engine            1 on a bar where barstate.isconfirmed and dataOK held (an engine bar), else 0
+//   s16 nEng              m17.nEng (advances on every engine bar); na before the first engine bar, because
+//                         ref_s16_alerts.py rows_from_harness counts the first non-na value as an advance (R-140)
+//   s16 bestToUp/Dn       M06's trade-through destination of T₊ / T₋ of t−1 on this bar (0: none)
+//   s16 selTo up/dn       M06's selected event destination per side (0: none)
+//   s16 selRanked up/dn   1 when the selected event's rank at t−1 is not na, else 0
+//   s16 selKind/selTk/selFt up/dn   the selected event's key
+//   s16 ifvg up/dn        1 on the class 15 trigger of that side (before the scope rules), else 0
+//   s16 ifvgFt up/dn      that iFVG's formT (na when no trigger)
+//   s16 dqCode            Σ c_j·4^j over the six data-quality subsystems (R-106 item 12)
+//   s16 slotMin           M09's slotMin
+//   s16 alMask, alHeld    bit (class − 8) of the fired classes (classes 8-12 and 15 gated by stdChart; the toggles
+//                         gate the bundle only) and of the held ones (not gated); 0 on a bar that is not an engine bar
+//   s16 ann8 side/kind/keyTk/formT  class 8's last announced (side, key); na when none (al8Side = 0)
+// Run every scan with the S12P export hook off (exportS12, the default).
+bool s16Eng = barstate.isconfirmed and dataOK
+plot(s16Eng ? 1 : 0, "s16 engine", display = display.data_window)
+plot(m17.nEng > 0 ? m17.nEng : na, "s16 nEng", display = display.data_window)
+plot(s16Eng ? s06.bestToUp : 0, "s16 bestToUp", display = display.data_window)
+plot(s16Eng ? s06.bestToDn : 0, "s16 bestToDn", display = display.data_window)
+plot(s16Eng ? s06.selTo.get(0) : 0, "s16 selTo up", display = display.data_window)
+plot(s16Eng ? s06.selTo.get(1) : 0, "s16 selTo dn", display = display.data_window)
+plot(s16Eng and not na(s06.selRank.get(0)) ? 1 : 0, "s16 selRanked up", display = display.data_window)
+plot(s16Eng and not na(s06.selRank.get(1)) ? 1 : 0, "s16 selRanked dn", display = display.data_window)
+plot(s16Eng ? s06.selKind.get(0) : na, "s16 selKind up", display = display.data_window)
+plot(s16Eng ? s06.selTk.get(0) : na, "s16 selTk up", display = display.data_window)
+plot(s16Eng ? s06.selFt.get(0) : na, "s16 selFt up", display = display.data_window)
+plot(s16Eng ? s06.selKind.get(1) : na, "s16 selKind dn", display = display.data_window)
+plot(s16Eng ? s06.selTk.get(1) : na, "s16 selTk dn", display = display.data_window)
+plot(s16Eng ? s06.selFt.get(1) : na, "s16 selFt dn", display = display.data_window)
+plot(ifvgUp ? 1 : 0, "s16 ifvg up", display = display.data_window)
+plot(ifvgDn ? 1 : 0, "s16 ifvg dn", display = display.data_window)
+plot(ifvgUp ? ifvgFtUp : na, "s16 ifvgFt up", display = display.data_window)
+plot(ifvgDn ? ifvgFtDn : na, "s16 ifvgFt dn", display = display.data_window)
+plot(dqCode, "s16 dqCode", display = display.data_window)
+plot(s09.slotMin, "s16 slotMin", display = display.data_window)
+plot(s16Eng ? alMask : 0, "s16 alMask", display = display.data_window)
+plot(s16Eng ? alHeld : 0, "s16 alHeld", display = display.data_window)
+plot(al8Side == 0 ? na : al8Side, "s16 ann8 side", display = display.data_window)
+plot(al8Side == 0 ? na : al8Kind, "s16 ann8 kind", display = display.data_window)
+plot(al8Side == 0 ? na : al8Tk, "s16 ann8 keyTk", display = display.data_window)
+plot(al8Side == 0 ? na : al8Ft, "s16 ann8 formT", display = display.data_window)

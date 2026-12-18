@@ -6,14 +6,14 @@
 #   <k>          step number (0-20, "S" prefix allowed)
 #   --no-record  dry run: write out/S<k>_gate.md only (no STEP_LOG.md entry, no snapshot)
 #   --g5/--no-g5 force G5 on/off (default: on when gate_steps.conf names G5 signal plots for the step)
-#   --milestone  force the milestone gate (default: from gate_steps.conf; S9, S14, S20)
+#   --milestone  force the milestone gate (default: from gate_steps.conf; S9, S16, S20)
 #   --no-milestone  skip the milestone gate (dry runs only; a recorded gate never skips a configured milestone)
 #   --skip-g4    skip the PineTS smoke runs (dry runs only; a recorded gate never skips G4)
 #
 # Gates (each must pass; all run from the repository root):
 #   G1 static   validate.cjs on apex/APEX_ULTIMATE.pine: 0 validator errors, 0 APX1/APX3 errors, 0 APX6/APX7,
 #               0 unsuppressed APX2, every APX suppression with a written reason (gate_eval.mjs g1)
-#   G2 syntax   dev-notes/tools/pine_parse.sh FILE snapshots/S<k-1>.pine (diff mode; S0 diffs against
+#   G2 syntax   dev-notes/tools/pine_parse.sh FILE snapshots/S<k-1>.pine, or the latest earlier one (diff mode; S0 diffs against
 #               indicators/dol_engine.pine): 0 parse errors. The pynescript venv is $PYNE_VENV (default: the
 #               session scratchpad's venv); when dev-notes/venv is absent the unchanged script runs from a scratch
 #               copy whose ../venv links to $PYNE_VENV.
@@ -29,7 +29,7 @@
 #   G5 prefix   repaint_test.mjs --self-test --with-live (12/12 controls, OFFLINE_TOOLCHAIN T3) on NQ 1h and GC 1h,
 #               then --mode prefix --alerts (6 cuts over the last 500 bars) on both; IDENTICAL required
 #   milestone   repaint_test.mjs --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within 2H
-#               on NQ 1h and ES 5m (S9, S14, S20). When gate_steps.conf gives the milestone classes (fields 7-9,
+#               on NQ 1h and ES 5m (S9, S16, S20). When gate_steps.conf gives the milestone classes (fields 7-9,
 #               from S9; ARCH §20.2 R-31), repaint_test runs once per dataset on all of them with --tail 1000
 #               --min-agree 0.98 and gate_eval.mjs ms decides: strict plots need the tail and bars_to_converge <= 2H,
 #               tail-only (history-dependent) plots the tail only, reported plots never gate.
@@ -75,7 +75,10 @@ CONF=$(awk -F'|' -v k="$K" '/^S[0-9]+\|/ { s = substr($1, 2) + 0; if (s <= k && 
 IFS='|' read -r C_STEP C_CORE C_WARM C_G5 C_MS C_2H C_MSS C_MST C_MSR C_SEED C_SKIPS C_PROBE C_CTRL <<< "$CONF"
 G5ON=$([ -n "$C_G5" ] && echo 1 || echo 0); [ -n "$G5F" ] && G5ON=$G5F
 MSON=${C_MS:-0}; [ -n "$MSF" ] && MSON=$MSF
-if [ "$K" -eq 0 ]; then BASE=indicators/dol_engine.pine; else BASE=$P5/snapshots/S$((K - 1)).pine; fi
+# the previous step's snapshot; from S16 the latest earlier one (R-106 removed S13-S15, so S16's baseline is S12)
+if [ "$K" -eq 0 ]; then BASE=indicators/dol_engine.pine
+else BASE=$P5/snapshots/S$((K - 1)).pine; j=$((K - 1))
+  while [ ! -f "$BASE" ] && [ "$j" -gt 0 ]; do j=$((j - 1)); BASE=$P5/snapshots/S$j.pine; done; fi
 [ -f "$BASE" ] || { echo "missing G2 baseline $BASE (the previous step's snapshot)" >&2; exit 2; }
 
 LOG=$OUT/S${K}_gate.md; : > "$LOG"

@@ -9,7 +9,7 @@
 #   (BUILD_PLAN step cards), and --block/--report/--off then override it:
 #     L-PCT, L-LBI, L-TIME  blocking from S3 (S3 card)
 #     L-REQ                 blocking from S4 (S4 card; also counts calls <= 8 and tuple elements <= 60)
-#     L-WORDS               blocking from S15 (S15 card; BUILD_PLAN S0 says S17, the later card is stricter)
+#     L-WORDS               blocking from S16 (BUILD_PLAN S16, R-106; S15 removed)
 #     L-TAG                 blocking from S17 (S17 card)
 #     L-BIX                 blocking from S9 (S9 FOLLOW-UP item 2; its firstBarTime rule from S17)
 #   Exit: 0 = no BLOCK lint has findings, 1 = a BLOCK lint has findings, 2 = usage error.
@@ -80,7 +80,7 @@ for l in $LINTS; do
   case "$l" in
     L-PCT|L-LBI|L-TIME) on=3 ;;
     L-REQ) on=4 ;;
-    L-WORDS) on=15 ;;
+    L-WORDS) on=16 ;;
     L-TAG) on=17 ;;
     L-BIX) on=9 ;;
   esac

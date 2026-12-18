@@ -804,7 +804,7 @@ string lsPmIn   = input.string("Auto", "Previous Month High / Low", options = ["
 string lsSessIn = input.string("Auto", "Session Highs / Lows", options = ["Auto", "On", "Off"], group = G_LIQ, display = display.none,
   tooltip = "The high and low of each session in the Sessions group, from the bar on which the session ends. Intraday charts up to 1H only.\nAuto: On in every style.")
 string lsEqIn   = input.string("Auto", "Equal Highs / Lows", options = ["Auto", "On", "Off"], group = G_LIQ, display = display.none,
-  tooltip = "A chart swing or range edge within 0.10 ATR of a live level on the same side merges into it. On counts the merge as an equal high / low (EQx); Off merges without counting.\nAuto: On in every style.")
+  tooltip = "A chart swing or range boundary within 0.10 ATR of a live level on the same side merges into it. On counts the merge as an equal high / low (EQx); Off merges without counting.\nAuto: On in every style.")
 string lsRngIn  = input.string("Auto", "Range Edges", options = ["Auto", "On", "Off"], group = G_LIQ, display = display.none,
   tooltip = "The high and low of an NR7 range box on the bar it stops growing, if no close has broken it.\nAuto: On in Day Trading, Swing and Custom.")
 string lsFvgIn  = input.string("Auto", "Chart Fair Value Gaps", options = ["Auto", "On", "Off"], group = G_LIQ, display = display.none,
@@ -888,6 +888,28 @@ color  uGhost = input.color(#7D8799, "Custom · Ghost", group = G_COL, inline = 
 color  uPanel = input.color(#0B0F14, "Custom · Panel", group = G_COL, inline = "c4", active = theme == "Custom")
 color  uText  = input.color(#C9D1D9, "Text", group = G_COL, inline = "c4", active = theme == "Custom")
 
+// ── ⑨ Alerts (ARCH §14 with its R-106 note, §17.5 ⑨ "Alerts (8): classes 8-15"; §20.2 R-106 item 6, EP-5) ─────────
+// One toggle per class. They choose only which class lines enter the bundled alert() (§15); the class flags, the
+// scope rules and the eight alertcondition()s never read them. Defaults: class 9 ON, every other class OFF (class 8
+// by the user decision of 2026-12-17, EP-5). The provisional sweep keeps its ⑪ input (provSweep).
+const string G_ALR = "Alerts"
+bool alOn8  = input.bool(false, "New DOL target", group = G_ALR, display = display.none,
+  tooltip = "One alert line when the displayed DOL target changes to another level (OFF by default). A change seen again within 10 bars of its last alert waits until it may be sent.")
+bool alOn9  = input.bool(true, "DOL target reached", group = G_ALR, display = display.none,
+  tooltip = "One alert line when the target shown on the previous bar is traded through by one tick (a zone: filled to its midpoint).")
+bool alOn10 = input.bool(false, "Liquidity sweep", group = G_ALR, display = display.none,
+  tooltip = "A ranked level was traded through and the bar closed back inside.")
+bool alOn11 = input.bool(false, "Reclaim", group = G_ALR, display = display.none,
+  tooltip = "Price closed back across a level it had closed beyond.")
+bool alOn12 = input.bool(false, "Accepted beyond", group = G_ALR, display = display.none,
+  tooltip = "Three closes beyond a level that was traded through.")
+bool alOn13 = input.bool(false, "Tier-A event ahead", group = G_ALR, display = display.none,
+  tooltip = "A tier-A event of the Event List is due within 30 minutes or one bar, whichever is longer. Needs a filled Event List.")
+bool alOn14 = input.bool(false, "Data quality warning", group = G_ALR, display = display.none,
+  tooltip = "A data source became unavailable: a non-standard chart type, no current event list, or no volume data.")
+bool alOn15 = input.bool(false, "New iFVG", group = G_ALR, display = display.none,
+  tooltip = "A fair value gap was closed through and flipped into an inversion gap.")
+
 // ── ⑪ Advanced / research ─────────────────────────────────────────────────────
 // Reference symbol (ARCH §16.1 R8, §17.5 ⑪; FEATURE_REGISTRY INT-03): OFF requests the chart's own symbol (inert).
 // S4 declares the request only; the intermarket readout that reads it is not built yet.
@@ -909,11 +931,11 @@ bool   useAuc = input.bool(false, "Auction Context", group = G_ADV,
 // the same in this build: every prior cell is NONE or RESEARCH at launch, where OE50 is ON (ARCH §10.3).
 string learnIn  = input.string("Auto", "Level Learner", options = ["Auto", "On", "Off"], group = G_ADV, display = display.none,
   tooltip = "Corrects the reach value of each distance bucket by what this chart's own resolved probes showed: (hits - expected) / (50 + probes) per bucket, never larger for a farther bucket.\nAuto and On: the correction is applied.\nOff: the value is the frozen prior. Calibration keeps running either way.")
-// Calibration window W_cal (ARCH §10.4, §17.5 ⑪; MATH F-47): Auto max(10,000, 1,300·S_p) bars, Custom 5,000-20,000.
+// Calibration window W_cal (ARCH §10.4, §17.5 ⑪; MATH F-47): Auto max(10,000, 1,300·S_p) bars, Custom 5,000-20,000, floored at 100·H (ARCH §20.2 R-113).
 string wCalMode = input.string("Auto", "Calibration Window", options = ["Auto", "Custom"], group = G_ADV, inline = "wcal", display = display.none,
-  tooltip = "The bars of resolved probes that the calibration and the K4 gate use.\nAuto: 10,000 bars (more at horizons of 90 bars and above).\nCustom: 5,000 to 20,000 bars. A longer window needs more chart history before a value can be calibrated.")
+  tooltip = "The bars of resolved probes that the calibration and the K4 gate use.\nAuto: 10,000 bars (more at horizons of 90 bars and above).\nCustom: 5,000 to 20,000 bars, raised to 100 × the horizon when smaller (6,000 at 60 bars, 12,000 at 120), so that calibration blocks span at least 4 horizons. A longer window needs more chart history before a value can be calibrated.")
 int    wCalIn   = input.int(10000, "Window Bars", minval = 5000, maxval = 20000, step = 1000, group = G_ADV, inline = "wcal", display = display.none, active = wCalMode == "Custom",
-  tooltip = "Custom calibration window, 5,000 to 20,000 bars.")
+  tooltip = "Custom calibration window, 5,000 to 20,000 bars; raised to 100 × the horizon when smaller.")
 
 // ── Test hook (transient; BUILD_PLAN S12, ref_s12_calib.md §2.1; S19 / S20 decide its fate) ──────────────────────────
 // Not a user input of ARCH §17.5: the S12P probe-stream export that the offline acceptance (ref_s12_calib.py check)
@@ -994,7 +1016,7 @@ bool   sessOK   = timeframe.isintraday and chSec <= SESS_MAXSEC
 // B_d), W_cal/25)) bars, floored at ceil(W_cal/250) so B_max = ceil(W_cal/W_blk) + 3 <= 253 blocks (<= 36,432 floats at
 // stride 144). A block's index is floor(τ₀/W_blkτ) with W_blkτ = ceil(W_blk/ρ_tpl) τ units. The pending queue's bound
 // 14·(ceil(H/S_p) + 1) (182 at H = 60, 210 at H = 40) is a size statement: a queue above it is counted, never cut.
-int    CAL_W    = wCalMode == "Custom" ? wCalIn : H_WCAL
+int    CAL_W    = wCalMode == "Custom" ? math.max(wCalIn, 100 * H) : H_WCAL
 int    CAL_BD   = math.round(86400.0 / chSec)
 float  CAL_WBLK = math.max(math.max(2.0 * H, math.min(math.max(4.0 * H, CAL_BD), CAL_W / 25.0)), math.ceil(CAL_W / 250.0))
 float  CAL_RTPL = chSec >= 7 * 86400 or sessTpl == TPL_NONE or sessTpl == TPL_CRYPTO ? 1.0 : chSec >= 86400 ? RHO_D5 : sessTpl == TPL_CME ? RHO_CME : sessTpl == TPL_FX ? RHO_FX : RHO_EQ
@@ -1235,6 +1257,8 @@ type M06State
     array<int>    selKind           // its key
     array<int>    selTk
     array<int>    selFt
+    array<float>  selPx             // its P before this E3 (Watch.price for a watch) and its source: the S16 messages of
+    array<int>    selSrc            //   classes 10-12 (R-132)
     array<int>    selLab            // its label (LB_*) and GAP flag
     array<bool>   selGap
     array<int>    evAny             // bit (state − 7) for every destination 7-13 of the side's events
@@ -1646,6 +1670,10 @@ f_tfGroup(int sec) =>
 f_dqSub(int st, bool required) =>
     st == DQ_INSUFFICIENT ? DQ_WARMING : st == DQ_MISSING or st == DQ_INVALID or st == DQ_UNAVAILABLE ? (required ? DQ_BLOCKED : DQ_DEGRADED) : DQ_OK
 
+// Subsystem state → its dqCode digit (R-106 item 12; R-73's codes): OK 0, DEGRADED 1, BLOCKED 2, WARMING 3
+f_dqCode4(int st) =>
+    st == DQ_DEGRADED ? 1 : st == DQ_BLOCKED ? 2 : st == DQ_WARMING ? 3 : 0
+
 // Delayed-feed readout (M01; ARCH §6.3, §15 rules 8-9; FEATURE_REGISTRY DQ-07): on a realtime bar whose open is
 // older than one bar plus 60 s, no new bar has arrived (a delayed feed, or no trades on an illiquid symbol, RI-3).
 // Display only: never a gate, never written to state, never in a confirmed alert. The only timenow use (L-TIME).
@@ -2001,6 +2029,25 @@ f_tfSafe(simple string tf) =>
 f_tgtName(int kind, int src, bool brk) =>
     src == 1 or src == 2 ? f_tfLabel(src == 2 ? f_tfSafe(tfH) : f_tfSafe(tfS)) + " " + f_shortName(kind, 0, brk) : f_shortName(kind, src, brk)
 
+// ── M24 message parts (BUILD_PLAN S16; ARCH §20.2 R-106 item 6, R-122, R-133, R-134, R-137) ────────────────────────────
+// <g> the side glyph; <sym> <tf> the head (tf from timeframe.multiplier: <m>s, <m/60>h when m is a multiple of 60 else
+// <m>m, <m>D, <m>W, <m>M); a price via format.mintick (no thousands separator) with U+2212 for a minus; the formation
+// date on the New York clock; the level part "<BSL|SSL> <px> · <name> formed <date>" (BSL for ▲, SSL for ▼, zones
+// included, R-134).
+f_alG(int side) =>
+    side == 1 ? "▲" : "▼"
+f_alPx(float x) =>
+    str.replace_all(str.tostring(x, format.mintick), "-", "−")
+f_alTf() =>
+    int m = timeframe.multiplier
+    timeframe.isseconds ? str.tostring(m) + "s" : timeframe.isminutes ? (m % 60 == 0 ? str.tostring(int(m / 60)) + "h" : str.tostring(m) + "m") : timeframe.isdaily ? str.tostring(m) + "D" : timeframe.isweekly ? str.tostring(m) + "W" : str.tostring(m) + "M"
+f_alHead() =>
+    syminfo.ticker + " " + f_alTf()
+f_alDate(int t) =>
+    str.format_time(t, "yyyy-MM-dd", "America/New_York")
+f_alLevel(int side, float px, string name, int formT) =>
+    (side == 1 ? "BSL " : "SSL ") + f_alPx(px) + " · " + (str.length(name) > 0 ? name + " " : "") + "formed " + f_alDate(formT)
+
 f_tfRatio(simple string tf) =>
     math.max(1.0, float(timeframe.in_seconds(tf)) / chartS)
 
@@ -2235,18 +2282,6 @@ f_evCode(array<int> evT, array<int> evTr, int i0, int a, int b) =>
             code := math.max(code, tr != 3 and a < e + EV_POOR_MIN * MIN_MS ? EV_POOR : EV_MARGINAL)
         i += 1
     code
-
-// A registered event in (t0, t1] (MATH F-25 "inside (t, t + H]"), scanning the ascending evT from i0
-f_evInH(array<int> evT, int i0, int t0, int t1) =>
-    bool hit = false
-    int  i   = i0
-    while i < evT.size() and not hit
-        int e = evT.get(i)
-        if e > t1
-            break
-        hit := e > t0
-        i += 1
-    hit
 
 // First index i of the ascending evT with evT[i] > x (evT.size() when none): a binary search, at most 8 steps for
 // EV_MAX = 200. §09 passes x = time - EV_POST_MAX min, so every event before the index has its longest window ended.
@@ -2933,7 +2968,7 @@ bool hfNew     = onHfvg and okH and hfTChg and nz(htfFDir) != 0 and not na(htfFT
 // date exists, HH <= 23, MM <= 59 and TIER (any case) is A-FOMC, A or B; it is read in New York time. Every other
 // line is rejected and counted, never given a tier. The first EV_MAX valid lines are kept, and every valid line
 // beyond the cap is rejected and counted (evParsed = n read, evRejected = m rejected; ARCH §20.2 R-30). The arrays
-// are sorted by time once, for the bounded scans of §04 f_evCode / f_evInH.
+// are sorted by time once, for the bounded scans of §04 f_evCode and for class 13 (§13 E16).
 var array<int> evT        = array.new<int>()    // event times (epoch ms), ascending; cap 200 (EV_MAX)
 var array<int> evTr       = array.new<int>()    // their tiers: 1 A-FOMC, 2 A, 3 B; cap 200 (EV_MAX)
 var int        evParsed   = 0
@@ -3031,18 +3066,14 @@ int  brkK3 = brkOK and brkK.size() > 2 ? brkK.get(2) : na
 int  brkT  = brkOK ? 100 * (brkType.size() > 0 ? brkType.get(0) : 0) + 10 * (brkType.size() > 1 ? brkType.get(1) : 0) + (brkType.size() > 2 ? brkType.get(2) : 0) : na
 
 // ── Event state (ARCH §11.3; MATH F-25) ──────────────────────────────────────────────────────────────────────────
-// For the decision bar [time, time_close), the two entry bars [tc, tc + tf) and [tc + tf, tc + 2 tf) (nominal: across a
-// session gap the entry interval is approximate, ARCH §11.3), the worst event code (2 POOR, 1 MARGINAL, 0 none), and
-// evInH: a registered event in (tc, tc + H·tf]. evList: OK, EMPTY (no valid line) or STALE (every event before
-// this bar). evPtr skips the events whose longest window ended before this bar (stateless: a binary search per bar).
+// For the decision bar [time, time_close), the worst event code (2 POOR, 1 MARGINAL, 0 none; FX_EVT reads it). evList:
+// OK, EMPTY (no valid line) or STALE (every event before this bar's open time; R-131). evPtr skips the events whose
+// longest window ended before this bar (stateless: a binary search per bar); class 13 (§13 E16) scans from it. The
+// entry-bar codes, the in-horizon flag and their pack (evEntry1, evEntry2, evInH, evPack; f_evInH) lost their only
+// reader with the markers and were removed at S16 (R-106; BUILD_PLAN §2 dead-code register).
 int  evPtr      = f_evFirst(evT, time - EV_POST_MAX * MIN_MS)
 int  evDecision = f_evCode(evT, evTr, evPtr, time, tcB)
-int  evEntry1   = f_evCode(evT, evTr, evPtr, tcB, tcB + tfMs)
-int  evEntry2   = f_evCode(evT, evTr, evPtr, tcB + tfMs, tcB + 2 * tfMs)
-bool evInH      = f_evInH(evT, evPtr, tcB, tcB + H * tfMs)
 int  evList     = evT.size() == 0 ? EVL_EMPTY : evT.last() < time ? EVL_STALE : EVL_OK
-// Data-window pack of the four event states (decision, entry 1, entry 2, in-horizon)
-int  evPack     = 1000 * evDecision + 100 * evEntry1 + 10 * evEntry2 + (evInH ? 1 : 0)
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §10 CONTEXT SERIES
@@ -3172,6 +3203,9 @@ vSame := volume == volume[1] ? vSame + 1 : 0
 bool  constV  = ta.stdev(volZ, VOL_STD_N) == 0 or vSame >= VOL_SAME
 float zeroShr = math.sum(volZ == 0 ? 1.0 : 0.0, VOL_STD_N) / VOL_STD_N
 float wV      = bar_index < WV_FROM or na(volume) ? 0.0 : noVol or constV ? 0.0 : wFeed * (zeroShr > VOL_ZERO ? 0.5 : 1.0)
+// vWarm (BUILD_PLAN S16; ARCH §20.2 R-106 item 12): both volume windows are full from bar 99 (WV_FROM). Computed here,
+// as warm is in §07, so §13 reads only the flag (the volume subsystem's WARMING) and never compares bar_index (L-BIX).
+bool  vWarm   = bar_index >= WV_FROM
 float rvol    = vSlotN >= RVOL_MIN and vSlotMd > 0 ? volume / vSlotMd : na
 int   thinFlag = na(rvol) ? na : rvol <= THIN_RVOL ? 1 : 0
 
@@ -3216,7 +3250,7 @@ var array<Region> lqRegions = array.new<Region>()   // cap 40 (REGION_CAP)
 // M06 (ARCH §3.1 row 06; S8): the post-sweep watches, this bar's aggregate and counters, and the inv1 key memory
 // (string key "kind|keyTk|formT", FIFO).
 var array<Watch> lqWatch = array.new<Watch>()       // cap 72 (WATCH_CAP 32 + one bar's 7b watches, at most the pool's 40)
-var M06State     s06     = M06State.new(selTo = array.new<int>(2, 0), selRank = array.new<int>(2, na), selKind = array.new<int>(2, na), selTk = array.new<int>(2, na), selFt = array.new<int>(2, na), selLab = array.new<int>(2, LB_NONE), selGap = array.new<bool>(2, false), evAny = array.new<int>(2, 0), traded = array.new<bool>(2, false), newW = array.new<Watch>())   // cap 2 each (sel*, evAny, traded); cap 40 (newW: one bar's 7b watches)
+var M06State     s06     = M06State.new(selTo = array.new<int>(2, 0), selRank = array.new<int>(2, na), selKind = array.new<int>(2, na), selTk = array.new<int>(2, na), selFt = array.new<int>(2, na), selPx = array.new<float>(2, na), selSrc = array.new<int>(2, na), selLab = array.new<int>(2, LB_NONE), selGap = array.new<bool>(2, false), evAny = array.new<int>(2, 0), traded = array.new<bool>(2, false), newW = array.new<Watch>())   // cap 2 each (sel*, evAny, traded); cap 40 (newW: one bar's 7b watches)
 var map<string, int> sweptKeys = map.new<string, int>()   // cap 20,001 (SWEPT_CAP + one insert before the trim)
 var array<string>    sweptQ    = array.new<string>()      // cap 20,001
 // M07 (ARCH §3.1 row 07; S8): chart FVG trackers, OB / breaker trackers (OFF by default) and inversion FVGs
@@ -3249,12 +3283,38 @@ var array<float> dsRingD  = array.new<float>(DS_RING, na)   // cap 500 (DS_RING)
 var array<float> dsSort   = array.new<float>()              // cap 1,000 (both rings)
 // The VALIDATED prior table (ARCH §8.2; BUILD_PLAN S10): zero rows at launch, a slot for the Phase 6 export protocol.
 var array<PriorRow> prValid = array.new<PriorRow>()         // cap 0 at launch
-// The shown DOL (the single zone, the alerts): T of the Classic zone's side (ARCH §13.2), as of the last
-// engine bar, and the announcement bookkeeping (lastAnnId, annPend).
+// The shown DOL (the single zone, the alerts): T of the Classic zone's side (ARCH §13.2), as of the last engine bar, and
+// its run-local id (dolId; the "⊘ EJECTED" ghosts read it). S16 removed the object-id announcement bookkeeping
+// by object id: class 8 is announced by the shown target's (side, key) at E16 (R-106 item 6; dead-code register).
 var Liq   dolLv     = na
 var int   dolId     = -1
-var int   lastAnnId = -1
-var int   annPend   = -1
+// M24 DOL alerts state (BUILD_PLAN S16; ARCH §4.2 E16, §14 with its R-106 note; VALIDATION_PLAN X-ALERT, DEV-58;
+// §20.2 R-106 items 6 and 12, R-122…R-141). As of the last engine bar; engine bars are counted by m17.nEng.
+// - class 8's last announced (side, key), key = (kind, keyTk, formT); al8Side 0 = none (resets on an engine bar with
+//   no shown target);
+// - X-ALERT R1: the fired keys (alKey: "class|side|key") with the engine bar they fired on (alKeyN), pruned after 10
+//   engine bars (cap: at most 2 keys per class 8-12 and 15, 4 for class 14 and the events of one window for class 13
+//   per engine bar, times 11 bars: < 2,000);
+// - X-ALERT R2: per class (index class − 8), its fires on the previous 4 engine bars as bits (alHist);
+// - the six data-quality subsystem states of R-106 item 12 (dqSt, slot order j = 0…5: price, volatility, chart type,
+//   events, volume, feed; the DQ_* constants), their dqCode, the worst subsystem (dqWj, −1 when all OK; dqWs) and its
+//   words (dqWords; the alert suffix now, S17's label line and S18's chip later); dqPrev: the states of the engine bar
+//   before (all OK before the first engine bar), for class 14;
+// - class 13's last used event time (c13Last).
+var int           al8Side  = 0
+var int           al8Kind  = na
+var int           al8Tk    = na
+var int           al8Ft    = na
+var array<string> alKey    = array.new<string>()            // cap 2000 (pruned to the last 10 engine bars)
+var array<int>    alKeyN   = array.new<int>()               // cap 2000 (alKey's twin)
+var array<int>    alHist   = array.new<int>(8, 0)           // cap 8
+var array<int>    dqSt     = array.new<int>(6, DQ_OK)       // cap 6
+var array<int>    dqPrev   = array.new<int>(6, DQ_OK)       // cap 6
+var int           dqCode   = 0
+var int           dqWj     = -1
+var int           dqWs     = DQ_OK
+var string        dqWords  = ""
+var int           c13Last  = na
 // T5 probe hooks (ARCH §20.2 R-67, R-93; STEP_LOG S9 FOLLOW-UP item 3): the R-53 re-entry and ejection decisions of
 // this engine bar, five floats per record (R-93's rule codes: 1 registry re-entry, inserted or merged with a field
 // change; 2 park re-entry; 3 ejection; the key packed by f_t5hid; the raw quantity abs(P − C); the engine's atrE; P),
@@ -3841,7 +3901,7 @@ f_keyLive(int kind, int keyTk, int formT) =>
 // T₊ / T₋) it sets tradedBest[σ] (R-7). An aggregated exit (7b, 8, 12, 13) of a committed target tells M17 that its
 // incumbent left lqPool by a lifecycle transition (tgtChgWhy 2; R-21, R-62). The M04 events of E6 (13 ejection, 14
 // trim or park eviction) are per-object records outside the aggregate.
-f_lifeEv(int side, int toSt, int rank, int kind, int keyTk, int formT, int lab, bool gap, bool trade, int liqId, bool agg) =>
+f_lifeEv(int side, int toSt, int rank, int kind, int keyTk, int formT, float px, int src, int lab, bool gap, bool trade, int liqId, bool agg) =>
     s06.nEv += 1
     int q = side == 1 ? 0 : 1
     if agg and toSt >= ST_SWEPT and toSt <= ST_INVALIDATED
@@ -3864,6 +3924,8 @@ f_lifeEv(int side, int toSt, int rank, int kind, int keyTk, int formT, int lab, 
             s06.selKind.set(q, kind)
             s06.selTk.set(q, keyTk)
             s06.selFt.set(q, formT)
+            s06.selPx.set(q, px)
+            s06.selSrc.set(q, src)
             s06.selLab.set(q, lab)
             s06.selGap.set(q, gap)
     int bId = q == 0 ? s06.bestUpId : s06.bestDnId
@@ -3889,6 +3951,8 @@ method resetBar(M06State this, int upId, int dnId) =>
         this.selKind.set(q, na)
         this.selTk.set(q, na)
         this.selFt.set(q, na)
+        this.selPx.set(q, na)
+        this.selSrc.set(q, na)
         this.selLab.set(q, LB_NONE)
         this.selGap.set(q, false)
         this.evAny.set(q, 0)
@@ -4058,7 +4122,7 @@ f_farthest(int keepA, int keepB) =>
 // leaves; no dead key, so a registry-backed level can re-enter. On a committed target M17 codes tgtChgWhy 4 (R-21;
 // E-7 protects both targets of t−1, so this is a guard).
 f_expire(Liq l) =>
-    f_lifeEv(l.side, ST_EXPIRED, l.rank, l.kind, l.keyTk, l.formT, LB_NONE, false, false, l.id, false)
+    f_lifeEv(l.side, ST_EXPIRED, l.rank, l.kind, l.keyTk, l.formT, l.price, l.src, LB_NONE, false, false, l.id, false)
     l.st    := ST_EXPIRED
     l.stBar := bar_index
     if l.id == m17.upId
@@ -4337,7 +4401,7 @@ method stepLife(Liq this, int where, float hi, float lo, float op, float cl, flo
                 this.price := this.nearEdge()
             gone := this.fill >= DELIV or this.top <= this.bottom
             int toSt = gone ? ST_CONSUMED : ST_PARTIAL
-            f_lifeEv(sd, toSt, rk, this.kind, this.keyTk, this.formT, LB_NONE, false, true, this.id, true)
+            f_lifeEv(sd, toSt, rk, this.kind, this.keyTk, this.formT, p, this.src, LB_NONE, false, true, this.id, true)
             if gone or st0 != ST_PARTIAL
                 this.st    := toSt
                 this.stBar := bar_index
@@ -4358,11 +4422,11 @@ method stepLife(Liq this, int where, float hi, float lo, float op, float cl, flo
             s06.nEp    += 1
             s06.nGapEp += gap ? 1 : 0
             if sd == 1 ? cl <= p : cl >= p
-                f_lifeEv(sd, ST_REJECTED, rk, this.kind, this.keyTk, this.formT, f_wpsr(pen0), gap, true, this.id, true)
+                f_lifeEv(sd, ST_REJECTED, rk, this.kind, this.keyTk, this.formT, p, this.src, f_wpsr(pen0), gap, true, this.id, true)
                 this.st  := ST_REJECTED
                 s06.nRej += gap ? 0 : 1
             else
-                f_lifeEv(sd, ST_SWEPT, rk, this.kind, this.keyTk, this.formT, LB_NONE, gap, true, this.id, true)
+                f_lifeEv(sd, ST_SWEPT, rk, this.kind, this.keyTk, this.formT, p, this.src, LB_NONE, gap, true, this.id, true)
                 this.st := ST_SWEPT
                 s06.newW.push(Watch.new(kind = this.kind, keyTk = this.keyTk, formT = this.formT, side = sd, price = p,
                   src = this.src, liqId = this.id, ts = bar_index, aw = aOk ? a1 : na, pen = pen0, gap = gap))
@@ -4372,7 +4436,7 @@ method stepLife(Liq this, int where, float hi, float lo, float op, float cl, flo
     else if where == WH_POOL
         if this.touchedBy(hi, lo, syminfo.mintick)
             if st0 == ST_ACTIVE or st0 == ST_APPROACHING
-                f_lifeEv(sd, ST_TOUCHED, rk, this.kind, this.keyTk, this.formT, LB_NONE, false, false, this.id, true)
+                f_lifeEv(sd, ST_TOUCHED, rk, this.kind, this.keyTk, this.formT, p, this.src, LB_NONE, false, false, this.id, true)
                 this.st    := ST_TOUCHED
                 this.stBar := bar_index
             if st0 >= ST_ACTIVE and st0 <= ST_TOUCHED
@@ -4381,7 +4445,7 @@ method stepLife(Liq this, int where, float hi, float lo, float op, float cl, flo
                 this.lastTouch := bar_index
                 this.rc        := f_setBit(this.rc, RC_TOUCHED)
         else if st0 == ST_TOUCHED
-            f_lifeEv(sd, ST_ACTIVE, rk, this.kind, this.keyTk, this.formT, LB_NONE, false, false, this.id, true)
+            f_lifeEv(sd, ST_ACTIVE, rk, this.kind, this.keyTk, this.formT, p, this.src, LB_NONE, false, false, this.id, true)
             this.st    := ST_ACTIVE
             this.stBar := bar_index
     gone
@@ -4401,14 +4465,14 @@ method stepWatch(Watch this, float hi, float lo, float cl) =>
     if this.st == ST_SWEPT
         this.k += 1
         if back and this.k <= LIFE_N - 1
-            f_lifeEv(sd, ST_RECLAIMED, na, this.kind, this.keyTk, this.formT, f_wpsr(this.pen), this.gap, false, this.liqId, true)
+            f_lifeEv(sd, ST_RECLAIMED, na, this.kind, this.keyTk, this.formT, p, this.src, f_wpsr(this.pen), this.gap, false, this.liqId, true)
             this.st := ST_RECLAIMED
             done    := true
             if not this.gap
                 s06.nK1 += this.k == 1 ? 1 : 0
                 s06.nK2 += this.k == 2 ? 1 : 0
         else if this.k >= LIFE_K - 1
-            f_lifeEv(sd, ST_ACCEPTED, na, this.kind, this.keyTk, this.formT, LB_NONE, this.gap, false, this.liqId, true)
+            f_lifeEv(sd, ST_ACCEPTED, na, this.kind, this.keyTk, this.formT, p, this.src, LB_NONE, this.gap, false, this.liqId, true)
             this.st     := ST_ACCEPTED
             this.accBar := bar_index
             this.j      := 0
@@ -4416,12 +4480,12 @@ method stepWatch(Watch this, float hi, float lo, float cl) =>
     else if this.st == ST_ACCEPTED
         this.j += 1
         if back
-            f_lifeEv(sd, ST_RECLAIMED, na, this.kind, this.keyTk, this.formT, LB_FB, this.gap, false, this.liqId, true)
+            f_lifeEv(sd, ST_RECLAIMED, na, this.kind, this.keyTk, this.formT, p, this.src, LB_FB, this.gap, false, this.liqId, true)
             this.st := ST_RECLAIMED
             done    := true
             s06.nFB += this.gap ? 0 : 1
         else if this.j >= LIFE_M
-            f_lifeEv(sd, ST_CONSUMED, na, this.kind, this.keyTk, this.formT, LB_AH, this.gap, false, this.liqId, true)
+            f_lifeEv(sd, ST_CONSUMED, na, this.kind, this.keyTk, this.formT, p, this.src, LB_AH, this.gap, false, this.liqId, true)
             this.st := ST_CONSUMED
             done    := true
             s06.nAH += this.gap ? 0 : 1
@@ -5314,24 +5378,75 @@ f_routeBits(Liq t, float prot) =>
     t.rc := rc
     true
 
+// ── M24 scope rules (VALIDATION_PLAN X-ALERT, DEV-58; ARCH §20.2 R-106 item 6, R-132, R-135) ───────────────────────────
+// R1: a key ("class|side|key") that fired does not fire again on the next 10 engine bars; alKey holds exactly the keys
+// fired on the last 10 engine bars (E16 prunes it first). R2: a class that fired on 3 of the previous 4 engine bars
+// does not fire (alHist: the class's fires on the previous 4 engine bars as the bits of 0-15). f_alTry tries one
+// event: true when neither rule holds it back, and then the key is recorded at engine bar n.
+f_alR2(int c) =>
+    int h = alHist.get(c - 8)
+    (h % 2) + (int(h / 2) % 2) + (int(h / 4) % 2) + (int(h / 8) % 2) >= 3
+f_alTry(string k, bool r2b, int n) =>
+    bool ok = not r2b and not alKey.includes(k)
+    if ok
+        alKey.push(k)
+        alKeyN.push(n)
+    ok
+f_alKey3(int kind, int keyTk, int formT) =>
+    str.tostring(kind) + ":" + str.tostring(keyTk) + ":" + str.tostring(formT)
+f_neqI(int a, int b) =>
+    na(a) != na(b) or (not na(a) and a != b)
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // §14 LIVE · pre-engine part: state 7a, the provisional sweep (unconfirmed bars, against the committed target)
 // ═══════════════════════════════════════════════════════════════════════════════
 // State 7a (ARCH §6.2, §14, §15 rule 8; DOL §6.4): a …Live display flag, computed from the committed state of the last
 // engine bar and never written to var state, never read by §13, never in a plot. Opt-in (provSweep, OFF): on a bar
-// that is not confirmed, high > P (low < P) against the committed target, which was committed on an earlier bar. It is
-// shown only with the "live · provisional" tag (§16) and in the PROVISIONAL alert (§15). Read before §13 runs.
+// that is not confirmed, high > P (low < P) against the displayed target dolLv (whether or not its drawing is on), which
+// was committed on an earlier bar; monotone within the bar (high and low only grow). It is shown only with the
+// "live · provisional" tag (§16) and in the PROVISIONAL alert (§15; R-138's exact line, no data-quality suffix). Read
+// before §13 runs.
 bool   sweepLive    = provSweep and not barstate.isconfirmed and not na(dolLv) and bar_index > dolLv.confBar and dolLv.tradedBy(high, low)
-string sweepLiveMsg = sweepLive ? "PROVISIONAL · unconfirmed intrabar trade-through of the DOL target ▸ " + f_tgtName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER)) + " @ " + str.tostring(dolLv.price, format.mintick) + " · live, the bar has not closed [L1] · " + syminfo.ticker + " " + timeframe.period : ""
+string sweepLiveMsg = sweepLive ? "PROVISIONAL APEX DOL " + f_alG(dolLv.side) + " target traded through · " + f_alHead() + " · " + f_alLevel(dolLv.side, dolLv.price, f_levelName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER)), dolLv.formT) + " · bar not closed · live · provisional [L1] · not a trade signal" : ""
 
 // Confirmed bar values the engine sets (§13; na / false on a bar the engine skips). sweptPx: the shown DOL of t−1 (T of
-// the Classic zone's side) was traded through at E3 of this bar (tradedBest; its P at t−1); sweepAlert: that target
-// had been announced.
+// the Classic zone's side) was traded through at E3 of this bar (tradedBest; its P at t−1; "Swept DOL Price" until S17).
+// The M24 triggers of this bar (S16; ARCH §14 with its R-106 note, §20.2 R-106 item 6, R-122…R-141), before the scope
+// rules: class 9 (c9To: the trade-through destination 7, 8 or 12 of T_σ(t−1), σ(t−1) = the shown side of the last
+// engine bar, R-125; 0 none) with that target's key and message parts as shown at t−1; class 15 per side (ifvgUp /
+// ifvgDn: an FVG closed through and not absorbed, the new iFVG above / below the close; of several, the latest formT,
+// R-122) with its formT, oBot and oTop.
 float  sweptPx      = na
-string sweepMsg     = ""
-bool   sweepAlert   = false
-bool   newDolEvent  = false
-bool   newIfvgEvent = false
+int    c9To         = 0
+int    c9Side       = 0
+int    c9Kind       = na
+int    c9Tk         = na
+int    c9Ft         = na
+float  c9Px         = na
+string c9Name       = ""
+bool   ifvgUp       = false
+bool   ifvgDn       = false
+int    ifvgFtUp     = na
+int    ifvgFtDn     = na
+float  ifvgBotUp    = na
+float  ifvgTopUp    = na
+float  ifvgBotDn    = na
+float  ifvgTopDn    = na
+// E16's outputs of this bar (false / 0 / "" on a bar that is not an engine bar): the class flags alC8…alC15 after the
+// scope rules and R-111's stdChart AND (the alertcondition()s read them), alMask (bit class − 8 of those flags),
+// alHeld (bit class − 8 of the classes with an event the scope rules held back, before the AND; R-127, R-129) and the
+// bundled alert() text (the toggled classes' lines, §15).
+bool   alC8         = false
+bool   alC9         = false
+bool   alC10        = false
+bool   alC11        = false
+bool   alC12        = false
+bool   alC13        = false
+bool   alC14        = false
+bool   alC15        = false
+int    alMask       = 0
+int    alHeld       = 0
+string alBundle     = ""
 // PARITY S7 assert values of this engine bar (§13 E7; na on a bar the engine skips)
 int  dbgDup  = na
 int  dbgMrg  = na
@@ -5339,7 +5454,6 @@ int  dbgArr  = na
 int  dbgDead = na
 // PARITY S8: duplicate keys over lqPool, imPark and lqWatch after E6 (invariant 2; na on a bar the engine skips)
 int  dbgDup8 = na
-string ifvgMsg    = ""
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §13 ENGINE · confirmed bars only
@@ -5443,19 +5557,19 @@ if barstate.isconfirmed and dataOK
         if lqPool.size() > 0
             for i = lqPool.size() - 1 to 0
                 Liq lv = lqPool.remove(i)
-                f_lifeEv(lv.side, ST_INVALIDATED, lv.rank, lv.kind, lv.keyTk, lv.formT, LB_NONE, false, false, lv.id, true)
+                f_lifeEv(lv.side, ST_INVALIDATED, lv.rank, lv.kind, lv.keyTk, lv.formT, lv.price, lv.src, LB_NONE, false, false, lv.id, true)
                 lv.st    := ST_INVALIDATED
                 lv.stBar := bar_index
         if imPark.size() > 0
             for i = imPark.size() - 1 to 0
                 Liq hz = imPark.remove(i)
-                f_lifeEv(hz.side, ST_INVALIDATED, na, hz.kind, hz.keyTk, hz.formT, LB_NONE, false, false, hz.id, true)
+                f_lifeEv(hz.side, ST_INVALIDATED, na, hz.kind, hz.keyTk, hz.formT, hz.price, hz.src, LB_NONE, false, false, hz.id, true)
                 hz.st    := ST_INVALIDATED
                 hz.stBar := bar_index
         if lqWatch.size() > 0
             for i = lqWatch.size() - 1 to 0
                 Watch w = lqWatch.remove(i)
-                f_lifeEv(w.side, ST_INVALIDATED, na, w.kind, w.keyTk, w.formT, LB_NONE, w.gap, false, w.liqId, true)
+                f_lifeEv(w.side, ST_INVALIDATED, na, w.kind, w.keyTk, w.formT, w.price, w.src, LB_NONE, w.gap, false, w.liqId, true)
                 s06.nHoleW += w.gap ? 0 : 1
         lqReg.clear()
     else
@@ -5526,14 +5640,22 @@ if barstate.isconfirmed and dataOK
     if not na(bestLv) and (bestLv.st == ST_SWEPT or bestLv.st == ST_REJECTED or bestLv.st == ST_CONSUMED or bestLv.st == ST_INVALIDATED)
         if showGhost
             f_ghost(bestLv, bestLv.st == ST_INVALIDATED ? "⊘ INVALIDATED" : "✕ SWEPT", ghostB, ghostL, ghostMax, bestLv.side == 1 ? cAbove : cBelow, cGhost)
-    // tradedBest (R-7): the shown DOL of t−1, its side's T of t−1, traded through (L6, L7, Z3 or Z4) at this E3; its
-    // alert follows a target that was announced
+    // tradedBest (R-7, unchanged): the shown DOL of t−1, its side's T of t−1, traded through (L6, L7, Z3 or Z4) at this
+    // E3. Class 9 (R-106 item 6, R-125) reads side σ(t−1) = bestSd and only the destinations 7 (L7), 8 (L6) and 12 (Z3,
+    // filled to its midpoint): a Z4 crop (11) leaves the target live and is not reached. It no longer depends on an
+    // announcement (S8's announced-id gate is dropped), so it fires on the target shown at t−1 on the same bars as S17's
+    // "Reached ✓". The message names the level as shown at t−1 (its P, key and name).
     if bestSd != 0 and s06.traded.get(bestSd == 1 ? 0 : 1)
-        int    bTo = bestSd == 1 ? s06.bestToUp : s06.bestToDn
-        string bEv = bTo == ST_REJECTED ? "traded through, closed back inside" : bTo == ST_SWEPT ? "traded through, closed beyond" : bTo == ST_CONSUMED ? "filled to its midpoint" : "partly filled, still live"
-        sweptPx    := bestPx
-        sweepAlert := bestLv.id == lastAnnId
-        sweepMsg   := "DOL Target Swept ▸ " + f_tgtName(bestLv.kind, bestLv.src, f_has(bestLv.rc, RC_BREAKER)) + " @ " + str.tostring(bestPx, format.mintick) + " · " + bEv + " [L1] · " + syminfo.ticker + " " + timeframe.period
+        int bTo = bestSd == 1 ? s06.bestToUp : s06.bestToDn
+        sweptPx := bestPx
+        if bTo == ST_SWEPT or bTo == ST_REJECTED or bTo == ST_CONSUMED
+            c9To   := bTo
+            c9Side := bestSd
+            c9Kind := bestLv.kind
+            c9Tk   := bestLv.keyTk
+            c9Ft   := bestLv.formT
+            c9Px   := bestPx
+            c9Name := f_levelName(bestLv.kind, bestLv.src, f_has(bestLv.rc, RC_BREAKER))
     s06.lastBar := bar_index
     s06.lastT   := time
 
@@ -5579,9 +5701,20 @@ if barstate.isconfirmed and dataOK
             s07.nInv += 1
             if f_invert(z)
                 s07.nAbs += 1
+            else if z.dir == 1
+                // class 15 ▲ (R-122): an up FVG closed through downward, the new iFVG lies above the close
+                if not ifvgUp or z.formT > ifvgFtUp
+                    ifvgUp    := true
+                    ifvgFtUp  := z.formT
+                    ifvgBotUp := z.oBot
+                    ifvgTopUp := z.oTop
             else
-                newIfvgEvent := true
-                ifvgMsg      += (ifvgMsg == "" ? "" : " | ") + (z.dir == 1 ? "bearish " : "bullish ") + str.tostring(z.oBot, format.mintick) + " – " + str.tostring(z.oTop, format.mintick)
+                // class 15 ▼: a down FVG closed through upward, the new iFVG lies below the close
+                if not ifvgDn or z.formT > ifvgFtDn
+                    ifvgDn    := true
+                    ifvgFtDn  := z.formT
+                    ifvgBotDn := z.oBot
+                    ifvgTopDn := z.oTop
         else
             f_mitigate(z, high, low)
             fI += 1
@@ -5850,7 +5983,7 @@ if barstate.isconfirmed and dataOK
                 if lv.id == m17.dnId
                     m17.goneDn := WHY_EJECT
                 lqPool.remove(i)
-                f_lifeEv(lv.side, ST_INVALIDATED, lv.rank, lv.kind, lv.keyTk, lv.formT, LB_NONE, false, false, lv.id, false)
+                f_lifeEv(lv.side, ST_INVALIDATED, lv.rank, lv.kind, lv.keyTk, lv.formT, lv.price, lv.src, LB_NONE, false, false, lv.id, false)
                 lv.st    := ST_INVALIDATED
                 lv.stBar := bar_index
                 if lv.isZone() and lv.src == SRC_HTF
@@ -5938,9 +6071,34 @@ if barstate.isconfirmed and dataOK
     // ── E9 · M16 regime (descriptive) and M15 registry snapshot (ARCH §4.2 E9; weight 0 on every row) ──────────
     int shAgeNow = na(s09.lastShock) ? na : bar_index - s09.lastShock
     s16.regStep(vNow, terc, s08.trS, shAgeNow, H)
-    // DQ-06: the worst subsystem state (ARCH §6.3): price data and its unit, chart type, the event list (EMPTY or
-    // STALE = UNAVAILABLE → DEGRADED, "event risk unknown") and the volatility WARMUP (INSUFFICIENT → WARMING)
-    int dqWorst = math.max(dqData, dqChart, evList == EVL_OK ? DQ_OK : DQ_DEGRADED, vNow == VS_WARMUP ? DQ_WARMING : DQ_OK)
+    // DQ-06: the six subsystem states of R-106 item 12 (ARCH §6.3; BUILD_PLAN S16), slot order j = 0…5:
+    // price (S3's dqData less its warm-up part: OHLC and A), volatility (WARMING while warm is false or vState is
+    // WARMUP; §07's warm flag, so §13 never compares bar_index with 513), chart type (dqChart: BLOCKED off a standard
+    // chart), events (DEGRADED when the list is EMPTY or STALE, "event risk unknown"; R-131), volume (DEGRADED when
+    // unavailable: feed weight 0, na volume or the 50-bar sum 0, R-74; else WARMING until §10's vWarm, bar 99; else OK)
+    // and the feed (the realtime display flag delayedLive: OK in engine state). dqCode = Σ c_j·4^j with OK 0,
+    // DEGRADED 1, BLOCKED 2, WARMING 3 (feed slot 0). The worst subsystem is the largest built constant (BLOCKED >
+    // WARMING > DEGRADED > OK); ties go to the lowest j, except among DEGRADED subsystems, where the highest j wins
+    // (R-106 item 12 as corrected 2026-12-17). dqWorst (FX_DQ) is its state.
+    dqSt.set(0, math.max(f_dqSub(dqOHLC, true), f_dqSub(dqA, true)))
+    dqSt.set(1, not warm or vNow == VS_WARMUP ? DQ_WARMING : DQ_OK)
+    dqSt.set(2, dqChart)
+    dqSt.set(3, evList == EVL_OK ? DQ_OK : DQ_DEGRADED)
+    dqSt.set(4, wFeed == 0 or na(volume) or noVol ? DQ_DEGRADED : not vWarm ? DQ_WARMING : DQ_OK)
+    dqSt.set(5, DQ_OK)
+    dqCode := 0
+    dqWj   := -1
+    dqWs   := DQ_OK
+    for j = 0 to 5
+        int st = dqSt.get(j)
+        dqCode += f_dqCode4(st) * int(math.pow(4, j))
+        if j < 5 and st != DQ_OK and (dqWj < 0 or st > dqWs or (st == dqWs and st == DQ_DEGRADED))
+            dqWj := j
+            dqWs := st
+    dqWords := dqWj == 1 ? (not warm ? "○ warming " + str.tostring(bar_index) + "/" + str.tostring(WARM_BARS) + " [L1]" : not na(s09.slotMin) and s09.slotMin < SLOT_WARM ? "○ volatility slots " + str.tostring(s09.slotMin) + "/" + str.tostring(SLOT_WARM) + " sessions [L1]" : "○ volatility warming [L1]") :
+      dqWj == 2 ? "● non-standard chart: DOL off [L1]" : dqWj == 3 ? "◐ event risk unknown [L1]" :
+      dqWj == 4 ? (dqWs == DQ_DEGRADED ? "◐ volume unavailable [L1]" : "○ volume warming " + str.tostring(bar_index) + "/" + str.tostring(WV_FROM) + " [L1]") : ""
+    int dqWorst = dqWs
     fxReg.setRow(FX_A, atr14, dqA)
     fxReg.setRow(FX_ABAR, atr100, dqAbar)
     fxReg.setRow(FX_LVR, lvr, math.max(dqA, dqAbar))
@@ -6054,20 +6212,15 @@ if barstate.isconfirmed and dataOK
     if m17.czSide != 0 and na(m17.czSide == 1 ? bestUp : bestDn)
         m17.czSide := 0
     dolLv := m17.czSide == 1 ? bestUp : m17.czSide == -1 ? bestDn : na
-    // the announcement (§15 alert 1): a new shown target; a target dropped because price ran beyond the retention
-    // band is the trail's "ejected" case (it stays in the pool until the 15 slow-ATR ejection)
+    // a new shown target (its alert is class 8 at E16, keyed by (side, key)); a target dropped because price ran beyond
+    // the retention band is the trail's "ejected" case (it stays in the pool until the 15 slow-ATR ejection)
     int newDolId = na(dolLv) ? -1 : dolLv.id
-    if newDolId < 0
-        // no DOL on this bar: the next target is announced even when it is the same level coming back
-        lastAnnId := -1
     if newDolId != dolId
         if showGhost and dolId >= 0
             for gx in lqPool
                 if gx.id == dolId and gx.dAtr > RETAIN_HI
                     f_ghost(gx, "⊘ EJECTED", ghostB, ghostL, ghostMax, gx.side == 1 ? cAbove : cBelow, cGhost)
-        newDolEvent := newDolId >= 0 and newDolId != lastAnnId
-        annPend     := newDolEvent ? newDolId : -1
-        dolId       := newDolId
+        dolId := newDolId
     // (6) T's values: pPrior, raw d, η* (the ring value), ETA50 (MATH F-35; R-63: every engine bar), and the R-23
     // replay exports (the rank-1 eligible candidate's key and pPrior, the incumbent's raw d while it is live)
     m17.pUp    := tpU
@@ -6227,6 +6380,144 @@ if barstate.isconfirmed and dataOK
         if exportS12
             calMsg += calIss
 
+    // ── E16 · M24 DOL alerts (ARCH §4.2 E16, §14 with its R-106 note; BUILD_PLAN S16; §20.2 R-106 items 6 and 12,
+    // R-111, R-122…R-141; VALIDATION_PLAN X-ALERT, DEV-58). Eight classes on this confirmed engine bar, counted by
+    // m17.nEng (never bar_index). Each class's events of this bar are its candidates; the scope rules decide which
+    // fire (R1 per key, R2 per class); the memory runs on these flags before R-111's stdChart AND (R-127). Class 8
+    // defers a held change to the first later engine bar on which it is still shown and the rules allow it; classes
+    // 9-15 are events of their bar: a held one is counted in alHeld and never sent later. No ② display toggle is read;
+    // the ⑨ toggles choose only which lines enter the bundle. Every line: decisive words first, the type tag, "not a
+    // trade signal", then " · <worst words>" while the worst subsystem (feed excluded) is not OK (R-123).
+    int    nE   = m17.nEng
+    string hd   = f_alHead()
+    string sfx  = dqWj >= 0 ? " · " + dqWords : ""
+    string bun  = ""
+    while alKeyN.size() > 0 and nE - alKeyN.first() > 10
+        alKeyN.shift()
+        alKey.shift()
+    bool   f8 = false
+    bool   f9 = false
+    bool   f10 = false
+    bool   f11 = false
+    bool   f12 = false
+    bool   f13 = false
+    bool   f14 = false
+    bool   f15 = false
+    int    hld = 0
+    // class 8 · New DOL target: the shown (side, key) differs from the last one class 8 announced (reset when none)
+    if na(dolLv)
+        al8Side := 0
+        al8Kind := na
+        al8Tk   := na
+        al8Ft   := na
+    else if dolLv.side != al8Side or f_neqI(dolLv.kind, al8Kind) or f_neqI(dolLv.keyTk, al8Tk) or f_neqI(dolLv.formT, al8Ft)
+        if f_alTry("8|" + str.tostring(dolLv.side) + "|" + f_alKey3(dolLv.kind, dolLv.keyTk, dolLv.formT), f_alR2(8), nE)
+            f8      := true
+            al8Side := dolLv.side
+            al8Kind := dolLv.kind
+            al8Tk   := dolLv.keyTk
+            al8Ft   := dolLv.formT
+            if alOn8 and stdChart
+                bun += (bun == "" ? "" : "\n") + "APEX DOL " + f_alG(dolLv.side) + " new target · " + hd + " · " + f_alLevel(dolLv.side, dolLv.price, f_levelName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER)), dolLv.formT) +
+                  (na(dolLv.dAtr) ? " [L1]" : " · " + str.tostring(math.abs(dolLv.dAtr), "0.0") + " ATR [L2]") + " · not a trade signal" + sfx
+        else
+            hld += 1
+    // class 9 · DOL target reached: T_σ(t−1) traded through with destination 7, 8 or 12 (E3; R-125)
+    if c9To != 0
+        if f_alTry("9|" + str.tostring(c9Side) + "|" + f_alKey3(c9Kind, c9Tk, c9Ft), f_alR2(9), nE)
+            f9 := true
+            if alOn9 and stdChart
+                bun += (bun == "" ? "" : "\n") + "APEX DOL " + f_alG(c9Side) + " target reached · " + hd + " · " + f_alLevel(c9Side, c9Px, c9Name, c9Ft) +
+                  (c9To == ST_CONSUMED ? " · filled to its midpoint [L3]" : " · traded through [L3]") + " · not a trade signal" + sfx
+        else
+            hld += 2
+    // classes 10-12 · M06's selected event per side (R-5, R-51, R-92, R-132): 8 with a rank at t−1 → 10 (liquidity
+    // sweep), 9 → 11 (reclaim), 10 → 12 (accepted beyond); named as the object was at t−1 (selPx, selSrc)
+    bool r10 = f_alR2(10)
+    bool r11 = f_alR2(11)
+    bool r12 = f_alR2(12)
+    for c = 10 to 12
+        for q = 0 to 1
+            int sT = s06.selTo.get(q)
+            int sd = q == 0 ? 1 : -1
+            if (c == 10 and sT == ST_REJECTED and not na(s06.selRank.get(q))) or (c == 11 and sT == ST_RECLAIMED) or (c == 12 and sT == ST_ACCEPTED)
+                string k = str.tostring(c) + "|" + str.tostring(sd) + "|" + f_alKey3(s06.selKind.get(q), s06.selTk.get(q), s06.selFt.get(q))
+                if f_alTry(k, c == 10 ? r10 : c == 11 ? r11 : r12, nE)
+                    f10 := f10 or c == 10
+                    f11 := f11 or c == 11
+                    f12 := f12 or c == 12
+                    if stdChart and (c == 10 ? alOn10 : c == 11 ? alOn11 : alOn12)
+                        string ph = c == 10 ? "liquidity sweep · " : c == 11 ? "reclaim · " : "accepted beyond · "
+                        string dt = c == 10 ? (sd == 1 ? "traded above and closed back below" : "traded below and closed back above") : c == 11 ? (sd == 1 ? "closed back below after closing above" : "closed back above after closing below") : (sd == 1 ? "3 closes above" : "3 closes below")
+                        bun += (bun == "" ? "" : "\n") + "APEX " + f_alG(sd) + " " + ph + hd + " · " + f_alLevel(sd, s06.selPx.get(q), f_levelName(s06.selKind.get(q), s06.selSrc.get(q), false), s06.selFt.get(q)) + " · " + dt + " [L3] · not a trade signal" + sfx
+                else
+                    hld := c == 10 ? (hld % 8 < 4 ? hld + 4 : hld) : c == 11 ? (hld % 16 < 8 ? hld + 8 : hld) : (hld % 32 < 16 ? hld + 16 : hld)
+    // class 13 · tier-A event ahead (R-85, R-128, R-141): the first engine bar with 0 <= e − time_close <= max(30 min,
+    // chart TF), tiers A and A-FOMC; an event is used up on that bar, fired or held (c13Last)
+    bool r13 = f_alR2(13)
+    int  win = math.max(30 * MIN_MS, tfMs)
+    int  ei  = evPtr
+    while ei < evT.size()
+        int e = evT.get(ei)
+        if e - tcB > win
+            break
+        if e >= tcB and (na(c13Last) or e > c13Last) and evTr.get(ei) != 3
+            c13Last := e
+            if f_alTry("13|0|e:" + str.tostring(e), r13, nE)
+                f13 := true
+                if alOn13
+                    bun += (bun == "" ? "" : "\n") + "APEX tier-A event ahead · " + hd + " · tier " + (evTr.get(ei) == 1 ? "A-FOMC" : "A") + " at " + str.format_time(e, "yyyy-MM-dd HH:mm", "America/New_York") + " NY [L1] · not a trade signal" + sfx
+            else
+                hld := hld % 64 < 32 ? hld + 32 : hld
+        ei += 1
+    // class 14 · data quality warning (R-106 item 12, R-130): a subsystem (volatility, chart type, events, volume)
+    // moves from OK or WARMING on the previous engine bar to DEGRADED or BLOCKED; once per transition, in j order
+    bool r14 = f_alR2(14)
+    for j = 1 to 4
+        int p0 = dqPrev.get(j)
+        int p1 = dqSt.get(j)
+        if (p0 == DQ_OK or p0 == DQ_WARMING) and (p1 == DQ_DEGRADED or p1 == DQ_BLOCKED)
+            if f_alTry("14|0|j:" + str.tostring(j) + ":" + str.tostring(time), r14, nE)
+                f14 := true
+                if alOn14
+                    string what = j == 2 ? "non-standard chart type" : j == 3 ? "no current event list" : "no volume data"   // j = 1 never leaves OK / WARMING (R-130)
+                    bun += (bun == "" ? "" : "\n") + "APEX data quality warning · " + hd + " · " + what + " [L1] · not a trade signal" + sfx
+            else
+                hld := hld % 128 < 64 ? hld + 64 : hld
+    for j = 0 to 5
+        dqPrev.set(j, dqSt.get(j))
+    // class 15 · new iFVG per side (E5; R-122, R-132: keyed by the inverted FVG's formT)
+    bool r15 = f_alR2(15)
+    for q = 0 to 1
+        bool hit = q == 0 ? ifvgUp : ifvgDn
+        if hit
+            int   sd = q == 0 ? 1 : -1
+            int   ft = q == 0 ? ifvgFtUp : ifvgFtDn
+            if f_alTry("15|" + str.tostring(sd) + "|ft:" + str.tostring(ft), r15, nE)
+                f15 := true
+                if alOn15 and stdChart
+                    bun += (bun == "" ? "" : "\n") + "APEX " + f_alG(sd) + " new iFVG · " + hd + " · " + f_alPx(q == 0 ? ifvgBotUp : ifvgBotDn) + "–" + f_alPx(q == 0 ? ifvgTopUp : ifvgTopDn) + " · gap formed " + f_alDate(ft) + " · closed through [L3] · not a trade signal" + sfx
+            else
+                hld := hld < 128 ? hld + 128 : hld
+    // R2 memory (before the AND), the output flags (R-111: classes 8-12 and 15 ANDed with stdChart) and the masks
+    array<bool> fl = array.from(f8, f9, f10, f11, f12, f13, f14, f15)   // cap 8
+    int msk = 0
+    for c = 0 to 7
+        alHist.set(c, (alHist.get(c) * 2 + (fl.get(c) ? 1 : 0)) % 16)
+        if fl.get(c) and (stdChart or c == 5 or c == 6)
+            msk += int(math.pow(2, c))
+    alC8     := f8 and stdChart
+    alC9     := f9 and stdChart
+    alC10    := f10 and stdChart
+    alC11    := f11 and stdChart
+    alC12    := f12 and stdChart
+    alC13    := f13
+    alC14    := f14
+    alC15    := f15 and stdChart
+    alMask   := msk
+    alHeld   := hld
+    alBundle := bun
+
 // The Draw Score ring keeps one slot per confirmed bar after warm-up: a bar the engine skips leaves both slots empty
 // (ARCH §8.4; R-18), so the window stays bar_index ∈ [t − 499, t]
 if barstate.isconfirmed and warm and not dataOK
@@ -6327,40 +6618,41 @@ if barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
 // ═══════════════════════════════════════════════════════════════════════════════
 // §14 LIVE READOUTS
 // ═══════════════════════════════════════════════════════════════════════════════
-// Delayed feed (M01; ARCH §6.3: realtime only, never a gate): a bias-table warning row; S15 adds the chip and the
-// alert suffix. It is not read by §13 and not written to state.
+// Delayed feed (M01; ARCH §6.3: realtime only, never a gate): a bias-table warning row, and the feed subsystem (j = 5)
+// of R-106 item 12 on the live bar. S16 built the data-quality states, dqCode and the words (§13 E9); the alert suffix
+// never reads the feed (R-123), and the chip that shows it on the live bar comes at S18 (S17's label line also reads
+// it). It is not read by §13 and not written to state.
 bool delayedLive = f_delayedLive()
-
-// announce a new DOL on the confirmed bar that selected it (S2 removed the PoT display filter that could delay it).
-// This confirmed-bar bookkeeping (lastAnnId, annPend) stays here until S15 moves the alerts into engine step E17.
-bool annNow = barstate.isconfirmed and annPend >= 0 and not na(dolLv) and dolLv.id == annPend
-if annNow
-    lastAnnId := annPend
-    annPend   := -1
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §15 ALERTS
 // ═══════════════════════════════════════════════════════════════════════════════
-if annNow
-    alert("New DOL Target Active ▸ " + f_tgtName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER)) + (dolLv.side == 1 ? " ▲ " : " ▼ ") + str.tostring(dolLv.price, format.mintick) +
-      " (zone " + str.tostring(dolLv.bottom, format.mintick) + " – " + str.tostring(dolLv.top, format.mintick) + ") · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
-if newIfvgEvent
-    alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
-// the shown DOL of the previous bar traded through at this bar's close (M06 tradedBest; confirmed)
-if sweepAlert
-    alert(sweepMsg, alert.freq_once_per_bar_close)
-// state 7a (opt-in, OFF): the only alert from an unconfirmed bar, always starting with "PROVISIONAL" (ARCH §14, §15 rule 8)
+// M24 (BUILD_PLAN S16; ARCH §14 with its R-106 note): one bundled alert() per confirmed bar, holding the ⑨-toggled
+// lines of E16 in the order 8…15 (▲ before ▼, class 13 by event time, class 14 by j), joined by "\n" (R-122…R-124).
+// The v2 alerts ("New DOL Target Active", "New iFVG Formed", "DOL Target Swept") were replaced by classes 8, 15 and 9.
+if barstate.isconfirmed and str.length(alBundle) > 0
+    alert(alBundle, alert.freq_once_per_bar_close)  // apex-ignore: L-TAG message assembled from tagged texts; S16's string scan checks every message
+// state 7a (opt-in, OFF): the only alert from an unconfirmed bar, always starting with "PROVISIONAL" (ARCH §14, §15
+// rule 8; R-138), on the displayed target only, once per bar
 if sweepLive
-    alert(sweepLiveMsg, alert.freq_once_per_bar)
+    alert(sweepLiveMsg, alert.freq_once_per_bar)  // apex-ignore: L-TAG message assembled from tagged texts; S16's string scan checks every message
 // The S12P probe stream (test hook, transient; ref_s12_calib.md §2.1; S19 / S20 decide its fate): one message per engine
 // bar with M21 events (R / X outcomes, then O shifts and Q gate on an update bar, then I issues), only while the Export
 // S12 Probe Stream input is on. Not a marker alert (R-106 removes those).
 if exportS12 and str.length(calMsg) > 0
     alert("S12P|v1|" + str.tostring(bar_index) + "|" + calMsg, alert.freq_all)
 
-alertcondition(annNow, "New DOL Target Active", 'New DOL Target Active on {{ticker}} ({{interval}}): target {{plot("DOL Price")}} · price {{close}}')
-alertcondition(newIfvgEvent, "New iFVG Formed", 'New iFVG Formed on {{ticker}} ({{interval}}): an FVG was closed through and inverted · price {{close}}')
-alertcondition(sweepAlert, "DOL Target Swept", 'DOL Target Swept on {{ticker}} ({{interval}}): level {{plot("Swept DOL Price")}} traded through at the bar close · price {{close}}')
+// The eight alertcondition()s (classes 8-15; R-139's exact titles and constant messages, final at S20): E16's flags
+// after the scope rules and R-111's AND, at global scope. No formation date and no data-quality suffix; the
+// placeholders name surviving data-window titles only.
+alertcondition(alC8, "APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · DOL side {{plot("DOL side −1/0/+1 [K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot("Target ▼ price [L1]")}} [L1] · not a trade signal')
+alertcondition(alC9, "APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the previous bar was traded through [L3] · not a trade signal")
+alertcondition(alC10, "APEX liquidity sweep", "APEX liquidity sweep · {{ticker}} {{interval}} · a nearby level was traded through and the bar closed back [L3] · not a trade signal")
+alertcondition(alC11, "APEX reclaim", "APEX reclaim · {{ticker}} {{interval}} · price closed back across a level it had closed beyond [L3] · not a trade signal")
+alertcondition(alC12, "APEX accepted beyond", "APEX accepted beyond · {{ticker}} {{interval}} · 3 closes beyond a level [L3] · not a trade signal")
+alertcondition(alC13, "APEX tier-A event ahead", "APEX tier-A event ahead · {{ticker}} {{interval}} · a tier-A event from your list is due soon [L1] · not a trade signal")
+alertcondition(alC14, "APEX data quality warning", "APEX data quality warning · {{ticker}} {{interval}} · a data source became unavailable [L1] · not a trade signal")
+alertcondition(alC15, "APEX new iFVG", "APEX new iFVG · {{ticker}} {{interval}} · a gap was closed through and flipped [L3] · not a trade signal")
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §16 VISUALS · rendering: last bar only, redrawn every tick
@@ -6584,6 +6876,9 @@ float dolDistOut  = na
 if not na(dolLv)
     dolPriceOut := dolLv.price
     dolDistOut  := dolLv.dAtr
+// R-106 item 9 (BUILD_PLAN S16): the shown target's side, m17.czSide (−1 ▼, 0 none, +1 ▲), data-window plot 1, a
+// constant colour; the alerts and the milestone read it (it becomes S17's core plot once "DOL Price" is gone)
+plot(m17.czSide, "DOL side −1/0/+1 [K2·L4]", color = cGhost, display = display.data_window, precision = 0)
 plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
 // the shown DOL's distance d (L2), a measurement
 plot(dolDistOut, "DOL Dist ATR [L2]", color = cAbove, display = display.data_window, precision = 2)

@@ -345,6 +345,7 @@ Read this first if you are a new session picking up the work. Everything needed 
         - R-122..R-141 settle Q1-Q20 (a405231): the exact alert texts, keys, the 26-title probe, and the provisional/condition messages. The S16 card holds them; the ref is aligned (63 tests pass).
         - Verifier: pass_with_fixes, 4 document fixes (8a90ab3). The S12 card is unchanged and the VP hash is OK.
         - PENDING (low priority, fold into the Phase 6 VP-owner pass): a DEV entry after DEV-72 with the verifier's VP clarifications (VP-H3 (d) etc.; no rule or threshold change). Text is in the wf_0f6222ad-cb6 journal (verify result, vp_routes).
+      - 2026-12-18 ~11:00 UTC: P6 prep run wf_1fce8cb4-73e DONE (15 agents, 0 errors; G1 518f0c0, G4 afe3c39, G5 6cae5cc, G6 f13d09f, G7 in run result). Launched G8 VP-D analyser workflow wf_93fb6dbb-bd7 (task weiwr55ky; script under workflows/scripts/apex-p6-g8-vpd-*.js; resume with same scriptPath+runId). Build wf_64ef206b-d51 still on S12 review.
       - USER PREFERENCE (2026-12-17 ~19:10, standing): "max effort ... not consume so much tokens ... same effort". This means:
         - Keep the build's own brief→writer→reviewer(→fixer) chain, and keep a verify+fix pass only for substantive or blocking work.
         - NO extra re-verification rounds for minor findings; let the next step's brief/review catch them.
