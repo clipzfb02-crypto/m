@@ -4168,8 +4168,8 @@ f_expire(Liq l) =>
     true
 
 // Room for a re-entry (DOL §3.4; ARCH §20.2 R-4): below the cap, or strictly nearer than the farthest member other
-// than the committed targets T₊ / T₋ of t−1 (E-7, R-71), which is then trimmed (state 14), so trim and re-entry
-// cannot churn.
+// than the committed targets T₊ / T₋ of t−1 (E-7, R-71) and the shown target dolId of t−1 (R-142, via f_farthest),
+// which is then trimmed (state 14), so trim and re-entry cannot churn.
 f_roomFor(float d, int keepA, int keepB) =>
     bool ok = lqPool.size() < POOL_CAP
     if not ok
@@ -6756,10 +6756,13 @@ if e4Ran
 f_lvName(Liq lv) =>
     f_levelName(lv.kind, lv.src, f_has(lv.rc, RC_BREAKER))
 
-// A bar count as clock time on this chart ("≈ 5 h"): bars × the chart timeframe; a chart with missing bars spans more
+// A bar count as clock time on this chart ("≈ 5 h"): R-147's H × TF, bars × the chart timeframe; a chart with missing
+// bars spans more. An intraday chart stays in minutes / hours (60 one-hour bars read "60 h", never "2.5 days": a
+// market with sessions or weekends spans more calendar days); daily and longer bars read in days (S17 review).
 f_durTxt(int bars) =>
-    float sec = bars * timeframe.in_seconds()
-    sec < 3600 ? str.tostring(sec / 60.0, "#.#") + " min" : sec < 86400 ? str.tostring(sec / 3600.0, "#.#") + " h" : str.tostring(sec / 86400.0, "#.#") + " days"
+    int   tfS = timeframe.in_seconds()
+    float sec = bars * tfS
+    tfS >= 86400 ? str.tostring(sec / 86400.0, "#.#") + " days" : sec < 3600 ? str.tostring(sec / 60.0, "#.#") + " min" : str.tostring(sec / 3600.0, "#.#") + " h"
 
 // R-147's outcome line, for OUT_BARS engine bars after a change of the shown target (it replaces "Reached ✓"); "" when
 // there is none. Class 9 fires on the bar whose line starts "previous: … reached ✓" (R-144).
