@@ -633,6 +633,7 @@ def build_tasks(ctx):
     stress = build_stress_tasks(ctx)
     tasks += stress
     tasks += build_plugin_tasks(ctx, [t.id for t in stress if t.id.endswith("/check")])
+    ctx.registered = {f for t in tasks for f in t.families}   # before --only, so a skipped family reads NOT RUN
     if ctx.only:
         keep = {t.id for t in tasks if set(t.families) & ctx.only or t.stage == 0}
         changed = True
@@ -1295,7 +1296,62 @@ EVAL["plugin"] = ev_plugin
 EVAL["check_apex"] = ev_check_apex
 
 
+def _est_seconds(ctx):
+    """Per-task wall seconds from the latest finished run of the same mode (any .pine), for longest-first scheduling.
+    Scheduling only: it changes the order tasks start in, never a command, input or verdict."""
+    base = os.path.dirname(ctx.outd)
+    mode = "-dry" if ctx.dry else "-full"
+    try:
+        runs = sorted(d for d in os.listdir(base) if d.endswith(mode) and os.path.join(base, d) != ctx.outd
+                      and os.path.isfile(os.path.join(base, d, "RESULTS.json")))
+    except OSError:
+        runs = []
+    for d in reversed(runs):
+        try:
+            with open(os.path.join(base, d, "RESULTS.json"), encoding="utf-8") as f:
+                rows = json.load(f).get("tests") or []
+            return {r["id"]: float(r.get("seconds") or 0) for r in rows if not r.get("resumed")}
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return {}
+
+
+LONG_S = 60.0                                            # a task expected to take longer is "long" for scheduling
+
+
+def _priority(t, est):
+    """Longest expected task first; with no history, stress runs (the critical path) before everything else."""
+    if t.id in est:
+        return est[t.id]
+    if t.id.startswith("stress/") and t.id.endswith("/run"):
+        return 600.0 if "/default/" in t.id else 120.0
+    if "live" in t.id or "repaint" in t.id or t.id.startswith(("VP-R1/", "VP-R2/", "VP-R4/")):
+        return 100.0
+    return 1.0
+
+
+def pick_tasks(ready, running, jobs, est):
+    """The ready tasks to start now: as many as there are free workers, longest first, but while a short task waits
+    the long ones hold at most jobs - 1 workers, and the kept worker takes the shortest waiting task (so the quick
+    static and VP-0 rows come in early). Deterministic; dependencies are already met for every ready task."""
+    ready = sorted(ready, key=lambda t: -_priority(t, est))   # stable: registry order among equals
+    n_long = sum(1 for x in running if _priority(x, est) >= LONG_S)
+    out = []
+    for _ in range(max(0, jobs - len(running))):
+        if not ready:
+            break
+        t = ready[0]
+        if _priority(t, est) >= LONG_S and n_long >= max(1, jobs - 1):
+            short = [x for x in ready if _priority(x, est) < LONG_S]
+            t = min(short, key=lambda x: _priority(x, est)) if short else ready[0]
+        ready.remove(t)
+        n_long += _priority(t, est) >= LONG_S
+        out.append(t)
+    return out
+
+
 def run_all(ctx, tasks, progress=True):
+    est = _est_seconds(ctx)
     done, pending = {}, [t for t in tasks if not t.final]
     finals = [t for t in tasks if t.final]
     ids = {t.id for t in tasks}
@@ -1304,7 +1360,7 @@ def run_all(ctx, tasks, progress=True):
     with cf.ThreadPoolExecutor(max_workers=ctx.jobs) as ex:
         while pending or futs:
             ready = [t for t in pending if all(d in done or d in missing_dep for d in t.deps)]
-            for t in ready:
+            for t in pick_tasks(ready, list(futs.values()), ctx.jobs, est):
                 pending.remove(t)
                 futs[ex.submit(execute, ctx, t, done)] = t
             if not futs:
@@ -1359,7 +1415,9 @@ def family_rows(ctx, results):
         tests = by_fam.get(fid, [])
         if scope == "IN":
             agg = _agg([s for _, s, _ in tests])
-            if agg is None:
+            if agg is None and ctx.only and fid not in ctx.only and fid in (getattr(ctx, "registered", None) or ()):
+                agg, why = f"{NOT_RUN} (not selected by --only)", "tests registered but not selected; never counted as a pass"
+            elif agg is None:
                 agg = f"{DRY} ({NOT_BUILT})" if ctx.dry else NOT_BUILT
                 why = "no test registered or run"
             elif ctx.dry:

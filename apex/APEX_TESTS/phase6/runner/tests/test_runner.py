@@ -188,6 +188,58 @@ class TestNeverPass(TmpMixin, unittest.TestCase):
             self.assertTrue(R._show({"status": st, "mode": "run"}, True).startswith(R.DRY), st)
             self.assertTrue(R._show({"status": st, "mode": "preset"}, True).startswith(R.DRY), st)
 
+    def test_only_unselected_family_not_run_not_pass(self):
+        s = load_suite()
+        a = argparse.Namespace(pine=S11, out=self.tmp, dry_run=False, only="VP-C1", jobs=1, resume=False, suite=None,
+                               list=False)
+        ctx = R.Ctx(a, s)
+        tasks = R.build_tasks(ctx)
+        self.assertIn("VP-R1", ctx.registered)
+        self.assertFalse([t for t in tasks if "VP-R1" in t.families and t.stage != 0])
+        res = {"fake/VP-C1": {"id": "fake/VP-C1", "families": ["VP-C1"], "status": R.PASS, "step": False,
+                              "mode": "run", "details": {}}}
+        fam = {r["family"]: r for r in R.family_rows(ctx, res)}
+        self.assertEqual(fam["VP-C1"]["status"], R.PASS)
+        self.assertTrue(fam["VP-R1"]["status"].startswith(R.NOT_RUN), fam["VP-R1"])
+        self.assertIn("--only", fam["VP-R1"]["status"])
+        acs = R.ac_rows(ctx, list(fam.values()))
+        self.assertFalse([x for x in acs if x["status"] == R.PASS and x["ac"] != "PRE"])
+        self.assertEqual(R.exit_code(ctx, acs), R.EXIT_NOT_PASSED)
+
+    def test_longest_first_scheduling_keeps_dependencies(self):
+        s = load_suite()
+        ctx = make_ctx(s, self.tmp, dry=True)
+        order = []
+        real_exec = R.execute
+
+        def fake(ctx_, t, done):
+            for d in t.deps:
+                self.assertIn(d, done, f"{t.id} started before {d}")
+            order.append(t.id)
+            return {"id": t.id, "families": t.families, "status": R.DONE, "step": False, "mode": "run"}
+        tasks = [R.Task(id="VP-C1/a", family="VP-C1", stage=2), R.Task(id="stress/P/default/run", family="S4.1-RUNS", stage=4),
+                 R.Task(id="stress/P/default/check", family="S4.1-RUNS", stage=4, after=["stress/P/default/run"]),
+                 R.Task(id="VP-R1/x", family="VP-R1", stage=3)]
+        R.execute = fake
+        try:
+            ctx.jobs = 1
+            R.run_all(ctx, tasks, progress=False)
+        finally:
+            R.execute = real_exec
+        self.assertEqual(order[0], "stress/P/default/run")          # the critical path starts first
+        self.assertLess(order.index("stress/P/default/run"), order.index("stress/P/default/check"))
+        self.assertEqual(sorted(order), sorted(t.id for t in tasks))
+        ready = [tasks[0], tasks[1], tasks[3]]                      # jobs 2: one worker stays free for short tasks
+        self.assertEqual([t.id for t in R.pick_tasks(ready, [], 2, {})], ["stress/P/default/run", "VP-C1/a"])
+        self.assertEqual([t.id for t in R.pick_tasks(ready, [], 4, {})],
+                         ["stress/P/default/run", "VP-R1/x", "VP-C1/a"])
+        self.assertEqual([t.id for t in R.pick_tasks([tasks[3]], [tasks[1]], 2, {})], ["VP-R1/x"])  # no short waits
+        self.assertEqual(R.pick_tasks(ready, [tasks[1], tasks[3]], 2, {}), [])                   # no free worker
+        self.assertEqual([t.id for t in R.pick_tasks(ready, [], 1, {"VP-C1/a": 900.0})], ["VP-C1/a"])  # history wins
+        mid = R.Task(id="stress/P/V-H5/run", family="S4.1-RUNS", stage=4)                       # 50 s by history
+        got = R.pick_tasks([mid, tasks[0], tasks[3], tasks[1]], [], 2, {"stress/P/V-H5/run": 50.0})
+        self.assertEqual([t.id for t in got], ["stress/P/default/run", "VP-C1/a"])  # kept worker: shortest first
+
     def test_plugin_cannot_pass_oos_family(self):
         s = load_suite()
         ctx = make_ctx(s, self.tmp, dry=False)

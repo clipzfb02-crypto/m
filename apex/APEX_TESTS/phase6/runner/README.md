@@ -50,7 +50,8 @@ directory holds:
 | DONE | a step that produced evidence (a run before its check) | neutral |
 | DRY RUN | any verdict of a `--dry-run`; "DRY RUN, not a Phase 6 result" | no, ever |
 
-A family's status is the worst status across its tests. An AC passes only if every one of its families is PASS. The
+A family's status is the worst status across its tests. With `--only`, a family whose tests exist but were not selected reads "NOT RUN (not selected
+by --only)"; a family with no registered test reads NOT BUILT. An AC passes only if every one of its families is PASS. The
 one exception is a family the AC lists as `not_run_ok`: AC-7 lists RT60-57 and RT60-60, which DEV-56 marks NOT RUN.
 Such a family is shown in the row but never adds a pass. If the PRE row (VP-0a-e) is not PASS, no other AC can pass
 (§3.0). An OUT OF SCOPE, USER or NOT RUN family or AC never becomes PASS: plug-in output is ignored for those scopes,
@@ -85,6 +86,15 @@ No pre-registered statistic is computed on real data (VP §2.2):
 
 - Tasks run in a thread pool (`--jobs`, default min(4, CPUs)) under `nice -n 10`. run_stress.mjs gets `--jobs 2` on
   top of that.
+- Scheduling is longest first. A task is handed to a worker only when one is free, and among the ready tasks the one
+  with the longest wall time in the latest finished run of the same mode goes first. With no history, stress runs go
+  first (the SUT-P default stress run is the critical path, about 13 min on S11). While short tasks (< 60 s expected)
+  wait, long tasks take at most `jobs - 1` workers and the kept worker takes the shortest waiting task, so the static
+  and VP-0 rows still come in early. This changes only
+  the start order, never a command, an input or a verdict.
+- `--only` keeps the dependencies of what it selects. A family fed by a plug-in that reads the stress results
+  (AC-8-BUDGETS via check_apex X-CAPS, VP-C5, VP-R6, VP-H2, VP-H3, S4.2-X, RT60) therefore pulls in the whole stress
+  stage on both SUTs; a quick smoke should select static and VP-0 families only.
 - Each task's cache key is a SHA-256 over:
   - the task id, command and cwd;
   - the .pine, every harness file and every input file;
@@ -120,18 +130,36 @@ How verdicts roll up:
 - OUT OF SCOPE is dropped;
 - check_apex rc 1 forces FAIL.
 
-## Honest limitations (as built, 2026-12-17)
+## Runs on record (2026-12-18, `phase6/out/runner/`, git-ignored)
+
+| run | what | wall | exit |
+|---|---|---|---|
+| `20261218T091231Z-3f8d214db6c1-dry` | `--dry-run` on S11 with the final code, all 186 tasks, plug-ins check_apex and parity included, load 6-8 on 4 cores | 1045 s (17.4 min) | 4 |
+| `20261218T083516Z-3f8d214db6c1-dry` | the same, before the short-task worker rule | 979 s (16.3 min) | 4 |
+| `20261218T090319Z-3f8d214db6c1-full` | real-data smoke, `--only VP-0a,VP-0b,VP-0c,VP-C1,VP-R5,VP-H1,VP-H4,VP-H5` | 113 s | 1 |
+
+Both dry runs gave all 63 families a status (27 DRY RUN, 9 DRY RUN (NOT BUILT), 23 OUT OF SCOPE (DEV-56), 2 USER and 2
+NOT RUN by design), every in-scope AC read "NOT PASSED (DRY RUN)", every test row carries the DRY RUN label, and no
+command read a file under `apex/validation/data/`. The critical path is the SUT-P default stress plumbing (about
+12-13 min) followed by parity (about 4 min); with the short-task worker, 125 of 186 tasks were done after 2 min.
+An earlier attempt on the same day ran 30 min while other agents held the CPUs (load 10 on 4 cores), so wall time
+depends on the machine. The smoke gave VP-0c 12/12 on NQ 1h,
+GC 1h, ES 5m and BTC 1h, VP-0a/0b PASS (VP-0a/missing-timeframes is NOT RUN, because no harness meta was read), VP-R5
+and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at that step), and 28 families
+"NOT RUN (not selected by --only)".
+
+## Honest limitations (as built, 2026-12-17; updated 2026-12-18)
 
 1. **Absent inputs, so these rows are NOT BUILT.**
    - `contracts/apex.json` (G12): the SUT-P stress stage, which in a full run is NOT BUILT.
-   - `contracts/apex_py.json` (G4): the SUT-R stress stage, P6-S1 on SUT-R and AC-5.
    - `probes/apex_probe.pine` (G12): the probe budget and the SUT-P P6-S1 checks.
    - The DOL classes in start_point_check (G6).
    - The R-120 evaluator and its EURUSD replay (G11, DEV-65).
    - REDTEAM_60.md / FAILURES.md: the Phase 6 and Phase 7 writers.
    - The plug-ins sim, vpd, vpc2 and rt (G7-G10).
 
-   The dry run uses the stress `contract.template.json` only as plumbing.
+   The dry run uses the stress `contracts/apex_TEMPLATE.json` only as plumbing. `contracts/apex_py.json` (G4) landed in
+   commit 8c53596, so a full run now runs the SUT-R stress stage, the SUT-R P6-S1 pairs and their checks.
 2. **`pine_parse.sh` is NOT RUN.** It needs `dev-notes/venv/bin/python` (pynescript), which is absent in this checkout.
    The runner checks for it first, because the script would otherwise create `dev-notes/runs/parse.*`.
 3. **Variant input titles are provisional.** The V-ALERTS and V-MAXOBJ titles ("Alert class N: …" and the layer
@@ -140,10 +168,14 @@ How verdicts roll up:
    - SUT-R V-ALERTS is NOT RUN, because SUT-R alert toggles are a dict keyed by int class and cannot be set from
      JSON.
    - R7 lower-timeframe grid: TBD (R-83/R-112).
-4. **Plug-in CLIs are assumed for the unbuilt plug-ins.** check_apex.py (G2) and parity/parity.py (G3) were built in
-   parallel and still uncommitted when the runner was written. The runner calls them with their own CLIs (parity:
-   `stress --results --manifest --out [--dry-run]`, which matches the generic contract). The sim, vpd, vpc2 and rt
-   entries assume the generic contract above, so their builders must match it or update the suite entry.
+4. **Plug-in CLIs are assumed for the unbuilt plug-ins.** check_apex.py (G2, commit 9cffd59) and parity/parity.py
+   (G3, commit 29cbe7b) are committed, and their argparse was re-checked on 2026-12-18 against the suite entries:
+   check_apex `--tag --results --manifest --redteam --json [--only]`, and parity `--results --manifest --out
+   [--dry-run]` (stress mode, exit 0/1/3, `{"families": ...}` JSON), which matches the generic contract. The sim,
+   vpd, vpc2 and rt entries assume the generic contract above, so their builders must match it or update the suite
+   entry. On 2026-12-18 an uncommitted `sim/p6p1_sim.py` (G7, in progress) has a subcommand CLI (`run|w4|report
+   --out ...`) and none of the suite's sim entry names, so P6-P1 stays NOT BUILT until G7 lands and the `sim` suite
+   entry is pointed at it.
 5. **Reporting additions not implemented.** The DEV-63, DEV-64 and DEV-66 additions are not done (per-run confidence
    intervals, flake re-run, the extra per-family fields). The header carries the DEV-62 fields only.
 6. **Shared output folder.** selftest.py (VP-0d) and the R10 controls write into `apex/validation/stress/out/results/`,
