@@ -234,6 +234,18 @@ class TestDolSideClass(unittest.TestCase):
         r2 = p.check(whole_file=None, file_rows=p.n)                 # the earlier run reads every row from row 0
         self.assertEqual(dol(r2)["cap_status"], "PASS")
 
+    def test_W_carried_past_bar_13_counts_in_the_cap(self):
+        """W is later bar j < 13: the hold carried from the W bar j 12 onto j 13 is attributed, but not exempt."""
+        p = DolPair()
+        for i in range(20, 23):                                     # later bars 10-12 (W)
+            p.la("tgtUp", i, None).la("leadSide", i, -1)
+        p.hold()
+        s = dol(p.check(details=20))
+        self.assertEqual({j: r["attributed"] for j, r in rows(s).items()},
+                         {10: "W:hold@10", 11: "W:hold@11", 12: "W:hold@12", 13: "W:hold@12"})
+        self.assertEqual(s["gates"]["cap"]["non_W"], 1)
+        self.assertTrue(s["gates"]["cap"]["pass"])                  # 1 / 177 <= 2%
+
     def test_cap_counts_attributed_non_W(self):
         """P-anchored carried state on 4 bars of 177 compared bars j >= 13 (2.26%) fails the cap, whole file."""
         p = DolPair()

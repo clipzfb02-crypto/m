@@ -2086,7 +2086,9 @@ def dol_side_class(c: Comparison, tg_res: Mapping[str, Tuple[List[int], "TargetA
         else:
             why_n[why.split(" ")[0]] = why_n.get(why.split(" ")[0], 0) + 1
             detail[j] = {"cause": None, "why": why, "i_j": None if i is None else i - c.d}
-    cap = _cap_gate(c, att, _root)
+    # W is "later bar j < 13" (R-67): a hold carried from a W anchor onto a bar j >= 13 is not W and counts in the cap
+    # (as R-67's S after a W bar does)
+    cap = _cap_gate(c, {j: (v if j - c.d < W_BARS else "carried:" + v) for j, v in att.items()}, _root)
     non_w = cap["non_W"]
     be = {"cap_needs_later_bars": math.ceil(Fraction(non_w) / CAP_SHARE) + W_BARS,
           "tail_max_disagreements": int(c.tail - math.ceil(c.min_agree * c.tail - 1e-9))}
