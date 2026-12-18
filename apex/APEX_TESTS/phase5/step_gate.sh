@@ -22,6 +22,7 @@
 #               plot budget, no global reassignment in functions, history calls, collection caps, drawing x;
 #               RC-PLOT/RC-GLOB always block, the other three block on the step's new or changed lines)
 #   G4 smoke    run_pinets.mjs on NQ 1h (full), ES 5m (--bars 8000) and BTC 1h (--bars 8000); gate_eval.mjs g4
+#               (in parallel; env G4_JOBS=1 runs them one at a time, logged: added at S12 for memory)
 #               with the step's core plots and warm-up from gate_steps.conf. From S6 the 1h runs get the R7
 #               intrabars (ARCH §16.1) as --lower NQ_5m@5 / BTC_15m@15 (G5: NQ_5m@5 / GC_5m@5); without them the
 #               30m request is a missing timeframe, which gate_eval g4 fails
@@ -127,10 +128,21 @@ LW_NQ=(); LW_BTC=(); LW_GC=()
 if [ "$K" -ge 6 ]; then LW_NQ=(--lower $DATA/NQ_5m.csv.gz@5); LW_BTC=(--lower $DATA/BTC_15m.csv.gz@15); LW_GC=(--lower $DATA/GC_5m.csv.gz@5); fi
 if [ "$SKIPG4" = 1 ]; then say "SKIPPED (--skip-g4, dry run)"; RES[G4]=SKIPPED
 else
+  # G4_JOBS=1 runs the three smoke runs one after another (added at S12: PineTS keeps every series' history, about
+  # 0.5 MB per bar, and three parallel runs were killed by the kernel when other work shared the machine). The default
+  # (3, in parallel) is unchanged; the choice is written to the log, because PineTS ms/bar depends on it.
+  G4J=${G4_JOBS:-3}; say "- G4 runs: $([ "$G4J" = 1 ] && echo "one at a time (G4_JOBS=1)" || echo "three in parallel")"
+  g4run() { node $VP/run_pinets.mjs --script $PINE "$@"; }
+  if [ "$G4J" = 1 ]; then
+    g4run --data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session "${LW_NQ[@]}" --out $OUT/S${K}_NQ60.json > $OUT/S${K}_NQ60.log 2>&1; e1=$?
+    g4run --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 8000 --out $OUT/S${K}_ES5.json > $OUT/S${K}_ES5.log 2>&1; e2=$?
+    g4run --data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000 "${LW_BTC[@]}" --out $OUT/S${K}_BTC60.json > $OUT/S${K}_BTC60.log 2>&1; e3=$?
+  else
   node $VP/run_pinets.mjs --script $PINE --data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session "${LW_NQ[@]}" --out $OUT/S${K}_NQ60.json > $OUT/S${K}_NQ60.log 2>&1 & p1=$!
   node $VP/run_pinets.mjs --script $PINE --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 8000 --out $OUT/S${K}_ES5.json > $OUT/S${K}_ES5.log 2>&1 & p2=$!
   node $VP/run_pinets.mjs --script $PINE --data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000 "${LW_BTC[@]}" --out $OUT/S${K}_BTC60.json > $OUT/S${K}_BTC60.log 2>&1 & p3=$!
   wait $p1; e1=$?; wait $p2; e2=$?; wait $p3; e3=$?
+  fi
   : > $OUT/S${K}_g4.txt; g4=PASS
   for pair in "NQ60:$e1" "ES5:$e2" "BTC60:$e3"; do
     n=${pair%%:*}; e=${pair##*:}
