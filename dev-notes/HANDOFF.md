@@ -357,6 +357,7 @@ Read this first if you are a new session picking up the work. Everything needed 
       - 2026-12-18 ~19:20: review of R-142..R-149 done (wf_875f0a73-897): 3 blocking + majors fixed in ca81468 (hold = 2 bars BALANCED / 1 FAST + 0.20 margin, dolHit once-only flag, planted controls PC-HOLD2..7, per-bar gate >= 0.66, DEV-74). USER CHOSE OPTION A (balanced): ~15 changes/100 bars, per-bar reach ~0.70 (synthetic). S17 builds A.
       - 2026-12-18 20:35: S16 DONE (8f09bad, S16b R-67 milestone PASS). S17 brief d8683b4 carries R-142..R-149 + choice A (44 refs). build:S17 running. Compile checkpoint 2 file (S16 committed version) sent to user at 20:36; awaiting their compile result -> log in apex/APEX_TESTS/phase5/COMPILE_FEEDBACK.md.
       - 2026-12-18 ~20:45: compile checkpoint 2 (S16 file) CLOSED: user says "No errors" on fbcharts. Logged in COMPILE_FEEDBACK.md.
+      - 2026-12-18 21:18: replaced the one-shot check-in with a RECURRING hourly scheduled task trig_01LHeFArZYUD98RjmfcGpviE ("APEX hourly auto-resume", :18 each hour) that resumes the build after a usage-limit reset or restart. Old trig_01XW... deleted. Disable it when Phase 7 is done.
       - USER PREFERENCE (2026-12-17 ~19:10, standing): "max effort ... not consume so much tokens ... same effort". This means:
         - Keep the build's own brief→writer→reviewer(→fixer) chain, and keep a verify+fix pass only for substantive or blocking work.
         - NO extra re-verification rounds for minor findings; let the next step's brief/review catch them.
