@@ -20069,3 +20069,58 @@ B: PASS
 - B9 live approximation: PASS, 10 alert events, 0 on unconfirmed ticks.
 
 **Commit note.** A concurrent "dev-notes: sync research and workflow state" process committed this step's working files before the step commit: `fdf7c72` holds the pine, probe, conf, step_gate, lint and COMPILE_FEEDBACK, and `e5c2a82` holds the final `behavioural/S16.sh`. HEAD's `apex/APEX_ULTIMATE.pine` is the gated sha256 `d60c143c…`. The S16 step commit adds the snapshot and this log.
+
+## S16 independent review · 2026-12-18
+
+**Scope.** S16a only: the diff from `snapshots/S12.pine` (sha256 `5b5f5d78…`, 6,692 lines; the G2 baseline, since R-106 removed S13-S15) to the writer's file (`d60c143c…`, 6,987 lines; identical to `snapshots/S16.pine` and to HEAD `3714335`), plus the S16a tools (`probes/S16_alert_probe.pine`, `behavioural/S16.sh`, the S16a line of `gate_steps.conf`, and the `step_gate.sh` / `lint_apex.sh` edits). Checked against the S16 card (BUILD_PLAN, rewritten under R-106), ARCH §14 with its R-106 note, §20.2 R-106 items 6, 9 and 12, R-111, R-113, R-116 and R-122…R-141, and the brief `briefs/S16.md` (60 items). COMPILE_FEEDBACK.md was re-read: 0 OPEN, and checkpoint 2 is requested with the EXE-row question.
+
+**Pine v6 checks in the docs mirror:**
+- `alertcondition(condition, title, message)` takes const string title and message; all eight are literals at global scope, and their `{{plot("…")}}` names are live plot titles.
+- `str.format_time(time, format, timezone)`, `str.replace_all`, `array.includes` / `first` / `shift` / `from`, and `timeframe.isseconds` / `isminutes` / `isdaily` / `isweekly` all exist with the arguments used.
+- `f_alTry` and `f_alR2` only call methods on the global `var` arrays `alKey`, `alKeyN` and `alHist`; they reassign no global (RC-GLOB 0).
+- The E16 locals (`nE`, `hd`, `sfx`, `bun`, `f8`…`f15`, `hld`, `r10`…`r15`, `win`, `ei`, `fl`, `msk` and the loop locals) are not redeclared at the engine block's top level and shadow no global. The only other `hd` is a nested local of an earlier E-step, declared before E16 in a sibling scope.
+- `int(m / 60)` is guarded against v6's fractional integer division.
+- E16 contains no history reference and no `ta.*` call.
+
+**Desk checks against the card (no change needed):**
+- **Class 9.** It reads σ(t−1) = `bestSd`, the side of `dolLv` before this bar's M17 update, through `bestToUp` / `bestToDn`, on destinations 7, 8 and 12 only; a Z4 crop (11) never fires. The S8 announced-id gate is gone. `sweptPx` (R-7's `tradedBest`) is unchanged.
+- **Class 8.** It compares the (side, key) of `dolLv`, never its id. The announced key resets on an engine bar with no target, and a held change retries on every later bar on which it is still shown. The held bit is never set on the announcing bar.
+- **Classes 10-12.** They come from `selTo` per side, with `selRank` not na for class 10. `selPx` / `selSrc` take the object's P before this E3 at all 14 `f_lifeEv` call sites: the zone partial path passes `p`, captured before `nearEdge()`, and watches pass `Watch.price`.
+- **Class 13.** It uses `tcB` = `time_close` and the window max(30 min, TF), skips tier B, and uses an event up through `c13Last`, fired or held.
+- **Class 14.** It covers j = 1…4 on OK/WARMING → DEGRADED/BLOCKED against `dqPrev` (all OK before the first engine bar), with a key per (j, time).
+- **Class 15.** One event per side per bar, keeping the latest `formT`.
+- **Scope rules.** R1 prunes keys older than 10 engine bars, so a key that fired at n can fire again at n + 11. R2 uses a 4-bit history per class. Both run on the ungated flags. The stdChart AND applies to classes 8-12 and 15 only.
+- **dq.** The worst is the largest DQ_* constant (OK 10 < DEGRADED 11 < WARMING 12 < BLOCKED 13), ties go to the lowest j, and DEGRADED ties go to the highest j. The feed is excluded. Price cannot be non-OK on an engine bar (`dataOK`), so the suffix never has empty words.
+- **Probe-only deviation.** "s16 nEng" is na before the first engine bar; the writer already recorded this reference follow-up.
+
+**Brief items.** Each of items 1-60 has a disposition in the writer notes above:
+- S16a items: done;
+- 47-50: REMOVED by R-106;
+- 51: routed to the named later steps;
+- 52-60: conflicts resolved as the brief states;
+- 27, 29, 30, 32's milestone line, 33's milestone stage, 35-37 and 42: owned by S16b.
+
+The split is the card's own split point. I found no item that lacks a valid reason.
+
+**Gate re-run** (`step_gate.sh 16 --no-record`, 2026-12-18, this review; the pine is unchanged, so no new record or snapshot):
+- G1 PASS.
+- G2 PASS.
+- G3 PASS: plots 64/64, transient 42/42.
+- G4 PASS on NQ60, ES5 and BTC60, re-run.
+- G5 PASS, re-run: self-test 12/12 and prefix --alerts IDENTICAL on NQ60 and GC60.
+- B PASS:
+  - B2's reference unit tests re-ran.
+  - The B3-B9 probe runs were reused from the writer's cache. Their keys bind the SHA-256 of the pine, both probes, run_pinets.mjs, the data and the arguments, all unchanged.
+  - The reference parity and scan re-ran on them: nq_def, nq_val, es_def, es_val, nq_c13, nq_cur and nq_vol all report "S16 parity PASS".
+  - Class 14: once with the empty list, never with a current list, twice ([1249, 1749]) on the volume drop.
+  - B8: all three R-113 cases pass.
+  - B9: 0 alerts on unconfirmed ticks.
+- Summary line: "S16 gate (dry run, not recorded): PASS".
+
+**Findings.** No defect needing a fix. Nits, recorded rather than changed: a pine change would invalidate the recorded gate and the snapshot for comment-only edits, so both go to S20's comment sweep.
+- The comment above `var Liq dolLv` says "the object-id announcement bookkeeping by object id", with "by object id" twice.
+- `const string G_ALR` sits at the ⑨ inputs (L895) rather than with the other group constants (L732-742).
+
+**Verdict.** S16a passes review with no fixes.
+
+**S16 is not complete.** The milestone (R-67 runs with PC-CZ1 and PC-DS1…PC-DS6, the `DOL side` class, the M20 length condition and the S16 `gate_steps.conf` line with field 5 = 1) is NOT RUN and belongs to S16b. Per the card's rollback rule, S17 must not start until S16b's milestone passes or the architect rules. User compile checkpoint 2 is pending.
