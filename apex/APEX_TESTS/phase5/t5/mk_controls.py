@@ -230,6 +230,7 @@ MANIFEST = {
 # R-106 item 9's planted control (S16b; built only when named, so the S9-S12 control sets are unchanged)
 CZ_MANIFEST = {
     "cz1": {"role": "control", "id": "PC-CZ1", "twin": "unmod", "datasets": BOTH, "must_detect": ["NQ60 s1009", "ES5 s1009"],
+            "clause": "DOL side −1/0/+1 [K2·L4]", "targets_agree": ["Target ▲ price [L1]", "Target ▼ price [L1]"],
             "defect": "R-19's Classic-zone hold length reads bar_index parity (2 engine bars on an even bar_index, 3 on an odd one)"},
 }
 CZ_ANCHOR = "            if m17.czCh >= CZ_BARS\n"

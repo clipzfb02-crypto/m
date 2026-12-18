@@ -1234,7 +1234,7 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
         eps = episodes(bad)
         r = {"class": "tail-only" if kind is None else f"tail-only ({kind})", "n_dis": len(bad), "btc_all": bad[-1] + 1 if bad else 0,
              "tail_agree_pct": tail_pct(set(bad)), "episodes": len(eps), "longest_episode": max((b - a + 1 for a, b in eps), default=0),
-             "agree_pct_run": round(100.0 * (n - len(bad)) / n, 4)}
+             "agree_pct_run": round(100.0 * (n - len(bad)) / n, 4), "last_diff_bar": bad[-1] if bad else None}
         tail_ok = r["tail_agree_pct"] >= 100 * MIN_AGREE
         if kind == "notrun" or (kind == "m20" and not m20["binds"]):
             r["tail_result"] = "PASS" if tail_ok else "FAIL"
@@ -1263,6 +1263,16 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
         sts.append(rep["ring"]["status"])
     rep["status"] = "FAIL" if "FAIL" in sts else (NA if NA in sts else "PASS")   # NOT RUN never fails nor passes a plot
     rep["pass"] = rep["status"] == "PASS"
+    # DEV-56 (VALIDATION_PLAN, M20 class): on a pair where the M20 class does not bind, the pair verdict is
+    # "PASS (M20 NOT RUN)", never reported as PASS; it carries the agreement share and the last differing bar
+    nr = [(k, p) for k, p in plots.items() if p["class"] == "tail-only (m20)" and p["status"] == NOT_RUN]
+    rep["verdict"] = rep["status"]
+    if nr:
+        rep["m20_not_run"] = {"min_tail_agree_pct": min(p["tail_agree_pct"] for _, p in nr),
+                              "last_diff_bar": max((p["last_diff_bar"] for _, p in nr if p["last_diff_bar"] is not None), default=None)}
+        if rep["status"] == "PASS":
+            rep["verdict"] = (f"PASS (M20 NOT RUN: lowest M20 tail agreement {rep['m20_not_run']['min_tail_agree_pct']} %, "
+                              f"last differing later bar {rep['m20_not_run']['last_diff_bar']})")
     return rep
 
 
@@ -1409,7 +1419,7 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
     for v in sorted(k for k, c in variants.items() if c["role"] == "control"):
         c = variants[v]
         tw = c.get("twin", "unmod")
-        det_at, exer, rows = [], 0, {}
+        det_at, exer, rows, clause_miss = [], 0, {}, []
         for ds in c["datasets"]:
             cache = {}
             nd, _ = selection_diff(_load(run_path(v, ds, 0), cache), _load(run_path(tw, ds, 0), cache))
@@ -1420,6 +1430,15 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
                 ndl, _ = selection_diff(_load(run_path(v, ds, s), cacheL), _load(run_path(tw, ds, s), cacheL))
                 exer += ndl
                 det, new = control_detection(rc, rt, tnames)
+                cl = c.get("clause")
+                if cl and det:
+                    # a control with a named clause (PC-CZ1, DEV-56: it "must FAIL on the "DOL side" clause with every
+                    # target agreeing"): detected only by that clause, while its agreeing targets add no unattributed bar
+                    by_cl = rc["plots"][cl]["status"] == "FAIL" or bool(new.get(cl))
+                    agree = all(rc["plots"][t]["status"] == "PASS" and not new.get(t) for t in c.get("targets_agree", []))
+                    if not (by_cl and agree):
+                        det = False
+                        clause_miss.append(f"{ds} s{s}: " + ("not by its clause" if not by_cl else "its targets disagree"))
                 if det:
                     det_at.append(f"{ds} s{s}")
                 pd = rc["plots"][tnames[0]]
@@ -1441,16 +1460,19 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
             status = "PASSES (rule too wide)"
         res["controls"][c["id"]] = {"variant": v, "twin": tw, "status": status, "detected_at": det_at,
                                     "selection_diff_bars": exer, "rows": rows, "must_detect": must, "must_detect_missed": miss,
-                                    "not_detected_recorded": [k for k in rows if k not in det_at]}
+                                    "not_detected_recorded": [k for k in rows if k not in det_at],
+                                    "clause": c.get("clause"), "clause_misses": clause_miss}
         log(f"  {c['id']}: {status}; detected at {det_at or 'no (file, skip)'}; selection inputs differ from the twin on {exer} bar(s)"
             + (f"; must be detected at {must} (missed {miss or 'none'}); not detected (recorded, not a miss): "
-               f"{[k for k in rows if k not in det_at] or 'none'}" if must else ""))
+               f"{[k for k in rows if k not in det_at] or 'none'}" if must else "")
+            + (f"; named clause {c['clause']!r} with {c.get('targets_agree', [])} agreeing (pairs detected otherwise: "
+               f"{clause_miss or 'none'})" if c.get("clause") else ""))
         if status != "FAILS (as required)":
             blocked.append(f"control {c['id']} {status}")
     # 3. the unmodified copy (read after the controls)
     log("Unmodified copy (read after the control stage)")
     ok = True
-    m20_bind = []
+    m20_bind, m20_nr_pairs = [], []
     for ds in variants["unmod"]["datasets"]:
         for s in skips:
             r = pair("unmod", ds, s)
@@ -1479,7 +1501,11 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
                 log(f"  {ds:5s} skip {s:<5d} M20 length condition (R-106 item 8): {'BINDS' if m['binds'] else 'NOT RUN'}"
                     f" (H {m.get('H')}, W_g {m.get('WG')}, N_cov·S + H {m.get('need')}; rings at the tail start {m.get('ring_sizes_t0')},"
                     f" full from later bar {m.get('full_from')} for {m.get('full_for')} bars)" + (f": {m['why']}" if m["why"] else ""))
+            log(f"  {ds:5s} skip {s:<5d} pair verdict: {r['verdict']}")
+            if r["pass"] and r["verdict"] != "PASS":
+                m20_nr_pairs.append(f"{ds} s{s}")
             ok = ok and r["pass"]
+    res["m20_not_run_pairs"] = m20_nr_pairs
     if m20_bind and not any(m20_bind):
         # R-106 item 8 / DEV-56: the M20 clause passes only if at least one pair binds; NOT RUN everywhere is no pass
         ok = False
@@ -1493,7 +1519,9 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
     res["status"] = status
     for b in blocked:
         log(f"  BLOCKED: {b}")
-    log(f"T5 MILESTONE (R-67/R-68/R-31): {status}")
+    log(f"T5 MILESTONE (R-67/R-68/R-31): {status}" + (f" (unmodified pairs with the M20 class NOT RUN, DEV-56, never "
+        f"reported as PASS: {len(m20_nr_pairs)} ({', '.join(m20_nr_pairs)}); the M20 clause binds on {sum(m20_bind)} pair(s))"
+        if status == "PASS" and m20_nr_pairs else ""))
     return status, res
 
 
@@ -1708,7 +1736,7 @@ def main(argv):
             print(f"hooks ({r['layout']} layout): record unit mismatches {r['record_unit_mismatch']}, records without their pass "
                   f"flag {r['records_without_pass_flag']}, unknown rule codes {r['records_unknown_rule']}, keeper price "
                   f"mismatches {r['U_keeper_price_mismatch']}, max nsN {r['max_nsN']}, max rN {r['max_rN']}")
-            print(f"PAIR (skip {r['skip']}): {r['status']}")
+            print(f"PAIR (skip {r['skip']}): {r['verdict']}")
             out, code = r, {"PASS": 0, "FAIL": 1}.get(r["status"], 3)
         elif mode == "dscontrols":
             for k in ("manifest", "runs", "data", "plan", "ring"):

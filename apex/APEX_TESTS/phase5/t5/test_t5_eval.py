@@ -1864,6 +1864,17 @@ class TestM20Length(unittest.TestCase):
         self.assertIsNone(r["m20_length"]["full_from"])
         self.assertEqual((d["status"], d["pass"], d["tail_result"]), (E.NOT_RUN, False, "FAIL"))
         self.assertTrue(r["pass"])                                 # NOT RUN neither fails nor passes the pair
+        # DEV-56: the pair verdict is "PASS (M20 NOT RUN)", never PASS, with the agreement share and the last differing bar
+        self.assertEqual(d["last_diff_bar"], 1020)
+        self.assertEqual(r["m20_not_run"], {"min_tail_agree_pct": d["tail_agree_pct"], "last_diff_bar": 1020})
+        self.assertTrue(r["verdict"].startswith("PASS (M20 NOT RUN: lowest M20 tail agreement 97.9 %"), r["verdict"])
+        self.assertIn("last differing later bar 1020", r["verdict"])
+
+    def test_binding_pair_verdict_is_plain_pass(self):
+        r = self.pair(0).ev(tail_only=[M20_PLOT + "@m20"])
+        self.assertTrue(r["m20_length"]["binds"])
+        self.assertEqual(r["verdict"], "PASS")
+        self.assertNotIn("m20_not_run", r)
 
     def test_a_gap_in_fullness_restarts_the_count(self):
         p = self.pair(100)
@@ -1931,6 +1942,40 @@ class TestMilestoneS16(TestControlStage):
         self.assertEqual(res["controls"]["PC-Z"]["status"], "PASSES (rule too wide)")
         self.assertEqual(res["controls"]["PC-Z"]["must_detect_missed"], ["X s9999"])
         self.assertEqual(st, "BLOCKED")
+
+    def test_named_clause_control(self):
+        """PC-CZ1 (DEV-56): detected only by its named clause, with its agreeing targets adding no unattributed bar."""
+        F, L = self.runs()
+        self.save("unmod", F, L)
+        Fc, Lc = self.runs()
+        set_inp(Fc, "T", SKIP + 60, obj(self.chart, src=2, form_bar=SKIP + 1, wT0_bar=SKIP + 1))
+        disagree(Fc, Lc, 60)                                        # "DOL Price" disagrees, unattributed
+        self.save("pcz", Fc, Lc)
+        v = {"unmod": {"role": "unmodified", "datasets": ["X"], "id": "UNMOD"},
+             "pcz": {"role": "control", "twin": "unmod", "datasets": ["X"], "id": "PC-Z", "must_detect": [f"X s{SKIP}"],
+                     "clause": "DOL Price", "targets_agree": ["Swept DOL Price"]}}
+        st, res, logs = self.ms2(v, ())
+        self.assertEqual(res["controls"]["PC-Z"]["status"], "FAILS (as required)", logs)
+        self.assertEqual(res["controls"]["PC-Z"]["clause_misses"], [])
+        self.assertEqual(st, "PASS")
+        v["pcz"]["clause"], v["pcz"]["targets_agree"] = "Swept DOL Price", []   # detected, but not by the named clause
+        st, res, _ = self.ms2(v, ())
+        self.assertEqual(res["controls"]["PC-Z"]["status"], "PASSES (rule too wide)")
+        self.assertEqual(res["controls"]["PC-Z"]["clause_misses"], [f"X s{SKIP}: not by its clause"])
+        self.assertEqual(st, "BLOCKED")
+        v["pcz"]["clause"], v["pcz"]["targets_agree"] = "DOL Price", ["DOL Price"]   # its agreeing target disagrees
+        st, res, _ = self.ms2(v, ())
+        self.assertEqual(res["controls"]["PC-Z"]["clause_misses"], [f"X s{SKIP}: its targets disagree"])
+        self.assertEqual(st, "BLOCKED")
+
+    def test_m20_not_run_pairs_are_labelled_in_the_result(self):
+        un = {"unmod": {"role": "unmodified", "datasets": ["X"], "id": "UNMOD"}}
+        F, L = self.runs(full_from=0)
+        self.save("unmod", F, L)
+        st, res, logs = self.ms2(un, [M20_PLOT + "@m20"])
+        self.assertEqual((st, res["m20_not_run_pairs"]), ("PASS", []))
+        self.assertTrue(any(x.strip().endswith("pair verdict: PASS") for x in logs), logs)
+        self.assertEqual(logs[-1], "T5 MILESTONE (R-67/R-68/R-31): PASS")
 
 
 if __name__ == "__main__":
