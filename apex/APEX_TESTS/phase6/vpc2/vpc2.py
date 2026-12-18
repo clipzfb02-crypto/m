@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vpc2: VP-C2 constructed-input fixtures for SUT-P (Phase 6 gap G9).
 
-    $PY -I apex/APEX_TESTS/phase6/vpc2/vpc2.py --pine PINE --out OUT.json [--jobs 3] [--only primary]
+    $PY -I apex/APEX_TESTS/phase6/vpc2/vpc2.py --pine PINE --out OUT.json [--jobs 3] [--only primary|H60_1h,H5_4h,...]
     $PY -I apex/APEX_TESTS/phase6/vpc2/vpc2.py --pine PINE --out OUT.json --dry-run     # the runner's dry form
     $PY -I apex/APEX_TESTS/phase6/vpc2/vpc2.py --list                                    # print the fixture table
 
@@ -280,7 +280,9 @@ def build_items(configs: Sequence[Config]) -> List[Item]:
         items.append(Item(f"floats_{c.cid}", "EX-21 (extra): B_max·144 ≤ 36,432", f"SUT-P CAL_BMAX·144 ({tag})",
                           "CAL_BMAX * 144", ("CAL_BMAX",), float(MR.B_max(c.H, bpd, wc) * 144), c.cid, kind="int",
                           binding=False))
-    # 7 · ETA50 grid (EX-12; MATH F-35; R-63): the six EX-12 rows bind; the grid-edge straddles and clamps report
+    # 7 · ETA50 grid (EX-12; MATH F-35; R-63). "ETA50 grid" is read as the mapping of d~ onto the grid {5, ..., 120}:
+    # the six EX-12 rows, a straddle of every grid edge (EX-12's rule H′ ≥ (d/0.42156)²) and the clamp all bind;
+    # the na case and the "> 120" code report.
     for d in (0.4, 1.0, 1.8, 3.0, 4.6, 4.7):
         items.append(Item(f"eta50_{d:g}", "ETA50 grid (EX-12)", f"SUT-P f_eta50({d:g})", f"f_eta50({d!r})",
                           ("f_eta50",), float(ref_eta50(d)), P, kind="int"))
@@ -289,12 +291,12 @@ def build_items(configs: Sequence[Config]) -> List[Item]:
         for sgn, tag in ((-1, "lo"), (1, "hi")):
             d = edge * (1 + sgn * 1e-4)
             if 0.25 <= d <= 6.0:
-                items.append(Item(f"eta50_edge{h}_{tag}", "ETA50 grid (extra): edge straddle",
+                items.append(Item(f"eta50_edge{h}_{tag}", "ETA50 grid: edge straddle (EX-12 rule)",
                                   f"SUT-P f_eta50 at the H′ = {h} edge ×(1{sgn:+d}e-4) = {d:.6f}", f"f_eta50({d!r})",
-                                  ("f_eta50",), float(ref_eta50(d)), P, kind="int", binding=False))
+                                  ("f_eta50",), float(ref_eta50(d)), P, kind="int"))
     for d in (0.1, 6.0, 7.5):
-        items.append(Item(f"eta50_clamp_{d:g}", "ETA50 grid (extra): d~ = clamp(d, 0.25, 6)", f"SUT-P f_eta50({d:g})",
-                          f"f_eta50({d!r})", ("f_eta50",), float(ref_eta50(d)), P, kind="int", binding=False))
+        items.append(Item(f"eta50_clamp_{d:g}", "ETA50 grid: d~ = clamp(d, 0.25, 6)", f"SUT-P f_eta50({d:g})",
+                          f"f_eta50({d!r})", ("f_eta50",), float(ref_eta50(d)), P, kind="int"))
     items.append(Item("eta50_gt120_code", "ETA50 grid (extra): the > 120 code", "SUT-P ETA_GT120", "ETA_GT120",
                       ("ETA_GT120",), 999.0, P, kind="int", binding=False))
     items.append(Item("eta50_na", "ETA50 grid (extra): na in, na out", "SUT-P f_eta50(na)", "f_eta50(na)",
@@ -457,14 +459,21 @@ class RunResult:
     script_sha256: str = ""
 
 
-def run_config(cfg: Config, pine: str, probe: str, work: str, node: str, bars: int, timeout: float) -> RunResult:
+def synthetic_file(work: str, tf: str, bars: int) -> str:
+    """Write (once) the synthetic chart file of a TF. run_all creates every file before the parallel runs start."""
     os.makedirs(work, exist_ok=True)
-    data = os.path.join(work, f"syn_{cfg.tf}_{bars}.json")
+    data = os.path.join(work, f"syn_{tf}_{bars}.json")
     if not os.path.isfile(data):
         tmp = data + f".{os.getpid()}.tmp"
         with open(tmp, "w") as fh:
-            json.dump(synthetic_bars(cfg.tf, bars), fh)
+            json.dump(synthetic_bars(tf, bars), fh)
         os.replace(tmp, data)
+    return data
+
+
+def run_config(cfg: Config, pine: str, probe: str, work: str, node: str, bars: int, timeout: float) -> RunResult:
+    os.makedirs(work, exist_ok=True)
+    data = synthetic_file(work, cfg.tf, bars)
     probe_path = os.path.join(work, f"probe_{cfg.cid}.pine")
     with open(probe_path, "w") as fh:
         fh.write(probe)
@@ -550,6 +559,14 @@ def evaluate(items: Sequence[Item], have: Dict[str, bool], runs: Dict[str, RunRe
             st, why, rel = compare(it, got)
             row.update(status=st, reason=why, sutp=got, rel_err=rel)
         rows.append(row)
+    # a run whose H or B_d is not the configured one (an input title that no longer matches, say) tested the wrong
+    # case: every other value of that run is an ERROR of the harness, never a PASS or a FAIL of SUT-P
+    bad_cfg = {r["cfg"]: r for r in rows if r["iid"].startswith("cfg_") and r["status"] not in (PASS, NOT_RUN)}
+    for r in rows:
+        if r["cfg"] in bad_cfg and not r["iid"].startswith("cfg_") and r["status"] in (PASS, FAIL):
+            c = bad_cfg[r["cfg"]]
+            r.update(status=ERROR, reason=f"run {r['cfg']} configuration mismatch ({c['iid']}: {c['reason']}); "
+                                          f"value {r['sutp']!r} not judged")
     return rows
 
 
@@ -602,19 +619,27 @@ def write_md(rep: Dict[str, Any], path: str) -> None:
         fh.write("\n".join(L) + "\n")
 
 
-def run_all(pine: str, out: str, *, jobs: int = 3, only: Optional[str] = None, bars: int = 60, dry: bool = False,
-            node: Optional[str] = None, timeout: float = 600.0, work: Optional[str] = None,
+def select_configs(only: Optional[Sequence[str]]) -> Tuple[List[Config], bool]:
+    """The runs to make: all of them (None), or the named config ids ("primary" = H60_1h). Returns (configs, all)."""
+    every = build_configs(full=True)
+    if not only:
+        return every, True
+    want = set()
+    for o in only:
+        want |= {"H60_1h"} if o == "primary" else {o}
+    unknown = want - {c.cid for c in every}
+    if unknown:
+        raise ValueError(f"unknown run id(s): {', '.join(sorted(unknown))}")
+    return [c for c in every if c.cid in want], False
+
+
+def run_all(pine: str, out: str, *, jobs: int = 3, only: Optional[Sequence[str]] = None, bars: int = 60,
+            dry: bool = False, node: Optional[str] = None, timeout: float = 600.0, work: Optional[str] = None,
             argv: Optional[Sequence[str]] = None) -> Tuple[int, Dict[str, Any]]:
     node = node or shutil.which("node")
-    configs = build_configs(full=(only != "primary"))
+    configs, selected_all = select_configs(only)
     items = build_items(build_configs(full=True))
-    selected_all = only != "primary"
-    if only == "primary":
-        keep = {c.cid for c in configs}
-        items_eval = items
-    else:
-        keep = None
-        items_eval = items
+    keep = None if selected_all else {c.cid for c in configs}
     hdr: Dict[str, Any] = {
         "tool": "phase6/vpc2/vpc2.py", "version": VERSION, "utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "command": shlex.join([sys.executable, "-I", os.path.relpath(os.path.abspath(__file__), ROOT)] + list(argv or [])),
@@ -647,6 +672,8 @@ def run_all(pine: str, out: str, *, jobs: int = 3, only: Optional[str] = None, b
     if inside_data_lab(work):
         raise SystemExit("refused: a work dir inside apex/validation/data/ (VP §2.2)")
     probes = {c.cid: probe_text(items, have, c)[0] for c in configs}
+    for tf in sorted({c.tf for c in configs}):            # before the pool: no two threads write one file
+        synthetic_file(work, tf, bars)
     runs: Dict[str, RunResult] = {}
     with cf.ThreadPoolExecutor(max_workers=max(1, jobs)) as ex:
         futs = {ex.submit(run_config, c, os.path.abspath(pine), probes[c.cid], work, node, bars, timeout): c.cid
@@ -654,11 +681,11 @@ def run_all(pine: str, out: str, *, jobs: int = 3, only: Optional[str] = None, b
         for f in cf.as_completed(futs):
             r = f.result()
             runs[r.cid] = r
-    rows = evaluate(items_eval, have, runs)
+    rows = evaluate(items, have, runs)
     if keep is not None:
         for r in rows:
             if r["cfg"] not in keep:
-                r.update(status=NOT_RUN, reason=f"run {r['cfg']} not selected (--only primary)")
+                r.update(status=NOT_RUN, reason=f"run {r['cfg']} not selected (--only)")
     st, why = verdict(rows, selected_all)
     b = [r for r in rows if r["binding"]]
     e = [r for r in rows if not r["binding"]]
@@ -679,7 +706,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--pine", default=None, help=f"SUT-P .pine (default: the S12 snapshot {os.path.relpath(DEFAULT_PINE, ROOT)})")
     ap.add_argument("--out", default=os.path.join(P6, "out", "vpc2", "vpc2.json"), help="report JSON (an .md copy is written next to it)")
     ap.add_argument("--jobs", type=int, default=3, help="parallel PineTS runs (default 3)")
-    ap.add_argument("--only", choices=["primary"], default=None, help="primary = the H 60 / 1h run only (smoke; VP-C2 reads NOT RUN)")
+    ap.add_argument("--only", default=None,
+                    help="comma list of run ids (see --list; primary = H60_1h): a smoke, VP-C2 then reads NOT RUN at best")
     ap.add_argument("--bars", type=int, default=60, help="synthetic chart bars per run (default 60)")
     ap.add_argument("--timeout", type=float, default=600.0, help="seconds per PineTS run")
     ap.add_argument("--work", default=None, help="work dir for synthetic data, probes and run JSONs (default OUT_work/)")
@@ -693,7 +721,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"{o['iid']:28s} {o['status']}")
         return 0
     pine = a.pine or DEFAULT_PINE
-    rc, rep = run_all(pine, a.out, jobs=a.jobs, only=a.only, bars=a.bars, dry=a.dry_run, timeout=a.timeout,
+    rc, rep = run_all(pine, a.out, jobs=a.jobs, only=(a.only.split(",") if a.only else None), bars=a.bars, dry=a.dry_run, timeout=a.timeout,
                       work=a.work, argv=argv)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)) or ".", exist_ok=True)
     with open(a.out, "w") as fh:
@@ -705,7 +733,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     c = rep["counts"]
     print(f"  binding {c['binding_pass']}/{c['binding']} PASS; extra {c['extra_pass']}/{c['extra']} PASS; report {a.out} and {md}")
     for r in rep["items"]:
-        if r["status"] != PASS and (r["binding"] or r["status"] != NOT_RUN):
+        if r["status"] not in (PASS, NOT_RUN):
             print(f"  {r['status']:8s} {r['iid']}: {r['reason']}")
     return rc
 

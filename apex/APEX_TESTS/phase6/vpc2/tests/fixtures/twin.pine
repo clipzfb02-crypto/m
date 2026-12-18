@@ -1,0 +1,72 @@
+//@version=6
+// VP-C2 known-answer twin (phase6/vpc2/tests): a small script that defines every identifier vpc2.py binds, written
+// from the specification (MATH F-28, F-29, F-35, F-47, F-48, §A8; ARCH §10.4, §17.3; R-37, R-40, R-63), not copied
+// from APEX_ULTIMATE.pine. test_vpc2.py runs the fixtures on it (expected PASS) and on planted-defect copies (expected
+// FAIL at the named items). Synthetic test input only: never shipped.
+indicator("VP-C2 twin", overlay = false)
+
+string styleIn  = input.string("Day Trading", "Trading Style", options = ["Day Trading", "Scalping", "Swing", "Custom"])
+string hIn      = input.string("Auto", "Horizon", options = ["Auto", "20", "40", "60", "80", "100", "120", "5 (Custom style)", "10 (Custom style)"])
+string wCalMode = input.string("Auto", "Calibration Window", options = ["Auto", "Custom"])
+int    wCalIn   = input.int(10000, "Window Bars", minval = 5000, maxval = 20000, step = 1000)
+
+const float SIGMA1    = 0.625
+const float PR_B0     = 1.548
+const float PR_B1     = -1.053
+const float PR_B2     = -0.174
+const float PR_BL     = -0.573
+const int   CELL_NONE = 0
+const int   CELL_RES  = 1
+const int   ETA_GT120 = 999
+const float CAL_CSR   = 10.0
+const float CAL_CSA   = 0.05
+
+int chSec = timeframe.in_seconds()
+bool hCust = str.startswith(hIn, "5 ") or str.startswith(hIn, "10 ")
+int  H     = hIn == "Auto" ? 60 : hCust ? (styleIn == "Custom" ? (str.startswith(hIn, "5 ") ? 5 : 10) : 20) : int(str.tonumber(hIn))
+int   H_SP    = math.max(1, math.round(H / 12.0))
+int   H_WCAL  = math.max(10000, 1300 * H_SP)
+float H_DAPP  = 0.33 * math.pow(H, 0.57)
+int   CAL_W    = wCalMode == "Custom" ? wCalIn : H_WCAL
+int   CAL_BD   = math.round(86400.0 / chSec)
+float CAL_WBLK = math.max(math.max(2.0 * H, math.min(math.max(4.0 * H, CAL_BD), CAL_W / 25.0)), math.ceil(CAL_W / 250.0))
+int   CAL_BMAX = math.ceil(CAL_W / CAL_WBLK) + 3
+int   CAL_QMAX = 14 * (math.ceil(H / float(H_SP)) + 1)
+
+f_erfc(float x) =>
+    float z = math.abs(x)
+    float t = 1.0 / (1.0 + 0.5 * z)
+    float r = t * math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))))
+    x >= 0 ? r : 2.0 - r
+
+f_phi(float x) =>
+    0.5 * f_erfc(-x / math.sqrt(2.0))
+
+f_dt(float d) =>
+    math.min(math.max(d, 0.25), 6.0)
+
+f_p0(float d, int h) =>
+    d <= 0 ? 1.0 : 2.0 * f_phi(-d / (SIGMA1 * math.sqrt(h)))
+
+f_etaLin(float d, float lv) =>
+    float x = math.log(f_dt(d))
+    PR_B0 + PR_B1 * x + PR_B2 * x * x + PR_BL * lv
+
+f_pPrior(float d, float lv, int cell, int row) =>
+    float p = na
+    if not na(d)
+        p := cell == CELL_RES ? 1.0 / (1.0 + math.exp(-f_etaLin(d, lv))) : f_p0(f_dt(d), H)
+    p
+
+f_calU(float v) =>
+    float x = math.max(v, 0.0)
+    na(v) ? na : math.sqrt((x + CAL_CSR) * math.log((x + CAL_CSR) / (CAL_CSR * CAL_CSA * CAL_CSA)))
+
+f_eta50(float d) =>
+    int e = na
+    if not na(d)
+        float x = f_dt(d)
+        e := f_p0(x, 5) >= 0.5 ? 5 : f_p0(x, 10) >= 0.5 ? 10 : f_p0(x, 20) >= 0.5 ? 20 : f_p0(x, 40) >= 0.5 ? 40 : f_p0(x, 60) >= 0.5 ? 60 : f_p0(x, 80) >= 0.5 ? 80 : f_p0(x, 100) >= 0.5 ? 100 : f_p0(x, 120) >= 0.5 ? 120 : ETA_GT120
+    e
+
+plot(close, "close")
