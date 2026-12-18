@@ -140,9 +140,12 @@ How verdicts roll up:
 |---|---|---|---|
 | `20261218T091231Z-3f8d214db6c1-dry` | `--dry-run` on S11 with the final code, all 186 tasks, plug-ins check_apex and parity included, load 6-8 on 4 cores | 1045 s (17.4 min) | 4 |
 | `20261218T083516Z-3f8d214db6c1-dry` | the same, before the short-task worker rule | 979 s (16.3 min) | 4 |
+| verifier, scratchpad `p6w/…102626Z…-dry` | `--dry-run` on S11 after the verifier fixes (189 tasks), load 7-8 from other agents | 1860 s (31 min) | 4 |
+| verifier, scratchpad `p6v/…100605Z…-dry` | `--dry-run` on S11 before the fixes, load 5-7 | 1214 s (20.2 min) | 4 |
 | `20261218T090319Z-3f8d214db6c1-full` | real-data smoke, `--only VP-0a,VP-0b,VP-0c,VP-C1,VP-R5,VP-H1,VP-H4,VP-H5` | 113 s | 1 |
 
-Both dry runs gave all 63 families a status (27 DRY RUN, 9 DRY RUN (NOT BUILT), 23 OUT OF SCOPE (DEV-56), 2 USER and 2
+The wall time follows the machine load: the verifier's added rows take < 1 s, and the 31-min run shared 4 cores with
+other agents' jobs (load 7-8). All four dry runs gave all 63 families a status (27 DRY RUN, 9 DRY RUN (NOT BUILT), 23 OUT OF SCOPE (DEV-56), 2 USER and 2
 NOT RUN by design), every in-scope AC read "NOT PASSED (DRY RUN)", every test row carries the DRY RUN label, and no
 command read a file under `apex/validation/data/`. The critical path is the SUT-P default stress plumbing (about
 12-13 min) followed by parity (about 4 min); with the short-task worker, 125 of 186 tasks were done after 2 min.
