@@ -855,6 +855,17 @@ Additivity proofs (no VP statistic computed):
   touched here: `test_engine_plain` 2 (the plot list now starts with the R-106 DOL side plot; `--digest-only` rc 1
   from the `xScen_tag` invariant), `test_r67_export` 2 and `test_r94_export` 1 (the record grew after rows 134-137:
   `k4HalfUp`, `k4HalfDn`, `class8`, `class9`).
+- Independent verification (2026-12-18, SUTR-X verifier): `tests/test_vpdx_export.py` now 7 tests, OK; the new
+  `TestRingPushLogWrap` runs H = 5 (Custom style, W_g = 165) so every tercile ring wraps, and the push log replayed
+  into FIFO deques equals the engine's own k = H rings value for value (and nH0..nH2 on every engine bar); the
+  H = 20 cases never fill a ring (W_g = 660). Digest identity re-proved against a worktree of the commit before
+  SUTR-X on 4 synthetic cases (whole digest and all 168 per-field digests; BTC 1h H20, NQ 5m, NQ 1h with a shipped
+  30m R7 series so `r7_coverage` calls `ctx.lower`, NQ 1h prior none) and on the real NQ_1h `--last 3000
+  --digest-only` run (`32a11f0c…ee96ef` before, `--vpdx on`, `--vpdx off`; row counts only). Full SUT-R suite at
+  HEAD: 17 of 25 files rc 0; the 8 failing files (`test_calibration` 1, `test_engine_plain` 2,
+  `test_engine_scaffold` 1, `test_r67_export` 2, `test_r94_export` 1, `test_signal` 1 + 10 errors, `test_sutr_debug`
+  3 + 3, `test_sutr_visual` 15 + 22) fail with the identical FAIL/ERROR lists on that pre-SUTR-X worktree, so none
+  comes from this export (they follow the R-106 G4/G5 output-set changes).
 
 Observation for the owners of M12 (not changed here): `sutr_sessions` (ref_s6) builds a session from engine bars
 only, so a window that opens before the run's first engine bar is a partial instance. Seen on the synthetic walk:

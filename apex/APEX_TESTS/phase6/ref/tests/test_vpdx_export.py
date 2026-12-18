@@ -162,5 +162,38 @@ class TestVpdxExport(unittest.TestCase):
             self.assertEqual(len(r.vx_table("probes")["bar0"]), len(back["tables"]["probes"]["rows"]))
 
 
+
+class TestRingPushLogWrap(unittest.TestCase):
+    """Verifier addition: the M20 push log through the FIFO wrap. At H = 20 (W_g = 660) a 1,200-bar walk never fills
+    a ring, so the head arithmetic of VpdxCollector (n == cap) is not reached by the cases above. H = 5 (Custom style,
+    W_g = 165) wraps every tercile ring; replaying the log into deques of capacity W_g must give the engine's own
+    k = H rings, oldest first, value for value, and the per-bar sizes must equal nH0..nH2."""
+
+    def test_replay_equals_engine_rings_after_wrap(self):
+        from collections import deque
+        c = walk(1400, seed=3)
+        ctx = E.build_context(c, dict(SC), True, {"horizon": "5", "style": "Custom"}, E.Registry(None, None))
+        eng = VX.VpdxEngine(ctx)
+        out = eng.run()
+        vx = out["vpdx"]
+        H, W = vx["meta"]["H"], vx["meta"]["m20"]["W_g"]
+        self.assertEqual((H, W), (5, 165))
+        rings = {g: deque(maxlen=W) for g in range(3)}
+        pushed = {g: 0 for g in range(3)}
+        nH = [out["records"][f"nH{g}"] for g in range(3)]
+        eng_bar = out["records"]["engine"]
+        for i, (g, z) in enumerate(zip(vx["bars"]["m20PushG"], vx["bars"]["m20PushZ"])):
+            if g is not None:
+                gs, zs = (g, z) if isinstance(g, (list, tuple)) else ((g,), (z,))
+                for a, b in zip(gs, zs):
+                    rings[a].append(b)
+                    pushed[a] += 1
+            if eng_bar[i]:
+                for gg in range(3):
+                    self.assertEqual(len(rings[gg]), int(nH[gg][i]), (i, gg))
+        for g in range(3):
+            self.assertGreater(pushed[g], W, g)                              # the ring wrapped
+            self.assertEqual(list(rings[g]), list(eng.es.m20.rings[(H, g)].ordered()), g)
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,7 @@ Files:
 | `vpd.py` | loading, the families, the report, the CLI and a synthetic dump generator with known answers |
 | `vpdstats.py` | Hazen quantiles, anchors, the strict O1 label, HAC and week-block bootstrap intervals, rates with n and a CI, calibration metrics, Kupiec and Christoffersen tests, Benjamini-Hochberg (BH). It builds on `apex/validation/python/apexstats.py`. |
 | `tests/test_vpd.py` | 46 unittest cases, synthetic only, each with a known answer |
-| `tests/test_vpd_vpdx.py` | 20 unittest cases for the families that read the SUT-R vpd export (VP-D2, D3, D6, D7, D12, §3.7 O5 and CRPS): known answers on synthetic exports, plus a SUT-R run of the synthetic walk with the export on |
+| `tests/test_vpd_vpdx.py` | 23 unittest cases for the families that read the SUT-R vpd export (VP-D2, D3, D6, D7, D12, §3.7 O5 and CRPS): known answers on synthetic exports, plus a SUT-R run of the synthetic walk with the export on |
 
 ## Usage
 
@@ -23,7 +23,7 @@ $PY -I apex/APEX_TESTS/phase6/vpd/vpd.py --dumps STREAM_DIR --out OUT.json
 APEX_VPD_DUMPS=R1.json.gz:R2.json.gz $PY -I apex/APEX_TESTS/phase6/vpd/vpd.py --out OUT.json
 $PY -I apex/APEX_TESTS/phase6/vpd/vpd.py --dry-run --out OUT.json
 $PY -I apex/APEX_TESTS/phase6/vpd/tests/test_vpd.py -v          # about 70 s
-$PY -I apex/APEX_TESTS/phase6/vpd/tests/test_vpd_vpdx.py -v     # about 40 s
+$PY -I apex/APEX_TESTS/phase6/vpd/tests/test_vpd_vpdx.py -v     # about 60 s
 # the inputs, with the vpd export (ref/sutr_vpdx.py; --vpdx is on by default with --dump / --stream-dir)
 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data <DATASET> --dump R1.json.gz
 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data <DATASET> --stream-dir STREAM_DIR
@@ -251,7 +251,7 @@ Readings for the families that read the SUT-R vpd export (2026-12-18):
   - the ablation sign
   - the CLI exit codes, the data-lab refusal and the dry run
   - the ring cross-check on a real SUT-R run of a synthetic walk, which gave 0 size and 0 quantile mismatches
-- `tests/test_vpd_vpdx.py` (20 tests, OK, about 40 s) covers:
+- `tests/test_vpd_vpdx.py` (23 tests, OK, about 60 s) covers:
   - probes: rows and the label check; p_prior calibrated by construction gives CITL ≈ 0 and slope ≈ 1 in VP-D2;
     a shifted p_disp makes VP-D3's Δ positive; §3.7 O5; the RESEARCH-cell flag against ±4.3 pp; D11 rows apart
   - VP-D6: planted episodes give the planted counts and shares, E6's value at 1h and its cross-TF band; zone-kind
@@ -272,6 +272,12 @@ Readings for the families that read the SUT-R vpd export (2026-12-18):
     all REPORTED, S5 PASS; probe rows + pending = issued; 0 label mismatches; the formula check below 1e-12; ring
     replay with 0 size and 0 quantile mismatches; VP-D6 counts and shares equal `sutr_lifecycle.lifecycle_shares`
     on the engine's own event log; VP-D7 k = 2, no r7From (no lower-TF data), 0 EXACT errors
+  - VP-D7 end to end with R7 intrabars (verifier, 2026-12-18): SUT-R on a 1h chart aggregated from a synthetic 30m
+    walk (NQ template, k = 2), its second half shipped as the R7 30m series. Known answers: the records are
+    digest-identical with and without the export; r7From = the open time of chart bar 600 of 1,200 (share before
+    0.5); every session level from r7From on is EXACT and equals the bar/intrabar reference (0 errors, 0 APPROX,
+    0 unverifiable); before r7From only aligned windows are EXACT; one shipped intrabar of a covered straddled
+    window raised by 1,000 gives exactly 1 error and FAIL
 - CLI on SUT-R runs of the synthetic walk (H20 3,000 bars, plus its levelLearner = Off twin, and H60 1,500 bars),
   B = 200:
   - P6-F1 H20: ĉ_interp 0.790, ĉ_anchor 0.780, 0.8c/(c+1) 0.775, PASS at H20. The ring check found 0 mismatches

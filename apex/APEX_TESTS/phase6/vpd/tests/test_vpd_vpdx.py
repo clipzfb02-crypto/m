@@ -415,5 +415,100 @@ class TestSUTRExport(unittest.TestCase):
         self.assertEqual(d7["period_levels"]["errors"], 0)
 
 
+
+@unittest.skipUnless(os.path.isfile(os.path.join(REF6, "sutr_vpdx.py")), "SUT-R vpd export not present")
+class TestSUTRSessionsWithR7(unittest.TestCase):
+    """VP-D7 end to end on SUT-R's own M12 with R7 intrabars shipped (verifier addition): a synthetic 30m walk is
+    aggregated to a 1h chart (NQ template, k = 2) and its second half is shipped as the R7 30m series. Known answers:
+    r7From is the open time of chart bar N/2 (the first bar holding an intrabar); every session level from r7From on is
+    EXACT and equals the bar/intrabar reference; before r7From no straddled window is EXACT (NY AM 09:30 and NY PM end
+    on :30, so half the sessions are straddled); a planted defect in one shipped intrabar of a covered straddled window
+    is caught as exactly one error and VP-D7 FAILs. Synthetic data only."""
+
+    N = 1200                                       # chart bars (1h); 2N 30m bars
+
+    @classmethod
+    def setUpClass(cls):
+        paths = (REF6, os.path.join(REF6, "tests"), REF5)
+        for p in paths:
+            sys.path.insert(0, p)
+        try:
+            import sutr_engine as E
+            import sutr_vpdx as VX
+            import run_plain as RP
+        finally:
+            for p in paths:
+                sys.path.remove(p)
+        h1, m30 = 3_600_000, 1_800_000
+        rng = np.random.default_rng(9)
+        n2 = 2 * cls.N
+        t0 = 1_700_000_000_000 - (1_700_000_000_000 % 86_400_000) + 3 * h1
+        c = 30_000 + np.cumsum(rng.normal(0, 30.0, n2))
+        o = np.r_[30_000.0, c[:-1]]
+        hi = np.maximum(o, c) + rng.uniform(0, 20, n2)
+        lo = np.minimum(o, c) - rng.uniform(0, 20, n2)
+        q = lambda x: float(np.round(x * 100) / 100)          # noqa: E731
+        r30 = [{"openTime": t0 + i * m30, "closeTime": t0 + (i + 1) * m30, "open": q(o[i]), "high": q(hi[i]),
+                "low": q(lo[i]), "close": q(c[i]), "volume": 1.0} for i in range(n2)]
+        c1h = [{"openTime": a["openTime"], "closeTime": b["closeTime"], "open": a["open"],
+                "high": max(a["high"], b["high"]), "low": min(a["low"], b["low"]), "close": b["close"], "volume": 2.0}
+               for a, b in zip(r30[0::2], r30[1::2])]
+        cls.c1h = c1h
+        with tempfile.TemporaryDirectory() as td:
+            lj = os.path.join(td, "lower30.json")
+            with open(lj, "w") as fh:
+                json.dump(r30[cls.N:], fh)                    # intrabars from chart bar N/2 on
+            sc = {"symbol": "NQ", "tf": "60", "lower": [{"tf": "30", "json": lj}]}
+            out = VX.run_with_export(c1h, sc, True)
+            plain = E.run(c1h, sc, True)
+            cls.digest_equal = RP.digest(out) == RP.digest(plain)
+            cls.d = RP.write_dump(out, c1h, 0, None)
+        cls.r = run(cls.d)
+        cls.res = V.family_vp_d7([cls.r])
+
+    def test_additive_with_r7(self):
+        self.assertTrue(self.digest_equal)                    # the export changes no record with R7 data shipped
+
+    def test_coverage_known_answers(self):
+        row = self.res["datasets"][0]
+        self.assertEqual(self.res["status"], V.REPORTED, self.res["status"])
+        self.assertEqual((row["k"], row["ltfMin"], row["intrabars_shipped"]), (2, 30, True))
+        self.assertEqual(row["r7From"], self.c1h[self.N // 2]["openTime"])
+        self.assertAlmostEqual(row["share_bars_before_r7From"], 0.5)
+        s = row["sessions"]
+        self.assertGreater(s["in_coverage"], 40)
+        self.assertGreater(s["before_coverage"], 40)
+        self.assertEqual(s["verified_in_coverage"], s["in_coverage"])
+        self.assertEqual((s["errors_in_coverage"], s["approx_in_coverage"], s["unverifiable_in_coverage"]), (0, 0, 0))
+        self.assertEqual((s["exact_nonaligned_before_r7From"], s["exact_errors_anywhere"]), (0, 0))
+        self.assertGreater(s["nonaligned"], 0)
+        # before r7From every straddled window is APPROX and every aligned one EXACT (open interpretation 24)
+        self.assertEqual(s["exact_before_r7From"], s["exact_aligned_before_r7From"])
+        self.assertEqual(s["approx"], s["before_coverage"] - s["exact_before_r7From"])
+        self.assertEqual(row["period_levels"]["errors"], 0)
+
+    def test_planted_intrabar_defect(self):
+        d = json.loads(json.dumps(self.d))
+        r = run(d)
+        t = r.vx_table("sessions")
+        sm = r.vx_meta()["sessions"]
+        tf_ms = 3_600_000
+        pick = None
+        for i in range(t["src"].size):
+            S = int(t["startT"][i])
+            if int(t["src"][i]) in V.SESSION_SRCS and S >= sm["r7From"] and S % tf_ms:   # straddled, covered
+                pick = S
+                break
+        self.assertIsNotNone(pick)
+        F = d["vpdx"]["tables"]["ltf"]["fields"]
+        rows = d["vpdx"]["tables"]["ltf"]["rows"]
+        j = [k for k, x in enumerate(rows) if x[F.index("time")] == pick]
+        self.assertEqual(len(j), 1)
+        rows[j[0]][F.index("high")] += 1000.0          # the reference now differs from the engine's level
+        res = V.family_vp_d7([run(d)])
+        s = res["datasets"][0]["sessions"]
+        self.assertTrue(res["status"].startswith(V.FAIL), res["status"])
+        self.assertEqual((s["errors_in_coverage"], s["exact_errors_anywhere"]), (1, 1))
+
 if __name__ == "__main__":
     unittest.main()
