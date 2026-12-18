@@ -69,7 +69,7 @@ Status column re-checked 2026-12-17 (Phase 3b completeness pass) against the fil
 | 6-7 | Mathematical reference; feature-to-data matrix | done: `APEX_MATHEMATICS.md`, `APEX_DATA_LIMITATIONS.md`, `APEX_FEATURE_REGISTRY.md` |
 | 8-9 | Architecture; module interfaces and state models | done in Phase 4: `APEX_ARCHITECTURE.md` (rulings to R-106) |
 | 10-11 | Isolated prototypes, tested independently | done: E14 prototypes (`apex/research/experiments/E14_pine_prototypes.md`) |
-| 12-13 | Integration plan; production engine | Phase 5 running, single writer, module by module: S1-S11 logged in `APEX_TESTS/phase5/STEP_LOG.md`, S12 in progress; S13-S15 removed by R-106 |
+| 12-13 | Integration plan; production engine | Phase 5 running, single writer, module by module: S1-S11 logged in `APEX_TESTS/phase5/STEP_LOG.md`, S12 in progress; S13-S15 removed by R-106. 2026-12-18: the user's DOL accuracy complaint (NQ 5m, S11 file) is ruled in ARCH §20.2 R-142…R-149 (shown-target hold, one-tick zone reach, no HTF weight, DS "rank, not odds"), routed to S17-S20, with VALIDATION_PLAN DEV-73 |
 | 14-17 | Pine audits, red team, out-of-sample tests, fixes | Phase 6, loop until dry: not started (VP frozen by hash; VP-0b data-touch audit done) |
 | 18 | Final source and documentation | Phase 7: not started |
 

@@ -408,6 +408,7 @@ T_σ is the single "best target" every consumer reads: the leading destination, 
 `leadSide` = +1 if T₊ exists and (T₋ is none or `pPrior(T₊) > pPrior(T₋) + 1e-6`); −1 symmetrically; 0 otherwise ("no leading side", N10). With one curve for both sides (side term e = 0, row 149) this is the side whose best target is nearer in ATR.
 - Wording: "the nearer liquidity is above/below". Never "bullish", never a forecast: toward-nearest *travel* is 49.4-53.0% (E3 H1b), and the nearer level wins the first-touch race only as often as geometry says (66-70%, within 2 pp; E8 P1c, E3 H1a).
 - The Classic zone uses its own **2-bar side challenger** whatever the mode (ARCH §13.2): another leading side takes over after 2 consecutive engine bars, at once when nothing is shown or the shown side has no T; with no leading side it keeps the shown side while its T exists, else it is hidden (ARCH §20.2 R-19).
+- *Superseded 2026-12-18 by ARCH §20.2 R-142 (built at S17):* the shown DOL (Clean and Classic) is held until it is reached (first one-tick trade-through of its near price, zones included, R-144), removed, or out of 0-6.6 ATR, or until the best other target's prior leads it by ≥ 0.20 for ⌈H/5⌉ engine bars (⌈H/10⌉ in FAST). A new hold starts on T of `leadSide`. HTF bias, DS and K4 never enter (R-143, R-145, R-146).
 
 ### 8.5 Approaching (derived state 5) and the threshold distance
 

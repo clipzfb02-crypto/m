@@ -752,6 +752,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Read:**
   - ARCH §13.1 (with the R-106 note), §13.3-§13.6, §9.1, §9.2, §15 rule 8;
   - ARCH §20.2 R-19, R-36, R-41, R-49, R-54, R-69, R-73, R-74, R-90, R-91, R-94, R-106 (items 4, 5, 6, 10 and 12);
+  - ARCH §20.2 R-142…R-149 (2026-12-18; the DOL accuracy block below);
   - DOL §6.4 (the 7a tooltip);
   - the BUILD_PLAN §2 dead-code register.
 - **Inputs:**
@@ -764,14 +765,14 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - *R-117 (ARCH §20.2, 2026-12-17), carried on the built Horizon input:* its tooltip gains "H counts chart bars, not clock time: on a chart with missing bars (for example a thin 1m chart) H bars span more time [L1]".
   - Re-specified built defaults: `showIFVG` true → **false**, and it becomes ②'s single toggle "Imbalance boxes (FVG / OB / iFVG)" (ARCH §17.5 lists one toggle). Its title becomes exactly that text, in group ②; its tooltip keeps the built iFVG text (L781), which describes the only boxes drawn at S17. S17 draws the iFVG boxes under it, and S18 adds the FVG and OB boxes under the same toggle (corrected 2026-12-17, round 2); `showTable` true → **false**. `showPool` (the liquidity map) and `showGhost` stay false.
 - **The DOL target** (R-106 item 5, exactly):
-  - the shown target `dolLv` = T of `m17.czSide` (R-19);
+  - the shown target `dolLv` = the R-142 hold's target (ARCH §20.2 R-142, 2026-12-18; it supersedes R-19's "T of `m17.czSide`"; see the DOL accuracy block below);
   - **APEX look, point level:** 1 dashed line, width 2, from its anchor (`f_x`) to x0 + 20, in the side colour;
   - **APEX look, zone:** 1 box over [bottom, top] with a dashed border and fill at 92% transparency;
   - **one persistent label** at x0 + 20 (setters; built from the last confirmed engine bar, ARCH §4.3):
     - line 1: "DOL ▲ <name>" or "DOL ▼ <name>";
     - line 2: "<d> ATR [L2] · DS <n> (rank) [K2·L4]", or "DS — (rank warms up)";
     - line 3, only while `k4On` for O1 at H: "PoT(<H>) <p> ±<h> [K4·L4]" via `f_fmtProb`, with <p> the shown side's Reach value (`reachUp` or `reachDn`, S12 interfaces) and <h> its `k4HalfUp` / `k4HalfDn`. While that value is na (clause (g) fails for its bucket, DOL §10.4) there is no line 3;
-    - "Reached ✓ [L1]" for 3 engine bars after the shown target is reached by R-106 item 6's class-9 rule (R-90's "✓" rule: a point level's first one-tick trade-through, or a zone filled to its midpoint; a Z4 crop is not reached);
+    - ~~"Reached ✓ [L1]" for 3 engine bars after the shown target is reached by R-106 item 6's class-9 rule (R-90's "✓" rule: a point level's first one-tick trade-through, or a zone filled to its midpoint; a Z4 crop is not reached);~~ replaced by R-147's outcome line ("previous: <name> reached ✓ [L1]", …) for 3 engine bars after any change, with R-144's reach rule (first one-tick trade-through of the near price, zones included) (2026-12-18);
     - "live · provisional" only with the opt-in tag;
     - a data-quality line only when the worst subsystem of R-106 item 12 is not OK, in the chip's words ("○ warming 412/513 [L1]", "◐ event risk unknown [L1]");
     - "⚠ chart TF above the execution TF (auto-fit off) [L1]" while `tfWarn` holds (L3014). It is a settings warning: not in `dqCode`, class 14 or the alert suffix. This settles the S4 residual "`tfWarn` stays the v2 warning row [S16 visual layer]" (STEP_LOG), since the bias table that carries that row is OFF by default;
@@ -785,7 +786,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - the other side's best target and its distance;
     - the cause of the last change (`tgtChgWhy`);
     - R-94's sentence, verbatim: "Draw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1].";
-    - for a zone only: "A zone counts as reached when price fills it to its midpoint; a partial fill moves its near boundary [L1]" ("boundary": L-WORDS blocks the bare word "edge");
+    - for a zone only: "A zone counts as reached when price trades into it by one tick [L1]" (ARCH §20.2 R-144, 2026-12-18, replacing the midpoint sentence);
     - while the opt-in provisional tag shows, DOL §6.4's 7a sentence in words: "provisional: in testing, a live breach closed back inside about half the time, more often when the breach was under 0.1 ATR (E6 B.4) [L4]" (settles the S8 residual on the missing 7a text);
     - on a continuous futures chart (`not na(syminfo.current_contract)`), ARCH §20.2 R-115's line: "Continuous futures: use the chart's back-adjustment setting. Without it each contract roll shows as an untraded price jump, and levels formed before a roll are prices of the old contract [L1]";
     - "Not a trade signal.";
@@ -830,7 +831,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - `f_invalidation`, `showInv` and the "⊗ INVALIDATION" line;
   - the plots "DOL Price", "DOL Dist ATR [L2]" and "Swept DOL Price";
   - `n7Wait`, `tickVal`, `dqTV` and the N0-N19 constants;
-  - the `modeIn` tooltip, which becomes "FAST: a new best target replaces the old one after 1 bar; BALANCED: after 2 bars, so the target changes less often. Neither is more accurate [L4]";
+  - the `modeIn` tooltip, which becomes R-147's text: "FAST: a shown target gives way after <⌈H/10⌉> bars to a clearly easier target; BALANCED: after <⌈H/5⌉> bars. Neither is more accurate [L4]" (ARCH §20.2 R-147, 2026-12-18, replacing "FAST: a new best target replaces the old one after 1 bar; …");
   - the `stdChart` comment's marker wording;
   - the path-end tooltip clause "· colour = live qualified state, not a predicted direction" (L6020);
   - the `hysIn` tooltip's last sentence (L835) "The state only blocks markers while EXPANDED; it is descriptive, not a forecast.", which becomes "The state is descriptive context, not a forecast; it does not change the DOL target.";
@@ -847,12 +848,12 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - G1-G6;
   - **behavioural:**
     - **the default chart is the DOL only.** With default inputs on NQ 1h, ES 5m (8,000 bars), BTC 1h (8,000 bars) and GC 1h, the objects alive at the end are exactly 1 line or 1 box for the shown target plus 1 label, or only the grey no-target label. There is no table and no polyline (`--drawings`);
-    - the shown side equals `DOL side` on every bar, and a Python replay of R-19 from the probe's `leadSide` and target presence reproduces it (the replay reads `leadSide` and never recomputes it from distances; R-106 item 9);
+    - the shown side equals `DOL side` on every bar, and a Python replay of R-142's hold from the probe fields reproduces the shown (side, key) (the replay reads `leadSide`, the priors and the rival and never recomputes distances; R-106 item 9 as amended by R-142, 2026-12-18);
     - the label's lines (side, name, d to 1 decimal, DS n, line 3 only while the shown side's Reach plot is not na, and the last line "not a trade signal" (R-108)) equal a Python rebuild from the exported plots on every bar of a 3,000-bar window (harness label dump);
     - switching each ② toggle that has a renderer at S17 (other-side target, forward path, cone, bias table, liquidity map, ghosts, and the imbalance toggle with iFVG boxes only) on adds only its own objects, within the ARCH §16.3 caps (R-106: ≈ 76 / 41 / 54 / 2). Path and cone objects exist only with their toggles on, and are always grey; the end label exists while either is on, with the path line exactly while the path is on and the cone line exactly while the cone is on. The session-level, HTF-level and structure-label toggles, and the imbalance toggle with its FVG and OB boxes, get the same test at S18, when Detailed's renderers land;
     - a string scan finds R-94's sentence in every target tooltip, the zone sentence exactly on zone targets, the 7a sentence exactly while the provisional tag shows, §9.2's sentence in the end label's tooltip exactly while the cone is drawn, the cap note exactly while the cone is drawn with `coneCap` ≠ `CAP_NONE` (a fixture on a capped timeframe and horizon), and no "colour = live qualified state" anywhere;
     - *R-107, R-109, R-110, R-115, R-117 (ARCH §20.2, 2026-12-17):* a string scan finds R-107's H1b sentence and R-109's Draw Score sentence verbatim in every target tooltip (the Draw Score sentence only once DS is warm), and no other wording of H1b anywhere. R-110's sentence is in the end label's tooltip exactly while the cone is drawn. R-115's line appears exactly where `syminfo.current_contract` is not na; if PineTS gives na for every symbol, a static grep of the literal and its condition is reported as such. A static grep finds R-117's sentence in the Horizon tooltip, and the `stdChart` guard on the DOL objects and R-111's notice;
-    - on the alert records of the same runs, every class 9 bar is a bar where the label gains "Reached ✓", and the reverse, except the bars where the probe's held mask holds class 9 back (DEV-58);
+    - on the alert records of the same runs, every class 9 bar is a bar where the label gains the outcome line "previous: … reached ✓ [L1]" (R-147), and the reverse, except the bars where the probe's held mask holds class 9 back (DEV-58);
     - a fixture with the chart TF above the execution TF and auto-fit off shows the `tfWarn` line, and a fixture with Horizon "5 (Custom style)" under another Trading Style shows the `hFell` line; the default fixtures show neither;
     - a runtime scan of every label, tooltip and table text shows "%" only with K4 or R, and no "BUY", "SELL", "stop", "R:R", "edge", "win rate", "accuracy", "marker", "qualified" or "scenario colour";
     - a static grep of every string literal in the `.pine` (input titles and tooltips included, which no runtime scan sees) finds no "marker", "qualified" or "ledger" in any case, and no "BUY", "SELL" or "R:R";
@@ -863,7 +864,30 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - on a skip-1,000 run, the tooltip carries "formed" and "age" on every bar with a target, and "Formed before this chart's first bar" exactly when formT is before the run's first bar. `firstBarTime` appears in no §13 expression and no `plot()` (R-69);
     - on a live tick replay that records label, tooltip and table texts per tick, no text changes between the ticks of a bar unless it carries "live · provisional" (ARCH §15 rule 8; E14 R10 P3).
 - **Tools work (never the `.pine`; added 2026-12-17, round 2):** `gate_steps.conf` gains an S17 line (appended). This step removes "DOL Price", "DOL Dist ATR [L2]" and "Swept DOL Price", which the earlier lines name as G4 core plots, G5 signals and fields 7 and 10, so `step_gate.sh 17` would fail on missing plots without it. The core plot becomes `DOL side −1/0/+1 [K2·L4]` (S16 showed it ≠ 0 exactly where "DOL Price" was non-na; a −1/0/+1 plot is never na, so the gate log also reports the share of bars after warm-up with `DOL side` ≠ 0). G5 and fields 7 and 10 drop the three titles: the shown target is attributed through `DOL side`'s class (R-106 item 9) and the per-side targets. The other fields are S16's. S18 and S19 add no signal or target plot and read this line.
-- **Split point:** DOL target objects + inputs + colours + the v2 renderer removal (S17a) | data window + data-quality line + path/cone toggles + collisions (S17b).
+- **DOL accuracy fix (ARCH §20.2 R-142…R-149, 2026-12-18; the user's NQ 5m complaint: targets "never reached" and "keep changing"). Carried items on built code, exact rules in the rulings; S17a builds them first, before the renderer:**
+  - **Read also:** ARCH §20.2 R-142…R-149 and the intro bullet "R-142…R-149"; `36_APEX_ARCHITECTURE/checks/r142_dol_hold_sim.py` and its `.out.txt`; VALIDATION_PLAN DEV-73.
+  - **M17 (S10 code), the shown-target hold (R-142):** E10 step (5) (the `czSide` / `czCh` / `czChSide` block that sets `dolLv`) is replaced by R-142's four steps: outcome (R-144's one-tick trade-through of the near price as of t−1) → removal / band → rival with Δ_hold = 0.20 and `hCh` counted in engine bars → start on T of `leadSide`. New state `hCh`, `dolWhy` (1 first, 2 reached, 3 removed, 4 left the band, 5 replaced) and the hold's start engine bar; constants `HOLD_DELTA = 0.20`, `N_HOLD = modeFast ? math.ceil(H / 10) : math.ceil(H / 5)`. `dolLv` is held by id (`dolId`) and may differ from T of its side; its d and `pPrior` are the E10 caches every `lqPool` object already has. `CZ_BARS` and `czChSide` go (dead-code register). The hold reads no DS, K4, M03, M08, M13 or M18 value (R-142 "never read", R-145).
+  - **M04 (S7 code):** the budget trim never removes `dolLv` (as for T₊/T₋; E6 of t reads `dolId` of t−1, edge E-7).
+  - **M24 (S16 code), class 9 (R-144):** fires on the engine bar where the shown target of t−1 is traded through by one tick of its near price as of t−1, for every kind (a zone's first entry, Z3 or Z4), once per hold; later crops or the delivery of the same zone fire nothing. Class 8 keeps its (side, key) rule and reads the new `dolLv`.
+  - **Label and tooltip (R-146, R-147, R-143):** line 2 "<d> ATR [L2] · DS <n> (rank, not odds) [K2·L4]", with DS of `dolLv` computed on the unchanged ring (R-146); line 3 only while `dolLv` is T of its side; the outcome line "previous: <name> reached ✓ / replaced: <new> easier to reach / removed (<word>) / left the 0-6.6 ATR band [L1]" for 3 engine bars after a change, replacing "Reached ✓ [L1]"; the tooltip's hold sentence "Held since <time NY> (<k> bars) [L1]. Within <H> bars (≈ <H × TF> on this chart) [L1]. A shown target changes only when it is reached, removed or more than 6.6 ATR away, or when another target's reach prior stays at least 0.20 higher for <N_hold> bars [L1]."; the zone sentence "A zone counts as reached when price trades into it by one tick [L1]"; the mode tooltip of R-147. The cause line of the tooltip reads `dolWhy`.
+  - **Probe (S17b, R-148):** `dolId`'s key, `czSide`, `hCh`, `dolWhy`, `pPrior(dolLv)`, d(dolLv), the rival's side, key and `pPrior`, and the hold's start engine bar.
+  - **Tools work (never the `.pine`):** `apex/APEX_TESTS/phase5/tools/dol_hold_eval.py` with unit tests: (i) the R-142 replay from probe fields only (it reads `leadSide`, T₊/T₋ keys and priors, the rival and `dolLv` fields, and never recomputes a distance); (ii) the synthetic gate scores, with the definitions of `checks/r142_dol_hold_sim.py` `score()`; (iii) the fixture generator of FX-NQ5-1218. The synthetic walks come from `checks/r142_dol_hold_sim.py --write-csv DIR` and are run with the NQ preset and default inputs.
+  - **Acceptance (added to the behavioural list; S17 does not pass without them):**
+    - **replay:** on every engine bar of NQ 1h, ES 5m (8,000 bars), BTC 1h, GC 1h and the four synthetic walks, the shown (side, key) equals the R-142 replay. On the real files this is the only DOL-hold check: no rate is computed on them (DATA_TOUCH; DEV-73);
+    - **causes and switch bound:** every change of the shown target has `dolWhy` in 1-5 and none is unexplained; every `dolWhy` 5 sits on the last of N_HOLD consecutive engine bars on which the rival's `pPrior` ≥ `pPrior(dolLv)` + 0.20; no N_HOLD consecutive engine bars hold two changes with `dolWhy` 5; `DOL side` changes only on a change of the shown target;
+    - **synthetic gates** (four walks, means; the S16 file's values in brackets for the report): changes ≤ 10 per 100 engine bars [23.9]; reached while shown ≥ 0.62 [0.444]; abandoned then reached within H ≤ 0.12 [0.312]; ping-pong ≤ 0.02 [0.173]; zone targets traded into while shown but not counted reached = 0 [0.243 of zone targets]. The report table lists all five for both files;
+    - **class 9 and the outcome line** fall on the same bars (except X-ALERT holds, flagged), and a one-tick zone entry followed by a reversal gives both on the entry bar and nothing on the later Z4/Z3 bars of that zone;
+    - **fixture FX-NQ5-1218 (the user's screenshot, reconstructed on synthetic bars; 5m, NQ preset, H = 60, N_HOLD = 12).** Construction, in units of A = ATR14 at the segment start and C0 = its close: a 1,500-bar zero-drift warm-up walk (seed 1218) whose last 1,000 bars carry a drift of −0.04·A per bar, so the D, 4H and 1H bias rows read BEAR (asserted; if not, the drift is raised and the value recorded); S0, a buy-side p = 5 swing high X at C0 + 3.5·A; S1, a 14-bar rally from C0 to a high of C0 + 3.2·A (0.3·A short of X) with two p = 5 swing lows at about C0 + 1.0·A and C0 + 0.5·A; S2, a 12-bar consolidation between C0 + 2.4·A and C0 + 3.0·A ending in an NR7 bar (the range box, RANGE H at its top); S3, a 10-bar drop to a low of C0 − 0.3·A with one bearish candle of body ≥ 1.2·A that leaves a bearish FVG of height ≥ 0.15·A near C0 + 1.6·A to C0 + 1.9·A and trades through both swing lows; S4, a 4-bar bounce to C0 + 0.9·A. Assertions:
+      - (a) on the S16 file the shown target leaves X before X is reached or removed, and the number of changes over S1-S4 is recorded (the defect, documented; not gated);
+      - (b) on the S17 file X stays shown from the S1 top through S2, including the bars where price crosses back over the midpoint between X and the nearest sell-side T; it ends only with an R-142 cause;
+      - (c) over S3 the shown target changes only by `dolWhy` 2-5 under the switch bound above, never after 2 bars of a nearer other side;
+      - (d) every target that starts a hold in S1-S4 is the eligible T with the highest `pPrior` on its start bar (R-143); the BEAR bias rows change nothing (the static check below);
+      - (e) the S3 bearish FVG is not shown before its Z1 clearance bar (3 bars and `maxAway` ≥ 1.0) and the S3 low not before its p = 5 confirmation bar; Debug's candidate lines show both waiting;
+      - (f) variant 1218b: S1 trades X by one tick: class 9 and "previous: <X name> reached ✓ [L1]" on that bar;
+      - (g) variant 1218c: S4 is extended (a slow 20-bar drift back down, then up) until the S3 FVG is the shown target, which is asserted from the probe before the entry; one bar then trades 1 tick into its near edge and reverses: class 9 and the reached outcome line on that bar, none on the later Z4/Z3 bars of that zone. If no extension of at most 60 bars makes the FVG the shown target, the step log records why and a stand-alone zone fixture with the same entry-and-reversal replaces it;
+      - (h) string scans on the fixture: "rank, not odds" on every label line 2, "Held since" in every target tooltip, the zone sentence of R-144 exactly on zone targets, and no "fills it to its midpoint" anywhere;
+    - **static check:** the hold block and its helpers read no identifier of M03, M08, M13 or M18 (bias, trend, structure, `Ac`) and no DS or K4 value (grep listed in the step log).
+- **Split point:** the R-142/R-144 engine items, the M04 protection and the class 9 change + DOL target objects + inputs + colours + the v2 renderer removal (S17a) | data window + data-quality line + path/cone toggles + collisions + the R-148 probe fields and the synthetic and fixture acceptance (S17b).
 - **Rollback:** revert.
 
 ### S18 · M25 Classic DOL look and Detailed layers (≈ 450)
@@ -871,7 +895,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Read:** ARCH §13.2 (with the R-106 notes), §13.1 (Detailed), §13.4, §8.5, §9.3; ARCH §20.2 R-19, R-54, R-63, R-69, R-73, R-74, R-90, R-94, R-106 items 5, 7 and 12.
 - **Classic preset** (Look = Classic DOL look; a dominant switch, with the toggles it overrides greyed by `active`):
   - the "Timeframe | Bias" table at top right: style rows; BULLISH / BEARISH / NEUTRAL / N/A; "structure state, not a forecast" tooltips;
-  - ONE neon zone on the shown DOL (`dolLv`, R-19; there is no scenario branch): the five-line glow (core transparency 10), the dashed tether, and the label "Target: <type>" / "Draw Score n (rank)", with "PoT(H): xx% ±yy" via `f_fmtProb` only while `k4On` and the shown side's Reach value (`reachUp` / `reachDn`, with `k4HalfUp` / `k4HalfDn`; S12 interfaces) is not na, and "Swept ✓" on R-106 item 6's class-9 rule (R-90's "✓" rule: the same bar as class 9 and Clean's "Reached ✓"; a Z4 crop is not swept);
+  - ONE neon zone on the shown DOL (`dolLv`, R-19; there is no scenario branch): the five-line glow (core transparency 10), the dashed tether, and the label "Target: <type>" / "Draw Score n (rank)", with "PoT(H): xx% ±yy" via `f_fmtProb` only while `k4On` and the shown side's Reach value (`reachUp` / `reachDn`, with `k4HalfUp` / `k4HalfDn`; S12 interfaces) is not na, and "Swept ✓" on R-106 item 6's class-9 rule (R-90's "✓" rule: the same bar as class 9 and Clean's "Reached ✓"; a Z4 crop is not swept); *ARCH §20.2 R-142…R-147 (2026-12-18):* the zone sits on the R-142 hold's `dolLv`; "Swept ✓" follows R-144 (first one-tick trade-through of the near price, a zone's first entry included) and becomes R-147's outcome line "previous: <name> swept ✓ [L1]" for 3 engine bars; the label reads "Draw Score <n> (rank, not odds)" with DS of `dolLv` (R-146) and carries R-147's outcome lines and hold tooltip; while the bias table is on and ≥ 2 of its 3 rows name the side opposite the shown target, the tooltip adds R-145's sentence "The bias table shows structure, not a forecast. In testing, HTF alignment did not change which level price reached (E3; E11: weight 0) [L4]."
   - the iFVG #00B478 boxes (max 3), part of the old look;
   - calendar levels read R4/R5's `pdH`/`pdL`/`pwH`/`pwL` (R-54);
   - the APEX-look DOL line or box is hidden, because the zone replaces it;
@@ -888,6 +912,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - ghosts of target outcomes (reached, swept, replaced, ejected; pool 12);
   - K3 tooltips, the first-touch tooltip (ARCH §8.5; computed on the last confirmed engine bar only), volume context (when wV > 0; its tooltip, verbatim per ARCH §20.2 R-114: "Volume relative to the median, over the last 20 sessions, of the mean volume per bar in this time-of-day slot (30 minutes; 60 minutes on a 1h chart). On charts below 30 minutes it reads higher early in a slot and lower late in it [L2].") and the open-volatility note;
   - ETA50 per side, labelled "model, unconditional", the grid value in bars or "> 120 bars" for 999, never averaged or plotted (ARCH §8.5, R-63). This settles the S10 residual "[S18] ETA50 and first-touch display (D2)";
+  - *ARCH §20.2 R-142, R-143, R-147 (2026-12-18):* a hold row in the info table: "held <k> bars · rival <▲/▼ name> +<lead> for <hCh>/<N_hold> bars [L1, K2]" (lead to 2 decimals, prior units, no "%"), and ETA50 of the shown target beside H ("within <H> bars; ETA50 <n> bars, model, unconditional").
   - the data-quality chip at bottom right, in R-106 item 12's words for the worst subsystem; on the live bar the feed joins it as "◐ feed delayed or no recent trade · live · provisional [L1]".
 - **Theme:** v2's Classic / Custom colours (G_COL) fold into ⑩.
 - **Remove:** `secN`. Whatever of the v2 renderer S17 kept for Classic is moved here, not duplicated.
@@ -906,6 +931,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - the `tfWarn` and `hFell` fixtures of S17 show their Detailed rows; the default fixtures do not;
     - S17's toggle test is re-run for the session-level, HTF-level and structure-label toggles and for the imbalance toggle, which now draws FVG and OB boxes besides the iFVG boxes: each adds only its own objects, within the ARCH §16.3 caps;
     - *R-108, R-114:* a string scan finds "not a trade signal" as the Classic label's last line on every bar with a target, and R-114's sentence in the volume-context tooltip;
+    - *R-142…R-147 (2026-12-18):* the Classic zone's target equals the shown (side, key) of S17's R-142 replay on every bar; on S17's fixture FX-NQ5-1218 in Classic, R-145's sentence is in the zone tooltip exactly on the bars where the shown target is buy-side and ≥ 2 bias rows read BEAR, "rank, not odds" is on every label, and "swept ✓" sits on class 9's bars; the Detailed hold row equals the probe's `hCh`, N_HOLD and rival on every bar of a 3,000-bar window.
   - **NOT RUN offline:** the visual comparison with `dev-notes/brief/reference_look.png`. It goes on the user's checklist.
 - **Split point:** Classic (S18a) | Detailed (S18b).
 - **Rollback:** revert.
@@ -922,7 +948,8 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - an event row per side: M06's selected destination and its codes, including RC_SHOCK (TR ≥ 3·A′, R-7) and displacement (on A′), derived bar-level for the selected event (DOL §6.2, §15). This settles the S8 residuals "event codes in the Debug panel" and "event-level codes RC_SHOCK and displacement";
   - calibration: the seven clauses, OE50 shifts, drift audit, slope, n, deff, and the ECE readout beside its floor;
   - range: n_eff and coverage per tercile, FQS factors;
-  - resources.
+  - resources;
+  - *ARCH §20.2 R-142, R-147 (2026-12-18):* a DOL hold row: counts per `dolWhy` (1 first, 2 reached, 3 removed, 4 left the band, 5 replaced), shown-target changes per 100 engine bars, the share of ended holds that were reached while shown [R], `hCh`/N_HOLD with the rival's name and prior lead, and the hold's start bar.
   - There is no ledgers row (R-106).
 - **Also:**
   - the candidate-pool lines, always on in Debug (S17's ② "liquidity map" toggle draws the same layer);
@@ -939,7 +966,8 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - baseline memory ≤ 10,122 floats;
     - in Clean and Detailed runs `sweptKeys.size()` is 0 on the last bar; in Debug it is ≤ 20,001;
     - on a fixture bar with TR ≥ 3·A′, the event row carries RC_SHOCK for that bar's selected event, and not on the bar before;
-    - a grep shows that Debug never shows EV, Kelly, "EDGE ✓", ETA|hit, a live PoT, or any marker, ledger or verdict text.
+    - a grep shows that Debug never shows EV, Kelly, "EDGE ✓", ETA|hit, a live PoT, or any marker, ledger or verdict text;
+    - *R-142, R-147:* on the four synthetic walks of S17, the Debug hold row's counts equal those that `dol_hold_eval.py` derives from the probe (per `dolWhy`, changes per 100 engine bars, reached share), on the last bar; on NQ 1h and ES 5m only the equality of counts is checked, and no rate is reported (DATA_TOUCH; DEV-73).
 - **Rollback:** revert.
 
 ### S20 · Hardening and release candidate (≈ 300) · **milestone**
@@ -960,6 +988,12 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - the planted controls (R-67's, R-94's PC-DS1…PC-DS6 with PC-DS5 named for C1, and R-106's PC-CZ1) re-run first, on the whole `NQ_1h.csv.gz` and `ES_5m.csv.gz` files and on no other dataset;
   - R-67's tail and cap are read only on pairs over those whole files (NOT APPLICABLE elsewhere, never a pass);
   - the ring class runs only in its hardened form.
+- **Rulings 2026-12-18 (ARCH §20.2 R-142…R-149, the DOL accuracy fix), carried here:**
+  - `contracts/apex.json` gains the R-148 probe titles (`dolId` key, `czSide`, `hCh`, `dolWhy`, `pPrior(dolLv)`, d(dolLv), rival side, key and prior, hold start bar);
+  - **T5 start:** `DOL side` and the shown key are compared under R-148: a disagreement is attributed to "hold phase (R-142)" only when both runs' shown targets are live in both pools, each run's R-142 replay from its own probe reproduces its target, and the disagreement ends on the first engine bar where both runs start a new hold; otherwise it is unattributed. The planted control PC-HOLD1 (`hCh` off by one on one bar of the later-start run) runs first with the other planted controls and must FAIL;
+  - **SUT-R follow-up (Phase 6 tool builder, before any P6-S1 or VP-R6 comparison of the shown target):** R-142, R-144 and R-146's DS of `dolLv` are implemented in SUT-R from ARCH, and `checks/r142_dol_hold_sim.py`'s replay agrees with SUT-R's own hold on every engine bar of the four walks. Until then P6-S1 reports the shown target as NOT RUN with the cause "SUT-R hold pending";
+  - `RC_RESULTS.md` repeats S17's synthetic gate table (five values, S16 file vs release candidate) and states that no rate was computed on a D1-D10 file;
+  - the USER_GUIDE (Phase 7) explains the hold in R-147's words and that "Draw Score" is a rank, not odds (R-146).
 - **Rulings 2026-12-17 (ARCH §20.2 R-107…R-120), carried here:**
   - **R-112, carried item on the S6 code, exact text:**
     - R7 becomes `request.security_lower_tf(syminfo.tickerid, ltfTf, R7Bar.new(high, low, time), ignore_invalid_timeframe = true, calc_bars_count = 100000)`;
