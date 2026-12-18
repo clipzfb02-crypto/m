@@ -68,8 +68,10 @@ SMOKE_STREAMS, SMOKE_BARS = 20, 2000
 STREAM_SEED = 6061                # master seed: stream s uses default_rng([STREAM_SEED, s, k])
 TRUTH_SEED = 20261218
 ECE0_SIMS = 500
+TRUTH_PATHS_MIN = 1_000_000       # VP §5 item 15: the truth table of any run above SMOKE size uses >= 10^6 paths
 VETO_THR = 0.05
 FL_THR = 0.05                     # false label: |CITL_true| > 0.05
+FL_EPS = 1e-12                    # float guard: a mean exactly at 0.05 (e.g. 28 x -0.10 over 56) is not > 0.05
 AVAIL_AT = (5000, 10000, 20000)
 W4_INPUTS = (5000, 10000, 20000)
 W4_OFFS = (0.05, 0.06, 0.07)
@@ -251,7 +253,12 @@ def load_occupancy(path: Optional[str]) -> Dict[Tuple[int, int], float]:
         cells = raw.get("occupancy", raw)
         for k, v in cells.items():
             s, b = (int(x) for x in k.split(","))
-            occ[(s, b)] = float(v)
+            if (s, b) not in occ:
+                raise ValueError(f"occupancy cell {k!r} is not a (side, bucket) cell")
+            v = float(v)
+            if not (0.0 <= v <= 1.0):       # NaN (an unmeasured cell) fails here too: never silently 0
+                raise ValueError(f"occupancy {k!r} = {v!r} is not a share in [0, 1]")
+            occ[(s, b)] = v
     return occ
 
 
@@ -341,6 +348,13 @@ def mcnemar_exact(b: int, c: int) -> float:
     if b + c == 0:
         return 1.0
     return float(AS.binomial_test(int(b), int(b + c), 0.5, "two-sided"))
+
+
+def citl_over(n: float, s: float) -> bool:
+    """VP P6-P1 false-label test of one cell: n > 0 records and |CITL_true| = |s / n| > 0.05 (strict). The sum s is
+    accumulated in floating point, so a mean exactly at the threshold can land 1 ulp above it; FL_EPS keeps the
+    strict comparison of the exact value (a cell with no record is not tested)."""
+    return bool(n > 0 and abs(s) / n - FL_THR > FL_EPS)
 
 
 def control_step(g: Dict[str, Any], prev: bool, sess_applies: bool) -> bool:
@@ -448,9 +462,9 @@ def run_stream(cfg: Config, pat: PT.Pattern, seed: int, bars: int, tab: np.ndarr
                     del blk_p[k_]
                 W = sum((blk_sum[k_] for k_ in ring_ids if k_ in blk_sum), np.zeros((N_GRP, 2)))
                 gt, sb = int(st.g[i]), int(st.sess[i])
-                bad_all = W[0, 0] > 0 and abs(W[0, 1] / W[0, 0]) > FL_THR
-                bad_g = W[1 + gt, 0] > 0 and abs(W[1 + gt, 1] / W[1 + gt, 0]) > FL_THR
-                bad_s = W[4 + sb, 0] > 0 and abs(W[4 + sb, 1] / W[4 + sb, 0]) > FL_THR
+                bad_all = citl_over(W[0, 0], W[0, 1])
+                bad_g = citl_over(W[1 + gt, 0], W[1 + gt, 1])
+                bad_s = citl_over(W[4 + sb, 0], W[4 + sb, 1])
                 bad = bool(bad_all or bad_g or bad_s)
                 on = bool(r.k4On)
                 vetoed = False
@@ -792,9 +806,9 @@ def w4_configs(H: int) -> List[Config]:
     return out
 
 
-def format_report(rows: List[Dict[str, Any]], smoke: bool) -> str:
+def format_report(rows: List[Dict[str, Any]], smoke: bool, label: Optional[str] = None) -> str:
     tab = summarize(rows)
-    lab = "SMOKE (engineering check; not a P6-P1 result)" if smoke else "FULL"
+    lab = "SMOKE (engineering check; not a P6-P1 result)" if smoke else (label or "FULL")
     L = [f"P6-P1 simulator report [{lab}], sim {SIM_VERSION}, {len(rows)} streams"]
     L.append("cid | pattern | n | bars | FLR_ever [Wilson] | FLR_ever+veto | CONTROL FLR_ever | CONTROL final | "
              "on_ever | avail@N (res bars)")
@@ -821,6 +835,21 @@ def _guard(n_streams: int, bars: int, full: bool) -> bool:
         raise SystemExit(f"{n_streams} streams x {bars} bars exceeds the SMOKE size ({SMOKE_STREAMS} x {SMOKE_BARS}); "
                          "the decisive run is Phase 6's pre-registered run: pass --full only there")
     return smoke
+
+
+def run_label(n_streams: int, bars: int, truth_paths: int, occupancy: Optional[str]) -> str:
+    """Above the SMOKE size: 'DECISIVE' only with VP §3.4's decisive inputs (>= 400 streams per pattern, minimum of
+    the 1,000; 20,000 bars; >= 10^6 truth paths; the measured occupancy file), else 'FULL (not decisive: ...)'."""
+    why = []
+    if n_streams < 400:
+        why.append(f"{n_streams} < 400 streams per pattern")
+    if bars < 20000:
+        why.append(f"{bars} < 20,000 bars")
+    if truth_paths < TRUTH_PATHS_MIN:
+        why.append(f"{truth_paths} < 10^6 truth paths")
+    if not occupancy:
+        why.append("occupancy placeholder 1.0 (no --occupancy from SUT-R on D1/D2)")
+    return "DECISIVE" if not why else "FULL (not decisive: " + "; ".join(why) + ")"
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -857,9 +886,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         smoke = all(d["bars"] <= SMOKE_BARS for d in rows) and \
             max([sum(1 for e in rows if (e["cid"], e["pattern"]) == (d["cid"], d["pattern"])) for d in rows] or [0]) \
             <= SMOKE_STREAMS
-        print(format_report(rows, smoke))
         meta = json.load(open(os.path.join(a.out, "meta.json"))) if os.path.exists(os.path.join(a.out, "meta.json")) \
             else {}
+        print(format_report(rows, smoke, meta.get("label")))
         if meta.get("cmd") == "w4":
             w4 = w4_analysis(rows, parse_seeds(meta["seeds"]), parse_seeds(meta["confirm_seeds"]))
             print("W4 " + json.dumps(w4, default=str))
@@ -880,10 +909,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         seeds = sel
         cfgs = [Config(H=a.H, wcal_input=a.wcal_input, off=a.off)]
     smoke = _guard(len(seeds), a.bars, a.full)
+    if not smoke and a.truth_paths < TRUTH_PATHS_MIN:
+        raise SystemExit(f"--truth-paths {a.truth_paths} < {TRUTH_PATHS_MIN}: a run above the SMOKE size needs the "
+                         ">= 10^6-path truth table (VP §3.4 P6-P1, §5 item 15)")
     occ = load_occupancy(a.occupancy)
     tabs = {H: load_or_build_truth(a.out, H, a.truth_paths)[0] for H in sorted({c.H for c in cfgs})}
     truth_sha = {H: load_or_build_truth(a.out, H, a.truth_paths)[1] for H in tabs}
-    meta = {"cmd": a.cmd, "sim_version": SIM_VERSION, "label": "SMOKE" if smoke else "FULL", "H": a.H,
+    label = "SMOKE" if smoke else run_label(len(sel), a.bars, a.truth_paths, a.occupancy)
+    meta = {"cmd": a.cmd, "sim_version": SIM_VERSION, "label": label, "H": a.H,
             "bars": a.bars, "seeds": a.seeds, "confirm_seeds": a.confirm_seeds or "", "patterns": [p.name for p in pats],
             "configs": [{"cid": c.cid, "wcal_input": c.wcal_input, "W_cal": c.hc.W_cal, "W_blk": c.hc.W_blk,
                          "W_blkTau": c.hc.W_blkTau, "B_max": c.hc.B_max, "S_p": c.hc.S_p, "off": c.off}
@@ -904,7 +937,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     jobs = [(c, p.name, s, a.bars) for c in cfgs for p in pats for s in seeds]
     run_jobs(jobs, a.out, tabs, a.jobs, occ, a.role1, not a.no_veto, not a.no_control)
     rows = load_results(ck)
-    rep = format_report(rows, smoke)
+    rep = format_report(rows, smoke, label)
     print(rep)
     if a.cmd == "w4":
         print("W4 " + json.dumps(w4_analysis(rows, sel, conf), default=str))

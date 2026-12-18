@@ -8,7 +8,7 @@ DEV-56 (P6-P1 is the only pre-registered adjustment), §5 items 5 and 15, AC-11,
 |---|---|
 | `p6p1_sim.py` | stream generator, truth Monte Carlo, the M21 harness, false-label bookkeeping, P6-P1b veto, control gate, W4 grid, aggregation, CLI (run / w4 / report / occupancy), checkpoint and resume |
 | `patterns.py` | the 25 injected-miscalibration patterns of VP §3.4 |
-| `tests/test_sim.py` | unit tests (26) |
+| `tests/test_sim.py` | unit tests (28) |
 
 Python: the APEX venv, always with `-I`:
 
@@ -31,6 +31,10 @@ $PY -I p6p1_sim.py run --out OUT --H <H> --bars 20000 --seeds 1-1000 --patterns 
 and W4 (only when the falsifier fires): `p6p1_sim.py w4 --out OUT --H <H> --bars 20000 --seeds 1-500
 --confirm-seeds 501-1000 --truth-paths 1000000 --occupancy OCC.json --jobs N --full`. Every run prints a run-time
 estimate (one timed 1,500-bar stream, scaled, x1.3) before it starts; `--estimate-only` stops there.
+A run above the SMOKE size also stops when `--truth-paths` < 10^6 (VP §5 item 15), and its label (`meta.json`,
+`report.txt`) is `DECISIVE` only with >= 400 streams per pattern, 20,000 bars, >= 10^6 truth paths and an
+`--occupancy` file; otherwise it reads `FULL (not decisive: <reasons>)`. An occupancy file with a NaN (unmeasured),
+out-of-range or unknown cell is refused, never read as 0.
 
 ## Engine harness (SUT-R M21, read-only)
 
@@ -132,6 +136,10 @@ labelled as comparators: the CONTROL gate and the P6-P1b veto (ECE_obs = M21's F
   b / c are in the table.
 - **SIM-9 W4 utility** for PBO (VP names `pbo_cscv` but no per-seed performance): the u above.
 - **SIM-10 availability window**: VP's "after the first W_cal bars" is read as bar index >= W_cal of the stream.
+- **SIM-11 the 0.05 tie.** CITL_true is a floating-point sum; a cell mean exactly at 0.05 (e.g. 28 records at
+  -0.10 and 28 at 0) can land 1 ulp above it. The test is `|s|/n - 0.05 > 1e-12` (`citl_over`), i.e. VP's strict
+  "> 0.05" on the exact value (found by the verifier's independent re-count: session2_p10 seed 5, gate forced ON,
+  first label at bar 528 vs 529; tested).
 
 ## Change requests to SUT-R (not made here; SUT-R is read-only for this builder)
 
@@ -150,7 +158,7 @@ labelled as comparators: the CONTROL gate and the P6-P1b veto (ECE_obs = M21's F
 
 All sizes are within the SMOKE limit; nothing here is read as a verdict.
 
-- **Unit tests:** 26 tests, OK in ~9 s (stream moments, the Markov persistence, bridge H/L bounds and pinning, the
+- **Unit tests:** 26 tests, OK in ~9 s (28 after the verifier's fixes) (stream moments, the Markov persistence, bridge H/L bounds and pinning, the
   session clock, the truth table against the reflection formula, its monotonicity and SHA-256 cache, patterns, Wilson
   wiring against VP's "20 of 1,000 -> [1.3%, 3.1%]", exact McNemar, ECE / ECE_0 against the analytic noise floor,
   the control clause logic, false-label bookkeeping on a hand-built case (CITL_true equals the mean over the window's

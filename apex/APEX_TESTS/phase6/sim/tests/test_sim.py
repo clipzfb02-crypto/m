@@ -227,6 +227,18 @@ class TestFalseLabelBookkeeping(unittest.TestCase):
         self.assertLess(r.citl_end[2], -0.03)
         del ctx
 
+    def test_citl_over_threshold_tie(self):
+        """VP: |CITL_true| > 0.05 strictly. 28 records at -0.10 and 28 at 0 sum to -2.8000000000000003 in floating
+        point, i.e. a mean 1 ulp past -0.05: not a false label (found by hand-check on session2_p10 seed 5)."""
+        s = 0.0
+        for v in [-0.1] * 28 + [0.0] * 28:
+            s += v
+        self.assertGreater(abs(s) / 56, 0.05)            # the float artefact the guard removes
+        self.assertFalse(S.citl_over(56, s))
+        self.assertTrue(S.citl_over(56, -2.81))
+        self.assertTrue(S.citl_over(10, 0.5000001))
+        self.assertFalse(S.citl_over(0, 0.0))
+
     def test_false_label_rule(self):
         """run_stream's rule on a stubbed gate: ON on every resolution bar -> the first bar where any of the
         overall / current tercile / current session |CITL_true| exceeds 0.05 is the first false label."""
@@ -297,6 +309,11 @@ class TestEngineRun(unittest.TestCase):
             self.assertEqual(occ[(-1, 7)], 0.5)
             r = S.run_stream(S.Config(H=12, wcal_input=1200), PT.PATTERNS["calibrated"], 1, 700, tab(12), occ)
             self.assertLess(r.issued, 13 * (700 - 513) + 1)
+            # an unmeasured (NaN) or out-of-range share, or an unknown cell, is refused, never read as 0
+            for bad in ({"1,3": float("nan")}, {"1,3": 1.2}, {"-1,0": 0.5}):
+                json.dump({"occupancy": bad}, open(p, "w"))
+                with self.assertRaises(ValueError):
+                    S.load_occupancy(p)
 
 
 class TestCheckpointResume(unittest.TestCase):
@@ -327,6 +344,21 @@ class TestCheckpointResume(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(SystemExit):
                 S.main(["run", "--out", d, "--bars", "20000", "--seeds", "1-2", "--estimate-only"])
+
+    def test_full_needs_decisive_truth_and_labels(self):
+        """Above SMOKE size: --full with a < 10^6-path truth table stops before building it; the label says
+        DECISIVE only with VP's decisive inputs."""
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(SystemExit):
+                S.main(["run", "--out", d, "--bars", "20000", "--seeds", "1-2", "--full", "--truth-paths", "200000",
+                        "--estimate-only"])
+            self.assertFalse(any(f.startswith("truth_") for f in os.listdir(d)))
+        self.assertEqual(S.run_label(1000, 20000, 1_000_000, "occ.json"), "DECISIVE")
+        self.assertEqual(S.run_label(400, 20000, 1_000_000, "occ.json"), "DECISIVE")
+        lab = S.run_label(1000, 20000, 1_000_000, None)
+        self.assertTrue(lab.startswith("FULL (not decisive") and "occupancy" in lab)
+        self.assertIn("399 < 400", S.run_label(399, 20000, 1_000_000, "o"))
+        self.assertIn("10000 < 20,000", S.run_label(1000, 10000, 1_000_000, "o"))
 
     def test_parallel_equals_serial(self):
         with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
