@@ -639,9 +639,11 @@ step calls are unchanged: every module still runs, and a field the plot set drop
 - **Plot 1, `DOL side −1/0/+1 [K2·L4]`** = M17's R-19 hold side `classicSide` (`sutr_ranking._classic`), carried on
   bars where the engine did not run. The hold follows VALIDATION_PLAN DEV-56 clause (iii) as written: the leading side
   (MATH F-31: +1 when T₊ exists and there is no T₋ or pUp > pDn + 1e-6; equal priors give 0) is shown; another leading
-  side takes over after `CHALLENGER_BARS` consecutive engine bars (X-CHAL N_CH: FAST 1, BALANCED 2), and at once when
-  nothing is shown or the shown side has no T; with no leading side the shown side is kept while its T exists.
-  `tests/test_r106_engine.py` replays the clause independently on synthetic sequences and on 800 NQ 1h bars.
+  side takes over after 2 consecutive engine bars in either mode (`sutr_ranking.CLASSIC_CHAL_BARS`; the clause names no
+  mode), and at once when nothing is shown or the shown side has no T; with no leading side the shown side is kept
+  while its T exists. X-CHAL's N_CH (FAST 1, BALANCED 2; ARCH §8.3, MATH F-30b, `sutr_types.CHALLENGER_BARS`) is the
+  separate within-side challenger that picks each side's T. `tests/test_r106_engine.py` replays the clause
+  independently on synthetic sequences and on 800 NQ 1h bars, in FAST and BALANCED (G4 verifier).
 - **R-111** (`chart.is_standard` false, scenario key `chart_is_standard`): DOL side is 0 and every target and Reach
   plot (2-9) is na, as are the `_p dol …` probes and `_p k4Half up/dn`; the engine itself is unchanged (every other
   record field is identical to the standard-chart run except the legacy M23 reason code and the alert layer, whose
@@ -733,7 +735,7 @@ projection and signal plots, the confirmed events, `time_fields`, the drawing ca
 **Proofs (2026-12-18).** Per-field digests before (the tree before G4) and after, on NQ 1h full, ES 5m full, BTC 1h
 last 10,000 and GC 1h: 136 of the 137 pre-existing record fields are bit-identical on all four, `dqCode` differs (the
 intended R-106 item 12 repacking), 31 fields are new; no plot whose title survived changed a value; alerts, drawings and
-the derived constants are identical; the M26 invariant counters stay 0. `tests/test_r106_engine.py` (29 tests): the
+the derived constants are identical; the M26 invariant counters stay 0. `tests/test_r106_engine.py` (31 tests since the G4 verifier): the
 plot order and titles, the hold against DEV-56 clause (iii), F-31, the shown-target probes, the dqCode slots, the M20 /
 M21 probes, R-111 and R-113. Stress suite (`run_stress_sutr.py --tag apex_py_r106`, 56 scenarios): C1 PASS 56, the M26
 invariant counters 0 on all 56. `check_stress.py --tag apex_py_r106 --contract contracts/apex_py.json`: C6 repaint
@@ -742,7 +744,9 @@ on `_p up/dn formT` only (the checker ignores `time_fields`); C3 FAIL 54 (alert 
 legacy BUY / SELL `alert()` texts: the alert layer, as on the integration run's 54); C5 FAIL 19 (8 drawing y-values
 as before, 11 newly checked because the contract now names the projection plots: `Range q10/q90 at H` up to 18-28
 ATR14 from the close); C4 FAIL 1 (S02 flatline: the shown target is more than 50 of the checker's tick-floored
-SMA-14 ATRs away on 28 bars, 0.9-6.5 Wilder ATR14). `notes/followups.md` §5 routes each.
+SMA-14 ATRs away on 28 bars, 0.9-6.5 Wilder ATR14). `notes/followups.md` §5 routes each. G4 verifier re-run on the tree after G5
+(`notes/followups.md` §5 item 6): digests and hold replay confirmed; C3 now PASS 56; the M26 counter `xCaps_targetLost`
+is non-zero on 7 stress scenarios and the long plain runs since G5's M25 / M26 change (0 on the G4 tree; owner G5).
 
 ### R-67 start-point export and later start (2026-12-11; ARCH §20.2 R-67, R-93; ECR-1)
 

@@ -343,9 +343,11 @@ What changed is in README "R-106 output set". Readings and open items:
 
 1. **Readings (ARCH / VALIDATION_PLAN, never Pine).**
    - Plot 1 is M17's R-19 hold side (`classicSide`); its target (`_p dol …`) is `classicTarget`, the T of that side
-     (R-106 item 5). Checked against DEV-56 clause (iii) word by word: lead change after `CHALLENGER_BARS`
-     consecutive engine bars (X-CHAL N_CH: FAST 1, BALANCED 2, `sutr_types.CHALLENGER_BARS`), at once when nothing is
-     shown or the shown side has no T, the shown side kept with no lead while its T exists. Equal priors (|pUp − pDn|
+     (R-106 item 5). Checked against DEV-56 clause (iii) word by word: lead change after 2 consecutive engine bars in
+     either mode (`sutr_ranking.CLASSIC_CHAL_BARS`), at once when nothing is shown or the shown side has no T, the shown
+     side kept with no lead while its T exists. X-CHAL's N_CH (FAST 1, BALANCED 2, `sutr_types.CHALLENGER_BARS`; ARCH
+     §8.3, MATH F-30b) is the separate within-side challenger (corrected by the G4 verifier: the earlier text named
+     N_CH as the side hold; the code was right, `TestHoldVersusChallenger` now pins both rules). Equal priors (|pUp − pDn|
      <= 1e-6 with both T) give lead 0 (F-31), which keeps the shown side and resets the challenger.
    - R-111 is applied in the output layer only (plots 1-9, the `_p dol …` probes, `_p k4Half`): the engine still
      runs every module on a non-standard chart, so every other record field equals the standard-chart run apart from
@@ -394,3 +396,23 @@ What changed is in README "R-106 output set". Readings and open items:
      checker's ATR is a 14-bar simple mean floored at one tick, which collapses on a flat line; the same bars are
      0.9-6.5 Wilder ATR14 (the engine's unit). Owner: M17 (target persistence through a volatility collapse) or the
      checker's owner (ATR definition); recorded, not changed.
+6. **G4 verifier re-run (2026-12-18, on the tree after G5's 6cae5cc / 41eb5f3).**
+   - Per-field digests, NQ 1h full, tree 6f2b962~1 vs the G4 tree (6cae5cc~1), recomputed independently: 137 -> 168
+     record fields, only `dqCode` changed, no surviving plot changed, alerts, drawings and derived constants equal.
+   - Full-history hold replay (DEV-56 clause (iii), written separately from `_classic`) on NQ 1h (6,258 engine bars),
+     ES 5m (16,773), BTC 1h last 26,000: 0 mismatches of (`DOL side`, `czCh`, `czChSide`); `_p dol price` = the shown
+     side's target on every bar; F-31 `leadSide` = 0 on every equal-prior bar (6 / 156 / 16 bars).
+   - Doc fix: README and item 1 named X-CHAL's N_CH as the side hold; the side hold is 2 engine bars in both modes
+     (`CLASSIC_CHAL_BARS`), N_CH is the within-side challenger. The code was right; `TestHoldVersusChallenger` pins
+     both (FAST: within-side count always 0, BALANCED max 1; side hold replayed with 2 in both modes).
+   - Not exercised on real data: the K4 gate never turns on in NQ 1h full, ES 5m full or BTC 1h last 26,000 bars
+     (R-95: 2·W_cal + H + 513 bars plus the gate's own clauses), so Reach and `_p k4Half up/dn` are na throughout and
+     F-53 is covered by the synthetic tests only (EX-20 reproduced: ±7.0 / ±5.0 / ±5.0 pp).
+   - Stress at HEAD (`--tag apex_py_r106v`, 56 scenarios, contract `apex_py.json`): C1 PASS 56; C3 PASS 56 (G5 fixed
+     the alert layer); C6 PASS 51, C7 PASS 3, C8 PASS 3; C2 FAIL 55 only on the formT fields (item 3); C4 FAIL 1 and
+     C5 FAIL 19 as in item 5. **M26 invariant counters are no longer 0:** `xCaps_targetLost` on 7 scenarios (S08 84,
+     S32 104, S38 5, S40 19, S43b 3, S45 205, S46 420) and in plain runs (NQ 1h full 97, ES 5m full 311, BTC 1h last
+     10,000 13); 0 on the G4 tree. Introduced by G5 (`sutr_visual` / `sutr_debug`); the same cause fails
+     `test_sutr_debug` (3 tests), `test_r67_export::test_engine_run_from_a_later_start` and
+     `test_engine_plain::test_digest_only_cli` (rc 1). Owner: G5 (M25 / M26). `test_signal` (11) and
+     `test_sutr_visual` (37) also fail at HEAD against G5's rewritten API (`AlertIn.tfText`, `msg_qualified`, ...).

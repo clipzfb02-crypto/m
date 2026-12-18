@@ -299,6 +299,33 @@ class TestRun(unittest.TestCase):
 
 
 # =====================================================================================================================
+class TestHoldVersusChallenger(unittest.TestCase):
+    """Two different rules (G4 verifier, 2026-12-18): R-19's cross-side hold takes 2 engine bars in every mode (DEV-56
+    clause (iii) says "after 2 consecutive engine bars", with no mode), while X-CHAL's within-side challenger N_CH is
+    1 in FAST and 2 in BALANCED (ARCH §8.3, MATH F-30b; R-106: "the mode now sets only the within-side challenger")."""
+
+    @classmethod
+    def setUpClass(cls):
+        df = _load()
+        cls.runs = {m: E.run_df(df, "NQ", "60", inputs={"mode": m})["records"] for m in ("FAST", "BALANCED")}
+
+    def test_side_hold_is_two_bars_in_both_modes(self):
+        for m, r in self.runs.items():
+            eng = [i for i, v in enumerate(r["engine"]) if v]
+            lead = [int(r["leadSide"][i]) for i in eng]
+            has_t = [{1: not isna(r["tgtUp"][i]), -1: not isna(r["tgtDn"][i])} for i in eng]
+            got = [(int(r["dolSide"][i]), int(r["czCh"][i]), int(r["czChSide"][i])) for i in eng]
+            self.assertEqual(got, replay_hold(lead, has_t), m)
+            self.assertGreater(sum(1 for g in got if g[1] == 1), 0, m)     # a 1-bar challenger exists in FAST too
+
+    def test_within_side_challenger_n_ch(self):
+        # F-30b: the count is reset when it reaches N_CH, so after a bar it stays below N_CH (FAST: always 0)
+        mx = {m: max(max(r["r67ChUp"]), max(r["r67ChDn"])) for m, r in self.runs.items()}
+        self.assertEqual(mx["FAST"], 0)
+        self.assertEqual(mx["BALANCED"], 1)
+
+
+# =====================================================================================================================
 class TestR111(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
