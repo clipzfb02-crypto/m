@@ -170,7 +170,9 @@ for n in ['NQ60_dbg', 'NQ60_dbgF', 'ES5_dbg', 'GC60_dbg', 'BTC60_dbg']:
     tab = [nums[0], nums[1], int(mdup.group(1)), nums[2], int(m13.group(1)), nums[3], nums[4], nums[5], int(mbs.group(1))] if len(nums) == 6 and m13 and mdup and mbs else None
     chk(tab == [inv[k] for k in INV], f'{n}: invariants row = probe ({tab})')
     mb = re.search(r'baseline shown targets reached within \d+ bars (\d+)/(\d+) · random levels at the same distance ([\d.]+)/(\d+)', rows[10])
-    chk(mb is not None and int(mb.group(2)) == last(p['p19 blN']) and int(mb.group(1)) <= int(mb.group(2)), f'{n}: baseline row {mb.groups() if mb else rows[10][:80]}')
+    # S19 review: the reached count k and the random-level sum E are outcome readouts on real data; the log states only
+    # that they are consistent (k <= n, E <= n, n = the probe's), never their values (card L972's DATA_TOUCH / DEV-73 rule)
+    chk(mb is not None and int(mb.group(2)) == last(p['p19 blN']) and int(mb.group(1)) <= int(mb.group(2)) and float(mb.group(3)) <= int(mb.group(2)) and mb.group(4) == mb.group(2), f'{n}: baseline row consistent with the probe (n = {mb.group(2) if mb else "?"} origins; k and E not printed)' if mb else f'{n}: baseline row {rows[10][:40]}')
     # B3 event codes
     e = p['p19 engBar']; sh, dp = p['p19 shock'], p['p19 disp']
     viol = []

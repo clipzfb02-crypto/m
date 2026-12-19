@@ -1518,7 +1518,7 @@ type M04State
     int        nMerge  = 0
     int        nRej    = 0
     int        vMerge  = 0          // this bar: invariant-2 pairs at creation by R-70's rule (prices at insertion), E7
-    int        mLater  = 0          // this bar: R-70's later pairs (an outward merge on the creation bar moved a member)
+    int        mLater  = 0          // this bar: later pairs (R-8, R-70: a merge moved a member, or A grew), reported
 
 // ── M09 / M10 slot tables (ARCH §3.1 rows 09-10, §3.3 E-6, §6.4; MATH F-17; §20.2 R-32, R-33) ─────────────────────
 // One table per series: a flat ring of SLOT_RING stored session means per slot (slot j at j·SLOT_RING), each slot's
@@ -1721,7 +1721,7 @@ type M26State
     int   c1      = 0               // invariant 1: a first trade-through of a key already swept (Debug memory) or dead
     int   c2      = 0               // invariant 2 at creation (R-8, R-70), and live objects sharing a key (dbgDup8)
     int   cDup    = 0
-    int   cLater  = 0               // R-70's later pairs (reported)
+    int   cLater  = 0               // later pairs (R-8, R-70), pair-bars, reported (never a violation)
     int   c3      = 0               // invariant 3: aggregate flags vs the selected event; c13: a flag set on a bar whose
     int   c13     = 0               //   selected event is 13 (strict, R-91)
     int   c4      = 0               // invariant 4: a transition wrote a score, rank, distance or side
@@ -6178,7 +6178,9 @@ if barstate.isconfirmed and dataOK
     // insertion price of a new member and an older member's price at the end of the previous engine bar (Liq.pRef). A
     // pair within 0.10·A_t at those prices where neither price moved on this bar is a violation (vMerge); a pair within
     // 0.10·A_t at the current prices otherwise (an outward merge on the creation bar moved a member) is a later pair
-    // (mLater), reported, never re-merged.
+    // (mLater), reported, never re-merged. R-8's other later pairs (A grew, or a merge moved a price, after the creation
+    // bar: two members neither created on this bar, within 0.10·A_t at the current prices) are added to mLater once per
+    // engine bar they last (the dbgDup loop below; S19 review), as DOL §5.5 and VALIDATION_PLAN X-MERGE report them.
     int nPl = lqPool.size()
     float i2Tol = EQ_ATR * atr14
     if nPl > 1
@@ -6198,9 +6200,13 @@ if barstate.isconfirmed and dataOK
     if nPl > 1
         for i = 0 to nPl - 2
             Liq la = lqPool.get(i)
+            int lac = f_mClass(la.kind)
             for j = i + 1 to nPl - 1
-                if la.sameAs(lqPool.get(j))
+                Liq lb = lqPool.get(j)
+                if la.sameAs(lb)
                     dbgDup += 1
+                if lac != 0 and la.insBar != bar_index and lb.insBar != bar_index and f_mClass(lb.kind) == lac and math.abs(la.price - lb.price) <= i2Tol
+                    s04.mLater += 1
     dbgMrg  := s04.vMerge
     dbgArr  := 0
     for e in lqReg
@@ -7647,7 +7653,7 @@ if debugOn and barstate.islast
     // 8 · invariants (ARCH §6.2; DOL §5.5; R-8, R-70, R-91), cumulative over engine bars; the swept-key memory
     d26R := f_d26Row(d26T, d26R, "invariants 1: " + str.tostring(m26.c1) + " · 2: " + str.tostring(m26.c2) + " (later pairs " + str.tostring(m26.cLater) + ", reported) · shared keys " + str.tostring(m26.cDup) + " · 3: " + str.tostring(m26.c3) + " (code 13 strict " + str.tostring(m26.c13) + ")" +
       " · 4: " + str.tostring(m26.c4) + " · 5: " + str.tostring(m26.c5) + " · 6: " + str.tostring(m26.c6) + " · bad state " + str.tostring(m26.cBad) + " · watch evictions " + str.tostring(m26.cEvict) + " · " + str.tostring(m26.nEng) + " engine bars [L1]",
-      "Invariant violations counted on every engine bar since the first (each should read 0): 1 a level swept twice; 2 a new candidate within 0.10 ATR of a live one of its class at creation, judged at the insertion prices (pairs that a merge moved together later are reported, not violations), and live objects sharing a key; 3 the per-side event flags disagree with the selected event, or any flag on a selected state 13; 4 a state change wrote a score, rank, distance or side; 5 an arrival already traded through, or a live object with a dead key; 6 a live level left traded through. Watch evictions are counted, not violations [L1].")
+      "Invariant violations counted on every engine bar since the first (each should read 0): 1 a level swept twice; 2 a new candidate within 0.10 ATR of a live one of its class at creation, judged at the insertion prices, and live objects sharing a key (later pairs, within 0.10 ATR after a merge moved a price or the ATR grew, are reported once per engine bar they last, not violations); 3 the per-side event flags disagree with the selected event, or any flag on a selected state 13; 4 a state change wrote a score, rank, distance or side; 5 an arrival already traded through, or a live object with a dead key; 6 a live level left traded through. Watch evictions are counted, not violations [L1].")
     // 9 · resources: live drawings against ARCH §16.3's caps, tables against §13.4's, collections against their caps
     d26R := f_d26Row(d26T, d26R, "objects lines " + str.tostring(line.all.size()) + "/" + str.tostring(OBJ_CAP) + " · labels " + str.tostring(label.all.size()) + "/" + str.tostring(OBJ_CAP) + " · boxes " + str.tostring(box.all.size()) + "/" + str.tostring(OBJ_CAP) +
       " · polylines " + str.tostring(polyline.all.size()) + "/" + str.tostring(POLY_CAP) + " · tables " + str.tostring(table.all.size()) + "/" + str.tostring(TBL_CAP) + " | pool " + str.tostring(lqPool.size()) + "/" + str.tostring(POOL_CAP) + " · registry " + str.tostring(lqReg.size()) + "/" + str.tostring(REG_CAP) +
