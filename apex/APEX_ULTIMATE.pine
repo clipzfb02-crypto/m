@@ -262,6 +262,11 @@ const int RC_ROUTE_FVG    = 2097152
 const int RC_ROUTE_POOL   = 4194304
 const int RC_ROUTE_RANGE  = 8388608
 const int RC_ROUTE_PROT   = 16777216
+// Event-level codes of M26's Debug event row (DOL §6.2, §15; ARCH §20.2 R-7; BUILD_PLAN S19): the selected lifecycle
+// event of a side carries RC_SHOCK when its engine bar has TR >= 3·A′ and RC_DISP when that bar's body is >= 1.2·A′ with
+// body / range >= 0.6 (v2's one-candle rule on A′). Display only: never written to Liq.rc, read by no selection rule.
+const int RC_SHOCK        = 33554432
+const int RC_DISP         = 67108864
 
 // Data-quality states (ARCH §6.3; FEATURE_REGISTRY DQ-06). Feature level 0-5; subsystem level 10-13, ordered so
 // that math.max picks the worst one for the chip. No consumer maps a non-VALID value to 0 or to a score.
@@ -355,7 +360,21 @@ const float DELIV     = 0.5           // zone delivery at the CE: fill >= 0.5 �
 const int   TOUCH_EP  = 3             // a touch counts as a new episode more than 3 bars after lastTouch (DOL §5.2)
 const float SHOCK_TR  = 3.0           // shock bar: TR >= 3·A′ (an event attribute; DOL §6.2, R-7)
 const int   WIN_BACK  = 500           // the skipped-bar window reads at most 500 bars of history (R-7)
-const int   SWEPT_CAP = 20000         // inv1 memory: the keys of the latest 20,000 first trade-throughs
+const int   SWEPT_CAP = 20000         // inv1 memory: the keys of the latest 20,000 first trade-throughs (Debug only, S19)
+// M26 Debug (ARCH §3.1 row 26, §6.4, §13.1, §16.3, §18; BUILD_PLAN S19). The log ring holds the latest 64 entries; the
+// OPTIONAL-OFF random-level baseline holds BL_RING H-bar excursions per side and BL_BINS survival counts per side in the
+// blended unit u (2 × 5,000 + 2 × 61 = 10,122 values, allocated only when it is on in Debug). BL_DU, the bin width, is
+// a writer decision (STEP_LOG S19): 61 edges 0, 0.1, …, 6.0 u span the 0.25-6 ATR target band. The resource caps are
+// ARCH §16.3's script caps (400 lines / labels / boxes of the declared 500, 8 polylines of 10, 4 tables of 9
+// positions); REQ_CALLS is the number of request.*() calls in §08 (ARCH §16.1; behavioural/S19.sh counts them).
+const int   LOG_CAP   = 64
+const int   BL_RING   = 5000
+const int   BL_BINS   = 61
+const float BL_DU     = 0.1
+const int   OBJ_CAP   = 400
+const int   POLY_CAP  = 8
+const int   TBL_CAP   = 4
+const int   REQ_CALLS = 8
 // Lifecycle labels (DOL §5.3; ARCH §6.2): WP / SR at 7b → 8 and 7b → 9, FB failed breakout 10 → 9, AH accepted-held
 const int   LB_NONE = 0
 const int   LB_WP   = 1
@@ -749,11 +768,12 @@ string styleIn = input.string("Day Trading", "Trading Style", options = ["Day Tr
 // the Custom style; with any other style the chart uses 20 and the DOL label says why (amber note, ARCH §17.3).
 // Display and Look (ARCH §13.1-§13.2, §17.5 R-106 note ①; BUILD_PLAN S17 skeletons, S18 renderers): Clean is the
 // default view; Detailed adds the ⑧ layers (top targets per side, the information table, the volume context) and the
-// data-quality chip; Debug draws what Detailed draws until S19 builds its diagnostics. Look: APEX (one line or box and one label, the side colours of ⑩) or the Classic DOL look (ARCH §13.2:
+// data-quality chip; Debug draws what Detailed draws plus M26's diagnostics (S19: the dashboard at middle right, the
+// candidate-pool lines, the log ring, the invariant counters and the optional random-level baseline). Look: APEX (one line or box and one label, the side colours of ⑩) or the Classic DOL look (ARCH §13.2:
 // the neon zone, glow, tether and Target label in the v2 lime / red pair, the Timeframe | Bias table and the iFVG
 // boxes; a dominant switch that greys the toggles it overrides). Neither changes the engine.
 string viewIn  = input.string("Clean", "Display", options = ["Clean", "Detailed", "Debug"], group = G_QUICK, display = display.none,
-  tooltip = "Clean: the DOL target only.\nDetailed: also the next targets per side, the information table at the top (volatility, volume, events, range check, history start, the target's hold and ETA50) and the data-quality chip at the bottom right. The Show layers work in every view.\nDebug: in this build it draws what Detailed draws.")
+  tooltip = "Clean: the DOL target only.\nDetailed: also the next targets per side, the information table at the top (volatility, volume, events, range check, history start, the target's hold and ETA50) and the data-quality chip at the bottom right. The Show layers work in every view.\nDebug: everything Detailed shows, plus a diagnostics table at the middle right (calibration gate, data quality, lifecycle events, range, target hold, invariant checks, resources, log), the candidate-pool lines and a 64-entry log. For checking the engine, not for reading the market.")
 string lookIn  = input.string("APEX", "Look", options = ["APEX", "Classic DOL look"], group = G_QUICK, display = display.none,
   tooltip = "APEX: the target as one dashed line (a level) or one box (a zone) with one label, in the side colours.\nClassic DOL look: the target as a glowing zone with its Target label in the Classic lime / red colours, plus the Timeframe / Bias table and the iFVG boxes (their own settings are then greyed out).")
 string hIn     = input.string("Auto", "Horizon", options = ["Auto", "20", "40", "60", "80", "100", "120", "5 (Custom style)", "10 (Custom style)"], group = G_QUICK, display = display.none,
@@ -961,7 +981,12 @@ string wCalMode = input.string("Auto", "Calibration Window", options = ["Auto", 
 int    wCalIn   = input.int(10000, "Window Bars", minval = 5000, maxval = 20000, step = 1000, group = G_ADV, inline = "wcal", display = display.none, active = wCalMode == "Custom",
   tooltip = "Custom calibration window, 5,000 to 20,000 bars; raised to 100 × the horizon when smaller.")
 
-// ── Test hook (transient; BUILD_PLAN S12, ref_s12_calib.md §2.1; S19 / S20 decide its fate) ──────────────────────────
+// Random-level baseline (ARCH §18 row "per-chart cumulative survival surface", §17.5 ⑪ "random-level baseline (OFF,
+// Debug)", §13.1; BUILD_PLAN S19): OPTIONAL-OFF; it runs and allocates its memory only when on and Display = Debug.
+bool   baseIn = input.bool(false, "Random-Level Baseline (Debug)", group = G_ADV,
+  tooltip = "Debug only: compares how often the shown targets were reached within the horizon with how often a level at the same distance would have been reached on this chart (the last 5,000 bars of moves per side). A check of this chart's own record, not a forecast. Off: nothing is computed or stored.")
+
+// ── Test hook (transient; BUILD_PLAN S12, ref_s12_calib.md §2.1; S19 kept it, S20 removes it with the PARITY plots) ──
 // Not a user input of ARCH §17.5: the S12P probe-stream export that the offline acceptance (ref_s12_calib.py check)
 // reads. OFF: no output and no alert. Outside group ⑪ so the Advanced group keeps its eight settings.
 const string G_TEST = "Test Hooks"
@@ -972,8 +997,10 @@ bool   exportS12 = input.bool(false, "Export S12 Probe Stream", group = G_TEST, 
 // #2962FF / red #FF1744 (or the custom pair); "Red (East Asian)" swaps the pair. The Classic DOL look keeps v2's neon
 // lime / red pair. colBuy / colSell are the interface names (S17 card); cAbove / cBelow are their built aliases.
 bool  classic = lookIn == "Classic DOL look"
-// Detailed (ARCH §13.1; R-106 item 7): the ⑧ layers and the data-quality chip. Debug draws what Detailed draws (S19).
+// Detailed (ARCH §13.1; R-106 item 7): the ⑧ layers and the data-quality chip. Debug draws everything Detailed draws
+// and adds M26 (S19): debugOn gates the dashboard, the pool lines, the log ring, log.info and the inv1 key memory.
 bool  detailed = viewIn != "Clean"
+bool  debugOn  = viewIn == "Debug"
 // The Classic DOL look is a dominant switch (ARCH §13.2 mechanism, resolved here; R-106 governs §13.2's view clause:
 // the ② bias-table toggle works in every view): the bias table and the iFVG boxes are on in Classic whatever their
 // greyed toggles say
@@ -1267,6 +1294,8 @@ type Liq
     int   rank      = na            //   and the within-side rank (na: not ranked; imPark is never ranked, R-19)
     bool  hit       = false         // dolHit (ARCH §20.2 R-144): set on the bar it ended a hold as reached; never a
                                     //   hold candidate again (R-142)
+    float pRef      = na            // invariant 2 at creation (ARCH §20.2 R-8, R-70; M26, S19): the insertion price on
+    int   insBar    = na            //   the creation bar (insBar), then P at the end of each engine bar (E17)
 
 // M06 post-sweep watch (ARCH §6.1 Watch, §6.2 L7-L11; §20.2 R-7): one per point level that went 3/4/5/6 → 7b, until
 // it resolves 9 (reclaimed), or 10 then 9 (failed breakout) or 12 (accepted-held). It keeps the level's key.
@@ -1488,7 +1517,8 @@ type M04State
     int        nIns    = 0          // this bar: candidates created, merges that changed a field, arrival rejections
     int        nMerge  = 0
     int        nRej    = 0
-    int        vMerge  = 0          // this bar: creations within 0.10·A_t of a live candidate of their class (assert)
+    int        vMerge  = 0          // this bar: invariant-2 pairs at creation by R-70's rule (prices at insertion), E7
+    int        mLater  = 0          // this bar: R-70's later pairs (an outward merge on the creation bar moved a member)
 
 // ── M09 / M10 slot tables (ARCH §3.1 rows 09-10, §3.3 E-6, §6.4; MATH F-17; §20.2 R-32, R-33) ─────────────────────
 // One table per series: a flat ring of SLOT_RING stored session means per slot (slot j at j·SLOT_RING), each slot's
@@ -1610,6 +1640,8 @@ type M20State
     float  cHi      = na
     float  qData    = na            // Q_data and FQS (K1, 0-100; na while g is na)
     float  fqs      = na
+    float  qN       = na            // FQS's factors Q_n and Q_cov of the last engine bar (M26's range row; S19)
+    float  qCov     = na
     int    rebuilds = 0             // path / cone polyline rebuilds and signature changes (Debug; rebuilds <= changes)
     int    sigChg   = 0
     string sig      = ""            // the polyline signature (R-90): x0, H, path style, cone status and style, tick points
@@ -1677,7 +1709,50 @@ type M21State
     float  v0      = na
     float  ece     = na             // the ECE readout and its noise floor (no veto, ARCH §10.5)
     float  eceFl   = na
-    bool   eceOn   = false          // shown only with >= 2,000 records over >= 1,000 bars (M26 reads it, S19)
+    bool   eceOn   = false          // shown only with >= 2,000 records over >= 1,000 bars (M26's calibration row reads it)
+
+// M26 Debug (ARCH §3.1 row 26, §4.2 E17, §6.2 invariants, §13.1 Debug; BUILD_PLAN S19). A sink: it reads the modules'
+// state and writes only its own fields. The invariant counters are cumulative over engine bars and are kept in every
+// view (the probe and VALIDATION_PLAN §1.3 read the per-bar names s06.inv*, dbg*, which stay global); only their
+// display is Debug's. Invariant 2 follows R-70 (vMerge: creation-bar pairs at the insertion prices; mLater: the later
+// pairs, reported, never a violation). The X-assertions are check_apex.py's (R-91): these counters are Debug aids.
+type M26State
+    int   nEng    = 0               // engine bars counted
+    int   c1      = 0               // invariant 1: a first trade-through of a key already swept (Debug memory) or dead
+    int   c2      = 0               // invariant 2 at creation (R-8, R-70), and live objects sharing a key (dbgDup8)
+    int   cDup    = 0
+    int   cLater  = 0               // R-70's later pairs (reported)
+    int   c3      = 0               // invariant 3: aggregate flags vs the selected event; c13: a flag set on a bar whose
+    int   c13     = 0               //   selected event is 13 (strict, R-91)
+    int   c4      = 0               // invariant 4: a transition wrote a score, rank, distance or side
+    int   c5      = 0               // invariant 5 (DOL §5.5): arrivals traded through (dbgArr) and live dead keys (dbgDead)
+    int   c6      = 0               // invariant 6: a live 4-6 object left traded through
+    int   cBad    = 0               // an object in a state its collection cannot hold
+    int   cEvict  = 0               // watches evicted by the FIFO cap (R-7: counted, no event; not a violation)
+    // the event row per side (index 0 buy side, 1 sell side), as of the last engine bar: M06's selected destination
+    // (0 none), its key's kind and source, its rank at t−1, label, GAP flag and the event codes RC_SHOCK / RC_DISP
+    array<int>  eTo
+    array<int>  eKind
+    array<int>  eSrc
+    array<int>  eRank
+    array<int>  eLab
+    array<bool> eGap
+    array<int>  eCode
+    // the hold row (R-142, R-147): shown-target changes by dolWhy 1-5 (index 0 unused), cumulative
+    array<int>  hN
+    // the 64-entry log ring (Debug only; empty in Clean and Detailed)
+    array<string> logR
+    // the OPTIONAL-OFF random-level baseline (ARCH §18; allocated only when on in Debug): per side a FIFO ring of H-bar
+    // excursions in u and BL_BINS survival counts (bin j: excursions >= j·BL_DU); the shown targets' record at the same
+    // distance: origins compared, reached, the sum of the random levels' survival shares, and origins beyond the bins
+    array<float> blUp
+    array<float> blDn
+    array<float> bnUp
+    array<float> bnDn
+    int   blN     = 0
+    int   blK     = 0
+    float blE     = 0.0
+    int   blOut   = 0
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §04 PURE HELPERS
@@ -3289,8 +3364,15 @@ var array<Region> lqRegions = array.new<Region>()   // cap 40 (REGION_CAP)
 // (string key "kind|keyTk|formT", FIFO).
 var array<Watch> lqWatch = array.new<Watch>()       // cap 72 (WATCH_CAP 32 + one bar's 7b watches, at most the pool's 40)
 var M06State     s06     = M06State.new(selTo = array.new<int>(2, 0), selRank = array.new<int>(2, na), selKind = array.new<int>(2, na), selTk = array.new<int>(2, na), selFt = array.new<int>(2, na), selPx = array.new<float>(2, na), selSrc = array.new<int>(2, na), selLab = array.new<int>(2, LB_NONE), selGap = array.new<bool>(2, false), evAny = array.new<int>(2, 0), traded = array.new<bool>(2, false), newW = array.new<Watch>())   // cap 2 each (sel*, evAny, traded); cap 40 (newW: one bar's 7b watches)
-var map<string, int> sweptKeys = map.new<string, int>()   // cap 20,001 (SWEPT_CAP + one insert before the trim)
-var array<string>    sweptQ    = array.new<string>()      // cap 20,001
+var map<string, int> sweptKeys = map.new<string, int>()   // cap 20,001 (SWEPT_CAP + one insert before the trim); Debug only
+var array<string>    sweptQ    = array.new<string>()      // cap 20,001; Debug only (empty in Clean and Detailed)
+// M26 (BUILD_PLAN S19): caps 2 (e*), 6 (hN), LOG_CAP 64 + 1 before the shift (logR), BL_RING 5,000 + 1 before the shift
+// (blUp / blDn) and BL_BINS 61 (bnUp / bnDn); the baseline arrays are empty unless it is on in Debug
+bool blOn = baseIn and debugOn
+var M26State m26 = M26State.new(eTo = array.new<int>(2, 0), eKind = array.new<int>(2, na), eSrc = array.new<int>(2, na), eRank = array.new<int>(2, na), eLab = array.new<int>(2, LB_NONE), eGap = array.new<bool>(2, false), eCode = array.new<int>(2, 0), hN = array.new<int>(6, 0), logR = array.new<string>(), blUp = array.new<float>(), blDn = array.new<float>(), bnUp = array.new<float>(blOn ? BL_BINS : 0, 0.0), bnDn = array.new<float>(blOn ? BL_BINS : 0, 0.0))   // cap 2 each (e*); cap 6 (hN); cap 65 (logR: LOG_CAP 64 + one push before the shift); cap 5001 each (blUp / blDn: BL_RING + one push); cap 61 each (bnUp / bnDn: BL_BINS, 0 while the baseline is off)
+// The shown target as of each bar (the baseline compares it H bars later): its near price dolP1 and side; set after §13
+float m26DolP  = na
+int   m26DolSd = 0
 // M07 (ARCH §3.1 row 07; S8): chart FVG trackers, OB / breaker trackers (OFF by default) and inversion FVGs
 var M07State     s07     = M07State.new()
 var array<Zone>  imFvg   = array.new<Zone>()        // cap 61 (FVG_CAP 60 + this bar's new tracker)
@@ -4096,7 +4178,8 @@ f_newLiq(int kind, int src, int tfSec, float px, float top, float bottom, int fo
     s04.nIns   += 1
     Liq.new(id = s04.nextId, kind = kind, src = src, side = f_kindSide(kind), tfSec = tfSec, price = px, top = top,
       bottom = bottom, formT = formT, confT = confT, anchorBar = anchorBar, confBar = confBar, keyTk = keyTk, oTop = top,
-      oBot = bottom, wT0 = wT0, wT1 = wT1, st = ST_CONFIRMED, stBar = bar_index, rc = f_setBit(rc, f_srcBit(src)))
+      oBot = bottom, wT0 = wT0, wT1 = wT1, st = ST_CONFIRMED, stBar = bar_index, rc = f_setBit(rc, f_srcBit(src)),
+      pRef = px, insBar = bar_index)
 
 // Merge target (DOL §3.3 step 1): the index of the live member of class cls with the smallest gap g = abs(P − x),
 // g <= tol (an exact equal always qualifies); ties: the earliest-created member (the smaller id). −1: none.
@@ -4189,8 +4272,9 @@ f_roomFor(float d, int keepA, int keepB) =>
 
 // Merge-or-create of a point level that passed its arrival checks (DOL §3.3 steps 1-3). A live key is skipped. With
 // reentry (a registry entry: countEq false, its own key and confT, RC_REENTRY on creation or merge) a full pool
-// admits it only under the room rule. The creation assert counts, independently of f_mergeTarget, the live members of
-// its merge class within 0.10·A_t (DOL §5.5 invariant 2; checked on creation bars only, R-8). keepA / keepB: the
+// admits it only under the room rule. Invariant 2 at creation (DOL §5.5; R-8, R-70) is counted after E6 at E7 from the
+// insertion prices (Liq.pRef; S19), so a pair that a later merge on the same bar moves together is a later pair, not a
+// violation (the S7-S18 count here read the members' prices at the moment of insertion). keepA / keepB: the
 // targets the room rule protects (E-7). Returns 1 created, 2 merged without a field change, 3 merged with a field
 // change (R-93 records a registry re-entry of 1 or 3), 0 none.
 f_insertLiq(int kind, int src, int tfSec, float px, int formT, int confT, int confBar, int printBar, int printT, int wT0, int wT1, bool countEq, int rcx, int keyTk, bool reentry, int keepA, int keepB) =>
@@ -4206,10 +4290,6 @@ f_insertLiq(int kind, int src, int tfSec, float px, int formT, int confT, int co
             res := chg ? 3 : 2
         else if not reentry or f_roomFor(math.abs(px - close), keepA, keepB)
             bool hiSide = kind == KD_BSL or kind == KD_RNG_H
-            for l in lqPool
-                bool sameCls = hiSide ? (l.kind == KD_BSL or l.kind == KD_RNG_H) : (l.kind == KD_SSL or l.kind == KD_RNG_L)
-                if sameCls and math.abs(l.price - px) <= tol
-                    s04.vMerge += 1
             float dep = ZONE_ATR * atr14
             lqPool.push(f_newLiq(kind, src, tfSec, px, hiSide ? px + dep : px, hiSide ? px : px - dep, formT, confT, confBar,
               printBar, wT0, wT1, tk, reentry ? f_setBit(rcx, RC_REENTRY) : rcx))
@@ -4452,11 +4532,14 @@ method stepLife(Liq this, int where, float hi, float lo, float op, float cl, flo
             if gone
                 f_pushDead(this.kind, this.keyTk, this.formT)
         else
-            // invariant 1: a point level produces one sweep event (its first trade-through ends it as a target)
-            string ks = str.tostring(this.kind) + "|" + str.tostring(this.keyTk) + "|" + str.tostring(this.formT)
-            if sweptKeys.contains(ks) or f_isDead(this.kind, this.keyTk, this.formT)
+            // invariant 1: a point level produces one sweep event (its first trade-through ends it as a target). The
+            // dead-key ring is checked in every view; the swept-key memory (<= 20,001 keys) is written and read only
+            // while Display = Debug (ARCH §6.4 R-106 note; BUILD_PLAN S19), so it stays empty in Clean and Detailed and
+            // invariant 1 is counted against it from the bar Debug is on (the first bar: an input holds for the run)
+            string ks = debugOn ? str.tostring(this.kind) + "|" + str.tostring(this.keyTk) + "|" + str.tostring(this.formT) : ""
+            if (debugOn and sweptKeys.contains(ks)) or f_isDead(this.kind, this.keyTk, this.formT)
                 s06.inv1 += 1
-            else
+            else if debugOn
                 sweptKeys.put(ks, bar_index)
                 sweptQ.push(ks)
                 if sweptQ.size() > SWEPT_CAP
@@ -5442,6 +5525,46 @@ f_alKey3(int kind, int keyTk, int formT) =>
 f_neqI(int a, int b) =>
     na(a) != na(b) or (not na(a) and a != b)
 
+// ── M26 helpers (BUILD_PLAN S19) ──────────────────────────────────────────────────────────────────────────────────
+// A selected lifecycle event as Debug text (DOL §5.3, §6.2, §15; ARCH §20.2 R-5, R-7): its destination state, the
+// level's name, its rank at t−1, the label, the GAP flag and the event codes. "" with no event (toSt 0).
+f_m26Ev(int toSt, int kind, int src, int rank, int lab, bool gap, int code) =>
+    string st = toSt == ST_SWEPT ? "7b swept" : toSt == ST_REJECTED ? "8 rejected" : toSt == ST_RECLAIMED ? "9 reclaimed" :
+      toSt == ST_ACCEPTED ? "10 accepted beyond" : toSt == ST_PARTIAL ? "11 partly consumed" : toSt == ST_CONSUMED ? "12 consumed" :
+      toSt == ST_INVALIDATED ? "13 invalidated" : ""
+    string lb = lab == LB_WP ? " · WP" : lab == LB_SR ? " · SR" : lab == LB_FB ? " · FB" : lab == LB_AH ? " · AH" : ""
+    toSt == 0 ? "" : st + " " + (na(kind) ? "level" : f_levelName(kind, nz(src), false)) + " · rank " + (na(rank) ? "unranked" : str.tostring(rank)) + lb +
+      (gap ? " · GAP" : "") + (f_has(code, RC_SHOCK) ? " · SHOCK" : "") + (f_has(code, RC_DISP) ? " · DISP" : "")
+
+// The cause of a change of the shown target (DW_*; ARCH §20.2 R-142, R-147) in Debug words
+f_m26Why(int w) =>
+    w == DW_FIRST ? "first" : w == DW_REACHED ? "reached" : w == DW_REMOVED ? "removed" : w == DW_BAND ? "left the band" : w == DW_REPLACED ? "replaced" : "—"
+
+// The random-level baseline (ARCH §18; BUILD_PLAN S19): push one H-bar excursion x (in u) into a side's FIFO ring and
+// add it to the survival counts (bin j counts the excursions >= j·BL_DU; the last bin also holds every larger one);
+// beyond BL_RING the oldest leaves the ring and its counts. A negative excursion counts in no bin.
+f_blPush(array<float> rg, array<float> bn, float x) =>
+    rg.push(x)
+    int j1 = math.min(BL_BINS - 1, int(math.floor(x / BL_DU)))
+    if j1 >= 0
+        for j = 0 to j1
+            bn.set(j, bn.get(j) + 1.0)
+    if rg.size() > BL_RING
+        float x0 = rg.shift()
+        int   j0 = math.min(BL_BINS - 1, int(math.floor(x0 / BL_DU)))
+        if j0 >= 0
+            for j = 0 to j0
+                bn.set(j, bn.get(j) - 1.0)
+    true
+
+// The survival share of a random level at distance d (in u) from a side's counts: linear between the two bin edges
+// around d; na beyond the last edge or with an empty ring
+f_blSurv(array<float> rg, array<float> bn, float d) =>
+    int   n = rg.size()
+    float j = d / BL_DU
+    int   a = int(math.floor(j))
+    n == 0 or na(d) or d < 0 or a >= BL_BINS - 1 ? na : (bn.get(a) + (bn.get(a + 1) - bn.get(a)) * (j - a)) / n
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // §14 LIVE · pre-engine part: state 7a, the provisional sweep (unconfirmed bars, against the committed target)
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -5578,6 +5701,7 @@ if barstate.isconfirmed and dataOK
     s04.nMerge := 0
     s04.nRej   := 0
     s04.vMerge := 0
+    s04.mLater := 0
     bool regNew = false
 
     // ── E3 · M06 Liquidity Lifecycle on lqPool, imPark and lqWatch as they stood at the end of t−1 (ARCH §4.2 E3,
@@ -6044,12 +6168,32 @@ if barstate.isconfirmed and dataOK
     // ── E7 · M05 regions (display and reason codes only, weight 0) ─────────────────────────────────────────────────
     f_regions()
 
-    // ── PARITY S7 asserts (transient debug; BUILD_PLAN S7 acceptance; DOL §5.5 invariants 2 and 5, X-ARRIVE; S20
-    // removes them). Each is 0 on every engine bar: pool members sharing a key; creations within 0.10·A_t of a live
-    // member of their merge class (counted at creation in f_insertLiq, R-8); registry entries or pool members that
-    // arrived on this bar from PD / PW / PM or an STF / HTF pivot and that this bar traded through; live objects
-    // (lqPool, imPark) holding a dead key.
+    // ── Invariant asserts (BUILD_PLAN S7 acceptance; DOL §5.5 invariants 2 and 5, X-ARRIVE). They stay in the engine as
+    // M26's invariant counters (S19; ARCH §4.2 E17); only their transient PARITY plots were retired (S10), and S20
+    // removes no assert. Each is 0 on every engine bar: pool members sharing a key; invariant 2 at creation by R-70's
+    // rule (below); registry entries or pool members that arrived on this bar from PD / PW / PM or an STF / HTF pivot
+    // and that this bar traded through; live objects (lqPool, imPark) holding a dead key.
+    // Invariant 2 at creation (ARCH §20.2 R-8, R-70; VALIDATION_PLAN DEV-44, DEV-51): for each point candidate created
+    // on this bar, each other live member of its merge class (a pair of two new ones once). The prices judged are the
+    // insertion price of a new member and an older member's price at the end of the previous engine bar (Liq.pRef). A
+    // pair within 0.10·A_t at those prices where neither price moved on this bar is a violation (vMerge); a pair within
+    // 0.10·A_t at the current prices otherwise (an outward merge on the creation bar moved a member) is a later pair
+    // (mLater), reported, never re-merged.
     int nPl = lqPool.size()
+    float i2Tol = EQ_ATR * atr14
+    if nPl > 1
+        for i = 0 to nPl - 1
+            Liq i2a = lqPool.get(i)
+            int i2c = f_mClass(i2a.kind)
+            if i2a.insBar == bar_index and i2c != 0
+                for j = 0 to nPl - 1
+                    Liq i2b = lqPool.get(j)
+                    if j != i and f_mClass(i2b.kind) == i2c and (i2b.insBar != bar_index or j > i)
+                        bool i2s = i2a.price == i2a.pRef and i2b.price == i2b.pRef
+                        if i2s and math.abs(i2a.pRef - i2b.pRef) <= i2Tol
+                            s04.vMerge += 1
+                        else if math.abs(i2a.price - i2b.price) <= i2Tol
+                            s04.mLater += 1
     dbgDup := 0
     if nPl > 1
         for i = 0 to nPl - 2
@@ -6449,6 +6593,8 @@ if barstate.isconfirmed and dataOK
     float cS0  = ncov > 0 ? (m20.cNeff * m20.cHat + COV_NEFF * COV_TGT) / (m20.cNeff + COV_NEFF) : COV_TGT
     float qCov = math.max(0.0, 1.0 - math.abs(cS0 - COV_TGT) / COV_WID)
     m20.fqs   := na(terc) ? na : 100.0 * math.min(1.0, m20.nT / float(H) / COV_NEFF) * qCov * m20.qData * s16.qReg
+    m20.qN    := math.min(1.0, m20.nT / float(H) / COV_NEFF)
+    m20.qCov  := qCov
     // M20's registry rows (FEATURE_REGISTRY FC-03-FC-06): the band prices, the status and its n_eff, EM_H, ĉ
     fxReg.setRow(FX_Q10H, m20.rQ10, na(m20.rQ10) ? DQ_INSUFFICIENT : DQ_VALID)
     fxReg.setRow(FX_Q90H, m20.rQ90, na(m20.rQ90) ? DQ_INSUFFICIENT : DQ_VALID)
@@ -6604,6 +6750,88 @@ if barstate.isconfirmed and dataOK
     alHeld   := hld
     alBundle := bun
 
+    // ── E17 · M26 Debug (ARCH §4.2 E17, §6.2 invariants, §13.1; BUILD_PLAN S19): the invariant counters (every view, so the
+    // probe's names stay global), the event row, the hold row's counts, invariant 2's reference prices, the optional
+    // random-level baseline and the log ring with log.info (both Debug only). A sink: nothing in the engine reads it.
+    m26.nEng   += 1
+    m26.c1     += s06.inv1
+    m26.c2     += s04.vMerge
+    m26.cDup   += dbgDup8
+    m26.cLater += s04.mLater
+    m26.c3     += s06.inv3
+    m26.c4     += s06.inv4
+    m26.c5     += dbgArr + dbgDead
+    m26.c6     += s06.inv6
+    m26.cBad   += s06.badSt
+    m26.cEvict += s06.evicted
+    // the event row: M06's selected event per side and its codes, bar-level (DOL §6.2, §15; R-7): RC_SHOCK when TR >=
+    // 3·A′ (shockBar), RC_DISP when the body is >= 1.2·A′ with body / range >= 0.6; strict code 13 (R-91): a selected 13
+    // with any aggregate flag set is counted in c13
+    bool e17Disp = atrL > 0 and bodyB >= DISP_MULT * atrL and bRat >= 0.6
+    int  e17C13  = 0
+    for q = 0 to 1
+        int e17To = s06.selTo.get(q)
+        if e17To == ST_INVALIDATED and (s06.evSweep(q) or s06.evReject(q) or s06.evReclaim(q) or s06.evAccept(q) or s06.evConsume(q) or s06.evZonePartial(q))
+            e17C13 += 1
+        m26.eTo.set(q, e17To)
+        m26.eKind.set(q, s06.selKind.get(q))
+        m26.eSrc.set(q, s06.selSrc.get(q))
+        m26.eRank.set(q, s06.selRank.get(q))
+        m26.eLab.set(q, s06.selLab.get(q))
+        m26.eGap.set(q, s06.selGap.get(q))
+        m26.eCode.set(q, e17To == 0 ? 0 : (shockBar ? RC_SHOCK : 0) + (e17Disp ? RC_DISP : 0))
+    m26.c13 += e17C13
+    // the hold row (R-142, R-147): a change of the shown target on this engine bar, by its cause
+    bool e17Chg = not na(m17.chgN) and m17.chgN == m17.nEng
+    if e17Chg and m17.dolWhy >= DW_FIRST and m17.dolWhy <= DW_REPLACED
+        m26.hN.set(m17.dolWhy, m26.hN.get(m17.dolWhy) + 1)
+    // invariant 2's reference prices for the next engine bar: each pool member's P at the end of this engine bar (R-70)
+    for l in lqPool
+        l.pRef := l.price
+    // the random-level baseline (ARCH §18; OPTIONAL-OFF, Debug): the origin o = t − H, unless a HOLE lies in (o, t] or a
+    // value is na. First the shown target of o (its near price and side as of o) against a random level at the same
+    // distance in u (the survival share of this chart's earlier excursions, before o's own is added); then o's two
+    // excursions (max high and min low over (o, t], in u of o) enter the rings. Overlapping origins: not independent.
+    if blOn
+        float e17U = uBl[H]
+        float e17C = close[H]
+        if not na(e17U) and e17U > 0 and not na(e17C) and not na(hiH) and not na(loH) and holeCum - nz(holeCum[H]) == 0
+            float e17P = m26DolP[H]
+            int   e17S = m26DolSd[H]
+            if not na(e17P) and e17S != 0
+                float e17D  = math.abs(e17P - e17C) / e17U
+                float e17Sv = e17S == 1 ? f_blSurv(m26.blUp, m26.bnUp, e17D) : f_blSurv(m26.blDn, m26.bnDn, e17D)
+                if na(e17Sv)
+                    m26.blOut += 1
+                else
+                    m26.blN += 1
+                    m26.blK += (e17S == 1 ? hiH >= e17P : loH <= e17P) ? 1 : 0
+                    m26.blE += e17Sv
+            f_blPush(m26.blUp, m26.bnUp, (hiH - e17C) / e17U)
+            f_blPush(m26.blDn, m26.bnDn, (e17C - loH) / e17U)
+    // the log ring (64, FIFO) and log.info, while Display = Debug only: one entry per engine bar with an event, a change
+    // of the shown target or an invariant count
+    if debugOn
+        string e17L = ""
+        for q = 0 to 1
+            if m26.eTo.get(q) != 0
+                e17L += (e17L == "" ? "" : " | ") + (q == 0 ? "▲ " : "▼ ") + f_m26Ev(m26.eTo.get(q), m26.eKind.get(q), m26.eSrc.get(q), m26.eRank.get(q), m26.eLab.get(q), m26.eGap.get(q), m26.eCode.get(q))
+        if e17Chg
+            e17L += (e17L == "" ? "" : " | ") + "DOL " + f_m26Why(m17.dolWhy) + " → " + (na(dolLv) ? "none" : f_levelName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER)) + " " + str.tostring(dolLv.price, format.mintick))
+        int e17I = s06.inv1 + s04.vMerge + dbgDup8 + s06.inv3 + e17C13 + s06.inv4 + dbgArr + dbgDead + s06.inv6 + s06.badSt
+        if e17I > 0
+            e17L += (e17L == "" ? "" : " | ") + "invariant counts " + str.tostring(e17I)
+        if e17L != ""
+            string e17E = str.format_time(time, "yyyy-MM-dd HH:mm", "America/New_York") + " NY · " + e17L
+            m26.logR.push(e17E)
+            if m26.logR.size() > LOG_CAP
+                m26.logR.shift()
+            log.info(e17E)
+
+// The shown target as of this bar, for M26's baseline H bars later (a series: the engine reads it with [H])
+m26DolP  := na(dolLv) ? na : m17.dolP1
+m26DolSd := m17.czSide
+
 // The Draw Score ring keeps one slot per confirmed bar after warm-up: a bar the engine skips leaves both slots empty
 // (ARCH §8.4; R-18), so the window stays bar_index ∈ [t − 499, t]
 if barstate.isconfirmed and warm and not dataOK
@@ -6722,11 +6950,12 @@ if barstate.isconfirmed and str.length(alBundle) > 0
 // rule 8; R-138), on the displayed target only, once per bar
 if sweepLive
     alert(sweepLiveMsg, alert.freq_once_per_bar)  // apex-ignore: L-TAG message assembled from tagged texts; S16's string scan checks every message
-// The S12P probe stream (test hook, transient; ref_s12_calib.md §2.1; S19 / S20 decide its fate): one message per engine
+// The S12P probe stream (test hook, transient; ref_s12_calib.md §2.1; kept by S19 for ref_s12_calib.py check, removed by
+// S20 with the transient PARITY plots, BUILD_PLAN L1033): one message per engine
 // bar with M21 events (R / X outcomes, then O shifts and Q gate on an update bar, then I issues), only while the Export
 // S12 Probe Stream input is on. Not a DOL alert class (classes 8-15 are the only ones).
 if exportS12 and str.length(calMsg) > 0
-    alert("S12P|v1|" + str.tostring(bar_index) + "|" + calMsg, alert.freq_all)  // apex-ignore: L-TAG test-hook probe stream (S12P), numbers only, off by default; S19/S20 decide
+    alert("S12P|v1|" + str.tostring(bar_index) + "|" + calMsg, alert.freq_all)  // apex-ignore: L-TAG test-hook probe stream (S12P), numbers only, off by default; S20 removes it
 
 // The eight alertcondition()s (classes 8-15; R-139's exact titles and constant messages, final at S20): E16's flags
 // after the scope rules and R-111's AND, at global scope. No formation date and no data-quality suffix; the
@@ -6977,8 +7206,8 @@ if barstate.islast
             dB.push(box.new(f_x(y.x0), y.top, xR, y.bottom, border_color = color.new(ic, classic ? 50 : 55), border_width = 1,
               bgcolor = color.new(ic, classic ? 75 : 85)))
 
-    // ── candidate pool ────────────────────────────────────────────────────────
-    if showPool and stdChart and lqPool.size() > 0
+    // ── candidate pool (② "Liquidity map"; always on in Debug, ARCH §13.1, §16.3: <= 40 lines, POOL_CAP) ─────────
+    if (showPool or debugOn) and stdChart and lqPool.size() > 0
         for i = 0 to lqPool.size() - 1
             Liq lv = lqPool.get(i)
             if lv.id != dolId
@@ -7237,7 +7466,7 @@ if effTable and barstate.islast
 //   volatility (vState, π) and the index-futures open-volatility note (09:20-10:00 New York, while the right-edge bar
 //   overlaps it, intraday charts up to 1H; descriptive); volume context (⑧, while wV > 0; R-114's tooltip); events (n read, m rejected);
 //   range check (overall ĉ through f_fmtR once n_eff >= 25, else calibrating; §9.3's detection limits in decimals in
-//   the tooltip; per-tercile coverage is Debug, S19); history start (R-69's and R-94's sentences; S20 appends R-112's
+//   the tooltip; per-tercile coverage is M26's Debug range row); history start (R-69's and R-94's sentences; S20 appends R-112's
 //   r7From sentence); the hold (R-142, R-147); H and the shown target's ETA50; ETA50 per side with the first-touch
 //   tooltip (§8.5, K3, last confirmed engine bar); the tfWarn and hFell warnings.
 // Created once on the first bar while its inputs hold (inputs are constant per run), like the bias table.
@@ -7321,6 +7550,131 @@ if barstate.islast
         if na(chipT)
             chipT := table.new(position.bottom_right, 1, 1, bgcolor = cTblBg, frame_color = cTblFrm, frame_width = 1, border_color = cTblGrd, border_width = 1)
         table.cell(chipT, 0, 0, cT, text_color = cText, text_halign = text.align_left, text_size = size.small, tooltip = "Data quality: the worst of price, volatility, chart type, events, volume and feed [L1].")
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// §16 VISUALS · Debug dashboard (M26)
+// ═══════════════════════════════════════════════════════════════════════════════
+// ARCH §13.1 Debug (with its R-106 note: no ledgers row), §13.4 (position.middle_right; at most 4 tables, one per
+// position), §4.3 V3 (cells overwritten on barstate.islast); BUILD_PLAN S19. Created once while Display = Debug. One text
+// column, one row per readout, in this order: the K4 gate's clause values with the effective W_cal / W_blk (R-113);
+// calibration; data quality (R-106 item 12, ARCH §13.1's extras); the lifecycle event per side (RC_SHOCK, displacement);
+// range; the shown-target hold (R-142, R-147); invariants; resources; first touch, prior-cell flips and target-change
+// causes; the random-level baseline; the log. Every value is read from the engine's state as of the last engine bar
+// (the feed cell also names the live bar's flag), never recomputed here. Types: counts of this chart's own record are
+// R ("k/n", or f_fmtR with its interval and n, the only "%"), engine values L1 / L2, K3 estimates "≈ … est.", events L3.
+var table d26T = na
+if debugOn and na(d26T)
+    d26T := table.new(position.middle_right, 1, 12, bgcolor = cTblBg, frame_color = cTblFrm, frame_width = 1, border_color = cTblGrd, border_width = 1)
+
+f_d26Row(table t, int r, string tx, string tp) =>
+    table.cell(t, 0, r, tx, text_color = cText, text_halign = text.align_left, text_size = size.tiny, tooltip = tp)  // apex-ignore: L-TAG every Debug row text and tooltip passed in carries its own tag token
+    r + 1
+
+f_d26Ok(bool b) =>
+    b ? "✓" : "✕"
+
+f_d26Dq(int st) =>
+    st == DQ_OK ? "OK" : st == DQ_DEGRADED ? "DEGRADED" : st == DQ_BLOCKED ? "BLOCKED" : st == DQ_WARMING ? "WARMING" : "—"
+
+f_d26N(float x, string fmt) =>
+    na(x) ? "—" : str.tostring(x, fmt)
+
+f_d26S(float x, string fmt) =>
+    na(x) ? "—" : (x >= 0 ? "+" : "") + str.tostring(x, fmt)
+
+if debugOn and barstate.islast
+    table.clear(d26T, 0, 0, 0, 11)
+    int d26R = 0
+    // 1 · the K4 gate (ARCH §10.5): clause (a)'s sample values, (c)'s equivalence value, (d)'s slope, of the window as
+    // the engine holds it; the effective window W_cal (Custom raised to 100·H, R-113) and W_blk are the engine's
+    float d26N  = calN
+    float d26K  = m21.acc.get(CI_K)
+    float d26Df = m21.deffG
+    float d26C  = d26N > 0 and not na(calV) ? math.abs(m21.acc.get(CI_S)) / d26N + f_calU(calV) / d26N : na
+    d26R := f_d26Row(d26T, d26R, "gate (a) G " + str.tostring(m21.G) + "/" + str.tostring(CAL_AG) + " · k/deff " + f_d26N(na(d26Df) ? na : d26K / d26Df, "0") + "/" + str.tostring(CAL_AKEFF, "0") + " · (n−k)/deff " + f_d26N(na(d26Df) ? na : (d26N - d26K) / d26Df, "0") + "/" + str.tostring(CAL_AKEFF, "0") +
+      " · span " + str.tostring(m21.span, "0") + "/" + str.tostring(CAL_ASPAN) + " · issue bars " + str.tostring(m21.acc.get(CI_DIST), "0") + "/" + str.tostring(CAL_AISS, "0") + " · (c) " + f_d26N(d26C, "0.000") + "/" + str.tostring(CAL_DON, "0.00") +
+      " · (d) slope " + f_d26N(m21.slopeB, "0.00") + " · W_cal " + str.tostring(CAL_W) + " · W_blk " + str.tostring(CAL_WBLK, "0") + " bars [L2]",
+      "The K4 gate's clause values over the calibration window (ARCH §10.5), from its last evaluation: (a) closed blocks G, hits and misses per design effect, resolved span and distinct issue bars against their minimums; (c) the calibration-in-the-large equivalence value against 0.05; (d) the logistic slope. W_cal is the effective window (Custom is raised to 100 × the horizon when smaller) and W_blk the block length, both as the engine uses them [L2].")
+    // 2 · calibration: the seven clauses (b is frozen by design), K4, OE50's seven shifts, the drift audit, slope, n,
+    // deff and the ECE readout beside its noise floor (shown only with >= 2,000 records over >= 1,000 bars)
+    int    d26B = na(dolLv) ? na : f_bucket(f_dt(dolLv.dAtr))
+    string d26G = na(d26B) ? "(g) no target in the band" : "(g) " + f_d26Ok(m21.k4G.get(d26B - 1)) + " b" + str.tostring(d26B)
+    string d26S = ""
+    for jb = 0 to 6
+        d26S += (jb == 0 ? "" : " ") + f_d26S(m21.shift.get(jb), "0.000")
+    string d26E = m21.eceOn ? "ECE " + f_d26N(m21.ece, "0.000") + " (noise floor " + f_d26N(m21.eceFl, "0.000") + ")" : "ECE not shown: needs " + str.tostring(CAL_ECEN) + " records over " + str.tostring(CAL_ASPAN) + " bars (n " + str.tostring(d26N, "0") + ", span " + str.tostring(m21.span, "0") + ")"
+    d26R := f_d26Row(d26T, d26R, "calibration (a)" + f_d26Ok(gateA) + " (c)" + f_d26Ok(gateC) + " (d)" + f_d26Ok(gateD) + " (e)" + f_d26Ok(gateE) + " (e′)" + f_d26Ok(gateE2) + " (f)" + f_d26Ok(gateF) + " " + d26G + " · K4 " + (k4On ? "on" : "off") +
+      " · OE50 " + d26S + " · drift audit " + (driftFired ? "fired" : "clear") + " · slope " + f_d26N(m21.slopeB, "0.00") + " · n " + str.tostring(d26N, "0") + " · deff " + f_d26N(calDeff, "0.00") + " · " + d26E + " [R·L2]",
+      "The K4 clauses of the last gate evaluation at the ON tolerances; (g) for the shown target's distance bucket. OE50: the level learner's shift per distance bucket 1-7. The drift audit compares this chart's outcomes with the frozen prior (a Debug readout in v1). ECE is a readout, not a veto, printed beside its expected noise floor [R·L2].")
+    // 3 · data quality (R-106 item 12; ARCH §13.1): the six subsystems in R-73's slot order and dqCode; bars loaded,
+    // warm-up remaining, the request count (ARCH §16.1) and q_k of the three context rows
+    d26R := f_d26Row(d26T, d26R, "dq price " + f_d26Dq(dqSt.get(0)) + " · volatility " + f_d26Dq(dqSt.get(1)) + " · chart type " + f_d26Dq(dqSt.get(2)) + " · events " + f_d26Dq(dqSt.get(3)) + " · volume " + f_d26Dq(dqSt.get(4)) +
+      " · feed " + f_d26Dq(dqSt.get(5)) + (delayedLive ? " (live bar: delayed)" : "") + " · dqCode " + str.tostring(dqCode) + " · bars " + str.tostring(bar_index + 1) + " · warm-up left " + str.tostring(math.max(0, WARM_BARS - bar_index)) +
+      " · requests " + str.tostring(REQ_CALLS) + " · q HTF " + str.tostring(qH) + " STF " + str.tostring(qS) + " EXE " + str.tostring(qE) + " [L1]",
+      "Data quality per subsystem (price, volatility, chart type, events, volume, feed) of the last engine bar, dqCode = the sum of code × 4^slot (OK 0, DEGRADED 1, BLOCKED 2, WARMING 3), the bars loaded, the warm-up bars left, the request calls of the script and the quality q (1 valid, 0 N/A) of the three context timeframe rows [L1].")
+    // 4-5 · the lifecycle event per side: M06's selected event (R-5) with RC_SHOCK and displacement on A′ (R-7)
+    for q = 0 to 1
+        string d26V = f_m26Ev(m26.eTo.get(q), m26.eKind.get(q), m26.eSrc.get(q), m26.eRank.get(q), m26.eLab.get(q), m26.eGap.get(q), m26.eCode.get(q))
+        d26R := f_d26Row(d26T, d26R, (q == 0 ? "▲ event " : "▼ event ") + (d26V == "" ? "none on the last engine bar" : d26V) + " [L3]",
+          "The side's lifecycle event of the last engine bar, one per side (the lowest rank at the bar before; DOL §5.4): its new state, level, rank, label (WP wick probe, SR sweep and reverse, FB failed breakout, AH accepted and held), GAP (opened beyond the level), SHOCK (true range at least 3 ATR of the bar before) and DISP (a body of at least 1.2 ATR of the bar before, at least 0.6 of the range). Codes describe the bar; they do not change any target [L3].")
+    // 6 · range (ARCH §9.3): per tercile the cone's n_eff and the coverage ĉ with its Wilson interval and n_eff, then
+    // FQS and its factors
+    string d26Q = ""
+    for g = 0 to 2
+        int   nHg = g == 0 ? m20.nH0 : g == 1 ? m20.nH1 : m20.nH2
+        float cg  = m20.covHatG(g)
+        float ng  = m20.gN.get(g) * H_SP / float(H)
+        [lg, hg]  = f_wilsonZ(cg, ng, COV_Z)
+        string cR = f_fmtR(cg, lg, hg, ng)
+        d26Q += (g == 0 ? "" : " | ") + "T" + str.tostring(g + 1) + " n_eff " + str.tostring(nHg / float(H), "0.0") + " · coverage " + (cR == "" ? "none scored" : cR)
+    d26R := f_d26Row(d26T, d26R, "range " + d26Q + " · FQS " + f_d26N(fqs, "0") + " [K1·L4] = Q_n " + f_d26N(m20.qN, "0.00") + " · Q_cov " + f_d26N(m20.qCov, "0.00") + " · Q_data " + f_d26N(m20.qData, "0.00") + " · Q_reg " + f_d26N(s16.qReg, "0.00") + " [R·L2]",
+      "Per volatility tercile (T1 low, T2 mid, T3 high): the cone's effective number of independent horizons, and the share of scored past closes inside their frozen 80 in 100 band with its Wilson interval and n_eff. FQS (a quality score, not a probability) and its four factors: history, coverage, data quality and regime [R·L2].")
+    // 7 · the shown-target hold (R-142, R-147): changes by cause, per 100 engine bars, the reached share of ended holds,
+    // hCh / N_HOLD with the rival and its prior lead, and the hold's start bar
+    int    d26C1 = m26.hN.get(DW_FIRST)
+    int    d26C2 = m26.hN.get(DW_REACHED)
+    int    d26C3 = m26.hN.get(DW_REMOVED)
+    int    d26C4 = m26.hN.get(DW_BAND)
+    int    d26C5 = m26.hN.get(DW_REPLACED)
+    int    d26Ch = d26C1 + d26C2 + d26C3 + d26C4 + d26C5
+    int    d26En = d26C2 + d26C3 + d26C4 + d26C5
+    float  d26Ld = na(dolLv) or na(m17.rivP) ? na : m17.rivP - dolLv.pPrior
+    string d26Rv = m17.rivSide == 0 or na(dolRiv) ? "no rival" : "rival " + (m17.rivSide == 1 ? "▲ " : "▼ ") + f_levelName(dolRiv.kind, dolRiv.src, f_has(dolRiv.rc, RC_BREAKER)) + " " + f_d26S(d26Ld, "0.00")
+    d26R := f_d26Row(d26T, d26R, "hold first " + str.tostring(d26C1) + " · reached " + str.tostring(d26C2) + " · removed " + str.tostring(d26C3) + " · left the band " + str.tostring(d26C4) + " · replaced " + str.tostring(d26C5) +
+      " · " + str.tostring(d26Ch) + " changes in " + str.tostring(m17.nEng) + " engine bars (" + f_d26N(m17.nEng > 0 ? 100.0 * d26Ch / m17.nEng : na, "0.0") + " per 100) · reached while shown " + str.tostring(d26C2) + "/" + str.tostring(d26En) + " [R]" +
+      " · hCh " + str.tostring(m17.hCh) + "/" + str.tostring(N_HOLD) + " · " + d26Rv + " · since bar " + (na(m17.hStartB) ? "—" : str.tostring(m17.hStartB)) + " [L1]",
+      "Changes of the shown target by cause since the first bar: a first target, reached, removed from the pool, left the 0-6.6 ATR band, replaced by a much nearer target. Reached while shown: ended holds that ended reached, as a count of this chart's own record. hCh: consecutive engine bars on which the best other candidate's reach prior led by " + str.tostring(HOLD_DELTA, "0.00") + " or more (it replaces the target at " + str.tostring(N_HOLD) + ") and its current lead [R].")
+    // 8 · invariants (ARCH §6.2; DOL §5.5; R-8, R-70, R-91), cumulative over engine bars; the swept-key memory
+    d26R := f_d26Row(d26T, d26R, "invariants 1: " + str.tostring(m26.c1) + " · 2: " + str.tostring(m26.c2) + " (later pairs " + str.tostring(m26.cLater) + ", reported) · shared keys " + str.tostring(m26.cDup) + " · 3: " + str.tostring(m26.c3) + " (code 13 strict " + str.tostring(m26.c13) + ")" +
+      " · 4: " + str.tostring(m26.c4) + " · 5: " + str.tostring(m26.c5) + " · 6: " + str.tostring(m26.c6) + " · bad state " + str.tostring(m26.cBad) + " · watch evictions " + str.tostring(m26.cEvict) + " · " + str.tostring(m26.nEng) + " engine bars [L1]",
+      "Invariant violations counted on every engine bar since the first (each should read 0): 1 a level swept twice; 2 a new candidate within 0.10 ATR of a live one of its class at creation, judged at the insertion prices (pairs that a merge moved together later are reported, not violations), and live objects sharing a key; 3 the per-side event flags disagree with the selected event, or any flag on a selected state 13; 4 a state change wrote a score, rank, distance or side; 5 an arrival already traded through, or a live object with a dead key; 6 a live level left traded through. Watch evictions are counted, not violations [L1].")
+    // 9 · resources: live drawings against ARCH §16.3's caps, tables against §13.4's, collections against their caps
+    d26R := f_d26Row(d26T, d26R, "objects lines " + str.tostring(line.all.size()) + "/" + str.tostring(OBJ_CAP) + " · labels " + str.tostring(label.all.size()) + "/" + str.tostring(OBJ_CAP) + " · boxes " + str.tostring(box.all.size()) + "/" + str.tostring(OBJ_CAP) +
+      " · polylines " + str.tostring(polyline.all.size()) + "/" + str.tostring(POLY_CAP) + " · tables " + str.tostring(table.all.size()) + "/" + str.tostring(TBL_CAP) + " | pool " + str.tostring(lqPool.size()) + "/" + str.tostring(POOL_CAP) + " · registry " + str.tostring(lqReg.size()) + "/" + str.tostring(REG_CAP) +
+      " · park " + str.tostring(imPark.size()) + "/" + str.tostring(PARK_CAP) + " · watches " + str.tostring(lqWatch.size()) + "/" + str.tostring(WATCH_CAP) + " · dead keys " + str.tostring(deadKeys.kind.size()) + "/" + str.tostring(DEAD_CAP) + " · swept keys " + str.tostring(sweptQ.size()) + "/" + str.tostring(SWEPT_CAP + 1) +
+      " · log " + str.tostring(m26.logR.size()) + "/" + str.tostring(LOG_CAP) + " · calibration blocks " + str.tostring(m21.nBlk) + "/" + str.tostring(CAL_BMAX) + " · pending probes " + str.tostring(m21.q.size()) + "/" + str.tostring(CAL_QMAX) + " · baseline " + str.tostring(m26.blUp.size()) + "/" + str.tostring(blOn ? BL_RING : 0) + " per side [L1]",
+      "Live drawings by type against the script's caps (400 of the declared 500 lines, labels and boxes; 8 of 10 polylines; 4 tables), and the fill of the engine's collections against their caps [L1].")
+    // 10 · ARCH §8.5's conditional P↑ (K3, Debug only), R-22's prior-cell flips and R-21's target changes by tgtChgWhy
+    float  d26Pd = na(ftUp) or na(ftNeither) ? na : 1.0 - ftUp - ftNeither
+    float  d26Pu = na(d26Pd) or ftUp + d26Pd <= 0 ? na : ftUp / (ftUp + d26Pd)
+    string d26W  = ""
+    for w = 1 to 7
+        d26W += (w == 1 ? "" : " ") + str.tostring(w) + ":" + str.tostring(m17.chg.get(w))
+    d26R := f_d26Row(d26T, d26R, "▲ first, of races decided within " + str.tostring(H) + " bars " + (na(d26Pu) ? "— (needs a target on both sides)" : "≈" + str.tostring(d26Pu, "0.00") + " est.") + " [K3·L4] · prior cell flips " + str.tostring(m17.cellFlips) + " · T changes by cause " + d26W + " (7 unexplained) [L1]",
+      "The distance race's share of races decided within the horizon that reach the buy-side target first: a zero-drift model estimate from the two distances, not a direction forecast [K3·L4]. Prior cell flips: bars on which the prior's volatility cell changed after warm-up. T changes by cause (per side's best target): 1 first, 2 lifecycle, 3 ejected, 4 trimmed, 5 band, 6 challenger, 7 unexplained (should read 0) [L1].")
+    // 11 · the OPTIONAL-OFF random-level baseline (ARCH §18; ⑪)
+    string d26Bl = not blOn ? "baseline off (Advanced: Random-Level Baseline) [L1]" :
+      "baseline shown targets reached within " + str.tostring(H) + " bars " + str.tostring(m26.blK) + "/" + str.tostring(m26.blN) + " · random levels at the same distance " + str.tostring(m26.blE, "0.0") + "/" + str.tostring(m26.blN) + " · beyond " + str.tostring((BL_BINS - 1) * BL_DU, "0.0") + " u " + str.tostring(m26.blOut) + " [R·L2]"
+    d26R := f_d26Row(d26T, d26R, d26Bl,
+      "Shown targets of past bars (one per bar, overlapping horizons, not independent): how many were traded through within the horizon, against the expected count for a level at the same distance from this chart's last " + str.tostring(BL_RING) + " moves per side (in units of the blended ATR). A check of this chart's own record, not a forecast [R·L2].")
+    // 12 · the log ring: its fill and the newest entry; the tooltip holds the newest ten
+    int    d26Ln = m26.logR.size()
+    string d26Lt = ""
+    if d26Ln > 0
+        for i = d26Ln - 1 to math.max(0, d26Ln - 10)
+            d26Lt += (d26Lt == "" ? "" : "\n") + m26.logR.get(i)
+    d26R := f_d26Row(d26T, d26R, "log " + str.tostring(d26Ln) + "/" + str.tostring(LOG_CAP) + (d26Ln > 0 ? " · " + m26.logR.last() : " · no entry yet") + " [L1]",
+      (d26Lt == "" ? "No logged engine bar yet." : d26Lt) + "\nThe log keeps the latest " + str.tostring(LOG_CAP) + " engine bars with an event, a change of the shown target or an invariant count; Pine Logs holds the same lines [L1].")
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §17 DEBUG AND DATA WINDOW
