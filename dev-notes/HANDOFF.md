@@ -364,6 +364,7 @@ Read this first if you are a new session picking up the work. Everything needed 
       - 2026-12-19 ~11:20 UTC: S18b built and gated (1711ec1); review:S18 running. User turned auto mode on and asked to keep working daily until done with low usage.
       - 2026-12-19 ~12:20 UTC: S18 review fixes done (ea8e493); S19 brief (f1715b7); build:S19 running.
       - 2026-12-19 ~14:20 UTC: S19 built, gate passed (762897c); review:S19 running.
+      - 2026-12-19 ~15:20 UTC: S19 review fixes (973eacb); S20 brief (18fa30e); build:S20 running. Then S17b (mandatory).
       - USER PREFERENCE (2026-12-17 ~19:10, standing): "max effort ... not consume so much tokens ... same effort". This means:
         - Keep the build's own brief→writer→reviewer(→fixer) chain, and keep a verify+fix pass only for substantive or blocking work.
         - NO extra re-verification rounds for minor findings; let the next step's brief/review catch them.
