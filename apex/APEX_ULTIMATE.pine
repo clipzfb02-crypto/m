@@ -7059,7 +7059,7 @@ if barstate.islast
                 bool shown = (not na(dolLv) and l.id == dolLv.id) or (not na(tS) and l.id == tS.id)
                 if not shown and nTop < topN - 1
                     nTop += 1
-                    int   dsL = na(l.pPrior) ? na : f_ds(f_logitDs(l.pPrior))
+                    int   dsL = warm and not na(l.pPrior) ? f_ds(f_logitDs(l.pPrior)) : na   // as dsDol (R-146): na before warm-up
                     color tc  = sd == 1 ? cAbove : cBelow
                     dLn.push(line.new(f_x(l.anchorBar), l.price, xR, l.price, color = color.new(tc, 50), style = line.style_dashed, width = 1))
                     dLb.push(label.new(xR, l.price, (sd == 1 ? "▲ " : "▼ ") + f_lvName(l) + " · " + f_fmtNum(l.dAtr, "0.0", "ATR") + " [" + f_tag(0, LV2) + "] · " + (na(dsL) ? "DS —" : "DS " + str.tostring(dsL) + " [" + f_tag(2, LV4) + "]"),
@@ -7232,9 +7232,10 @@ if effTable and barstate.islast
 // ═══════════════════════════════════════════════════════════════════════════════
 // The information table (ARCH §13.1, §13.4; R-106 item 7; BUILD_PLAN S18b): at position.top_center, in Detailed (and
 // Debug) while ⑧ "Information table" is on. No checks row and no tradeability row (R-106). One text column; every
-// row is from the last engine bar (confirmed), except none: the live feed is the chip's. Rows, in order:
-//   volatility (vState, π) and the index-futures open-volatility note (09:20-10:00 New York, from the last confirmed
-//   bar's time; descriptive); volume context (⑧, while wV > 0; R-114's tooltip); events (n read, m rejected);
+// row is from the last engine bar (confirmed), except the open-volatility note, which reads the right-edge bar's open
+// time (fixed for the whole bar); the live feed is the chip's. Rows, in order:
+//   volatility (vState, π) and the index-futures open-volatility note (09:20-10:00 New York, while the right-edge bar
+//   overlaps it, intraday charts up to 1H; descriptive); volume context (⑧, while wV > 0; R-114's tooltip); events (n read, m rejected);
 //   range check (overall ĉ through f_fmtR once n_eff >= 25, else calibrating; §9.3's detection limits in decimals in
 //   the tooltip; per-tercile coverage is Debug, S19); history start (R-69's and R-94's sentences; S20 appends R-112's
 //   r7From sentence); the hold (R-142, R-147); H and the shown target's ETA50; ETA50 per side with the first-touch
@@ -7263,9 +7264,11 @@ if infoOn and barstate.islast
     string vW  = vState == VS_COMP ? "compressed" : vState == VS_NORM ? "normal" : vState == VS_EXP ? "expanded" : "warming"
     r := f_iRow(infoT, r, "volatility " + vW + " · percentile " + f_fmtNum(s09.piEng, "0.00", "") + " [" + f_tag(0, LV2) + "]",
       "The volatility state of the last engine bar and the percentile of ATR against this chart's history. Descriptive context: it does not change the DOL target [L2].")
-    int tC = barstate.isconfirmed ? time : time[1]
-    int mC = hour(tC, "America/New_York") * 60 + minute(tC, "America/New_York")
-    if assetClass == AC_EQIDX and mC >= 560 and mC < 600
+    // the bar on the chart's right edge overlaps 09:20-10:00 New York: its open time is fixed when it opens, so the row
+    // never changes within it, and a 1h bar opening 09:00 shows it (S18 review: the last confirmed bar's open time missed
+    // the window on 1h charts and showed it one bar late below); intraday charts up to 1H only
+    int mC = hour(time, "America/New_York") * 60 + minute(time, "America/New_York")
+    if assetClass == AC_EQIDX and timeframe.isintraday and chSec <= 3600 and mC < 600 and mC + chSec / 60 > 560
         r := f_iRow(infoT, r, "open volatility window 09:20-10:00 New York [L1]",
           "Index futures: the 09:20-10:00 New York window around the cash open is usually the most volatile of the day. Descriptive, not a forecast; nothing in the engine changes [L1].")
     // volume context (R-114)
@@ -7277,7 +7280,7 @@ if infoOn and barstate.islast
       "Lines of the Event List read and rejected (a line whose date, time or tier does not parse is rejected and counted) [L1].")
     // range check (§9.3; R-41: f_fmtR; R-106 item 7: the tooltip in decimals)
     string rT = "Share of this chart's past closes H bars ahead that fell inside the " + BAND_TXT + ", with its Wilson interval and n_eff (the effective number of independent horizons). At n_eff 25 only a share at or below 0.643 or at or above 0.957 is distinguishable from 0.80; at n_eff 50, at or below 0.689 or at or above 0.911. Out of sample, coverage ran 0.69-0.75 on CME 5m beyond 40 bars (E17) [L2]."
-    r := f_iRow(infoT, r, na(covHat) ? "range check: calibrating [L1]" : "range check: " + f_fmtR(covHat, m20.cLo, m20.cHi, m20.cNeff) + " inside the " + BAND_TXT + " [" + f_tag(NKR, LV2) + "]", rT)
+    r := f_iRow(infoT, r, na(covHat) or na(m20.cLo) or na(m20.cHi) ? "range check: calibrating [L1]" : "range check: " + f_fmtR(covHat, m20.cLo, m20.cHi, m20.cNeff) + " inside the " + BAND_TXT + " [" + f_tag(NKR, LV2) + "]", rT)
     // history start (R-69, R-94; R-110 release blocker; S20 appends R-112's sentence)
     r := f_iRow(infoT, r, "History starts " + str.format_time(firstBarTime, "yyyy-MM-dd HH:mm", "America/New_York") + " NY [L1]",
       "History starts " + str.format_time(firstBarTime, "yyyy-MM-dd HH:mm", "America/New_York") + " NY [L1]. Levels that formed before it are not known; a chart with more history can show an older untraded level as the target [L1].\nDraw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1].")
