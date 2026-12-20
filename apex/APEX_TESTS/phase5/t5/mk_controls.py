@@ -38,7 +38,9 @@ directory ($T5_MS_DIR, default $SCR/t5_ms_S<k>) and runs each with the T5 probe 
   PC-HOLD6   hold6     unmod      WALK        a zone target is reached at its midpoint (Z3), not one tick into its
                                               near edge
   PC-HOLD7   hold7     unmod      WALK        dolHit off: a reached object is never flagged, so it can be shown again
-                                              PC-HOLD2 ... PC-HOLD7 run with probes/S17_hold_probe.pine on the four
+  PC-HOLD8   hold8     unmod      WALK        where F-30b's c is flagged, c_σ is the last (not the first) unflagged
+                                              object in §8.3 order (S17b review; passes R-150's bound alone)
+                                              PC-HOLD2 ... PC-HOLD8 run with probes/S17_hold_probe.pine on the four
                                               synthetic walks of checks/r142_dol_hold_sim.py --write-csv ("WALK"); each
                                               must FAIL tools/dol_hold_eval.py replay on at least one walk, and the
                                               unmodified copy must PASS it on all four (behavioural/S17.sh B7). PC-CZ1
@@ -294,15 +296,19 @@ HOLDS_MANIFEST = {
               "defect": "a zone reached at its midpoint (Z3), not by one tick into its near edge"},
     "hold7": {"role": "control", "id": "PC-HOLD7", "twin": "unmod", "datasets": WALK,
               "defect": "dolHit off (a reached object eligible again)"},
+    "hold8": {"role": "control", "id": "PC-HOLD8", "twin": "unmod", "datasets": WALK,
+              "defect": "where F-30b's c is flagged, c_σ is the LAST unflagged object in §8.3 order (S17b review)"},
 }
 NHOLD_ANCHOR = "int    N_HOLD   = N_CH\n"
 DELTA_ANCHOR = "const float HOLD_DELTA   = 0.20\n"
 REACH_ANCHOR = "        dolRch := bestSd == 1 ? hw > pR : lw < pR\n"
 HIT_ANCHOR = "        hPrev.hit := true\n"
+CAND_ANCHOR = "                    else if f_rankFirst(l, c)\n"
 
 
 def build_holds(src):
-    """PC-HOLD2 ... PC-HOLD7 (ARCH §20.2 R-149), each a one-anchor edit of the R-142 / R-144 code."""
+    """PC-HOLD2 ... PC-HOLD7 (ARCH §20.2 R-149) and PC-HOLD8 (S17b review), each a one-anchor edit of the R-142 /
+    R-144 code."""
     if "PLANTED" in src:
         raise AnchorError("the base already holds a PLANTED line")
     return {
@@ -321,6 +327,10 @@ def build_holds(src):
                      "            float pcMid6 = (bestLv.oTop + bestLv.oBot) / 2.0  // PLANTED PC-HOLD6\n"
                      "            dolRch := bestSd == 1 ? hw >= pcMid6 : lw <= pcMid6  // PLANTED PC-HOLD6\n"),
         "hold7": rep(src, HIT_ANCHOR, "        hPrev.hit := false  // PLANTED PC-HOLD7 (scratch only; dolHit off)\n"),
+        # PC-HOLD8 (S17b review): wrong only where F-30b's c is flagged, so R-150's bound (unflagged, in band, no more
+        # likely than c) still holds; only the replay's own recomputation of c_σ from the eligible-set slots sees it
+        "hold8": rep(src, CAND_ANCHOR,
+                     "                    else if (na(sd == 1 ? candUp : candDn) or (sd == 1 ? candUp.hit : candDn.hit)) ? f_rankFirst(c, l) : f_rankFirst(l, c)  // PLANTED PC-HOLD8 (scratch only; the last unflagged object where c is flagged)\n"),
     }
 
 

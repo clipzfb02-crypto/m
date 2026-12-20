@@ -370,7 +370,7 @@ class TestHOLDS(unittest.TestCase):
     """PC-HOLD2 ... PC-HOLD7 (ARCH §20.2 R-149; BUILD_PLAN S17b): one-anchor edits of the R-142 / R-144 code, run on
     the synthetic walks ("WALK") with probes/S17_hold_probe.pine and scored by tools/dol_hold_eval.py replay."""
 
-    IDS = ["PC-HOLD%d" % i for i in range(2, 8)]
+    IDS = ["PC-HOLD%d" % i for i in range(2, 9)]
 
     @classmethod
     def setUpClass(cls):
@@ -401,6 +401,8 @@ class TestHOLDS(unittest.TestCase):
         self.assertIn("rv.pPrior >= pcP5 + HOLD_DELTA", g("hold5"))
         self.assertIn("(bestLv.oTop + bestLv.oBot) / 2.0", g("hold6"))
         self.assertIn("hPrev.hit := false", g("hold7"))
+        self.assertIn("? f_rankFirst(c, l) : f_rankFirst(l, c)", g("hold8"))
+        self.assertEqual((self.out["hold8"][1]["lines_added"], self.out["hold8"][1]["lines_removed"]), (1, 1))
         self.assertEqual((self.out["hold7"][1]["lines_added"], self.out["hold7"][1]["lines_removed"]), (1, 1))
 
     def test_gate_line_set_unchanged(self):

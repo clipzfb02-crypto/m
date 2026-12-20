@@ -190,8 +190,10 @@ PY
 # Runs reuse $S17B_DIR (default $SCR/s17bb) by a key over the script, the probes, run_pinets.mjs, the data, the bar count
 # and the extra arguments; a cold run takes several hours (ES 5m one at a time: about 8 GB each).
 #   B7  unit tests: tools/test_dol_hold_eval.py; t5/test_mk_controls.py TestHOLDS TestHOLD1.
-#   B8  planted controls PC-HOLD2..PC-HOLD7 (mk_controls.py) with probes/S17_hold_probe.pine on synthetic walk 1 (walks
-#       2-4 for any control that passes walk 1): each must FAIL replay (i); the unmodified copy must equal the .pine.
+#   B8  planted controls PC-HOLD2..PC-HOLD8 (mk_controls.py; PC-HOLD8 added by the S17b review) with
+#       probes/S17_hold_probe.pine on synthetic walk 1 (walks 2-4 for any control that passes walk 1): each must FAIL
+#       replay (i) with a verdict (a replay that crashes or cannot read the run is a harness failure, not a detection);
+#       the unmodified copy must equal the .pine.
 #   B9  replay (i) and causes on the 4 walks (BALANCED), the 4 FAST walks (N_HOLD 1), NQ 1h, ES 5m (8,000), BTC 1h
 #       (8,000), GC 1h. Real files: these structural checks only, no rate (DATA_TOUCH; DEV-73).
 #   B10 the synthetic gates (R-149): BALANCED means gated, the S16 file and FAST reported.
@@ -225,14 +227,16 @@ if [ ! -f "$W2/walks/synthetic_walk_5m_seed4.csv" ]; then
   $PY -I apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/checks/r142_dol_hold_sim.py --write-csv "$W2/walks" > "$W2/walks.log" 2>&1 || no "walk generation"
 fi
 WK=$W2/walks/synthetic_walk_5m_seed
-echo "## B8 planted controls PC-HOLD2..PC-HOLD7"
-$PY -I $P5/t5/mk_controls.py --base $PINE --out "$W2/ctl" --controls PC-HOLD2,PC-HOLD3,PC-HOLD4,PC-HOLD5,PC-HOLD6,PC-HOLD7 > /dev/null || no "mk_controls"
+echo "## B8 planted controls PC-HOLD2..PC-HOLD8"
+$PY -I $P5/t5/mk_controls.py --base $PINE --out "$W2/ctl" --controls PC-HOLD2,PC-HOLD3,PC-HOLD4,PC-HOLD5,PC-HOLD6,PC-HOLD7,PC-HOLD8 > /dev/null || no "mk_controls"
 cmp -s "$W2/ctl/unmod.pine" $PINE && ok "unmodified copy = $PINE" || no "unmodified copy differs from $PINE"
-for c in 2 3 4 5 6 7; do
+for c in 2 3 4 5 6 7 8; do
   det=""
   for sd in 1 2 3 4; do
     runh c${c}_w$sd "$W2/ctl/hold$c.pine" $HP $WK$sd.csv 5 NQ full || { fail=1; break; }
-    if ! $PY -I $HE replay "$W2/c${c}_w$sd.json" > "$W2/c${c}_w$sd.replay.txt" 2>&1; then det=$sd; break; fi
+    $PY -I $HE replay "$W2/c${c}_w$sd.json" > "$W2/c${c}_w$sd.replay.txt" 2>&1; rc=$?
+    if [ $rc = 1 ] && head -1 "$W2/c${c}_w$sd.replay.txt" | grep -q ': FAIL · '; then det=$sd; break; fi
+    [ $rc = 0 ] || { no "PC-HOLD$c walk $sd: replay did not give a verdict: $(tail -2 "$W2/c${c}_w$sd.replay.txt" | cut -c1-200)"; break; }
   done
   [ -n "$det" ] && ok "PC-HOLD$c FAILS replay (i) on walk $det: $(head -1 "$W2/c${c}_w$det.replay.txt" | sed 's/.*json: //' | cut -c1-200)" || no "PC-HOLD$c passes replay (i) on every walk"
 done

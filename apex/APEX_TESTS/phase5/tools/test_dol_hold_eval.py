@@ -39,6 +39,13 @@ def put(row, pre, key, **kw):
         row[pre + " " + k] = v
 
 
+def slots(row, sd, *objs, n=None):
+    """the probe's eligible-set export of side sd ("U" / "D"): (key, d) per slot, and the set's size"""
+    for k, (key, d) in enumerate(objs):
+        put(row, f"h s{sd}{k}", key, dAtr=d)
+    row["h n" + sd] = len(objs) if n is None else n
+
+
 def P(d, H=60):
     return E.prior(d, E.CELL_NONE, 0.0, H)
 
@@ -91,6 +98,7 @@ def scenario():
     put(r, "h Cd", B, dAtr=0.4)
     put(r, "h T", D, dAtr=1.5, pPrior=P(1.5), price=85.0)
     put(r, "h hit", B)
+    slots(r, "D", (B, 0.4), (D, 1.5))
     r.update({"h Pv live": 1, "h Pv dAtr": 0.4, "h side": -1, "h dolP1": 85.0, "h dolWhy": 2, "h hStartB": 3,
               "h chgN": 4, "h c9raw": 1, "h c9fire": 1, "h out": 1, "h hitN": 1})
     rows.append(r)
@@ -103,6 +111,7 @@ def scenario():
     put(r, "h Cd", B, dAtr=0.6)
     put(r, "h T", D, dAtr=1.5, pPrior=P(1.5), price=85.0)
     put(r, "h riv", A)
+    slots(r, "D", (D, 1.5), (B, 0.6))
     r.update({"h Pv live": 1, "h Pv dAtr": 1.5, "h side": -1, "h dolP1": 85.0, "h dolWhy": 2, "h hStartB": 3,
               "h chgN": 4, "h riv side": 1, "h riv pPrior": P(1.4), "h out": 1, "h hitN": 1})
     rows.append(r)
@@ -223,6 +232,28 @@ class TestReplay(unittest.TestCase):
         rows = scenario()
         put(rows[3], "h Cd", B, dAtr=1.6)                       # C flagged, c more likely than C
         self.assertIn("cand", self.run_(rows)["disagreements"])
+
+    def test_flagged_t_candidate_recomputed_from_slots(self):
+        # S17b review: where C is flagged, R-150's bound accepts any unflagged in-band object no more likely than C;
+        # the slots make the replay pick the best unflagged object itself, with its own flag set
+        E2 = (1, 870, 666)
+        rows = scenario()
+        slots(rows[3], "D", (B, 0.4), (E2, 1.0), (D, 1.5))           # E2 is nearer than D and unflagged
+        r = self.run_(rows)
+        self.assertEqual(r["verdict"], "FAIL")
+        self.assertIn("cand", r["disagreements"])
+        rows = scenario()
+        for k in ("keyTk", "kind", "formT", "dAtr"):
+            rows[3].pop("h sD0 " + k)
+            rows[3].pop("h sD1 " + k)
+        rows[3]["h nD"] = None                                        # no export: fail closed
+        self.assertIn("cand", self.run_(rows)["disagreements"])
+        rows = scenario()
+        slots(rows[3], "D", (B, 0.4), (D, 1.5), n=3)                  # the pick is the last slot of an overflowing set
+        self.assertIn("cand", self.run_(rows)["disagreements"])
+        rows = scenario()
+        slots(rows[3], "D", (B, 0.4), (D, 1.5), (E2, 2.5), n=4)       # overflow, but the pick is nearer than slot 3
+        self.assertEqual(self.run_(rows)["verdict"], "PASS")
 
     def test_removal_and_band(self):
         for kw, why in (({"h Pv live": 0}, 3), ({"h Pv dAtr": 6.7}, 4), ({"h Pv dAtr": None}, 4)):
@@ -399,13 +430,17 @@ def _tip(why_txt, zone=False, ds=None, first=False, extra=""):
     return t + extra + "\nNot a trade signal."
 
 
+FT0 = 1746493200000      # 2025-05-06 01:00 UTC = Mon 05 May 21:00 New York (EDT)
+
+
 def _lrow(i, side=1, kind=0, src=6, d=1.25, ds=40, why=1, chg=None, out=0, dqj=3, c9=0):
     r = base(i, 1, 0)
     r.update({"h side": side, "h T src": src, "h T brk": 0, "h T dAtr": d, "h T pPrior": 0.5, "h dolWhy": why,
               "h chgN": i + 1 if chg is None else chg, "h out": out, "t dsDol": ds, "t dqWj": dqj, "t dqWs": 11,
               "t warm": 1, "t slotMin": 5, "t sweepLive": 0, "t tfWarn": 0, "t hFell": 0, "t firstBarT": 100,
               "h c9raw": c9, "h c9fire": c9})
-    put(r, "h T", (kind, 1000 + i, 200 + i))
+    r["t T confBar"] = i - 3                    # the tooltip's "age 3 bars"
+    put(r, "h T", (kind, 1000 + i, FT0))        # formed Mon 05 May 21:00 NY
     return r
 
 
@@ -480,6 +515,33 @@ class TestLabels(unittest.TestCase):
             r = E.labels(self._run(copy.deepcopy(rows), L, T, c9=[1]))
             self.assertEqual(r["verdict"], "FAIL", txt[:60])
 
+    def test_outcome_line_old_name_and_persistence(self):
+        # S17b review: the old name must be a name of the previous target's kind, and the line stays as built
+        rows, labs, tips = self._good()
+        bad = labs[1].replace("previous: PDH reached", "previous: BULL FVG reached")
+        self.assertEqual(E.labels(self._run(rows, [labs[0], bad], tips, c9=[1]))["verdict"], "FAIL")
+        ok = labs[1].replace("previous: PDH reached", "previous: PWH reached")   # retyped src, same kind: accepted
+        r = E.labels(self._run(rows, [labs[0], ok], tips, c9=[1]))
+        self.assertEqual(r["verdict"], "PASS", r["fails"])
+        self.assertEqual(r["counts"]["old_name_retyped"], 1)
+        r2 = _lrow(2, side=-1, kind=3, src=0, d=0.6, ds=None, why=2, chg=2, out=1)
+        put(r2, "h T", (3, 1001, FT0))
+        l2 = labs[1].replace("0.5 ATR", "0.6 ATR")
+        res = E.labels(self._run(rows + [r2], labs + [l2], tips + [tips[1]], c9=[1]))
+        self.assertEqual(res["verdict"], "PASS", res["fails"])
+        l2b = l2.replace("previous: PDH", "previous: PWH")
+        self.assertEqual(E.labels(self._run(rows + [r2], labs + [l2b], tips + [tips[1]], c9=[1]))["verdict"], "FAIL")
+
+    def test_age_and_formed_time(self):
+        # S17b review (brief item 18): age = bar_index − confBar; formed = formT in New York time
+        rows, labs, tips = self._good()
+        self.assertEqual(E._ny(FT0), "Mon 05 May 21:00")
+        rows[0]["t T confBar"] = -4                                     # age would be 4
+        self.assertEqual(E.labels(self._run(rows, labs, tips, c9=[1]))["verdict"], "FAIL")
+        rows, labs, tips = self._good()
+        put(rows[0], "h T", (0, 1000, FT0 + 3_600_000))                 # formed an hour later
+        self.assertEqual(E.labels(self._run(rows, labs, tips, c9=[1]))["verdict"], "FAIL")
+
     def test_class9_must_match_the_gained_line(self):
         rows, labs, tips = self._good()
         self.assertEqual(E.labels(self._run(rows, labs, tips, c9=[])).get("verdict"), "FAIL")
@@ -490,7 +552,7 @@ class TestLabels(unittest.TestCase):
 
     def test_first_bar_sentence_follows_formT(self):
         rows, labs, tips = self._good()
-        rows[0]["t firstBarT"] = 10_000                                  # formT 200 < first bar
+        rows[0]["t firstBarT"] = FT0 + 1                                 # formT < first bar
         self.assertEqual(E.labels(self._run(rows, labs, tips, c9=[1]))["verdict"], "FAIL")
         tips[0] = _tip(E.WHY_TXT[1], ds=40, first=True)
         self.assertEqual(E.labels(self._run(rows, labs, tips, c9=[1]))["verdict"], "PASS")
@@ -498,7 +560,7 @@ class TestLabels(unittest.TestCase):
     def test_reach_line3(self):
         rows, labs, tips = self._good()
         rows[0]["Reach ▲ H [K4·L4, na until calibrated]"] = 0.643
-        put(rows[0], "h Tu", rows[0] and (0, 1000, 200))
+        put(rows[0], "h Tu", rows[0] and (0, 1000, FT0))                # the side's F-30b pick is T itself
         L = list(labs)
         L[0] = L[0].replace("\n◐", "\nPoT(60) 64% ±6 [K4·L4]\n◐")
         self.assertEqual(E.labels(self._run(rows, L, tips, c9=[1]))["verdict"], "PASS")

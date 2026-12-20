@@ -18,8 +18,12 @@ key and prior, scored with r142_dol_hold_sim.py's baseline()).
      replaced at hCh >= N_HOLD (BALANCED 2, FAST 1).
   4. start: F-31 on c₊ / c₋ (higher pPrior by > 1e-6, else the smaller d, ties +1); 1 when nothing was shown.
   Candidates: c_σ = T_σ ("h Tu …" / "h Td …" key and d) unless T_σ is in the replay's dolHit set; then c_σ is the
-  exported "h cP …" / "h cM …", checked to be unflagged (replay set), in the band [0.25, 6] and no more likely than
-  T_σ (pPrior(c) <= pPrior(T_σ)). Every pPrior the replay compares is recomputed from the exported d, H, prior cell
+  exported "h cP …" / "h cM …", checked (a) against F-30b's c ("h Cu …" / "h Cd …", ARCH §20.2 R-150): equal to it
+  when it is unflagged, else unflagged (replay set), in the band [0.25, 6] and no more likely than it; and (b, S17b
+  review) equal to the first object without the replay's OWN flag, in the §8.3 order (pPrior from the exported d,
+  then d, then key), of the side's eligible set exported as slots ("h sU<k> …" / "h sD<k> …", "h nU" / "h nD"); an
+  export that cannot decide it fails closed. R-149's literal bound pPrior(c) <= pPrior(T_σ) is counted, not gated
+  (R-150). Every pPrior the replay compares is recomputed from the exported d, H, prior cell
   and lvr (MATH F-28/F-29; the VALIDATED cell has no rows at launch and fails closed). hCh, dolWhy, the rival, the
   flag events ("h hit …"), class 9 and the hold start are only COMPARED, never read as inputs.
   Comparisons follow PineTS's float operators (|a − b| < 1e-10 counts as equal: > and < are false, >= and <= true),
@@ -163,7 +167,11 @@ H_TITLES = ["h engine", "h bix", "h high", "h low", "h mintick", "h nEng", "h si
             "h c9fire", "h out", "h Pv live", "h Pv dAtr", "h T dAtr", "h T pPrior", "h T price", "h T top",
             "h T bottom", "h T st", "h Tu dAtr", "h Tu pPrior", "h Tu top", "h Tu bottom", "h Td dAtr", "h Td pPrior",
             "h Td top", "h Td bottom", "h cP dAtr", "h cP pPrior", "h cM dAtr", "h cM pPrior"]
-H_TITLES += ["h Cu dAtr", "h Cd dAtr"]
+H_TITLES += ["h Cu dAtr", "h Cd dAtr", "h nU", "h nD"]
+H_SLOTS = 10                   # probes/S17_hold_probe.pine H_SLOTS: the eligible-set slots per side (S17b review)
+for _sd in ("U", "D"):
+    for _k in range(H_SLOTS):
+        H_TITLES += [f"h s{_sd}{_k} {f}" for f in ("keyTk", "kind", "formT", "dAtr")]
 for _p in ("h T", "h riv", "h cP", "h cM", "h Tu", "h Td", "h hit", "h Cu", "h Cd"):
     H_TITLES += [_p + " keyTk", _p + " kind", _p + " formT"]
 
@@ -208,6 +216,45 @@ def _f31(cp, cm):
     return cm if lt(cm.d, cp.d) else cp
 
 
+def _rank_first(a, b):
+    """f_rankFirst on (key, d, p): the higher pPrior, then the smaller d, then the smaller key (PineTS != / > / <)."""
+    if gt(a[2], b[2]) or lt(a[2], b[2]):
+        return gt(a[2], b[2])
+    if gt(a[1], b[1]) or lt(a[1], b[1]):
+        return lt(a[1], b[1])
+    return a[0] < b[0]
+
+
+def _cand_from_slots(run, i, sd, hit, P):
+    """c_σ of a side whose T_σ is in the replay's flag set (R-142 "Candidates"), recomputed from the probe's eligible-set
+    slots ("h sU<k> …" / "h sD<k> …", the H_SLOTS nearest live in-band objects of the side, flagged or not, and their
+    count "h nU" / "h nD"): the first object without the replay's OWN flag in the §8.3 order. Returns (key or None,
+    None) or (None, reason) when the slots cannot decide it (no export, or the pick could sit beyond the exported
+    slots): the caller counts a reason as a disagreement (fail closed)."""
+    c = run.c
+    pre = "h sU" if sd == 1 else "h sD"
+    n = c["h nU" if sd == 1 else "h nD"][i]
+    if na(n):
+        return None, "no eligible-set export (the engine's T carries no dolHit)"
+    sl = []
+    for k in range(H_SLOTS):
+        kk = run.key(f"{pre}{k}", i)
+        if kk is not None:
+            d = c[f"{pre}{k} dAtr"][i]
+            sl.append((kk, d, P(d)))
+    best = None
+    for x in sl:
+        if x[0] in hit:
+            continue
+        if best is None or _rank_first(x, best):
+            best = x
+    if int(n) > len(sl):                   # objects beyond the slots have d >= the last slot's d
+        dmax = max(x[1] for x in sl) if sl else None
+        if best is None or not lt(best[1], dmax):
+            return None, f"overflow: {int(n)} eligible, {len(sl)} exported"
+    return (None if best is None else best[0]), None
+
+
 def replay(run, n_hold=2, max_report=40):
     """Replay (i) over every engine bar of a hold-probe run. Returns a dict with the verdict and the disagreements."""
     c = run.c
@@ -223,7 +270,7 @@ def replay(run, n_hold=2, max_report=40):
     rows, ties = [], []
     n_eng = reach_n = chg_n = 0
     why_n = collections.Counter()
-    tie_bars = lit149 = flagged_t = 0
+    tie_bars = lit149 = flagged_t = c_flagged = 0
     for i in range(run.n):
         if eng[i] != 1:
             continue
@@ -289,6 +336,11 @@ def replay(run, n_hold=2, max_report=40):
                     if Ck is not None and Ck not in hit:
                         bad["cand"] += 1
                         rows.append((b, "cand", f"c{'+' if sd == 1 else '-'} none for flagged T {tk}: C unflagged", Ck))
+                    ek, why_e = _cand_from_slots(run, i, sd, hit, P)
+                    if why_e is not None or ek is not None:
+                        bad["cand"] += 1
+                        rows.append((b, "cand", f"c{'+' if sd == 1 else '-'} none for flagged T {tk}: slots give {ek}"
+                                     + (f" ({why_e})" if why_e else ""), None))
                     cands[sd] = None
                     continue
                 cd = c[cp + " dAtr"][i]
@@ -303,6 +355,7 @@ def replay(run, n_hold=2, max_report=40):
                 if Ck is not None and Ck not in hit:
                     ok = ck == Ck
                 elif Ck is not None:
+                    c_flagged += 1
                     ok = ck not in hit and ge(cd, BAND_LO) and le(cd, BAND_HI) and le(cpp, Cpp)
                 else:
                     ok = False
@@ -310,6 +363,12 @@ def replay(run, n_hold=2, max_report=40):
                     bad["cand"] += 1
                     rows.append((b, "cand", f"c{'+' if sd == 1 else '-'} for flagged T {tk}: C {Ck} p {Cpp}",
                                  (ck, ck in hit, cd, cpp)))
+                # S17b review: c_σ recomputed exactly from the eligible-set slots with the replay's own flag set
+                ek, why_e = _cand_from_slots(run, i, sd, hit, P)
+                if why_e is not None or ek != ck:
+                    bad["cand"] += 1
+                    rows.append((b, "cand", f"c{'+' if sd == 1 else '-'} for flagged T {tk}: slots give {ek}"
+                                 + (f" ({why_e})" if why_e else ""), ck))
                 if not le(cpp, tpp):
                     lit149 += 1
                 cands[sd] = Cand(ck, sd, cd, cpp)
@@ -391,7 +450,7 @@ def replay(run, n_hold=2, max_report=40):
     n_bad = sum(bad.values())
     return dict(path=run.path, verdict="PASS" if n_bad == 0 else "FAIL", engine_bars=n_eng, changes=chg_n,
                 reached=reach_n, why=dict(sorted(why_n.items())), disagreements=dict(bad), first_bad=first,
-                near_tie_bars=tie_bars, flagged_T_bars=flagged_t, r149_literal_exceptions=lit149, rows=rows[:max(max_report, len(ties))], n_hold=n_hold, hit_set=len(hit))
+                near_tie_bars=tie_bars, flagged_T_bars=flagged_t, r149_literal_exceptions=lit149, c_flagged_bars=c_flagged, rows=rows[:max(max_report, len(ties))], n_hold=n_hold, hit_set=len(hit))
 
 
 def _same(a, b):
@@ -908,6 +967,21 @@ def level_name(kind, src, brk, or_in="Off"):
     return "HTF " + base if kind in ZONE_KINDS and src == 2 else base
 
 
+def _ny(ms):
+    """formT (epoch ms) as the tooltip prints it: "Wed 21 Jan 13:45" in America/New_York"""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    t = datetime.fromtimestamp(ms / 1000, ZoneInfo("America/New_York"))
+    return f"{('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')[t.weekday()]} {t.day:02d} " \
+           f"{('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')[t.month - 1]} " \
+           f"{t.hour:02d}:{t.minute:02d}"
+
+
+def _kind_names(kind):
+    """every name f_levelName can give an object of this kind (any src, breaker or not; default inputs)"""
+    return {level_name(kind, src, brk) for src in range(0, 16) for brk in (False, True)}
+
+
 def fmt1(x):
     """the strings str.tostring(x, "0.0") may print: both roundings when x sits on a half step (no fixed rule assumed)"""
     lo = math.floor(x * 10) / 10
@@ -951,7 +1025,7 @@ def labels(run, n_hold=2, max_report=30):
             fails.append(f"bar {b}: {m}")
         cnt["fail"] = cnt.get("fail", 0) + 1
 
-    prev_name, prev_b = None, None
+    prev_name, prev_b, prev_kind, out_ref = None, None, None, None
     gains = set()
     for b in sorted(tx):
         lab, tip = tx[b]
@@ -1004,8 +1078,16 @@ def labels(run, n_hold=2, max_report=30):
             if mo is None:
                 bad(b, f"outcome line {rest[:1]!r} (dolWhy {w}, previous name {prev_name!r})")
             else:
-                if chg == neng and prev_name is not None and mo.group(1) != prev_name:
-                    cnt["old_name_retyped"] = cnt.get("old_name_retyped", 0) + 1
+                if chg == neng:
+                    # S17b review: the old name is a name of the previous target's kind (its src may be retyped on
+                    # the change bar, its kind never: the kind is part of the key), and the line is kept as built
+                    if prev_kind is not None and mo.group(1) not in _kind_names(prev_kind):
+                        bad(b, f"outcome line names {mo.group(1)!r}, not a name of the previous target's kind {prev_kind}")
+                    if prev_name is not None and mo.group(1) != prev_name:
+                        cnt["old_name_retyped"] = cnt.get("old_name_retyped", 0) + 1
+                    out_ref = (chg, rest[0])
+                elif out_ref is not None and out_ref[0] == chg and rest[0] != out_ref[1]:
+                    bad(b, f"outcome line {rest[0]!r} differs from the change bar's {out_ref[1]!r}")
                 if w == 2 and chg == neng:
                     gains.add(b)
             rest = rest[1:]
@@ -1058,8 +1140,17 @@ def labels(run, n_hold=2, max_report=30):
                 bad(b, f"zone sentence {'present' if ZONE_S in tip else 'absent'} on kind {kind}")
             if (S7A in tip) != bool(g("t sweepLive")):
                 bad(b, "7a sentence does not follow the provisional tag")
-            if not re.search(r"\nformed \w{3} \d\d \w{3} \d\d:\d\d NY \[L1\] · age [\d,]+ bars \[L2\]", tip):
+            mf = re.search(r"\nformed (\w{3} \d\d \w{3} \d\d:\d\d) NY \[L1\] · age ([\d,]+) bars \[L2\]", tip)
+            if not mf:
                 bad(b, "'formed … · age …' missing")
+            else:
+                # S17b review (brief item 18): age = bar_index − confBar, formed = formT in New York time
+                cb, ftv = g("t T confBar"), g("h T formT")
+                if cb is not None and int(mf.group(2).replace(",", "")) != b - int(cb):
+                    bad(b, f"age {mf.group(2)} != bar_index − confBar = {b - int(cb)}")
+                if ftv is not None and mf.group(1) != _ny(ftv):
+                    bad(b, f"formed {mf.group(1)!r} != formT in New York {_ny(ftv)!r}")
+                cnt["age_checked"] = cnt.get("age_checked", 0) + (cb is not None)
             fb = (FIRST_S in tip)
             cnt["first_bar"] += fb
             ft, fbt = g("h T formT"), g("t firstBarT")
@@ -1089,6 +1180,7 @@ def labels(run, n_hold=2, max_report=30):
             bad(b, "'not a chance' missing on line 2")   # (h); while DS warms up line 2 reads "DS — (rank warms up)"
         cnt["no_chance_ds_na"] = cnt.get("no_chance_ds_na", 0) + (kind is not None and c["t dsDol"][i] is None)
         prev_name = L[0][6:] if kind is not None and L[0].startswith("DOL ") else None
+        prev_kind = None if kind is None else int(kind)
         prev_b = b
     # class 9 ⇔ the label gains the reached outcome line (except held bars)
     held = {int(c["h bix"][i]) for i in range(run.n) if c["h c9raw"][i] and not c["h c9fire"][i]}
@@ -1272,7 +1364,8 @@ def _print_replay(r):
     print(f"replay (i) {r['path']}: {r['verdict']} · {r['engine_bars']} engine bars · {r['changes']} changes "
           f"{r['why']} · {r['reached']} reached · N_HOLD {r['n_hold']} · disagreements {r['disagreements']} · "
           f"first {r['first_bad']} · near-tie bars {r['near_tie_bars']} · flagged-T side-bars {r['flagged_T_bars']} "
-          f"(c_σ more likely than T_σ on {r['r149_literal_exceptions']}: R-150)")
+          f"(c_σ more likely than T_σ on {r['r149_literal_exceptions']}: R-150; F-30b's c flagged on "
+          f"{r.get('c_flagged_bars', 0)}, c_σ recomputed from the slots)")
     for row in r["rows"][:12]:
         print("   ", row)
 

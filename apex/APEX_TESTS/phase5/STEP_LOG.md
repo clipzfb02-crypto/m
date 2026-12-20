@@ -27220,3 +27220,39 @@ B: PASS
 - G1=PASS G2=PASS G3=PASS G4=PASS G5=PASS MS=PASS B=PASS
 - G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S20.pine` sha256 `a018b7141e8405d57f1f6c143e277421c2e3bbc3684c6a577399b2708cc28b07`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
 - **S20 GATE: PASS**
+
+## S17b review · 2026-12-20 (independent reviewer; S17b 4f69c33)
+
+**Scope read:** the S17b diff (`git show 4f69c33`; tools, probe, controls and docs only; `apex/APEX_ULTIMATE.pine` unchanged at sha256 `a018b714…` = `snapshots/S20.pine`), checked against briefs/S17.md items 13, 19, 20, 21, 23, 29 and 30, ARCH §20.2 R-142…R-150, the BUILD_PLAN S17 card (L874-L880) and the Pine v6 docs for the probe. Read in full: `tools/dol_hold_eval.py` (replay, causes, score, fx_report, zone_short_h, labels), `tools/live_text_replay.mjs`, `probes/S17_hold_probe.pine`, `t5/mk_controls.py` (HOLDS), `behavioural/S17.sh` B7-B13, VP DEV-75. The engine's `f_holdCand` (L5498) and F-30b's `f_selSide` (L6359) were read against R-142 and R-150.
+
+**Verified, no change:**
+- **R-150 is right.** R-149's literal clause assumed T_σ is rank 1 of its side; where a flagged zone is F-30b's incumbent, a more likely unflagged object can rank below it. Every other field agrees on those bars, and the FAST walks show none, as expected. The writer's numbers reproduce (51 / 34 / 54 / 31 on walks 1-4; NQ 31 / 424, GC 4 / 39, BTC 11 / 195, ES 21 / 794).
+- **Replay (i)** recomputes step 1 from OHLC and `dolP1`, keeps its own flag set, recomputes `pPrior` from d, H, `priorCell` and lvr, and only compares `hCh`, `dolWhy`, the flags and the rival. The causes check, the synthetic scores (same definitions as `r142_dol_hold_sim.py` `score()`), FX-NQ5-1218 (a)-(i) and the live-tick replay (ARCH §15 rule 8) read correctly. f_fmtR's "51% [40–62] · n 80" follows ARCH R-41, which overrides the brief's "decimals" wording.
+- **Controls PC-HOLD2…PC-HOLD7** each FAIL replay (i) on walk 1 with real disagreements (not crashes), and the unmodified copy equals the `.pine`.
+- VP `head -n 482` sha256 `95f9b2da…` unchanged by 4f69c33 and by this review (DEV-76 appended only).
+
+**Findings (all fixed in the tools; the `.pine` is unchanged):**
+1. **R-150's flagged-C branch was too weak.** Where F-30b's c is flagged too, the replay only checked that c_σ is unflagged, in band and no more likely than c. Any unflagged object below c passed, so c_σ's rank among the unflagged objects went unchecked on about half of the flagged side-bars (walk 1: 634 of 1,263; NQ 1h 172 / 424; ES 5m 315 / 794). **Fix:** `probes/S17_hold_probe.pine` exports the side's eligible set while T_σ is flagged (`h sU<k>` / `h sD<k>`, k = 0…9: key and d of the 10 nearest live in-band objects, flagged or not; `h nU` / `h nD`: the set's size; selection-sorted by d then key). `dol_hold_eval.py` (`_cand_from_slots`) takes the first object outside the replay's own flag set in §8.3 order (prior desc, d asc, key asc) and requires c_σ to equal it. A missing export, or a set larger than the slots where the pick could lie beyond them, counts as a disagreement (fails closed). The R-150 bound check stays. New control **PC-HOLD8** (`mk_controls.py`: where F-30b's c is flagged, c_σ is the last unflagged object in §8.3 order): the 4f69c33 replay PASSES it on walk 1 (0 disagreements), and the revised replay FAILS it (347 `cand` disagreements). ARCH R-148 (probe fields) and R-150 (review addendum), BUILD_PLAN L874 / L879, VP DEV-76.
+2. **B8 counted any non-zero replay exit as a detection,** so a crash or an unreadable run would have "detected" a control. B8 now needs exit 1 and a `: FAIL · ` verdict line; anything else is a harness failure (`no`).
+3. **Label rebuild: the outcome line's old name** was matched by `.+` and only on the change bar. It must now be one of the level names of the previous target's kind (all sources, broken or not), and on later outcome bars of the same change it must equal the change bar's line.
+4. **Label rebuild: age and formed time** (brief item 18) were never compared to the probe. The tooltip's "age N bars" must now equal `bar_index − t T confBar`, and "formed …" must equal formT in America/New_York (`Wed 09 Apr 13:30`). Checked on every target label of every text run (`age_checked` = targets).
+5. **Stale replay docstring** (candidates paragraph); updated.
+
+Unit tests: `test_dol_hold_eval.py` 41 OK (new: slot recomputation incl. no export and overflow, outcome-line name and persistence, age / formed); `test_mk_controls.py` 42 OK (TestHOLDS covers hold2…hold8).
+
+**Re-run (`behavioural/S17.sh`, `S17B_DIR` = writer's run dir, probe-keyed runs re-run with the new probe):** RESULT PASS, 166 PASS / 0 FAIL.
+- B8: PC-HOLD2…PC-HOLD8 each FAIL replay (i) on walk 1: c2 key 699; c3 hCh 427; c4 key 148; c5 hCh 1,719; c6 cand 2,438 / hit 296; c7 hit 1,225 / cand 2,450; c8 cand 347.
+- B9: the unmodified file PASSES replay (i) with 0 disagreements and the causes check on walks 1-4 (BALANCED, N_HOLD 2), FAST walks 1-4 (N_HOLD 1), NQ 1h, GC 1h, BTC 1h and ES 5m (8,000 bars). F-30b's c is flagged, so c_σ is recomputed from the slots, on: 634 / 577 / 614 / 573 side-bars (walks 1-4), 999 / 955 / 1,102 / 908 (FAST), NQ 172, GC 11, BTC 41, ES 315. Class 9 / held: w1 1,007 / 5, NQ 701 / 9, ES 618 / 3, BTC 493 / 0, GC 102 / 0.
+- B10 synthetic gates (means of 4 walks; BALANCED gated): changes 14.737 / 100, reach 0.699, candidate share 0.094, abandoned-then-reached 0.175, ping-pong 0.035, zone short 0.000 → GATES PASS (S16 file 23.958 / 0.745 / 0.031 / 0.312 / 0.172 / 0.240).
+- B11 labels: PASS on txNQ60, txES5, txNQskip, txWdef, txWnovol, txWcur, txsmoke, txTF, txHF and fx a/b/c, 0 fails, with age / formed checked on every target label (e.g. txNQ60 2,976, fxa17 9,013).
+- B12 FX-NQ5-1218: PASS.
+- B13 live-tick replay: PASS (0 text changes on live updates). Its planted control FAILS.
+
+**Full gate:** `T5_JOBS=1 S20_DS_JOBS=1 G4_JOBS=1 step_gate.sh 20 --no-record` on the unchanged file (sha256 `a018b714…`). Results: G1 PASS, G2 PASS, G3 PASS (lint and reality self-tests incl. the L-MED / L-LBI controls), G4 PASS (NQ 1h, ES 5m, BTC 1h), G5 PASS (NQ60 and GC60 self-tests 12 / 12 controls), MS PASS (80 runs reused), B PASS (`behavioural/S20.sh`). Summary: "S20 gate (dry run, not recorded): PASS". The review changed neither the `.pine` nor `snapshots/`, so the recorded S20 gate entry above stands.
+
+**Residual (not changed; recorded):**
+- **FX (e), the Debug candidate-line part, is NOT RUN** (the writer's residual stands). FX (e)'s zone assertions PASS.
+- **R-115 is NOT RUN**, because it needs a TradingView session.
+- **The live-tick replay is a PineTS simulation** (closed bars plus re-run partial bars), not TradingView realtime.
+- **The slot export holds 10 objects per side.** A flagged side-bar whose pick could lie beyond them fails closed. None occurred on any run here; the largest set seen in a 2,500-bar walk-1 test was 8.
+- **Probe-only fields.** The new probe fields (`h sU<k>`, `h sD<k>`, `h nU`, `h nD`) are probe-only and are not in `contracts/apex.json`. R-148's titles go there at S20b.

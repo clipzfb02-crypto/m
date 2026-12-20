@@ -28,6 +28,11 @@
 //   h Cu *, h Cd *      c of F-30b per side (candUp / candDn: rank 1 of the side's eligible set, flagged or not;
 //                       keyTk, kind, formT, dAtr): where T_σ carries dolHit, replay (i) checks the exported c_σ
 //                       against it (ARCH §20.2 R-150)
+//   h sU<k> *, h sD<k> *  (S17b review, 2026-12-20) the side's eligible set (lqPool objects of the side in the live
+//                       states {4, 5, 6, 11} with 0.25 <= d <= 6, flagged or not), the H_SLOTS = 10 nearest by d (ties:
+//                       the smaller key), keyTk, kind, formT, dAtr; exported only while T_σ carries dolHit (else na);
+//                       h nU / h nD is the set's size then (else na). Replay (i) recomputes c_σ from these slots with
+//                       its OWN dolHit set and the §8.3 order (pPrior from d, then d, then key), not from f_holdCand
 //   h Pv live, h Pv dAtr  the shown target of the previous bar (probe memory): 1 when it is still in lqPool in a live
 //                       state {4, 5, 6, 11} on this bar (step 2's removal test), else 0; its d on this bar
 //   h hit keyTk/kind/formT  the key that got dolHit on this bar (the previous shown target, flagged by step 1), else na
@@ -48,6 +53,33 @@ f_hIsLive(Liq x) =>
             if l.id == x.id and l.isLiveTgt()
                 f := true
     f
+
+const int H_SLOTS = 10
+// the eligible set of side sd while T_σ carries dolHit, the H_SLOTS nearest first (selection by d, then key)
+f_hSlots(int sd) =>
+    Liq t = sd == 1 ? bestUp : bestDn
+    array<Liq> el = array.new<Liq>()
+    if not na(t) and t.hit
+        for l in lqPool
+            if l.side == sd and l.isLiveTgt() and l.dAtr >= BAND_LO and l.dAtr <= BAND_HI
+                el.push(l)
+        int m = math.min(H_SLOTS, el.size())
+        int k = 0
+        while k < m
+            int j = k
+            int q = k + 1
+            while q < el.size()
+                Liq a = el.get(q)
+                Liq b = el.get(j)
+                if a.dAtr < b.dAtr or (a.dAtr == b.dAtr and b.keyAbove(a))
+                    j := q
+                q += 1
+            if j != k
+                Liq tmp = el.get(k)
+                el.set(k, el.get(j))
+                el.set(j, tmp)
+            k += 1
+    el
 
 var Liq  hPv    = na      // the shown target of the previous bar
 var bool hPvHit = false   // its flag at the end of the previous bar
@@ -118,6 +150,90 @@ plot(na(candDn) ? na : candDn.keyTk, "h Cd keyTk", display = display.data_window
 plot(na(candDn) ? na : candDn.kind, "h Cd kind", display = display.data_window)
 plot(na(candDn) ? na : candDn.formT, "h Cd formT", display = display.data_window)
 plot(na(candDn) ? na : candDn.dAtr, "h Cd dAtr", display = display.data_window)
+array<Liq> hSlU = f_hSlots(1)
+array<Liq> hSlD = f_hSlots(-1)
+plot(na(bestUp) or not bestUp.hit ? na : hSlU.size(), "h nU", display = display.data_window)
+plot(na(bestDn) or not bestDn.hit ? na : hSlD.size(), "h nD", display = display.data_window)
+plot(hSlU.size() > 0 ? hSlU.get(0).keyTk : na, "h sU0 keyTk", display = display.data_window)
+plot(hSlU.size() > 0 ? hSlU.get(0).kind : na, "h sU0 kind", display = display.data_window)
+plot(hSlU.size() > 0 ? hSlU.get(0).formT : na, "h sU0 formT", display = display.data_window)
+plot(hSlU.size() > 0 ? hSlU.get(0).dAtr : na, "h sU0 dAtr", display = display.data_window)
+plot(hSlU.size() > 1 ? hSlU.get(1).keyTk : na, "h sU1 keyTk", display = display.data_window)
+plot(hSlU.size() > 1 ? hSlU.get(1).kind : na, "h sU1 kind", display = display.data_window)
+plot(hSlU.size() > 1 ? hSlU.get(1).formT : na, "h sU1 formT", display = display.data_window)
+plot(hSlU.size() > 1 ? hSlU.get(1).dAtr : na, "h sU1 dAtr", display = display.data_window)
+plot(hSlU.size() > 2 ? hSlU.get(2).keyTk : na, "h sU2 keyTk", display = display.data_window)
+plot(hSlU.size() > 2 ? hSlU.get(2).kind : na, "h sU2 kind", display = display.data_window)
+plot(hSlU.size() > 2 ? hSlU.get(2).formT : na, "h sU2 formT", display = display.data_window)
+plot(hSlU.size() > 2 ? hSlU.get(2).dAtr : na, "h sU2 dAtr", display = display.data_window)
+plot(hSlU.size() > 3 ? hSlU.get(3).keyTk : na, "h sU3 keyTk", display = display.data_window)
+plot(hSlU.size() > 3 ? hSlU.get(3).kind : na, "h sU3 kind", display = display.data_window)
+plot(hSlU.size() > 3 ? hSlU.get(3).formT : na, "h sU3 formT", display = display.data_window)
+plot(hSlU.size() > 3 ? hSlU.get(3).dAtr : na, "h sU3 dAtr", display = display.data_window)
+plot(hSlU.size() > 4 ? hSlU.get(4).keyTk : na, "h sU4 keyTk", display = display.data_window)
+plot(hSlU.size() > 4 ? hSlU.get(4).kind : na, "h sU4 kind", display = display.data_window)
+plot(hSlU.size() > 4 ? hSlU.get(4).formT : na, "h sU4 formT", display = display.data_window)
+plot(hSlU.size() > 4 ? hSlU.get(4).dAtr : na, "h sU4 dAtr", display = display.data_window)
+plot(hSlU.size() > 5 ? hSlU.get(5).keyTk : na, "h sU5 keyTk", display = display.data_window)
+plot(hSlU.size() > 5 ? hSlU.get(5).kind : na, "h sU5 kind", display = display.data_window)
+plot(hSlU.size() > 5 ? hSlU.get(5).formT : na, "h sU5 formT", display = display.data_window)
+plot(hSlU.size() > 5 ? hSlU.get(5).dAtr : na, "h sU5 dAtr", display = display.data_window)
+plot(hSlU.size() > 6 ? hSlU.get(6).keyTk : na, "h sU6 keyTk", display = display.data_window)
+plot(hSlU.size() > 6 ? hSlU.get(6).kind : na, "h sU6 kind", display = display.data_window)
+plot(hSlU.size() > 6 ? hSlU.get(6).formT : na, "h sU6 formT", display = display.data_window)
+plot(hSlU.size() > 6 ? hSlU.get(6).dAtr : na, "h sU6 dAtr", display = display.data_window)
+plot(hSlU.size() > 7 ? hSlU.get(7).keyTk : na, "h sU7 keyTk", display = display.data_window)
+plot(hSlU.size() > 7 ? hSlU.get(7).kind : na, "h sU7 kind", display = display.data_window)
+plot(hSlU.size() > 7 ? hSlU.get(7).formT : na, "h sU7 formT", display = display.data_window)
+plot(hSlU.size() > 7 ? hSlU.get(7).dAtr : na, "h sU7 dAtr", display = display.data_window)
+plot(hSlU.size() > 8 ? hSlU.get(8).keyTk : na, "h sU8 keyTk", display = display.data_window)
+plot(hSlU.size() > 8 ? hSlU.get(8).kind : na, "h sU8 kind", display = display.data_window)
+plot(hSlU.size() > 8 ? hSlU.get(8).formT : na, "h sU8 formT", display = display.data_window)
+plot(hSlU.size() > 8 ? hSlU.get(8).dAtr : na, "h sU8 dAtr", display = display.data_window)
+plot(hSlU.size() > 9 ? hSlU.get(9).keyTk : na, "h sU9 keyTk", display = display.data_window)
+plot(hSlU.size() > 9 ? hSlU.get(9).kind : na, "h sU9 kind", display = display.data_window)
+plot(hSlU.size() > 9 ? hSlU.get(9).formT : na, "h sU9 formT", display = display.data_window)
+plot(hSlU.size() > 9 ? hSlU.get(9).dAtr : na, "h sU9 dAtr", display = display.data_window)
+plot(hSlD.size() > 0 ? hSlD.get(0).keyTk : na, "h sD0 keyTk", display = display.data_window)
+plot(hSlD.size() > 0 ? hSlD.get(0).kind : na, "h sD0 kind", display = display.data_window)
+plot(hSlD.size() > 0 ? hSlD.get(0).formT : na, "h sD0 formT", display = display.data_window)
+plot(hSlD.size() > 0 ? hSlD.get(0).dAtr : na, "h sD0 dAtr", display = display.data_window)
+plot(hSlD.size() > 1 ? hSlD.get(1).keyTk : na, "h sD1 keyTk", display = display.data_window)
+plot(hSlD.size() > 1 ? hSlD.get(1).kind : na, "h sD1 kind", display = display.data_window)
+plot(hSlD.size() > 1 ? hSlD.get(1).formT : na, "h sD1 formT", display = display.data_window)
+plot(hSlD.size() > 1 ? hSlD.get(1).dAtr : na, "h sD1 dAtr", display = display.data_window)
+plot(hSlD.size() > 2 ? hSlD.get(2).keyTk : na, "h sD2 keyTk", display = display.data_window)
+plot(hSlD.size() > 2 ? hSlD.get(2).kind : na, "h sD2 kind", display = display.data_window)
+plot(hSlD.size() > 2 ? hSlD.get(2).formT : na, "h sD2 formT", display = display.data_window)
+plot(hSlD.size() > 2 ? hSlD.get(2).dAtr : na, "h sD2 dAtr", display = display.data_window)
+plot(hSlD.size() > 3 ? hSlD.get(3).keyTk : na, "h sD3 keyTk", display = display.data_window)
+plot(hSlD.size() > 3 ? hSlD.get(3).kind : na, "h sD3 kind", display = display.data_window)
+plot(hSlD.size() > 3 ? hSlD.get(3).formT : na, "h sD3 formT", display = display.data_window)
+plot(hSlD.size() > 3 ? hSlD.get(3).dAtr : na, "h sD3 dAtr", display = display.data_window)
+plot(hSlD.size() > 4 ? hSlD.get(4).keyTk : na, "h sD4 keyTk", display = display.data_window)
+plot(hSlD.size() > 4 ? hSlD.get(4).kind : na, "h sD4 kind", display = display.data_window)
+plot(hSlD.size() > 4 ? hSlD.get(4).formT : na, "h sD4 formT", display = display.data_window)
+plot(hSlD.size() > 4 ? hSlD.get(4).dAtr : na, "h sD4 dAtr", display = display.data_window)
+plot(hSlD.size() > 5 ? hSlD.get(5).keyTk : na, "h sD5 keyTk", display = display.data_window)
+plot(hSlD.size() > 5 ? hSlD.get(5).kind : na, "h sD5 kind", display = display.data_window)
+plot(hSlD.size() > 5 ? hSlD.get(5).formT : na, "h sD5 formT", display = display.data_window)
+plot(hSlD.size() > 5 ? hSlD.get(5).dAtr : na, "h sD5 dAtr", display = display.data_window)
+plot(hSlD.size() > 6 ? hSlD.get(6).keyTk : na, "h sD6 keyTk", display = display.data_window)
+plot(hSlD.size() > 6 ? hSlD.get(6).kind : na, "h sD6 kind", display = display.data_window)
+plot(hSlD.size() > 6 ? hSlD.get(6).formT : na, "h sD6 formT", display = display.data_window)
+plot(hSlD.size() > 6 ? hSlD.get(6).dAtr : na, "h sD6 dAtr", display = display.data_window)
+plot(hSlD.size() > 7 ? hSlD.get(7).keyTk : na, "h sD7 keyTk", display = display.data_window)
+plot(hSlD.size() > 7 ? hSlD.get(7).kind : na, "h sD7 kind", display = display.data_window)
+plot(hSlD.size() > 7 ? hSlD.get(7).formT : na, "h sD7 formT", display = display.data_window)
+plot(hSlD.size() > 7 ? hSlD.get(7).dAtr : na, "h sD7 dAtr", display = display.data_window)
+plot(hSlD.size() > 8 ? hSlD.get(8).keyTk : na, "h sD8 keyTk", display = display.data_window)
+plot(hSlD.size() > 8 ? hSlD.get(8).kind : na, "h sD8 kind", display = display.data_window)
+plot(hSlD.size() > 8 ? hSlD.get(8).formT : na, "h sD8 formT", display = display.data_window)
+plot(hSlD.size() > 8 ? hSlD.get(8).dAtr : na, "h sD8 dAtr", display = display.data_window)
+plot(hSlD.size() > 9 ? hSlD.get(9).keyTk : na, "h sD9 keyTk", display = display.data_window)
+plot(hSlD.size() > 9 ? hSlD.get(9).kind : na, "h sD9 kind", display = display.data_window)
+plot(hSlD.size() > 9 ? hSlD.get(9).formT : na, "h sD9 formT", display = display.data_window)
+plot(hSlD.size() > 9 ? hSlD.get(9).dAtr : na, "h sD9 dAtr", display = display.data_window)
 plot(na(hPv) ? na : f_hIsLive(hPv) ? 1 : 0, "h Pv live", display = display.data_window)
 plot(na(hPv) ? na : hPv.dAtr, "h Pv dAtr", display = display.data_window)
 plot(hFlagN ? hPv.keyTk : na, "h hit keyTk", display = display.data_window)
