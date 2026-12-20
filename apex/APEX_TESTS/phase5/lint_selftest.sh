@@ -4,11 +4,11 @@
 # Expected counts are fixed here; any difference fails (exit 1).
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"
-declare -A BAD=( [L-PCT]=4 [L-WORDS]=1 [L-LBI]=2 [L-TIME]=2 [L-REQ]=6 [L-TAG]=2 [L-BIX]=5 )
+declare -A BAD=( [L-PCT]=4 [L-WORDS]=1 [L-LBI]=2 [L-TIME]=2 [L-REQ]=6 [L-TAG]=2 [L-BIX]=5 [L-MED]=0 )
 rc=0
 check() { # file label expect-array-name
   local out; out="$("$D/lint_apex.sh" --max-show 0 "$D/lint_controls/$1")"; local code=$?
-  for l in L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG L-BIX; do
+  for l in L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG L-BIX L-MED; do
     local got; got=$(printf '%s\n' "$out" | awk -v l="$l" '$1 == l { print $3 }')
     local exp=0; [ "$1" = bad.pine ] && exp=${BAD[$l]}
     if [ "$got" = "$exp" ]; then echo "  ok   $1 $l: $got finding(s) (expected $exp)"; else echo "  FAIL $1 $l: $got finding(s), expected $exp"; rc=1; fi
@@ -18,6 +18,20 @@ check() { # file label expect-array-name
 }
 echo "lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)"
 check bad.pine; check good.pine
+
+# S20 controls (ARCH §20.2 R-112, R-121): one lint each, with an exact count and the exit code.
+#   med_bad.pine   stepOcc without the "this.n > 0" guard: L-MED 1 (must FAIL); med_good.pine, its twin: L-MED 0
+#   lbi_r7.pine    R-112's allowed "calc_bars_count = 100000" on the first §08 lower-TF call, then a second such call
+#                  and another literal: L-LBI 2 (any other calc_bars_count still FAILS)
+one() { # file lint expected-count expected-exit
+  local offl; offl=$(printf '%s\n' L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG L-BIX L-MED | grep -vx -- "$2" | paste -sd, -)
+  local out; out="$("$D/lint_apex.sh" --max-show 0 --off "$offl" "$D/lint_controls/$1")"; local code=$?
+  local got; got=$(printf '%s\n' "$out" | awk -v l="$2" '$1 == l { print $3 }')
+  if [ "$got" = "$3" ] && [ "$code" -eq "$4" ]; then echo "  ok   $1 $2: $got finding(s), exit $code (expected $3, exit $4)"
+  else echo "  FAIL $1 $2: $got finding(s), exit $code, expected $3, exit $4"; rc=1; fi
+}
+echo "S20 lint controls (R-121 L-MED, R-112 L-LBI exception)"
+one med_bad.pine L-MED 1 1; one med_good.pine L-MED 0 0; one lbi_r7.pine L-LBI 2 1
 
 # Pine-reality checks (reality_apex.mjs, BUILD_PLAN §1): reality_bad.pine must fire every check, reality_good.pine none.
 declare -A RBAD=( [RC-PLOT]=2 [RC-GLOB]=3 [RC-HIST]=3 [RC-COLL]=3 [RC-DRAW]=2 )

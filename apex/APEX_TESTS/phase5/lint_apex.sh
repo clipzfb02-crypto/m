@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# lint_apex.sh: the six APEX lints of ARCH §7.3 (apex/APEX_ARCHITECTURE.md) and L-BIX (ARCH §20.2 R-67) as awk rules.
+# lint_apex.sh: the six APEX lints of ARCH §7.3 (apex/APEX_ARCHITECTURE.md), L-BIX (ARCH §20.2 R-67) and L-MED (R-121) as
+# awk rules.
 #
 #   lint_apex.sh [--step K] [--block LIST] [--report LIST] [--off LIST] [--max-show N] FILE.pine
 #
-#   LIST is comma-separated lint ids (L-PCT,L-WORDS,L-LBI,L-TIME,L-REQ,L-TAG,L-BIX) or "all".
+#   LIST is comma-separated lint ids (L-PCT,L-WORDS,L-LBI,L-TIME,L-REQ,L-TAG,L-BIX,L-MED) or "all".
 #   Mode per lint: BLOCK (findings fail the run), REPORT (findings printed, never fail), OFF (not run).
 #   Without --step every lint is BLOCK (the S20 state). --step K applies the Phase 5 switch-on schedule
 #   (BUILD_PLAN step cards), and --block/--report/--off then override it:
 #     L-PCT, L-LBI, L-TIME  blocking from S3 (S3 card)
-#     L-REQ                 blocking from S4 (S4 card; also counts calls <= 8 and tuple elements <= 60)
+#     L-REQ                 blocking from S4 (S4 card; also counts calls <= 8 and tuple elements <= 66: R-97, R7 as 3)
 #     L-WORDS               blocking from S16 (BUILD_PLAN S16, R-106; S15 removed)
 #     L-TAG                 blocking from S17 (S17 card)
 #     L-BIX                 blocking from S9 (S9 FOLLOW-UP item 2; its firstBarTime rule from S17)
+#     L-MED                 blocking from S20 (ARCH §20.2 R-121)
 #   Exit: 0 = no BLOCK lint has findings, 1 = a BLOCK lint has findings, 2 = usage error.
 #
 # The rules (ARCH §7.3; source is lexed per line: comments removed, string literals isolated):
@@ -24,7 +26,9 @@
 #           in any string literal; "accuracy", "win rate", "edge" outside APEX_VERDICT_OWNERS (default
 #           "f_verdict"); "high probability" and "strong" anywhere. "not an edge", "no edge", "no measured edge"
 #           and "zero-edge" are allowed phrases (the marker texts must say them, ARCH §12.7).
-#   L-LBI   calc_bars_count anywhere in code (ARCH §16.1: never set); last_bar_index / last_bar_time inside
+#   L-LBI   calc_bars_count anywhere in code (ARCH §16.1: never set), except R-112's one exception: exactly the named
+#           argument "calc_bars_count = 100000" (this literal) on the single request.security_lower_tf call in §08
+#           (any second such call, another literal, or any other place still FAILS); last_bar_index / last_bar_time inside
 #           §13 (the engine), in any var/varip declaration, or assigned (:=, +=, ...) to a var variable.
 #           While the file has no "// §NN" section markers, every occurrence is reported, because nothing
 #           shows it is outside the engine.
@@ -33,8 +37,9 @@
 #           helper). barstate.ishistory was added at the S3 review (ARCH §7.3 item 4, §15 rule 9; E13 R10.3).
 #   L-REQ   every request.* call at global scope in §08; no request.* call with lookahead_off; request.security
 #           always with lookahead_on and every element of the requested expression [n]-shifted (a user-function
-#           expression is listed for review, as validate.cjs APX3 does); <= 8 unique calls and <= 60 tuple
-#           elements. R7 exception (ARCH §7.3 item 5): request.security_lower_tf is unshifted by design; instead its
+#           expression is listed for review, as validate.cjs APX3 does); <= 8 unique calls and <= 66 tuple
+#           elements (R-97: 60 + 2 on each of R1-R3; of TradingView's 127, R-29), the R7 call counted as 3 (its
+#           R7Bar object carries high, low and time; S6 residual, S20). R7 exception (ARCH §7.3 item 5): request.security_lower_tf is unshifted by design; instead its
 #           timeframe argument must not be wrapped in f_tfSafe(), and the variables it assigns must be read only
 #           inside §13 (the confirmed-bar engine; with no section markers yet, each read is reported).
 #   L-TAG   every plot/plotshape/plotchar title, label.new, alert() message and table.cell tooltip carries a tag
@@ -46,6 +51,11 @@
 #           with another variable ("bar_index - confBar >= 50", "bar_index > t.bar0") are allowed. From S17 (and
 #           without --step) it also flags any read of firstBarTime in §13 or in a plot() call: it is display-only
 #           (R-69). The const names are the "const" declarations of the file.
+#   L-MED   ARCH §20.2 R-121 (array.median is never given an na): in "method stepOcc(SlotTab this, ...)" every
+#           ".ring.set(" sits under an "if" whose condition has both "not na(oldSlot)" and "this.n > 0", and every
+#           "this.sum :=" other than the reset to 0 sits under "if not na(x)"; no other function or method whose
+#           header names SlotTab writes ".ring.set(". A file with a SlotTab type but no stepOcc is a finding; a file
+#           without SlotTab has nothing to check.
 # Section markers: a comment line "// ... §NN Title" (only non-alphanumerics between "//" and "§") starts
 # section NN of the ARCH §5 layout.
 # Suppression: "// apex-ignore: L-XXX <reason of at least 10 characters>" on any physical line of the
@@ -73,7 +83,7 @@ done
 [ -n "$FILE" ] && [ -f "$FILE" ] || { echo "lint_apex.sh: FILE.pine required" >&2; usage; }
 case "$STEP" in ''|*[!0-9]*) [ -z "$STEP" ] || { echo "--step must be a number (or S<k>)" >&2; exit 2; } ;; esac
 
-LINTS="L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG L-BIX"
+LINTS="L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG L-BIX L-MED"
 declare -A MODE
 for l in $LINTS; do
   if [ -z "$STEP" ]; then MODE[$l]=BLOCK; continue; fi
@@ -83,6 +93,7 @@ for l in $LINTS; do
     L-WORDS) on=16 ;;
     L-TAG) on=17 ;;
     L-BIX) on=9 ;;
+    L-MED) on=20 ;;
   esac
   if [ "$STEP" -ge "$on" ]; then MODE[$l]=BLOCK; else MODE[$l]=REPORT; fi
 done
@@ -92,7 +103,7 @@ apply() { local m="$1" list="$2"; [ -z "$list" ] && return; [ "$list" = all ] &&
 apply BLOCK "$BLOCK"; apply REPORT "$REPORT"; apply OFF "$OFF"
 
 awk -v mPCT="${MODE[L-PCT]}" -v mWORDS="${MODE[L-WORDS]}" -v mLBI="${MODE[L-LBI]}" -v mTIME="${MODE[L-TIME]}" \
-    -v mREQ="${MODE[L-REQ]}" -v mTAG="${MODE[L-TAG]}" -v mBIX="${MODE[L-BIX]}" -v maxshow="$MAXSHOW" -v fname="$FILE" -v step="$STEP" \
+    -v mREQ="${MODE[L-REQ]}" -v mTAG="${MODE[L-TAG]}" -v mBIX="${MODE[L-BIX]}" -v mMED="${MODE[L-MED]}" -v maxshow="$MAXSHOW" -v fname="$FILE" -v step="$STEP" \
     -v pctOwners="${APEX_PCT_OWNERS:-f_fmtProb f_fmtR}" -v verdictOwners="${APEX_VERDICT_OWNERS:-f_verdict}" \
     -v bandConst="${APEX_BAND_CONST:-BAND_TXT}" \
     -v timeOwners="${APEX_TIME_OWNERS:-f_delayedLive delayedLive}" '
@@ -218,13 +229,19 @@ function fbread(L,   lc, ap) {
   if (ap > 0 && lhsname(lc) == "firstBarTime") return tok(substr(lc, ap + 1), "firstBarTime")
   return tok(lc, "firstBarTime")
 }
+# L-MED: the code of the nearest line above i, inside the same body, whose indent is below ind and that opens an "if"
+function medguard(i, ind,   j) {
+  for (j = i - 1; j >= 1; j--) { if (ltrim(code[j]) == "") continue; if (lead(code[j]) == 0) return ""
+    if (lead(code[j]) < ind) { if (ltrim(code[j]) ~ /^if[ \t(]/) return ltrim(code[j]); ind = lead(code[j]) } }
+  return ""
+}
 BEGIN {
   n = split(pctOwners, tt, " ");     for (k = 1; k <= n; k++) PCTO[tt[k]] = 1
   n = split(verdictOwners, tt, " "); for (k = 1; k <= n; k++) VERO[tt[k]] = 1
   n = split(timeOwners, tt, " ");    for (k = 1; k <= n; k++) TIMO[tt[k]] = 1
   MODE["L-PCT"] = mPCT; MODE["L-WORDS"] = mWORDS; MODE["L-LBI"] = mLBI; MODE["L-TIME"] = mTIME; MODE["L-REQ"] = mREQ; MODE["L-TAG"] = mTAG
-  MODE["L-BIX"] = mBIX
-  ORDER = "L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG L-BIX"
+  MODE["L-BIX"] = mBIX; MODE["L-MED"] = mMED
+  ORDER = "L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG L-BIX L-MED"
   fbOn = (step == "" || step + 0 >= 17)
 }
 { raw[NR] = $0 }
@@ -269,7 +286,12 @@ END {
       if (hit != "" && !supp(i, "L-WORDS")) find("L-WORDS", i, "banned wording:" hit)
     }
     if (MODE["L-LBI"] != "OFF") {
-      if (tok(c, "calc_bars_count") && !supp(i, "L-LBI")) find("L-LBI", i, "calc_bars_count is never set or read (ARCH §16.1)")
+      if (tok(c, "calc_bars_count") && !supp(i, "L-LBI")) {
+        # R-112: the one exception, exactly "calc_bars_count = 100000" on the single request.security_lower_tf call in §08
+        t_ = c; ncb_ = gsub(/calc_bars_count/, "", t_)
+        if (hasMarkers && sec[i] == 8 && ncb_ == 1 && c ~ /request\.security_lower_tf[ \t]*\(/ && c ~ /calc_bars_count[ \t]*=[ \t]*100000[ \t]*[,)]/ && lbiEx == 0) lbiEx = i
+        else find("L-LBI", i, "calc_bars_count is never set or read (ARCH §16.1), except the one R-112 \"calc_bars_count = 100000\" on the single request.security_lower_tf call in §08")
+      }
       if (tok(c, "last_bar_index") || tok(c, "last_bar_time")) {
         why = ""; Li = lineL[i]
         if (!hasMarkers) why = "no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)"
@@ -313,6 +335,7 @@ END {
           UNIQ[key] = 1; nuniq++
           tl = ltrim(c); el = 1
           if (tl ~ /^\[/ && assignpos(tl) > 0) { lhs = substr(tl, 1, assignpos(tl) - 1); el = gsub(/,/, ",", lhs) + 1 }
+          if (name == "request.security_lower_tf") el = 3   # the R7Bar object of R7: high, low, time (S6 residual, S20)
           nelem += el
         }
         if (name == "request.security_lower_tf") R7L[++nr7] = L   # its reads are checked after this loop
@@ -389,12 +412,31 @@ END {
   }
   if (MODE["L-REQ"] != "OFF") {
     if (nuniq > 8) find("L-REQ", 0 + lstart[1], "request budget: " nuniq " unique request.* calls > 8 (ARCH §16.1)")
-    if (nelem > 60) find("L-REQ", 0 + lstart[1], "request budget: " nelem " tuple elements > 60 (ARCH §16.1)")
+    if (nelem > 66) find("L-REQ", 0 + lstart[1], "request budget: " nelem " tuple elements > 66 (ARCH §16.1, §20.2 R-97)")
+  }
+  # L-MED (ARCH §20.2 R-121): the guard structure of stepOcc, the only writer of a SlotTab ring
+  if (MODE["L-MED"] != "OFF") {
+    hasSlot = 0; hasOcc = 0; curF = ""; curFL = 0
+    for (i = 1; i <= nl; i++) if (code[i] ~ /^type[ \t]+SlotTab([^A-Za-z0-9_]|$)/) hasSlot = 1
+    for (i = 1; i <= nl; i++) {
+      c = code[i]; if (ltrim(c) == "") continue
+      if (lead(c) == 0) { curF = ""; if (isfuncdef(c)) { curF = c; curFL = i; if (c ~ /^method[ \t]+stepOcc[ \t]*\([ \t]*SlotTab[ \t]+this/) hasOcc = 1 } ; continue }
+      if (curF == "" || index(curF, "SlotTab") == 0) continue
+      isOcc = (curF ~ /^method[ \t]+stepOcc[ \t]*\(/)
+      if (c ~ /\.ring\.set[ \t]*\(/) {
+        if (!isOcc) { if (!supp(i, "L-MED")) find("L-MED", i, "a SlotTab ring written outside stepOcc (R-121: stepOcc is its only writer)") }
+        else { g = medguard(i, lead(c)); if ((g !~ /not[ \t]+na[ \t]*\([ \t]*oldSlot[ \t]*\)/ || g !~ /this\.n[ \t]*>[ \t]*0/) && !supp(i, "L-MED")) find("L-MED", i, "stepOcc writes the ring outside \"if not na(oldSlot) and this.n > 0\" (R-121: only a mean of n > 0 values enters the median)") }
+      }
+      if (isOcc && c ~ /this\.sum[ \t]*:=/ && c !~ /this\.sum[ \t]*:=[ \t]*0(\.0*)?[ \t]*$/) {
+        g = medguard(i, lead(c)); if (g !~ /^[ \t]*if[ \t]+not[ \t]+na[ \t]*\([ \t]*x[ \t]*\)/ && !supp(i, "L-MED")) find("L-MED", i, "stepOcc adds to sum outside \"if not na(x)\" (R-121: an na would enter the slot mean)")
+      }
+    }
+    if (hasSlot && !hasOcc) find("L-MED", 1, "a SlotTab type without \"method stepOcc(SlotTab this, ...)\" (R-121 names it the only ring writer)")
   }
   for (k in BADSUP) { split(k, kk, SUBSEP); find(kk[1], kk[2], "apex-ignore for " kk[1] " without a written reason (>= 10 characters): not honoured") }
   # report
   printf "APEX lints (ARCH §7.3) on %s%s\n", fname, (step == "" ? " (all lints blocking)" : " (step S" step " schedule)")
-  printf "  section markers: %s | statements: %d | request.* calls: %d (%d unique; %d tuple elements; limits 8 / 60)\n", (hasMarkers ? "present" : "none yet"), nL, nreq, nuniq, nelem
+  printf "  section markers: %s | statements: %d | request.* calls: %d (%d unique; %d tuple elements, R7 as 3; limits 8 / 66)\n", (hasMarkers ? "present" : "none yet"), nL, nreq, nuniq, nelem
   fail = 0; no = split(ORDER, ord, " ")
   for (k = 1; k <= no; k++) { l = ord[k]; nf = NF_[l] + 0
     st_ = (MODE[l] == "OFF" ? "off" : (nf == 0 ? "pass" : (MODE[l] == "BLOCK" ? "FAIL" : "findings (report-only)")))

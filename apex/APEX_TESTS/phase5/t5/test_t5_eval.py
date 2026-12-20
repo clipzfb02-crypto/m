@@ -722,6 +722,124 @@ class TestSeedLaw(unittest.TestCase):
         self.assertIn([400, 400], d["unatt_episodes"])
 
 
+class TestR119Floors(unittest.TestCase):
+    """ARCH §20.2 R-119: every R-68 tolerance tau is read as max(tau, E) on a small-unit file whose exports carry 10
+    decimals; the floor's binding bars are reported, and the frozen form (V-6) beside it."""
+    X = "DOL Dist ATR [L2]"
+
+    def pair(self):
+        p = Pair(n_full=1400, chart_lists=mk_chart_lists(1400, early=SKIP, big=0.004, small=0.002))
+        for J in (p.F, p.Lr):
+            P = J["plots"]
+            # the engine's target 100.001 (d = 0.5 unit) and 10-decimal exports, as PineTS stores them
+            P["DOL Price"] = [None if v is None else 100.001 for v in P["DOL Price"]]
+            P["t5 atr14"] = [None if a is None else round(a, 10) for a in P["t5 atr14"]]
+            P[self.X] = [None if a is None else round(abs(100.001 - CLOSE) / a, 10) for a in E.units(p.chart, p.F["times"] and
+                         p.chart.ix[J["times"][0]], len(J["times"]))["atr14"]]
+        return p
+
+    def test_floor_binds_and_attributes(self):
+        d = self.pair().ev()["plots"][self.X]
+        self.assertGreater(d["r119_floor_binds_bars"], 0)
+        self.assertGreater(d["by_cause"].get("seed", 0), 50)
+        self.assertNotIn("exported unit != recomputed", d["unattributed_reasons"])
+        fr = d["frozen_reading"]                           # V-6: the frozen form is reported beside the floored one
+        self.assertGreater(fr["unattributed"], d["unattributed"])
+
+    def test_floor_changes_nothing_on_a_normal_unit(self):
+        d = seed_pair().ev()["plots"][self.X]
+        self.assertEqual(d["r119_floor_binds_bars"], 0)
+        self.assertNotIn("frozen_reading", d)
+
+
+def r7_pair(r7_full=0, r7_later=0, k=1.0, lower=None):
+    """A Pair93 with the S20 probe's R-112 / DEV-62 fields: r7From at the run's bar r7_* (None: never), t5 r7k = k."""
+    p = Pair93()
+    for J, b in ((p.F, r7_full), (p.Lr, r7_later)):
+        m = len(J["times"])
+        J["plots"]["t5 r7From"] = [None if b is None or x < b else J["times"][b] for x in range(m)]
+        J["plots"]["t5 r7k"] = [k] * m
+        J["meta"] = {"missing_timeframes": [], "unknown_tickers": [], "lower": lower or []}
+    return p
+
+
+class TestR112R7Coverage(unittest.TestCase):
+    """ARCH §20.2 R-112: session-derived disagreements are compared only where both runs' r7From are at or before the
+    later run's first bar; otherwise those bars are NOT RUN "R7 coverage", never a pass (STEP_LOG S20a deviation 3: the
+    bars, not the pair; the pair verdict names them)."""
+
+    def session_disagreement(self, p):
+        o = obj(p.chart, src=3, side=1, key=7, form_bar=SKIP + 500, wT0_bar=SKIP + 500, price=112.0)   # ASIA, after T0
+        set_inp(p.F, "T", SKIP + 600, o)
+        disagree(p.F, p.Lr, 600)
+
+    def test_covered_pair_reads_the_disagreement(self):
+        p = r7_pair(0, 0)
+        self.session_disagreement(p)
+        r = p.ev()
+        self.assertTrue(r["r7_coverage"]["ok"])
+        self.assertEqual(r["plots"]["DOL Price"]["status"], "FAIL")
+        self.assertEqual(r["status"], "FAIL")
+
+    def test_uncovered_session_bar_is_not_run(self):
+        p = r7_pair(SKIP + 300, 300)                       # r7From after the later run's first bar
+        self.session_disagreement(p)
+        r = p.ev()
+        self.assertFalse(r["r7_coverage"]["ok"])
+        self.assertEqual(r["r7_coverage"]["not_run_bars"], {"DOL Price": 1})
+        pl = r["plots"]["DOL Price"]
+        self.assertEqual(pl["r7_coverage_not_run_bars"], 1)
+        self.assertEqual(pl["by_cause"].get("R7"), 1)
+        self.assertEqual(pl["unattributed"], 0)
+        self.assertEqual(r["r7_not_run"], {"DOL Price": 1, "DOL Dist ATR [L2]": 1})   # R-68: X takes its target's bar
+        self.assertIn(E.R7_COVERAGE + " NOT RUN on 2 plot bar(s)", r["verdict"])
+        self.assertNotEqual(r["verdict"], "PASS")          # never reported as a plain pass
+
+    def test_uncovered_pair_still_fails_on_a_non_session_disagreement(self):
+        p = r7_pair(SKIP + 300, 300)
+        self.session_disagreement(p)
+        o = obj(p.chart, src=1, side=1, key=9, form_bar=SKIP + 500, wT0_bar=SKIP + 500, price=113.0)
+        set_inp(p.F, "T", SKIP + 700, o)
+        disagree(p.F, p.Lr, 700)
+        r = p.ev()
+        self.assertEqual(r["plots"]["DOL Price"]["status"], "FAIL")
+        self.assertEqual(r["status"], "FAIL")
+
+    def test_uncovered_pair_without_session_disagreement_passes(self):
+        r = r7_pair(SKIP + 300, 300).ev()
+        self.assertFalse(r["r7_coverage"]["ok"])
+        self.assertEqual(r["status"], "PASS")
+
+    def test_never_covered_is_not_ok(self):
+        self.assertFalse(r7_pair(None, 0).ev()["r7_coverage"]["ok"])
+
+
+class TestDEV62MissingTimeframe(unittest.TestCase):
+    """VALIDATION_PLAN DEV-62: a pair is NOT RUN "missing timeframe" on a meta missing timeframe or unknown ticker, or
+    when R7 requests a lower timeframe (k > 1) and the run has no --lower file."""
+
+    def test_clean_pair_runs(self):
+        self.assertEqual(r7_pair().ev()["status"], "PASS")
+        self.assertEqual(r7_pair(k=2.0, lower=[{"file": "x", "tf": "5"}]).ev()["status"], "PASS")
+
+    def test_missing_timeframes(self):
+        p = r7_pair()
+        p.Lr["meta"]["missing_timeframes"] = ["30"]
+        r = p.ev()
+        self.assertEqual(r["status"], E.NOT_RUN)
+        self.assertTrue(r["why_not_run"].startswith(E.MISSING_TF))
+
+    def test_unknown_tickers(self):
+        p = r7_pair()
+        p.F["meta"]["unknown_tickers"] = ["CME_MINI:XX1!"]
+        self.assertEqual(p.ev()["status"], E.NOT_RUN)
+
+    def test_lower_tf_without_lower_file(self):
+        r = r7_pair(k=2.0).ev()
+        self.assertEqual(r["status"], E.NOT_RUN)
+        self.assertIn("no --lower file", r["why_not_run"])
+
+
 def write_chart_csv(path, L):
     with gzip.open(path, "wt") as f:
         f.write("time,open,high,low,close,volume\n")
@@ -1353,8 +1471,9 @@ class TestRing(unittest.TestCase):
             with open(fp) as f:
                 J = json.load(f)
             P = J["plots"]
-            m = len(P[E.RING_ENGINE])
-            eng = [v is not None for v in P[E.RING_ENGINE]]
+            eng_t = E.RING_ENGINE if E.RING_ENGINE in P else "PARITY S10 unit [L1]"   # the S10 runs predate S20's probe title
+            m = len(P[eng_t])
+            eng = [v is not None for v in P[eng_t]]
             warm = [i >= E.RING_WARM for i in range(m)]
             self.assertEqual(check(P["PARITY S10 logitUp [K3·L4]"], P["PARITY S10 logitDn [K3·L4]"], warm, eng,
                                    E.RING_BARS, E.RING_MIN), 0, nm)
@@ -1666,39 +1785,92 @@ TUP, TDN = "Target ▲ price [L1]", "Target ▼ price [L1]"
 SIDE_SPEC = f"DOL Price,Swept DOL Price@DOL Price,{TUP},{TDN},{SIDE_T}@side:{TUP}/{TDN}"
 
 
+def set_hold(J, x, T, hCh=0.0, why=1.0, hs=None, riv=None, cP=None, cM=None, Pv=None, p1=None):
+    """One bar of the probe's R-142 fields: T the shown object (or None), riv (side, obj, pPrior), cP / cM / Pv
+    (obj, pPrior, dAtr)."""
+    P = J["plots"]
+    P["t5 engine"][x] = 1.0
+    P["t5 T hid"][x] = None if T is None else T["hid"]
+    P["t5 czSide"][x] = 0.0 if T is None else float(T["side"])
+    P[SIDE_T][x] = P["t5 czSide"][x]
+    P["t5 hCh"][x], P["t5 dolWhy"][x], P["t5 hStartB"][x] = hCh, why, hs
+    P["t5 dolP1"][x] = p1 if p1 is not None else (None if T is None else T["price"])
+    rs, ro, rp = riv if riv else (0, None, None)
+    P["t5 rivSide"][x], P["t5 rivP"][x] = float(rs), rp
+    for f in ("kind", "keyTk", "formT"):
+        P[f"t5 riv {f}"][x] = None if ro is None else ro[f]
+    for tg, c in (("cP", cP), ("cM", cM), ("Pv", Pv)):
+        P[f"t5 {tg} hid"][x] = None if c is None else c[0]["hid"]
+        P[f"t5 {tg} pPrior"][x] = None if c is None else c[1]
+        P[f"t5 {tg} dAtr"][x] = None if c is None else c[2]
+
+
 def side_runs(p):
-    """Both runs: an up target (110) and a down target (90) on every bar, in Tu / Td, empty near sets (so an input
-    present in one run only is P), leadSide +1 and DOL side +1 on every bar, every bar an engine bar."""
+    """Both runs: an up target UP (110, prior 0.8, d 5) and a down target DN (90, prior 0.6, d 5) in Tu / Td and in
+    the near sets on every bar; the shown target is UP from each run's bar 0 (a start, dolWhy 1, hStartB 0) and DN is
+    its rival (no lead: 0.6 < 0.8 + 0.2), every bar an engine bar. Also returns X (a third up object, 105, prior 0.7)."""
     up = obj(p.chart, src=6, side=1, key=1, price=110.0)
     dn = obj(p.chart, src=6, side=-1, key=2, price=90.0)
+    X = obj(p.chart, src=6, side=1, key=3, price=105.0, form_bar=200)
     for J in (p.F, p.Lr):
         m = len(J["times"])
+        P = J["plots"]
+        P[TUP], P[TDN] = [110.0] * m, [90.0] * m
+        for k in E.SIDE_FIELDS:
+            if k not in ("t5 nsUp", "t5 nsDn"):
+                P[k] = [None] * m
+        P[SIDE_T] = [None] * m
         for x in range(m):
             set_inp(J, "Tu", x, up)
             set_inp(J, "Td", x, dn)
-        P = J["plots"]
-        P[TUP], P[TDN] = [110.0] * m, [90.0] * m
-        P[SIDE_T] = [1.0] * m
-        for k, v in (("t5 engine", 1.0), ("t5 leadSide", 1.0), ("t5 czCh", 0.0), ("t5 czChSide", 0.0), ("t5 pUp", 0.8),
-                     ("t5 pDn", 0.6), ("t5 dUp", 5.0), ("t5 dDn", 5.0)):
-            P[k] = [v] * m
-    return up, dn
+            set_ns93(J, x, 1, [up])
+            set_ns93(J, x, -1, [dn])
+            if x == 0:
+                set_hold(J, x, up, why=1.0, hs=0.0, cP=(up, 0.8, 5.0), cM=(dn, 0.6, 5.0))
+            else:
+                set_hold(J, x, up, why=1.0, hs=0.0, riv=(-1, dn, 0.6), cP=(up, 0.8, 5.0), cM=(dn, 0.6, 5.0),
+                         Pv=(up, 0.8, 5.0))
+    return up, dn, X
 
 
-def drop_up_in_later(p, i):
-    """The later run loses its up target on later bar i only (P: the full run's Tu is absent from the later run's
-    near set): DOL side -1 on i (only the down target leads) and on i + 1 (the 2-bar hold), +1 again from i + 2."""
-    P = p.Lr["plots"]
-    for f in E.INPUT_FIELDS:
-        P[f"t5 Tu {f}"][i] = None
-    P[TUP][i] = None
-    P["t5 leadSide"][i] = -1.0
-    P[SIDE_T][i] = P[SIDE_T][i + 1] = -1.0
-    P["t5 czCh"][i + 1], P["t5 czChSide"][i + 1] = 1.0, 1.0
+def hold_phase(p, up, dn, X, keep_dn=False):
+    """The later run's prior of UP falls to 0.3 on bars 299-300, so DN leads by >= 0.20 for N_HOLD = 2 bars and replaces
+    UP on 300 (dolWhy 5); the full run keeps UP. On 303 the full run's UP is reached (the chart's high 111) and the
+    later run's DN leaves its pool (removed), and both start a new hold on X (prior 0.7 against DN's 0.6). keep_dn:
+    the later run keeps DN instead (the disagreement runs to the end)."""
+    L = p.Lr
+    p.chart.h[SKIP + 303] = 111.0
+    for x in (299, 300):
+        L["plots"]["t5 Pv pPrior"][x] = 0.3
+    set_hold(L, 299, up, hCh=1.0, why=1.0, hs=0.0, riv=(-1, dn, 0.6), cP=(up, 0.3, 5.0), cM=(dn, 0.6, 5.0), Pv=(up, 0.3, 5.0))
+    set_hold(L, 300, dn, hCh=0.0, why=5.0, hs=300.0, riv=(-1, dn, 0.6), cP=(up, 0.3, 5.0), cM=(dn, 0.6, 5.0), Pv=(up, 0.3, 5.0))
+    for x in (301, 302):
+        set_hold(L, x, dn, why=5.0, hs=300.0, riv=(1, up, 0.3), cP=(up, 0.3, 5.0), cM=(dn, 0.6, 5.0), Pv=(dn, 0.6, 5.0))
+    for J, off in ((p.F, SKIP), (L, 0)):
+        for x in range(303, len(L["times"])):
+            jx = off + x
+            set_ns93(J, jx, 1, [X])
+            set_inp(J, "Tu", jx, X)
+            J["plots"][TUP][jx] = 110.0
+    F = p.F
+    set_hold(F, SKIP + 303, X, why=2.0, hs=float(SKIP + 303), cP=(X, 0.7, 3.0), cM=(dn, 0.6, 5.0), Pv=(up, 0.8, 5.0), p1=105.0)
+    for x in range(SKIP + 304, len(F["times"])):
+        set_hold(F, x, X, why=2.0, hs=float(SKIP + 303), riv=(-1, dn, 0.6), cP=(X, 0.7, 3.0), cM=(dn, 0.6, 5.0),
+                 Pv=(X, 0.7, 3.0), p1=105.0)
+    m = len(L["times"])
+    if keep_dn:
+        for x in range(303, m):
+            set_hold(L, x, dn, why=5.0, hs=300.0, riv=(1, X, 0.7), cP=(X, 0.7, 3.0), cM=(dn, 0.6, 5.0), Pv=(dn, 0.6, 5.0))
+        return
+    set_ns93(L, 303, -1, [])
+    set_hold(L, 303, X, why=3.0, hs=303.0, cP=(X, 0.7, 3.0), cM=None, Pv=(dn, 0.6, 5.0), p1=105.0)
+    for x in range(304, m):
+        set_ns93(L, x, -1, [])
+        set_hold(L, x, X, why=3.0, hs=303.0, cP=(X, 0.7, 3.0), cM=None, Pv=(X, 0.7, 3.0), p1=105.0)
 
 
 class TestDOLSide(unittest.TestCase):
-    """R-106 item 9 (as corrected 2026-12-17): the DOL side class (BUILD_PLAN S16b)."""
+    """R-106 item 9 with R-148's start point (S20): the DOL side class and the R-142 replay."""
 
     def ev(self, p):
         return p.ev(targets=E.parse_targets(SIDE_SPEC))
@@ -1714,79 +1886,90 @@ class TestDOLSide(unittest.TestCase):
         p = Pair93()
         side_runs(p)
         r = self.ev(p)
-        self.assertTrue(r["pass"], r["plots"][SIDE_T])
-        self.assertEqual(r["plots"][SIDE_T]["n_dis"], 0)
-        self.assertEqual(r["plots"][SIDE_T]["lead_diff_equal_targets"], 0)
-
-    def test_hold_after_an_attributed_target_difference_is_attributed(self):
-        p = Pair93()
-        side_runs(p)
-        drop_up_in_later(p, 300)
-        r = self.ev(p)
-        self.assertTrue(cause(r, 300, TUP).startswith("P:"))
         d = r["plots"][SIDE_T]
-        self.assertEqual(d["n_dis"], 2)
-        self.assertEqual(d["by_cause"], {"H": 2})
+        self.assertEqual(d["replay_mismatch"]["full"] + d["replay_mismatch"]["later"], 0, d["replay_mismatch"])
+        self.assertTrue(r["pass"], d)
+        self.assertEqual(d["n_dis"], 0)
+
+    def test_hold_phase_is_attributed(self):
+        p = Pair93()
+        up, dn, X = side_runs(p)
+        hold_phase(p, up, dn, X)
+        r = self.ev(p)
+        d = r["plots"][SIDE_T]
+        self.assertEqual(d["replay_mismatch"]["full"] + d["replay_mismatch"]["later"], 0, d["replay_mismatch"])
+        self.assertEqual(d["n_dis"], 3)
+        self.assertEqual(d["by_cause"], {"H": 3})
         self.assertEqual(d["unattributed"], 0)
-        self.assertEqual(d["lead_diff_equal_targets"], 0)          # bar 300 is a target-difference bar
-        self.assertTrue(r["pass"])
+        self.assertEqual(d["episodes_attributed"], 1)
+        self.assertEqual(d["status"], "PASS")
 
-    def test_lead_difference_with_equal_targets_fails_closed_and_is_listed(self):
+    def test_hCh_off_by_one_fails(self):
+        # R-148's planted control (PC-HOLD1): hCh off by one on one bar fails the class with every target agreeing
         p = Pair93()
         side_runs(p)
-        P = p.Lr["plots"]
-        for x in (500, 501):
-            P["t5 leadSide"][x] = -1.0
-        P["t5 czCh"][500], P["t5 czChSide"][500] = 1.0, -1.0
-        P[SIDE_T][501] = P[SIDE_T][502] = -1.0
-        P["t5 czCh"][502], P["t5 czChSide"][502] = 1.0, 1.0
-        P["t5 dUp"][500] = 6.2
+        p.Lr["plots"]["t5 hCh"][500] = 1.0
         r = self.ev(p)
         d = r["plots"][SIDE_T]
-        self.assertEqual(d["unattributed"], 2)
-        self.assertEqual(d["unatt_btc"], 503)
-        self.assertEqual(d["unattributed_reasons"], {"no target difference at or before j": 2})
-        self.assertEqual(d["lead_diff_equal_targets"], 2)
-        self.assertEqual(d["lead_diff_equal_targets_side_differs"], 1)
-        row = d["lead_diff_equal_targets_rows"][0]
-        self.assertEqual((row["j"], row["lead"], row["dUp"]), (500, [1, -1], [5.0, 6.2]))
-        self.assertIn("atr14", row)
+        self.assertEqual(d["n_dis"], 0)
+        self.assertEqual(d["replay_mismatch"]["later"], 1)
+        self.assertEqual(d["replay_mismatch"]["first_later"][0]["bar"], 500)
+        self.assertEqual(d["status"], "FAIL")
         self.assertFalse(r["pass"])
 
-    def test_lead_difference_after_an_attributed_target_difference_fails_closed(self):
+    def test_wrong_replacement_fails(self):
+        p = Pair93()
+        up, dn, X = side_runs(p)
+        hold_phase(p, up, dn, X)
+        p.Lr["plots"]["t5 Pv pPrior"][300] = 0.45                 # DN leads by 0.15 < 0.20: no replacement
+        d = self.ev(p)["plots"][SIDE_T]
+        self.assertEqual(d["status"], "FAIL")
+        self.assertIn(300, [r["bar"] for r in d["replay_mismatch"]["first_later"]])
+
+    def test_disagreement_to_the_end_is_unattributed(self):
+        p = Pair93()
+        up, dn, X = side_runs(p)
+        hold_phase(p, up, dn, X, keep_dn=True)
+        d = self.ev(p)["plots"][SIDE_T]
+        self.assertEqual(d["replay_mismatch"]["full"] + d["replay_mismatch"]["later"], 0, d["replay_mismatch"])
+        self.assertEqual(d["by_cause"], {})
+        self.assertEqual(d["unattributed_reasons"], {"(iii) the episode does not end before the last bar": d["n_dis"]})
+        self.assertEqual(d["status"], "FAIL")
+
+    def test_target_not_live_in_the_other_pool_is_unattributed(self):
+        p = Pair93()
+        up, dn, X = side_runs(p)
+        hold_phase(p, up, dn, X)
+        set_ns93(p.F, SKIP + 301, -1, [])                          # the later run's DN is not in the full run's pool
+        d = self.ev(p)["plots"][SIDE_T]
+        self.assertEqual(d["unattributed_reasons"], {"(i) a shown target is not live in both runs' pools": 3})
+
+    def test_replay_reached_and_band(self):
+        p = Pair93()
+        up, dn, X = side_runs(p)
+        P = p.F["plots"]
+        hi, lo = list(p.chart.h), list(p.chart.l)
+        hi[700] = 111.0                                            # UP traded through by one tick of 110 on bar 700
+        set_hold(p.F, 700, X, why=2.0, hs=700.0, cP=(X, 0.7, 3.0), cM=(dn, 0.6, 5.0), Pv=(up, 0.8, 5.0))
+        for x in range(701, len(p.F["times"])):
+            set_ns93(p.F, x, 1, [X])
+            set_hold(p.F, x, X, why=2.0, hs=700.0, riv=(-1, dn, 0.6), cP=(X, 0.7, 3.0), cM=(dn, 0.6, 5.0), Pv=(X, 0.7, 3.0))
+        Rn = E.Run(p.F, p.chart, "full")
+        near = lambda x, sd: (lambda ns: None if ns is None else ns[1])(Rn.nearset(x, sd))
+        self.assertEqual(E.hold_replay(P, hi, lo, MINTICK, near), {})
+        hi[700] = 110.0                                            # equality is not a hit
+        self.assertIn(700, E.hold_replay(P, hi, lo, MINTICK, near))
+        hi[700] = 111.0
+        P["t5 Pv dAtr"][900] = 6.7                                 # X leaves the band on 900 and nothing replaces it
+        self.assertEqual(sorted(E.hold_replay(P, hi, lo, MINTICK, near)), [900])
+
+    def test_selection_diff_counts_hCh(self):
         p = Pair93()
         side_runs(p)
-        drop_up_in_later(p, 300)
-        P = p.Lr["plots"]
-        P["t5 leadSide"][301] = -1.0                              # (c): the runs' leadSide differ inside (i, j]
-        r = self.ev(p)
-        d = r["plots"][SIDE_T]
-        self.assertEqual(d["by_cause"], {"H": 1})                 # bar 300 itself (vacuous (i, j])
-        self.assertEqual(d["unattributed_reasons"], {"leadSide differs in (i, j]": 1})
-
-    def test_replay_must_reproduce_the_exported_value(self):
-        p = Pair93()
-        side_runs(p)
-        drop_up_in_later(p, 300)
-        p.Lr["plots"][SIDE_T][301] = 1.0                          # the hold would keep -1 on 301 ...
-        p.Lr["plots"][SIDE_T][303] = -1.0                         # ... and a side change no replay explains
-        r = self.ev(p)
-        d = r["plots"][SIDE_T]
-        self.assertEqual(d["unattributed"], 1)
-        self.assertEqual(d["unattributed_reasons"], {"the R-19 replay does not reproduce the exported value": 1})
-
-    def test_unattributed_target_difference_leaves_the_side_unattributed(self):
-        p = Pair93()
-        up, dn = side_runs(p)
-        drop_up_in_later(p, 300)
-        for J, off in ((p.F, SKIP), (p.Lr, 0)):                   # every input is in the other run's near set: no P
-            for x in (299, 300):
-                set_ns93(J, off + x, 1, [up])
-                set_ns93(J, off + x, -1, [dn])
-        r = self.ev(p)
-        self.assertIsNone(cause(r, 300, TUP))
-        d = r["plots"][SIDE_T]
-        self.assertEqual(d["unattributed_reasons"], {"the latest target difference is unattributed": 2})
+        import copy
+        J2 = copy.deepcopy(p.F)
+        J2["plots"]["t5 hCh"][77] = 1.0
+        self.assertEqual(E.selection_diff(p.F, J2)[0], 1)
 
     def test_W_bars(self):
         p = Pair93()
@@ -1794,6 +1977,110 @@ class TestDOLSide(unittest.TestCase):
         p.Lr["plots"][SIDE_T][5] = 0.0
         d = self.ev(p)["plots"][SIDE_T]
         self.assertEqual(d["by_cause"], {"W": 1})
+
+    # ---- S20a deviation 2 (STEP_LOG): (iii) read as "by which each run has started a new hold", R-67's causes of the
+    # side targets, and the hold carry; the replay is stubbed (it has its own tests above) ----
+    def ev_noreplay(self, p):
+        from unittest import mock
+        with mock.patch.object(E, "hold_replay", lambda *a, **k: {}):
+            return self.ev(p)
+
+    def lagged_restart(self, p, full_start, later_start):
+        """Later bars 600..: the later run switches to DN (a start at 600); the full run keeps UP. The full run starts a
+        new hold on UP at full_start and the later run on UP at later_start (both >= 601); from max(...) on both show UP."""
+        up, dn, X = side_runs(p)
+        m = len(p.Lr["times"])
+        for x in range(600, m):
+            if x < later_start:
+                set_hold(p.Lr, x, dn, why=5.0, hs=600.0)
+            else:
+                set_hold(p.Lr, x, up, why=2.0, hs=float(later_start))
+            if x >= full_start:
+                set_hold(p.F, SKIP + x, up, why=2.0, hs=float(SKIP + full_start))
+        return up, dn
+
+    def test_iii_runs_restarting_on_consecutive_bars(self):
+        # the later run starts DN at 600 and UP again at 603; the full run restarts on 603 (or on 602)
+        p = Pair93()
+        self.lagged_restart(p, 603, 603)
+        d = self.ev_noreplay(p)["plots"][SIDE_T]
+        self.assertEqual((d["n_dis"], d["by_cause"], d["status"]), (3, {"H": 3}, "PASS"))
+        p = Pair93()
+        self.lagged_restart(p, 602, 603)                    # the full run restarts first (602), the later run on 603
+        d = self.ev_noreplay(p)["plots"][SIDE_T]
+        self.assertEqual((d["by_cause"], d["status"]), ({"H": 3}, "PASS"))
+
+    def test_iii_no_restart_by_the_end_bar_is_unattributed(self):
+        p = Pair93()
+        self.lagged_restart(p, 10 ** 6, 603)                # the full run never starts a new hold
+        d = self.ev_noreplay(p)["plots"][SIDE_T]
+        self.assertEqual(d["unattributed_reasons"],
+                         {"(iii) the episode does not end where both runs have started a new hold": 3})
+
+    def test_iii_both_restarting_inside_the_episode(self):
+        # both runs start a new hold on 601 and still differ (the hold's own memory can do that), then the later run
+        # restarts on UP on 603: attributed; without the later run's start on 603 the episode runs on to the end
+        p = Pair93()
+        up, dn = self.lagged_restart(p, 601, 603)
+        set_hold(p.F, SKIP + 601, up, why=2.0, hs=float(SKIP + 601))
+        set_hold(p.Lr, 601, dn, why=2.0, hs=601.0)
+        set_hold(p.Lr, 602, dn, why=5.0, hs=601.0)
+        d = self.ev_noreplay(p)["plots"][SIDE_T]
+        self.assertEqual((d["by_cause"], d["status"]), ({"H": 3}, "PASS"))
+        p = Pair93()
+        up, dn = self.lagged_restart(p, 601, 10 ** 6)
+        set_hold(p.F, SKIP + 601, up, why=2.0, hs=float(SKIP + 601))
+        d = self.ev_noreplay(p)["plots"][SIDE_T]
+        self.assertEqual(d["unattributed_reasons"], {"(iii) the episode does not end before the last bar": d["n_dis"]})
+        self.assertEqual(d["status"], "FAIL")
+
+    def test_carry_counts_the_start_on_the_last_R67_bar(self):
+        # the later run's DN hold starts on 600 (a P bar); on 602-603 it is carried; the later run restarts on 604 and the
+        # full run's UP hold began on 602: each run has a start in [601, 604] counted from k = 601
+        d = self.ev_noreplay(self.carry_pair(604))["plots"][SIDE_T]
+        self.assertEqual(d["hold_carry"]["sub_episodes"][0]["why"], None)
+
+    def carry_pair(self, later_back):
+        """Later bars 600-601: the full run shows Z (an up object formed before the later run's first bar, only in the
+        full run: R-67's P on Tu and on the Target ▲ plot) and the later run DN (a start on 600); 602 on: the full run
+        starts UP again and the later run keeps DN until later_back, where it starts UP."""
+        p = Pair93()
+        up, dn, X = side_runs(p)
+        Z = obj(p.chart, src=6, side=1, key=9, price=120.0)
+        m = len(p.Lr["times"])
+        for x in (600, 601):
+            set_inp(p.F, "Tu", SKIP + x, Z)
+            set_hold(p.F, SKIP + x, Z, why=2.0, hs=float(SKIP + 600))
+            p.F["plots"][TUP][SKIP + x] = 120.0
+        for x in range(602, m):
+            set_hold(p.F, SKIP + x, up, why=2.0, hs=float(SKIP + 602))
+        for x in range(600, m):
+            if x < later_back:
+                set_hold(p.Lr, x, dn, why=5.0, hs=600.0)
+            else:
+                set_hold(p.Lr, x, up, why=2.0, hs=float(later_back))
+        return p
+
+    def test_side_target_cause_and_hold_carry(self):
+        d = self.ev_noreplay(self.carry_pair(604))["plots"][SIDE_T]
+        self.assertEqual(d["n_dis"], 4)
+        self.assertEqual(d["by_cause"], {"P": 2, "H-carry": 2})
+        self.assertEqual(d["hold_carry"]["bars"], 2)
+        self.assertEqual(d["hold_carry"]["sub_episodes"], [{"a": 602, "b": 603, "why": None}])
+        self.assertEqual(d["status"], "PASS")
+
+    def test_hold_carry_to_the_end_is_unattributed(self):
+        d = self.ev_noreplay(self.carry_pair(10 ** 6))["plots"][SIDE_T]
+        self.assertEqual(d["by_cause"], {"P": 2})
+        self.assertEqual(set(d["unattributed_reasons"]), {"hold carry (iii) the episode does not end before the last bar"})
+        self.assertEqual(d["status"], "FAIL")
+
+    def test_hold_carry_needs_both_targets_live(self):
+        p = self.carry_pair(604)
+        set_ns93(p.F, SKIP + 603, -1, [])                   # the later run's DN is not in the full run's pool on 603
+        d = self.ev_noreplay(p)["plots"][SIDE_T]
+        self.assertEqual(d["by_cause"], {"P": 2})
+        self.assertEqual(d["unattributed_reasons"], {"hold carry (i) a shown target is not live in both runs' pools": 2})
 
     def test_side_targets_must_be_primary_targets(self):
         p = Pair93()
@@ -1804,7 +2091,7 @@ class TestDOLSide(unittest.TestCase):
     def test_missing_probe_field_is_an_error(self):
         p = Pair93()
         side_runs(p)
-        del p.Lr["plots"]["t5 leadSide"]
+        del p.Lr["plots"]["t5 hCh"]
         with self.assertRaises(E.EvalError):
             self.ev(p)
 

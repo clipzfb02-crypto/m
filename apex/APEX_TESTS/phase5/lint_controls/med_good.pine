@@ -1,0 +1,24 @@
+//@version=6
+// med_good.pine: the L-MED twin of med_bad.pine (ARCH §20.2 R-121; lint_selftest.sh): the guards of the built stepOcc,
+// so L-MED must report 0 findings.
+indicator("med_good", overlay = true)
+// §01 CONSTANTS
+const int SLOT_RING = 20
+type SlotTab
+    array<float> ring
+    array<int>   head
+    array<int>   cnt
+    float        sum = 0.0
+    int          n   = 0
+method stepOcc(SlotTab this, bool isNew, int oldSlot, float x) =>
+    if isNew
+        if not na(oldSlot) and this.n > 0
+            int p = this.head.get(oldSlot)
+            this.ring.set(oldSlot * SLOT_RING + p, this.sum / this.n)
+            this.head.set(oldSlot, (p + 1) % SLOT_RING)
+        this.sum := 0.0
+        this.n   := 0
+    if not na(x)
+        this.sum := this.sum + x
+        this.n   := this.n + 1
+    this.n

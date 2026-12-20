@@ -83,7 +83,9 @@ class TestBuild(unittest.TestCase):
         pc3 = planted(self.src, self.files["pc3"])
         self.assertEqual(sum(1 for ln in pc3 if ln.rstrip().endswith("false, 0, na, false, -1, -1)")), 2)
         hd7 = planted(self.files["unmodc16"], self.files["hd7c16"])
-        self.assertEqual(hd7, ["            if l.id != keepA and l.id != keepB and wI < 0  // PLANTED PC-HD7 (scratch only; oldest first)"])
+        # S17 added dolId to the trim's protected ids; the S17-era branch keeps it and drops only the lead's check
+        dol = " and l.id != dolId" if "l.id != dolId" in self.src else ""
+        self.assertEqual(hd7, ["            if l.id != keepA and l.id != keepB" + dol + " and wI < 0  // PLANTED PC-HD7 (scratch only; oldest first)"])
 
     def test_other_planted_lines_are_the_leads(self):
         s9 = read(S9SNAP)
@@ -282,12 +284,20 @@ class TestCliDS(unittest.TestCase):
         self.assertEqual(M.main(["--base", S9SNAP, "--out", out, "--controls", "PC-DS1"]), 2)
 
 
+S16SNAP = os.path.join(ROOT, "apex", "APEX_TESTS", "phase5", "snapshots", "S16.pine")
+
+
 class TestCZ1(unittest.TestCase):
-    """PC-CZ1 (ARCH §20.2 R-106 item 9; BUILD_PLAN S16b): the hold length of R-19 reads bar_index parity."""
+    """PC-CZ1 (ARCH §20.2 R-106 item 9; BUILD_PLAN S16b): the hold length of R-19 reads bar_index parity. S17 removed
+    R-19's hold (R-142), so PC-CZ1 is built on the S16 snapshot only (obsolete from S17; S20 logs it, not run)."""
 
     @classmethod
     def setUpClass(cls):
-        cls.src = read(ENGINE)
+        cls.src = read(S16SNAP)
+
+    def test_not_buildable_on_the_current_engine(self):
+        with self.assertRaises(M.AnchorError):
+            M.make(read(ENGINE), ["PC-CZ1"])
 
     def test_built_only_when_named(self):
         self.assertNotIn("cz1", M.make(self.src, []))
@@ -318,6 +328,42 @@ class TestCZ1(unittest.TestCase):
             M.build_cz(self.src + "\n" + M.CZ_ANCHOR)
         with self.assertRaises(M.AnchorError):
             M.build_cz(M.build_cz(self.src)["cz1"])
+
+
+class TestHOLD1(unittest.TestCase):
+    """PC-HOLD1 (ARCH §20.2 R-148; BUILD_PLAN S20): hCh off by one on one bar."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.src = read(ENGINE)
+
+    def test_built_only_when_named(self):
+        self.assertNotIn("hold1", M.make(self.src, []))
+        out = M.make(self.src, ["PC-HOLD1"])
+        self.assertEqual(sorted(out), ["hold1", "unmod"])
+        self.assertEqual(out["unmod"][1]["datasets"], ["NQ60", "ES5"])
+
+    def test_planted_lines_and_manifest(self):
+        text, ent = M.make(self.src, ["PC-HOLD1"])["hold1"]
+        p = planted(self.src, text)
+        self.assertEqual(len(p), 4)
+        self.assertTrue(all("PLANTED PC-HOLD1" in x for x in p))
+        self.assertIn("m17.hCh += 1", "\n".join(p))
+        self.assertEqual((ent["lines_added"], ent["lines_removed"]), (4, 0))
+        self.assertEqual((ent["id"], ent["twin"], ent["datasets"]), ("PC-HOLD1", "unmod", ["NQ60", "ES5"]))
+        self.assertEqual(ent["must_detect"], ["NQ60 s1009", "ES5 s1009"])
+        self.assertEqual(ent["clause"], "DOL side −1/0/+1 [K2·L4]")
+
+    def test_gate_line_set_with_hold1(self):
+        out = M.make(self.src, ALL_IDS + ["PC-HOLD1"])
+        self.assertEqual(sorted(out), sorted(list(M.MANIFEST) + ["hold1"]))
+        self.assertTrue(all(out[k][0] == M.build(self.src)[k] for k in M.MANIFEST))
+
+    def test_anchor_must_occur_once(self):
+        with self.assertRaises(M.AnchorError):
+            M.build_hold(self.src.replace(M.HOLD_ANCHOR, ""))
+        with self.assertRaises(M.AnchorError):
+            M.build_hold(M.build_hold(self.src)["hold1"])
 
 
 if __name__ == "__main__":

@@ -26,6 +26,11 @@ directory ($T5_MS_DIR, default $SCR/t5_ms_S<k>) and runs each with the T5 probe 
                                               (full, 1,009) pair of both whole files; the skips 250 and 1,000 are
                                               expected not to detect it (recorded, not a miss). Built only when named
                                               (S16 era: the base must define m17.czCh).
+  PC-HOLD1   hold1     unmod      NQ60, ES5   hCh off by one on one bar (ARCH §20.2 R-148; S20): the first engine bar at or
+                                              after bar_index 1,500 with a shown target. Each run's R-142 replay must
+                                              fail on it, so it must FAIL on the "DOL side" clause with both targets
+                                              agreeing, on the (full, 1,009) pair of both whole files at least. Built
+                                              only when named (S17 era: the base must hold R-142's hCh line).
   UNMOD      unmod     -          NQ60, ES5   the unmodified copy (byte-identical to the base)
   UNMOD-C16  unmodc16  -          NQ60        PC-HD7's twin: the unmodified copy with POOL_CAP 16
 
@@ -54,7 +59,8 @@ the ruling checker's defects (t5_analysis/check/mk.py, d1.diff, d2.diff), rebuil
 Engine eras. The base is read as the S10 engine (M17's per-side selection, ARCH §8.3, E-7) when it defines
 f_selSide(, else as the S9 engine. S10 changed four anchors, so the same defects are planted on the S10 text:
   PC-3    f_insertLiq takes both protected ids (keepA, keepB; E-7): the phantom inserts pass -1, -1;
-  PC-HD7  f_farthest skips both protected ids: the planted line keeps both and evicts oldest first;
+  PC-HD7  f_farthest skips both protected ids: the planted line keeps both and evicts oldest first (from S17 it
+          also skips the shown target dolId, R-142; the planted line keeps all three, S20);
   D1      the eligibility test is f_selSide's band line (lqPool objects of the side, 0.25 <= d <= 6); pcFirst is
           declared after leadSide (§11);
   D2      the challenger count is F-30b's nCh (the same key kappa): it advances only on an even bar_index.
@@ -128,7 +134,12 @@ def build(src):
     # trim and the room rule)
     c16 = rep(src, CAP, "const int   POOL_CAP    = 16          // lqPool, live candidates (DOL §3.4; v2 poolMax)  // PLANTED cap 16 for PC-HD7 and its twin alike (scratch only)\n")
     out["unmodc16"] = c16
-    if s10:
+    s17 = "            if l.id != keepA and l.id != keepB and l.id != dolId and (wI < 0 or d > wD or (d == wD and l.keyAbove(lqPool.get(wI))))\n"
+    if s10 and s17 in c16:
+        # S17 era (ARCH §20.2 R-142 "Protection"): f_farthest also skips the shown target dolId; the planted line keeps
+        # all three protected ids and evicts oldest first (S20)
+        out["hd7c16"] = rep(c16, s17, "            if l.id != keepA and l.id != keepB and l.id != dolId and wI < 0  // PLANTED PC-HD7 (scratch only; oldest first)\n")
+    elif s10:
         out["hd7c16"] = rep(c16, "            if l.id != keepA and l.id != keepB and (wI < 0 or d > wD or (d == wD and l.keyAbove(lqPool.get(wI))))\n",
                             "            if l.id != keepA and l.id != keepB and wI < 0  // PLANTED PC-HD7 (scratch only; oldest first)\n")
     else:
@@ -234,6 +245,26 @@ CZ_MANIFEST = {
             "defect": "R-19's Classic-zone hold length reads bar_index parity (2 engine bars on an even bar_index, 3 on an odd one)"},
 }
 CZ_ANCHOR = "            if m17.czCh >= CZ_BARS\n"
+# R-148's planted control (S20; built only when named): hCh off by one on one bar of every run (the first engine bar at
+# or after bar_index 1,500 that has a shown target, so one bar of the later-start run). Each run's R-142 replay
+# (t5_eval.py hold_replay) must fail on it; the target plots T₊ / T₋ do not read the hold, so they agree.
+HOLD_MANIFEST = {
+    "hold1": {"role": "control", "id": "PC-HOLD1", "twin": "unmod", "datasets": BOTH, "must_detect": ["NQ60 s1009", "ES5 s1009"],
+              "clause": "DOL side −1/0/+1 [K2·L4]", "targets_agree": ["Target ▲ price [L1]", "Target ▼ price [L1]"],
+              "defect": "hCh off by one on one bar (the first engine bar at or after bar_index 1,500 with a shown target)"},
+}
+HOLD_ANCHOR = "        m17.hCh := not na(rv) and rv.pPrior >= hNow.pPrior + HOLD_DELTA ? m17.hCh + 1 : 0\n"
+
+
+def build_hold(src):
+    """PC-HOLD1 (ARCH §20.2 R-148): hCh off by one on one bar."""
+    if "PLANTED" in src:
+        raise AnchorError("the base already holds a PLANTED line")
+    return {"hold1": rep(src, HOLD_ANCHOR, HOLD_ANCHOR +
+                         "        var bool pcHold1 = false  // PLANTED PC-HOLD1 (scratch only; hCh off by one on one bar)\n"
+                         "        if bar_index >= 1500 and not pcHold1  // PLANTED PC-HOLD1\n"
+                         "            m17.hCh += 1  // PLANTED PC-HOLD1\n"
+                         "            pcHold1 := true  // PLANTED PC-HOLD1\n")}
 
 
 def build_cz(src):
@@ -260,19 +291,23 @@ def make(src, controls):
     allm = dict(MANIFEST)
     allm.update(DS_MANIFEST)
     allm.update(CZ_MANIFEST)
+    allm.update(HOLD_MANIFEST)
     ids = {v["id"]: k for k, v in allm.items() if v["role"] == "control"}
     unknown = [c for c in controls if c not in ids]
     if unknown:
         raise AnchorError(f"unknown control id(s) {unknown}; known {sorted(ids)}")
     ds_ids = [c for c in controls if ids[c] in DS_MANIFEST]
     cz_ids = [c for c in controls if ids[c] in CZ_MANIFEST]
+    hold_ids = [c for c in controls if ids[c] in HOLD_MANIFEST]
     r67 = not controls or len(ds_ids) < len(controls)
-    r67_core = not controls or len(ds_ids) + len(cz_ids) < len(controls)
+    r67_core = not controls or len(ds_ids) + len(cz_ids) + len(hold_ids) < len(controls)
     files = build(src) if r67_core else {"unmod": src}
     if ds_ids:
         files.update(build_ds(src))
     if cz_ids:
         files.update(build_cz(src))
+    if hold_ids:
+        files.update(build_hold(src))
     keep = set(MANIFEST) if not controls else {"unmod"} | {ids[c] for c in controls} | {allm[ids[c]]["twin"] for c in controls}
     out = {}
     for k in sorted(keep):
