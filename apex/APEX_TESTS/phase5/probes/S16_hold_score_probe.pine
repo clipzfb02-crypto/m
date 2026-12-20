@@ -1,0 +1,23 @@
+// S16_hold_score_probe.pine: the S16 rule's shown target for the S17b synthetic-gate report (BUILD_PLAN S17 acceptance
+// "the S16 file's own values are reported beside them"; ARCH §20.2 R-149). Appended at test time to
+// apex/APEX_TESTS/phase5/snapshots/S16.pine by run_pinets.mjs --append (PineTS only; never shipped). Read by
+// apex/APEX_TESTS/phase5/tools/dol_hold_eval.py score --s16 / gates --s16, which scores it with
+// checks/r142_dol_hold_sim.py baseline()'s definitions (the shown target = T of m17.czSide, R-19's 2-bar side hold).
+//   g engine        1 on an engine bar (barstate.isconfirmed and dataOK), else 0
+//   g high, g low   the bar's high and low
+//   g side          m17.czSide (the S16 "DOL side" plot's source)
+//   g price         dolLv.price (the S16 "DOL Price" plot)
+//   g T keyTk/kind/formT  dolLv's key (DEV-46's key0 triple)
+//   g pUp, g pDn    pPrior of T₊ / T₋ (m17.pUp / m17.pDn as of E10 of this bar)
+//   g H             the horizon H
+plot(barstate.isconfirmed and dataOK ? 1 : 0, "g engine", display = display.data_window)
+plot(high, "g high", display = display.data_window)
+plot(low, "g low", display = display.data_window)
+plot(m17.czSide, "g side", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.price, "g price", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.keyTk, "g T keyTk", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.kind, "g T kind", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.formT, "g T formT", display = display.data_window)
+plot(na(bestUp) ? na : bestUp.pPrior, "g pUp", display = display.data_window)
+plot(na(bestDn) ? na : bestDn.pPrior, "g pDn", display = display.data_window)
+plot(H, "g H", display = display.data_window)

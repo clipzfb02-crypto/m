@@ -366,5 +366,55 @@ class TestHOLD1(unittest.TestCase):
             M.build_hold(M.build_hold(self.src)["hold1"])
 
 
+class TestHOLDS(unittest.TestCase):
+    """PC-HOLD2 ... PC-HOLD7 (ARCH §20.2 R-149; BUILD_PLAN S17b): one-anchor edits of the R-142 / R-144 code, run on
+    the synthetic walks ("WALK") with probes/S17_hold_probe.pine and scored by tools/dol_hold_eval.py replay."""
+
+    IDS = ["PC-HOLD%d" % i for i in range(2, 8)]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.src = read(ENGINE)
+        cls.out = M.make(cls.src, cls.IDS)
+
+    def test_built_only_when_named(self):
+        self.assertFalse(any(k in M.make(self.src, []) for k in M.HOLDS_MANIFEST))
+        self.assertEqual(sorted(self.out), sorted(list(M.HOLDS_MANIFEST) + ["unmod"]))
+        self.assertEqual(self.out["unmod"][1]["datasets"], ["WALK"])
+        one = M.make(self.src, ["PC-HOLD3"])
+        self.assertEqual(sorted(one), ["hold3", "unmod"])
+
+    def test_each_differs_from_its_twin_and_is_marked(self):
+        for k in M.HOLDS_MANIFEST:
+            text, ent = self.out[k]
+            p = planted(self.src, text)
+            self.assertTrue(p, k)
+            self.assertTrue(all("PLANTED " + ent["id"] in x for x in p), k)
+            self.assertEqual((ent["twin"], ent["datasets"]), ("unmod", ["WALK"]))
+            self.assertGreater(ent["lines_added"], 0)
+
+    def test_planted_text(self):
+        g = lambda k: "\n".join(planted(self.src, self.out[k][0]))
+        self.assertIn("N_HOLD   = N_CH + 1", g("hold2"))
+        self.assertIn("HOLD_DELTA   = 0.15", g("hold3"))
+        self.assertIn("rv.id != pcRiv4 ? 1 : m17.hCh + 1", g("hold4"))
+        self.assertIn("rv.pPrior >= pcP5 + HOLD_DELTA", g("hold5"))
+        self.assertIn("(bestLv.oTop + bestLv.oBot) / 2.0", g("hold6"))
+        self.assertIn("hPrev.hit := false", g("hold7"))
+        self.assertEqual((self.out["hold7"][1]["lines_added"], self.out["hold7"][1]["lines_removed"]), (1, 1))
+
+    def test_gate_line_set_unchanged(self):
+        out = M.make(self.src, ALL_IDS + ["PC-HOLD1"])
+        self.assertFalse(any(k in out for k in M.HOLDS_MANIFEST))
+
+    def test_anchors_must_occur_once(self):
+        for a in (M.NHOLD_ANCHOR, M.DELTA_ANCHOR, M.HOLD_ANCHOR, M.REACH_ANCHOR, M.HIT_ANCHOR):
+            self.assertEqual(self.src.count(a), 1, a)
+            with self.assertRaises(M.AnchorError):
+                M.build_holds(self.src.replace(a, ""))
+        with self.assertRaises(M.AnchorError):
+            M.build_holds(self.out["hold2"][0])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

@@ -1,0 +1,149 @@
+// S17_hold_probe.pine: the R-148 hold probe of BUILD_PLAN S17 (S17b; ARCH §20.2 R-142, R-144, R-146, R-147, R-148,
+// R-149; VALIDATION_PLAN DEV-46, DEV-73, DEV-74). Appended at test time by run_pinets.mjs --append (PineTS only); it is
+// never shipped and adds no plot to apex/APEX_ULTIMATE.pine. It reads the engine state after the bar (every value
+// below is as of the end of the bar, i.e. after E10's hold step and E16's alert flags). Read by
+// apex/APEX_TESTS/phase5/tools/dol_hold_eval.py, whose replay (i) recomputes the hold from OHLC, the keys, d, H, the
+// prior cell and lvr, and only COMPARES hCh, dolWhy, the rival and the flag events (it never takes them as inputs).
+// It defines its own key helpers, so it does not depend on the T5 hooks that S20b removes.
+//
+// Plots (titles "h ..."; keys are exported as their three fields keyTk, kind, formT: DEV-46's key0 triple, no hash):
+//   h engine            1 on an engine bar (barstate.isconfirmed and dataOK), else 0
+//   h bix, h high, h low, h mintick  bar_index, the bar's high and low and syminfo.mintick: the OHLC replay (i) reads
+//                       for step 1 (the chart's own bars, so an aggregated run needs no CSV)
+//   h nEng              m17.nEng, the engine bar count
+//   h side              m17.czSide (the "DOL side" plot's source)
+//   h T keyTk/kind/formT/src/brk/st  dolLv's key, source, breaker bit and lifecycle state; na without a shown target
+//   h T price/top/bottom  dolLv's near price P and its zone bounds (a point: top = bottom = P)
+//   h T dAtr, h T pPrior  d(dolLv) and pPrior(dolLv), the E10 caches of this bar (R-148)
+//   h dolP1             m17.dolP1: the near price stored at the end of this bar's E10; step 1 of the NEXT engine bar
+//                       tests it ("dolP1 as of t−1" for that bar)
+//   h hCh, h dolWhy, h hStartB, h chgN  the hold counter, the cause of the last change (DW_*), the bar_index the hold
+//                       started on and the engine bar count of the last change
+//   h riv side/keyTk/kind/formT/pPrior  the rival of this bar's step 3 (m17.rivSide, dolRiv, m17.rivP)
+//   h cP *, h cM *      the candidates c₊ / c₋ (keyTk, kind, formT, dAtr, pPrior), f_holdCand(±1) after the hold step:
+//                       nothing after E10 changes bestUp, bestDn, the flags or lqPool (S20 probe note), so it equals
+//                       the step's own call
+//   h Tu *, h Td *      T₊ / T₋ (bestUp / bestDn): keyTk, kind, formT, dAtr, pPrior, top, bottom (the per-side key0
+//                       triple of DEV-46 with the target's top and bottom)
+//   h Cu *, h Cd *      c of F-30b per side (candUp / candDn: rank 1 of the side's eligible set, flagged or not;
+//                       keyTk, kind, formT, dAtr): where T_σ carries dolHit, replay (i) checks the exported c_σ
+//                       against it (ARCH §20.2 R-150)
+//   h Pv live, h Pv dAtr  the shown target of the previous bar (probe memory): 1 when it is still in lqPool in a live
+//                       state {4, 5, 6, 11} on this bar (step 2's removal test), else 0; its d on this bar
+//   h hit keyTk/kind/formT  the key that got dolHit on this bar (the previous shown target, flagged by step 1), else na
+//   h hitN              the number of objects flagged so far (probe count)
+//   h cell, h lvr, h H  the prior cell of this bar (m17.cell: 0 NONE, 1 RESEARCH, 2 VALIDATED), lvr and H (§8.2)
+//   h c9raw, h c9fire   class 9 before the scope rules (c9To) and the flag the alertcondition reads (alC9)
+//   h out               1 while R-147's outcome line shows (f_outLine() != "")
+// With the probe input hTxt on, every engine bar also emits the label text and the target tooltip the renderer would
+// build if that bar were the last one (the same functions f_dolTxt, f_dolTip, f_line3, f_outLine, in the renderer's
+// branch order) as alert() messages "HTX|<bar_index>|<text>" and "HTP|<bar_index>|<tooltip>" (the harness label dump of
+// the S17 card's label-line rebuild and the string scans).
+bool hTxt = input.bool(false, "probe: label text dump", group = "probe")
+
+f_hIsLive(Liq x) =>
+    bool f = false
+    if not na(x)
+        for l in lqPool
+            if l.id == x.id and l.isLiveTgt()
+                f := true
+    f
+
+var Liq  hPv    = na      // the shown target of the previous bar
+var bool hPvHit = false   // its flag at the end of the previous bar
+var int  hHitN  = 0
+bool hEng   = barstate.isconfirmed and dataOK
+bool hFlagN = not na(hPv) and hPv.hit and not hPvHit
+if hFlagN
+    hHitN += 1
+Liq hcP = f_holdCand(1)
+Liq hcM = f_holdCand(-1)
+plot(hEng ? 1 : 0, "h engine", display = display.data_window)
+plot(bar_index, "h bix", display = display.data_window)
+plot(high, "h high", display = display.data_window)
+plot(low, "h low", display = display.data_window)
+plot(syminfo.mintick, "h mintick", display = display.data_window)
+plot(m17.nEng, "h nEng", display = display.data_window)
+plot(m17.czSide, "h side", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.keyTk, "h T keyTk", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.kind, "h T kind", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.formT, "h T formT", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.src, "h T src", display = display.data_window)
+plot(na(dolLv) ? na : f_has(dolLv.rc, RC_BREAKER) ? 1 : 0, "h T brk", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.st, "h T st", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.price, "h T price", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.top, "h T top", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.bottom, "h T bottom", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.dAtr, "h T dAtr", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.pPrior, "h T pPrior", display = display.data_window)
+plot(m17.dolP1, "h dolP1", display = display.data_window)
+plot(m17.hCh, "h hCh", display = display.data_window)
+plot(m17.dolWhy, "h dolWhy", display = display.data_window)
+plot(m17.hStartB, "h hStartB", display = display.data_window)
+plot(m17.chgN, "h chgN", display = display.data_window)
+plot(m17.rivSide, "h riv side", display = display.data_window)
+plot(na(dolRiv) ? na : dolRiv.keyTk, "h riv keyTk", display = display.data_window)
+plot(na(dolRiv) ? na : dolRiv.kind, "h riv kind", display = display.data_window)
+plot(na(dolRiv) ? na : dolRiv.formT, "h riv formT", display = display.data_window)
+plot(m17.rivP, "h riv pPrior", display = display.data_window)
+plot(na(hcP) ? na : hcP.keyTk, "h cP keyTk", display = display.data_window)
+plot(na(hcP) ? na : hcP.kind, "h cP kind", display = display.data_window)
+plot(na(hcP) ? na : hcP.formT, "h cP formT", display = display.data_window)
+plot(na(hcP) ? na : hcP.dAtr, "h cP dAtr", display = display.data_window)
+plot(na(hcP) ? na : hcP.pPrior, "h cP pPrior", display = display.data_window)
+plot(na(hcM) ? na : hcM.keyTk, "h cM keyTk", display = display.data_window)
+plot(na(hcM) ? na : hcM.kind, "h cM kind", display = display.data_window)
+plot(na(hcM) ? na : hcM.formT, "h cM formT", display = display.data_window)
+plot(na(hcM) ? na : hcM.dAtr, "h cM dAtr", display = display.data_window)
+plot(na(hcM) ? na : hcM.pPrior, "h cM pPrior", display = display.data_window)
+plot(na(bestUp) ? na : bestUp.keyTk, "h Tu keyTk", display = display.data_window)
+plot(na(bestUp) ? na : bestUp.kind, "h Tu kind", display = display.data_window)
+plot(na(bestUp) ? na : bestUp.formT, "h Tu formT", display = display.data_window)
+plot(na(bestUp) ? na : bestUp.dAtr, "h Tu dAtr", display = display.data_window)
+plot(na(bestUp) ? na : bestUp.pPrior, "h Tu pPrior", display = display.data_window)
+plot(na(bestUp) ? na : bestUp.top, "h Tu top", display = display.data_window)
+plot(na(bestUp) ? na : bestUp.bottom, "h Tu bottom", display = display.data_window)
+plot(na(bestDn) ? na : bestDn.keyTk, "h Td keyTk", display = display.data_window)
+plot(na(bestDn) ? na : bestDn.kind, "h Td kind", display = display.data_window)
+plot(na(bestDn) ? na : bestDn.formT, "h Td formT", display = display.data_window)
+plot(na(bestDn) ? na : bestDn.dAtr, "h Td dAtr", display = display.data_window)
+plot(na(bestDn) ? na : bestDn.pPrior, "h Td pPrior", display = display.data_window)
+plot(na(bestDn) ? na : bestDn.top, "h Td top", display = display.data_window)
+plot(na(bestDn) ? na : bestDn.bottom, "h Td bottom", display = display.data_window)
+plot(na(candUp) ? na : candUp.keyTk, "h Cu keyTk", display = display.data_window)
+plot(na(candUp) ? na : candUp.kind, "h Cu kind", display = display.data_window)
+plot(na(candUp) ? na : candUp.formT, "h Cu formT", display = display.data_window)
+plot(na(candUp) ? na : candUp.dAtr, "h Cu dAtr", display = display.data_window)
+plot(na(candDn) ? na : candDn.keyTk, "h Cd keyTk", display = display.data_window)
+plot(na(candDn) ? na : candDn.kind, "h Cd kind", display = display.data_window)
+plot(na(candDn) ? na : candDn.formT, "h Cd formT", display = display.data_window)
+plot(na(candDn) ? na : candDn.dAtr, "h Cd dAtr", display = display.data_window)
+plot(na(hPv) ? na : f_hIsLive(hPv) ? 1 : 0, "h Pv live", display = display.data_window)
+plot(na(hPv) ? na : hPv.dAtr, "h Pv dAtr", display = display.data_window)
+plot(hFlagN ? hPv.keyTk : na, "h hit keyTk", display = display.data_window)
+plot(hFlagN ? hPv.kind : na, "h hit kind", display = display.data_window)
+plot(hFlagN ? hPv.formT : na, "h hit formT", display = display.data_window)
+plot(hHitN, "h hitN", display = display.data_window)
+plot(m17.cell, "h cell", display = display.data_window)
+plot(lvr, "h lvr", display = display.data_window)
+plot(H, "h H", display = display.data_window)
+plot(c9To, "h c9raw", display = display.data_window)
+plot(alC9 ? 1 : 0, "h c9fire", display = display.data_window)
+plot(f_outLine() != "" ? 1 : 0, "h out", display = display.data_window)
+if hTxt and hEng
+    string hT = ""
+    string hP = ""
+    if not stdChart
+        hT := "● non-standard chart: DOL off; use standard candles or bars [L1]"
+    else if showDOL and na(dolLv)
+        string hO = f_outLine()
+        hT := "DOL: no target within 6 ATR [L2]" + (hO == "" ? "" : "\n" + hO)
+    else if showDOL and not classic and not na(dolLv)
+        string h3 = f_line3(dolLv)
+        hT := f_dolTxt(dolLv, h3, f_outLine())
+        hP := f_dolTip(dolLv, h3)
+    alert("HTX|" + str.tostring(bar_index) + "|" + hT, alert.freq_all)
+    alert("HTP|" + str.tostring(bar_index) + "|" + hP, alert.freq_all)
+if hEng
+    hPv    := dolLv
+    hPvHit := na(dolLv) ? false : dolLv.hit

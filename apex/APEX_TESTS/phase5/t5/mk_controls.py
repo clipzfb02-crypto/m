@@ -31,7 +31,19 @@ directory ($T5_MS_DIR, default $SCR/t5_ms_S<k>) and runs each with the T5 probe 
                                               fail on it, so it must FAIL on the "DOL side" clause with both targets
                                               agreeing, on the (full, 1,009) pair of both whole files at least. Built
                                               only when named (S17 era: the base must hold R-142's hCh line).
-  UNMOD      unmod     -          NQ60, ES5   the unmodified copy (byte-identical to the base)
+  PC-HOLD2   hold2     unmod      WALK        N_HOLD = N_CH + 1 (ARCH §20.2 R-149; S17b; built only when named)
+  PC-HOLD3   hold3     unmod      WALK        HOLD_DELTA 0.15 instead of 0.20
+  PC-HOLD4   hold4     unmod      WALK        hCh restarts at 1 when the rival's object changes (R-142 keeps counting)
+  PC-HOLD5   hold5     unmod      WALK        the held target's pPrior is read from T of its side, not from dolLv
+  PC-HOLD6   hold6     unmod      WALK        a zone target is reached at its midpoint (Z3), not one tick into its
+                                              near edge
+  PC-HOLD7   hold7     unmod      WALK        dolHit off: a reached object is never flagged, so it can be shown again
+                                              PC-HOLD2 ... PC-HOLD7 run with probes/S17_hold_probe.pine on the four
+                                              synthetic walks of checks/r142_dol_hold_sim.py --write-csv ("WALK"); each
+                                              must FAIL tools/dol_hold_eval.py replay on at least one walk, and the
+                                              unmodified copy must PASS it on all four (behavioural/S17.sh B7). PC-CZ1
+                                              is S16-only (obsolete from S17; R-142 removed R-19's hold).
+  UNMOD     unmod     -          NQ60, ES5   the unmodified copy (byte-identical to the base)
   UNMOD-C16  unmodc16  -          NQ60        PC-HD7's twin: the unmodified copy with POOL_CAP 16
 
 The Draw Score ring controls of ARCH §20.2 R-94 (STEP_LOG "ARCHITECT RULING R-94 (2026-12-11)", item 3; S10 era
@@ -267,6 +279,51 @@ def build_hold(src):
                          "            pcHold1 := true  // PLANTED PC-HOLD1\n")}
 
 
+# R-149's planted controls (S17b; built only when named). Each must FAIL dol_hold_eval.py's replay (i) on at least one
+# of the four synthetic walks of checks/r142_dol_hold_sim.py --write-csv (dataset "WALK"); the unmodified copy must PASS
+# it on every walk. The rate gates alone cannot catch a wrong constant (Δ 0.15 or 0.25 passes them; R-149).
+WALK = ["WALK"]
+HOLDS_MANIFEST = {
+    "hold2": {"role": "control", "id": "PC-HOLD2", "twin": "unmod", "datasets": WALK, "defect": "N_HOLD + 1"},
+    "hold3": {"role": "control", "id": "PC-HOLD3", "twin": "unmod", "datasets": WALK, "defect": "HOLD_DELTA 0.15"},
+    "hold4": {"role": "control", "id": "PC-HOLD4", "twin": "unmod", "datasets": WALK,
+              "defect": "hCh reset when the rival's key changes"},
+    "hold5": {"role": "control", "id": "PC-HOLD5", "twin": "unmod", "datasets": WALK,
+              "defect": "pPrior(dolLv) taken from T of its side"},
+    "hold6": {"role": "control", "id": "PC-HOLD6", "twin": "unmod", "datasets": WALK,
+              "defect": "a zone reached at its midpoint (Z3), not by one tick into its near edge"},
+    "hold7": {"role": "control", "id": "PC-HOLD7", "twin": "unmod", "datasets": WALK,
+              "defect": "dolHit off (a reached object eligible again)"},
+}
+NHOLD_ANCHOR = "int    N_HOLD   = N_CH\n"
+DELTA_ANCHOR = "const float HOLD_DELTA   = 0.20\n"
+REACH_ANCHOR = "        dolRch := bestSd == 1 ? hw > pR : lw < pR\n"
+HIT_ANCHOR = "        hPrev.hit := true\n"
+
+
+def build_holds(src):
+    """PC-HOLD2 ... PC-HOLD7 (ARCH §20.2 R-149), each a one-anchor edit of the R-142 / R-144 code."""
+    if "PLANTED" in src:
+        raise AnchorError("the base already holds a PLANTED line")
+    return {
+        "hold2": rep(src, NHOLD_ANCHOR, "int    N_HOLD   = N_CH + 1  // PLANTED PC-HOLD2 (scratch only; N_HOLD + 1)\n"),
+        "hold3": rep(src, DELTA_ANCHOR, "const float HOLD_DELTA   = 0.15  // PLANTED PC-HOLD3 (scratch only; HOLD_DELTA 0.15)\n"),
+        "hold4": rep(src, HOLD_ANCHOR,
+                     "        var int pcRiv4 = -1  // PLANTED PC-HOLD4 (scratch only; hCh reset when the rival's key changes)\n"
+                     "        m17.hCh := not na(rv) and rv.pPrior >= hNow.pPrior + HOLD_DELTA ? (rv.id != pcRiv4 ? 1 : m17.hCh + 1) : 0  // PLANTED PC-HOLD4\n"
+                     "        pcRiv4 := na(rv) ? -1 : rv.id  // PLANTED PC-HOLD4\n"),
+        "hold5": rep(src, HOLD_ANCHOR,
+                     "        Liq pcT5 = hNow.side == 1 ? bestUp : bestDn  // PLANTED PC-HOLD5 (scratch only; pPrior(dolLv) from T of its side)\n"
+                     "        float pcP5 = na(pcT5) ? hNow.pPrior : pcT5.pPrior  // PLANTED PC-HOLD5\n"
+                     "        m17.hCh := not na(rv) and rv.pPrior >= pcP5 + HOLD_DELTA ? m17.hCh + 1 : 0  // PLANTED PC-HOLD5\n"),
+        "hold6": rep(src, REACH_ANCHOR, REACH_ANCHOR +
+                     "        if not na(bestLv) and bestLv.isZone()  // PLANTED PC-HOLD6 (scratch only; a zone reached at its midpoint, Z3)\n"
+                     "            float pcMid6 = (bestLv.oTop + bestLv.oBot) / 2.0  // PLANTED PC-HOLD6\n"
+                     "            dolRch := bestSd == 1 ? hw >= pcMid6 : lw <= pcMid6  // PLANTED PC-HOLD6\n"),
+        "hold7": rep(src, HIT_ANCHOR, "        hPrev.hit := false  // PLANTED PC-HOLD7 (scratch only; dolHit off)\n"),
+    }
+
+
 def build_cz(src):
     """PC-CZ1 (ARCH §20.2 R-106 item 9): the hold length of R-19's Classic-zone side reads bar_index parity."""
     if "PLANTED" in src:
@@ -292,6 +349,7 @@ def make(src, controls):
     allm.update(DS_MANIFEST)
     allm.update(CZ_MANIFEST)
     allm.update(HOLD_MANIFEST)
+    allm.update(HOLDS_MANIFEST)
     ids = {v["id"]: k for k, v in allm.items() if v["role"] == "control"}
     unknown = [c for c in controls if c not in ids]
     if unknown:
@@ -299,8 +357,9 @@ def make(src, controls):
     ds_ids = [c for c in controls if ids[c] in DS_MANIFEST]
     cz_ids = [c for c in controls if ids[c] in CZ_MANIFEST]
     hold_ids = [c for c in controls if ids[c] in HOLD_MANIFEST]
-    r67 = not controls or len(ds_ids) < len(controls)
-    r67_core = not controls or len(ds_ids) + len(cz_ids) + len(hold_ids) < len(controls)
+    holds_ids = [c for c in controls if ids[c] in HOLDS_MANIFEST]
+    r67 = not controls or len(ds_ids) + len(holds_ids) < len(controls)
+    r67_core = not controls or len(ds_ids) + len(cz_ids) + len(hold_ids) + len(holds_ids) < len(controls)
     files = build(src) if r67_core else {"unmod": src}
     if ds_ids:
         files.update(build_ds(src))
@@ -308,12 +367,14 @@ def make(src, controls):
         files.update(build_cz(src))
     if hold_ids:
         files.update(build_hold(src))
+    if holds_ids:
+        files.update(build_holds(src))
     keep = set(MANIFEST) if not controls else {"unmod"} | {ids[c] for c in controls} | {allm[ids[c]]["twin"] for c in controls}
     out = {}
     for k in sorted(keep):
         ent = dict(allm[k])
         if k == "unmod":
-            ent["datasets"] = list(dict.fromkeys((BOTH if r67 else []) + (DS_SETS if ds_ids else [])))
+            ent["datasets"] = list(dict.fromkeys((BOTH if r67 else []) + (DS_SETS if ds_ids else []) + (WALK if holds_ids else [])))
         base = files[ent["twin"]] if ent["role"] == "control" else src
         add, rem = line_delta(base, files[k])
         if ent["role"] == "control" and add == 0 and rem == 0:

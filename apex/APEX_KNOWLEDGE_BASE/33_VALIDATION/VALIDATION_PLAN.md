@@ -1926,3 +1926,11 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
   - No threshold of this plan is relaxed: X-DOL, X-HOLD and test 47 become stricter, RT-21 and RT-22 are report only, and P6-S1's NOT RUN cause stands.
 - **Time:** 2026-12-18T19:05Z.
 - **Results seen:** no Phase 6 result and no D1-D10 window read. The values above come from generated walks (DATA_TOUCH §5 item 4); they chose N_hold = N_CH. The user is asked to confirm Δ_hold and N_hold before S17 (SPEC_RECONCILIATION row 12-13); a different choice changes the constants and ARCH R-149's gate values, not this entry's rules.
+
+### DEV-75 · Replay (i)'s flagged-target clause follows ARCH §20.2 R-150 (F-30b's c, not every unflagged candidate) (DEV-74 X-DOL first bullet; ARCH §20.2 R-149, R-150)
+
+- **Old** (ARCH R-149's flagged-target clause, which DEV-74's replay (i) carried by reference): where T_σ is flagged (`dolHit`), the shown target of that side is no less likely than every unflagged candidate of that side.
+- **New:** where T_σ is flagged, replay (i) checks the candidate c_σ against F-30b's c for that side (exported by `probes/S17_hold_probe.pine` as `h Cu` / `h Cd`, R-148 as amended): c_σ equals c when c is unflagged; when c is flagged, c_σ is unflagged, inside the band [0.25, 6] and no more likely than c. The literal R-149 count is still printed by `dol_hold_eval.py replay` and is not a gate. The rest of DEV-74's X-DOL bullet stands.
+- **Reason:** S17b's replay (i) of the S17 file was otherwise exact, but the literal clause fired on side-bars where F-30b's own order (not `pPrior`) picks c: walk 1, 1,263 flagged side-bars, 51 with c_σ more likely than T_σ; walks 2-4: 34 / 1,048, 54 / 1,234, 31 / 1,159; FAST walks 0. The engine was never specified to choose by `pPrior` there, so the clause tested something outside R-142 / F-30b. No threshold or tolerance of this plan changes; the planted controls PC-HOLD2-PC-HOLD7 still FAIL replay (i) and the unmodified copy PASSES (STEP_LOG "S17b").
+- **Time:** 2026-12-20.
+- **Results seen:** no Phase 6 result. The counts above come from generated walks (DATA_TOUCH §5 item 4); the S17 acceptance replay equality checks on NQ 1h, GC 1h, BTC 1h and ES 5m (Phase 5 gate runs, equality only, no rate) showed the same shape (31 / 424, 4 / 39, 11 / 195, 21 / 794 flagged side-bars).
