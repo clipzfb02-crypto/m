@@ -601,5 +601,8 @@
    "t5 s12 disc",
    "t5 s12 deff"
   ]
- }
+ },
+ "open_items": [
+  "R-96 titles (S20 review, 2026-12-20): ARCH §20.2 R-96 fixes the probe titles exactly, with no --title-map for the probe: etaStarUp, etaStarDn, engine, eta50Up, eta50Dn, and R-93's tuples flattened under the phase6 tools README 'Probe export contract' names (r67TUp.kind ... r67Dec.<k>.u, with r67NearNUp / r67NearNDn / r67DecN, r67NearOvfUp / r67NearOvfDn / r67DecOvf, r67ReRan / r67EjRan). The S20a probe exports these values under Phase 5's 't5 ...' layout (probe_titles below: its R-93 tuples are the S10 probe's T / Tu / Td / Cu / Cd / Ku / Kd rows, packed near sets and r<k> decision rows). Until the probe that S20b rebuilds (after the T5 hooks go) exports R-96's titles and tuple layout, Phase 6's start_point_check.py cannot read R-67's P / U clauses or DEV-53's C1 / C2 on SUT-P from this contract (fail-closed, R-96)."
+ ]
 }

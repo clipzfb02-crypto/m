@@ -26408,3 +26408,57 @@ B: PASS
 - G1=PASS G2=PASS G3=PASS G4=PASS G5=PASS MS=PASS B=PASS
 - G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S20.pine` sha256 `a018b7141e8405d57f1f6c143e277421c2e3bbc3684c6a577399b2708cc28b07`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
 - **S20 GATE: PASS**
+
+## S20 review · 2026-12-20 (independent reviewer; S20a ed596a7)
+
+**Scope read:** the S20a diff (`git diff 973eacb ed596a7`; `apex/APEX_ULTIMATE.pine` 7,801 → 7,744 lines), checked against the BUILD_PLAN S20 card (L975-1082), ARCH §20.2 R-29, R-54, R-79, R-81, R-82, R-93, R-96, R-97, R-106 (items 8, 9 and 12), R-112, R-119, R-121, R-142 and R-148, the S20 brief (49 items) and the writer notes above. Tools read: `t5_eval.py` (`hold_replay`, the R-68 / R-119 seed-law class), the `lint_apex.sh` changes (L-LBI's R-112 exception, L-REQ 66 with R7 counted as 3, L-MED), `behavioural/S20.sh` B4 / B5, the S20 gate line and `contracts/apex.json`. The engine changes use no new built-in.
+
+**Verified, no change:**
+- **R-97.** `tN = time[len − 1]` (the open of row bar i + 1) is latched on each side's pivot with `pivHT`, returned `[1]`-shifted and carried by R1-R3 (20 / 15 / 15 elements, 66 in total). The STF and HTF pushes pass `stfPvHN` … `htfPvLN` as wT1. The HTF FVG's wT1 is `htfT`, which is R1's `time[1]` on the arrival bar (the third candle's open, while `f_htfFvg`'s `time[2]` is the middle candle's). B5: eqCount, RC_EQ and the shipped plots are unchanged on all 6,271 NQ bars and all 8,000 ES bars.
+- **R-81.** The rung formula matches the rule: the STF of rung r is L[r+1], so for a chart TF below 15m / 1H / 4H / D the rung is 0 / 1 / 2 / 3, and otherwise 4. `fitUp` fires only when the style's HTF or STF row is at or below the chart TF. The EXE row is never stepped. The tooltip states the same table, and B3 checks it on 10 chart / style pairs. `rung` is read only by the ρ prior (rung 0 = Scalping), so removing the 3M rung leaves no index out of range.
+- **R-82.** `f_rowStale` is R-82's text: the age is `time − t1` less `f_brkOverlap` over [t1, time) (computed only when the calendar age is already above the limit), it is stale iff above `HTF_AGE`·tf, and it is calendar time without breaks. S19 and S20 were compared on NQ 1h (`s20b/NQ60_eq19` vs `NQ60_eq20`, 6,271 bars):
+  - q differs on 93 bars in 12 episodes, every one of them right after a CME full-day closure: Good Friday 2025-04-18, Memorial Day, Juneteenth, July 4 (twice: 07-04 and 07-07), Labor Day, Thanksgiving, Christmas, New Year, MLK, Presidents' Day and Good Friday 2026;
+  - this is R-82's disclosed "the day after a full-day closure can read stale" (R-60), and no shipped plot changes.
+- **B4's open item, closed.** ES 5m qH = 0 on every one of the first 3,000 bars is the D row's warm-up (its first pivot pair), not R-82. Under both S19's rule and S20's, the first qH = 1 is at bar 4,489 (`ES5_eq19` / `ES5_eq20`, 8,000 bars), and q never differs between them before R-97's first cause at bar 5,041.
+- **R-79 and the S8 residual.**
+  - `f_window` returns the bar's own high / low when `last` is na or `bar_index − 1`, so `testS(winHi, winLo)` changes nothing unless a bar is skipped.
+  - `s01.lastBar` and `s06.lastBar` are assigned only inside the engine block (L3640, L5846). `f_e0Flags` and `f_window` therefore see the same last engine bar at global scope as they did inside the block.
+  - `stepE0`'s `flags.get(back − k)` is `integFlag[k]`.
+  - The two counters are read only in the Debug dq row.
+- **R-112.** The call text, `var int r7From` (one site) and the cell sentence match the card. The sentence shows only while R7 reads below the chart TF (sessions read) and `r7From > firstBarTime`. L-LBI accepts exactly one `calc_bars_count = 100000` on the §08 call.
+- **R-121 and R-119.**
+  - R-121: the `slotStats` comment is the card's exact text, and L-MED's controls fail and pass as required (G3 self-test).
+  - R-119: `t5_eval.py`'s three floors are the card's: unit identity max(1e-9·U, 1e-10); seed law and n* max(1e-9·U_F, 2e-10); X identity max(1e-9·max(1, X), 1e-10 + 1e-10·(1 + X)/U).
+- **R-148.** `hold_replay` follows R-142's four steps:
+  - outcome by one tick of `dolP1` over the skipped-bar window;
+  - removal or band;
+  - rival with Δ_hold = 0.20 and N_hold;
+  - F-31 start.
+  A bar the replay cannot decide fails closed. The writer's deviation 2 (R-67's causes first, the reading of condition (iii), the hold carry) is a documented reading of R-148 together with R-106 item 9, and any replay mismatch still fails the plot (PC-HOLD1 FAILS at all six pairs). It is accepted for S20a. **Architect confirmation requested**, because R-148 alone would leave 17 / 4 / 7 NQ bars unattributed.
+- **Unit tests re-run:** `test_t5_eval` 155 OK, `test_mk_controls` 37 OK.
+- **Brief (49 items).** Every item is done in S20a, owned by S20b in the writer's list, or carries a recorded reason: 15 / 16 blocked on S17b, 17 / 39 for Phase 7, 7 and the age cap logged, and section D logged as REMOVED by R-106. COMPILE_FEEDBACK: 0 open, nothing to mark; checkpoint 3 is S20b's.
+
+**Findings (not changed in the `.pine` or the probe; recorded):**
+1. **R-96 probe titles (card L985; ARCH R-96: "under exactly these plot titles (no `--title-map` for the probe)").**
+   - What R-96 requires: `etaStarUp`, `etaStarDn`, `engine`, `eta50Up`, `eta50Dn`, and R-93's tuples under the phase6 tools README "Probe export contract" names, with their counts, overflow flags and ran flags: `r67TUp.kind` … `r67Dec.<k>.u`, `r67NearN*`, `r67NearOvf*`, `r67DecOvf`, `r67ReRan` / `r67EjRan`.
+   - What the S20a probe exports: the same values under Phase 5's `t5 …` layout (`t5 etaStarUp`; the S10 rows `t5 T` / `Tu` / `Cu` / `Ku` …, packed near sets `t5 nqU<i>` / `nkU<i>`, decision rows `t5 r<k> …`), and `contracts/apex.json` lists those titles.
+   - Effect: no Phase 5 verdict changes, since `t5_eval.py` reads the `t5` titles. Phase 6's `start_point_check.py`, however, cannot read R-67's P / U clauses or DEV-53's C1 / C2 on SUT-P from this contract (fail-closed, R-96).
+   - Why it is not fixed here: the probe is a keyed input of the 80 milestone runs and B7's 28 (about 9 h of PineTS on this machine), and S20b must rebuild the probe anyway once the T5 hooks go.
+   - Fix applied: a dated `open_items` entry in `contracts/apex.json`. Owner: S20b (a blocking item for Phase 6 P6-S1 on SUT-P; not an R-110 blocker).
+2. **R-82 on templates without scheduled breaks (Crypto, None): the M row at the end of two 31-day months.**
+   - On a 1D-or-above 24/7 chart (rung 4, HTF = M), the M row's age at the open of Aug 31 / Jan 31 is 61 days. This is above `HTF_AGE`·tf = 2 × 2,628,003 s = 60.83 days, so the row reads N/A from about 20:00 UTC on Aug 30 / Jan 30 to the month's end.
+   - S19's bar-count rule did not do this (⌈60.83⌉ = 61 bars).
+   - R-82's own problem statement names this case, but its fix subtracts only scheduled breaks, and the crypto template has none (`f_brkOverlap` returns 0 for it). The build is ARCH-literal, so it is not changed. **Architect question:** for example, take tf of a calendar row as its longest length (31 days for M).
+3. **Comment nit.** `f_brkOverlap`'s "Called only for gaps of at most 8 days" no longer holds. `f_rowStale` passes spans of up to about two months for an M row. The function is correct for any span (at most about 65 `f_brkOn` calls, only on bars whose calendar age is already over the limit). This goes to S20b's comment sweep (S20b edits the `.pine` anyway).
+
+**The split.** S20a | S20b is the writer's, not an ARCH step. S20 is not complete until S20b lands. S20b's list is the writer's "Not done here" list plus finding 1:
+- the hooks / `exportS12` / S12P removal with the identity proof;
+- the header;
+- input hygiene;
+- the size report;
+- `RC_RESULTS.md` with T1-T4 and T6-T10;
+- checkpoint 3;
+- APEX_DATA_LIMITATIONS §6.1;
+- the R-96 probe titles.
+
+**Re-run:** `T5_JOBS=1 S20_DS_JOBS=1 G4_JOBS=1 step_gate.sh 20 --no-record` on the unchanged file (sha256 `a018b714…`, 7,744 lines; the review changed neither the `.pine` nor the probe, so the recorded S20 gate entry and `snapshots/S20.pine` above stand): G1 PASS, G2 PASS (58 chunks), G3 PASS (lint self-test incl. L-MED / L-LBI controls), G4 PASS (NQ 1h, ES 5m, BTC 1h), G5 PASS (12/12 controls on NQ 1h and GC 1h; prefix IDENTICAL), milestone PASS (every planted control FAILS incl. PC-HOLD1; unmodified copy PASS on 6 pairs, M20 NOT RUN on the 3 NQ pairs, DEV-56), B PASS (B1-B8). Review changes: `contracts/apex.json` (`open_items`, finding 1) and this entry.
