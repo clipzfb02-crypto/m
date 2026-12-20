@@ -366,6 +366,7 @@ Read this first if you are a new session picking up the work. Everything needed 
       - 2026-12-19 ~14:20 UTC: S19 built, gate passed (762897c); review:S19 running.
       - 2026-12-19 ~15:20 UTC: S19 review fixes (973eacb); S20 brief (18fa30e); build:S20 running. Then S17b (mandatory).
       - 2026-12-19 ~23:40 UTC: container restart during S20 step gate; workflow wokvxmsz9 auto-resumed. Uncommitted S20 edits backed up to dev-notes/wip/S20_uncommitted.patch.
+      - 2026-12-20 ~00:40 UTC: build workflow wf_64ef206b-d51 COMPLETE. S20a done (ed596a7, review c418b9c); S20b still open (hook removal, R-96 probe titles, header, RC_RESULTS, checkpoint 3). Started finishing run wf_4c9632cb-df7: S17b then S20b (writer -> reviewer -> fixer). Hourly task prompt updated to watch it.
       - USER PREFERENCE (2026-12-17 ~19:10, standing): "max effort ... not consume so much tokens ... same effort". This means:
         - Keep the build's own brief→writer→reviewer(→fixer) chain, and keep a verify+fix pass only for substantive or blocking work.
         - NO extra re-verification rounds for minor findings; let the next step's brief/review catch them.
