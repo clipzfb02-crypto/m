@@ -42,7 +42,7 @@ def load(path):
 def fixture(timeline, highs=None, lows=None, n=1000, H=5, tf="5", start="2026-06-01", engine=None, mode="BALANCED",
             pp=0.5, cp=NAN, cm=NAN, lead=None, up=None, dn=None, extra=None, meta=None):
     """timeline: [(first bar, key or None, dolWhy)]; each entry holds until the next. Prices: PX. Bars are flat at 100
-    (high = low = 100) except `highs` / `lows` {bar: value}."""
+    (high = low = 100) except `highs` / `lows` {bar: value}. `cp` / `cm`: the candidates' priors off the start bars."""
     hi, lo = np.full(n, 100.0), np.full(n, 100.0)
     for d, a in ((highs or {}, hi), (lows or {}, lo)):
         for k, v in d.items():
@@ -67,7 +67,10 @@ def fixture(timeline, highs=None, lows=None, n=1000, H=5, tf="5", start="2026-06
             rec["t5 T pPrior"][t] = pp
             rec["t5 hStartB"][t] = a
     f = lambda v: v if isinstance(v, list) else [v] * n      # noqa: E731
-    rec["t5 cP pPrior"], rec["t5 cM pPrior"] = f(cp), f(cm)
+    rec["t5 cP pPrior"], rec["t5 cM pPrior"] = list(f(cp)), list(f(cm))
+    for a, key, _ in timeline:                                            # R-142: a hold starts on its side's candidate
+        if key is not None:
+            rec["t5 cP pPrior" if key[0] == 0 else "t5 cM pPrior"][a] = pp
     rec["engine"] = eng.astype(int).tolist()
     rec["t5 mintick"] = [0.25] * n
     lead_, up_, dn_ = f(1 if lead is None else lead), f(K0 if up is None else up), f(K2 if dn is None else dn)
@@ -146,7 +149,8 @@ class TestR142Arm(unittest.TestCase):
 
     def test_candidate_share_and_shortfall(self):
         n = 1000
-        cp = [0.70 if 600 <= t < 640 else 0.69 if 640 <= t < 680 else 0.3 for t in range(n)]
+        # 0.70 on every other bar: BALANCED replaces the target on a second consecutive bar (R-142 step 3)
+        cp = [(0.70 if t % 2 else 0.69) if 600 <= t < 680 else 0.3 for t in range(n)]
         p = part(fixture([(0, K0, 1)], cp=cp))
         self.assertAlmostEqual(p["candidate_share"]["est"], 40 / 395)     # 0.70 >= 0.50 + 0.20 counts, 0.69 not
         self.assertAlmostEqual(p["prior_shortfall"]["est"], (40 * 0.20 + 40 * 0.19) / 395)
@@ -163,6 +167,122 @@ class TestR142Arm(unittest.TestCase):
         d = fixture(TL[:2], highs={700: 110.25})
         d.run.raw["t5 hStartB"][700:] = [0] * 300                         # a new key without a new hold start
         self.assertIn("key_vs_hStartB", D.rt21([d], B=50)["runs"][0]["status"])
+
+
+class TestVacuousExports(unittest.TestCase):
+    """Verifier 2026-12-22: an export whose values are missing or cannot be R-142's never yields a number."""
+
+    def bad(self, d, what):
+        for f in (D.rt21, D.rt22):
+            r = f([d], B=20)
+            self.assertEqual(r["status"], "NOT RUN", f.__name__)
+            self.assertIn(what, r["runs"][0]["status"])
+
+    def fx(self, **kw):
+        n = 1000
+        ex = {k: [1] * n for k in D.HTF_FIELDS}
+        return fixture([(0, K0, 1), (700, K1, 2)], highs={700: 110.25}, extra=ex, **kw)
+
+    def test_the_fixture_itself_runs(self):
+        self.assertEqual([f([self.fx()], B=20)["status"] for f in (D.rt21, D.rt22)], ["RUN", "RUN"])
+
+    def test_empty_columns(self):
+        for t in ("t5 T price", "t5 T pPrior", "t5 T dAtr"):
+            d = self.fx()
+            d.run.raw[t] = [None] * d.run.n
+            self.bad(d, "target_without_price_prior_or_d 1000")
+        d = self.fx()                                                     # one bar is enough
+        d.run.raw["t5 T pPrior"][801] = None
+        self.bad(d, "target_without_price_prior_or_d 1")
+        d = self.fx()
+        d.run.raw["t5 dolP1"] = [None] * d.run.n
+        self.bad(d, "price_not_dolP1 1000")
+        d = self.fx()                                                     # else: candidate share and shortfall 0
+        d.run.raw["t5 cP pPrior"] = [None] * d.run.n
+        self.bad(d, "start_not_a_candidate 2")
+
+    def test_shifted_candidates(self):
+        """The candidates of the bar before (an off-by-one export) do not match the priors holds start on."""
+        d = D.DolRun(D.toy_run(n=2000), "D2")
+        self.assertEqual(D.rt21([d], B=20)["status"], "RUN")
+        for t in ("t5 cP pPrior", "t5 cM pPrior"):
+            d = D.DolRun(D.toy_run(n=2000), "D2")
+            d.run.raw[t] = [None] + d.run.raw[t][:-1]
+            self.bad(d, "start_not_a_candidate")
+
+    def test_margin_kept_past_n_hold(self):
+        def run(k, mode):
+            return self.fx(cp=[0.75 if 800 <= t < 800 + k else NAN for t in range(1000)], mode=mode)
+        self.assertEqual(D.rt21([run(1, "BALANCED")], B=20)["status"], "RUN")
+        self.bad(run(2, "BALANCED"), "margin_kept_past_N_hold 1")
+        self.bad(run(1, "FAST"), "margin_kept_past_N_hold 1")
+        # a wrong N_hold in the engine: the toy hold with one bar more than its mode allows
+        self.assertGreater(D.holds_r142(D.DolRun(D.toy_run(n=4000, n_hold=3)))["bad"]["margin_kept_past_N_hold"], 0)
+
+    def test_r19_arm_needs_priors(self):
+        d = self.fx()
+        d.run.raw["t5 pUp"] = [None] * d.run.n
+        self.assertIn("without a prior on 1000 side-bars", D.rt21([d], B=20)["runs"][0]["status"])
+
+    def test_rt22_reads_no_missing_row_state_as_not_opposed(self):
+        d = self.fx()
+        d.run.raw["sS"] = [None] * d.run.n
+        self.assertIn("no state on 1000 row-bars", D.rt22([d], B=20)["runs"][0]["status"])
+        d = self.fx()                                                     # no valid row at all: nothing to compare
+        for k in ("qH", "qS", "qE"):
+            d.run.raw[k] = [0] * d.run.n
+        r = D.rt22([d], B=20)
+        self.assertEqual(r["status"], "NOT RUN")
+        self.assertIn("2 valid bias rows", r["reason"])
+
+    def test_rt22_pools_a_window_once(self):
+        kw = dict(n=3000, H=20)
+        run = lambda s, **m: D.DolRun(D.toy_run(seed=s, **kw), "D2")      # noqa: E731
+        one, two = run(0), run(0)
+        off = run(1)
+        off.run.meta["inputs"]["levelLearner"] = "Off"
+        r = D.rt22([one, two, off], B=20)
+        self.assertEqual([x["pooling"].split(":")[0] for x in r["runs"]], ["pooled", "not pooled", "not pooled"])
+        self.assertEqual((r["pooled"][0]["runs"], r["pooled"][0]["n"]), (1, r["runs"][0]["parts"][0]["n"]))
+
+
+class TestSlim(unittest.TestCase):
+    def test_slim_changes_no_result_and_hides_no_gap(self):
+        mk = lambda: D.DolRun(D.toy_run(n=2000), "D2")                    # noqa: E731
+        a, b = mk(), mk()
+        b.run.raw["unused"] = [0] * 2000
+        b.slim()
+        self.assertNotIn("unused", b.run.raw)
+        for f in (D.rt21, D.rt22):
+            self.assertEqual(json.dumps(f([a], B=20), sort_keys=True), json.dumps(f([b], B=20), sort_keys=True))
+        c = mk()
+        del c.run.raw["t5 dolWhy"], c.run.raw["sS"], c.run.raw["r67TDn"]
+        c.slim()
+        self.assertIn("missing: t5 dolWhy", D.rt21([c], B=20)["reason"])
+        self.assertIn("missing: t5 dolWhy", D.rt22([c], B=20)["reason"])
+        c = mk()
+        del c.run.raw["r67TDn"], c.run.raw["engine"]
+        self.assertIn("field missing: engine, r67TDn.kind", D.rt21([c.slim()], B=20)["reason"])
+
+
+class TestLookAhead(unittest.TestCase):
+    def test_future_bars_change_only_the_last_h_outcomes(self):
+        """Holds, sides and candidates of bars < c do not move when every later bar changes; outcomes move only
+        for bars whose H-bar window crosses c."""
+        a, b = (D.DolRun(D.toy_run(n=2500, H=30), "D2") for _ in range(2))
+        c = 1800
+        for k in ("high", "low"):
+            b.run.ohlc[k][c:] = b.run.ohlc[k][c:][::-1]
+        sa, sb = (D.r19_side(x.col("t5 leadSide"), np.isfinite(x.col("r67TUp.price")),
+                             np.isfinite(x.col("r67TDn.price")), x.engine()) for x in (a, b))
+        self.assertEqual(sa.tolist(), sb.tolist())
+        ha, hb = (D.holds_r19(x) for x in (a, b))
+        cut = lambda h: [x for x in h["holds"] if x["end"] < c]          # noqa: E731
+        self.assertEqual(cut(ha), cut(hb))
+        t = np.arange(600, 2400)
+        ya, yb = (D.reach(x.run.ohlc["high"], x.run.ohlc["low"], t, ha["P"][t], ha["side"][t], 30)[0] for x in (a, b))
+        self.assertTrue((ya != yb).any())
+        self.assertGreaterEqual(int(t[ya != yb].min()), c - 30)
 
 
 class TestR19Arm(unittest.TestCase):
@@ -319,7 +439,7 @@ class TestRT22(unittest.TestCase):
         ex = {"qH": [1] * n, "qS": [1] * n, "qE": [1] * n, "sH": [-1] * n, "sS": [-1] * 700 + [0] * 300, "sE": [1] * n}
         ex["qH"][600:650] = [0] * 50                                      # one row invalid: two valid rows, 1 against
         ex["qE"][600:620] = [0] * 20                                      # two invalid: dropped
-        d = fixture([(0, K0, 1)], extra=ex, highs={690: 110.25})          # H 5: bars 685..689 reach
+        d = fixture([(0, K0, 1), (690, K1, 2)], extra=ex, highs={690: 110.25})   # H 5: bars 685..689 reach
         r = D.rt22([d], B=50)
         p = r["runs"][0]["parts"][0]
         self.assertEqual(p["dropped_fewer_than_2_valid_rows"], 20)

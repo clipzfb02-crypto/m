@@ -49,7 +49,7 @@ import rt_struct  # noqa: E402
 import rt_sweep  # noqa: E402
 import rt_vol  # noqa: E402
 
-RT_VERSION = "1.1.0"
+RT_VERSION = "1.1.1"
 VP_PATH = os.path.join(R.ROOT, "apex", "APEX_KNOWLEDGE_BASE", "33_VALIDATION", "VALIDATION_PLAN.md")
 PREREG = os.path.join(R.P6, "prereg.sha256")
 FAMILY = "RT-1..7"
@@ -258,7 +258,7 @@ def run(args, argv: List[str]) -> int:
         try:
             for p, _ in dspecs:
                 R.guard_path(p, False)                               # dumps never live in the data lab
-            dumps = [rt_dol.DolRun(rt_dol.VPDM.load_run(p), ds) for p, ds in dspecs]
+            dumps = [rt_dol.DolRun(rt_dol.VPDM.load_run(p), ds).slim() for p, ds in dspecs]
         except R.DataTouchError as e:
             print(f"rt: {e}", file=sys.stderr)
             return EXIT_REFUSED

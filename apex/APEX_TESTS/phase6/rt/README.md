@@ -18,7 +18,7 @@ Files:
 | `rt_sweep.py` | RT-15 LIQ-E11 / VX-02-4 (post-sweep vs large-bar effect, range-keyed) |
 | `rt_dol.py` | RT-21 DOL-H (R-142 against R-19 on SUT-R runs) and RT-22 DOL-HTF (opposed bias rows, matched on distance) |
 | `tests/test_rt.py` | 56 known-answer tests on synthetic data |
-| `tests/test_rt_dol.py` | 29 known-answer tests of RT-21 and RT-22 on hand-made fixtures and toy walks |
+| `tests/test_rt_dol.py` | 38 known-answer tests of RT-21 and RT-22 on hand-made fixtures and toy walks |
 
 Python: `scratchpad/apexvenv/bin/python -I` (numpy, pandas, scipy). Imports `apex/validation/python/apexstats.py` for
 Holm and Wilson.
@@ -48,7 +48,7 @@ $PY -I apex/APEX_TESTS/phase6/rt/rt.py --data-lab \
 - `--dumps PATH[,DS]` (repeatable; also `$APEX_RT_DUMPS`, entries separated by `:`): the SUT-R runs RT-21 and RT-22
   read, one per (dataset, TF, H, mode): a `ref/tests/run_plain.py --dump` file or a `--stream-dir` directory. A path
   inside `apex/validation/data/` is refused. DS is the plan dataset id; bars from 2026-12-17 00:00 UTC on are always
-  D11, whatever DS says.
+  D11, whatever DS says. Only the columns the two rows read are kept in memory after a file is loaded.
 - `--manifest FILE.json` (or `$APEX_RT_MANIFEST`): `{"series": [{"path", "symbol", "tf", "ds", "fresh_from",
   "fresh_reason"}], "dumps": [{"path", "ds"}]}`; relative paths resolve against the manifest's folder. This is how the Phase 6 runner, which
   calls the plug-in without arguments, gets the series.
@@ -97,7 +97,6 @@ the caller marks FRESH; RT-5's FRESH leg likewise.
 | RT-16 | NOT BUILT here | V-13, outside G10's notes | — |
 | RT-17, RT-18 | NOT RUN | VP: no cash-index data / no limit day offline | — |
 | RT-19, RT-20 | NOT BUILT here | CR-1 volume rows, outside G10 | — |
-
 | RT-21 DOL-H | built, on SUT-R runs | DEV-74's columns for the shown target under R-142 and under R-19 on the same run: changes per 100 engine bars, per-bar reach within H, candidate share (pPrior ≥ shown + 0.20), mean prior shortfall, reached while shown, abandoned then reached, ping-pong by R-148 key, cause shares; each with n and a VP §5 item 4 interval; the paired difference; ARCH R-149's synthetic values beside them. D1-D4 rows carry "design-in-sample (DATA_TOUCH §5 item 1)"; D11 bars are a separate part | report only |
 | RT-22 DOL-HTF | built, on SUT-R runs | 5m runs whose bias rows are D/4H/1H: reach within H of the shown target with ≥ 2 of 3 rows opposed against the rest, matched on d in 0.5-ATR bins; week-block bootstrap (2,000) or HAC, whichever SE is larger; per run and pooled over D1-D4 and over D11 | report only |
 
@@ -171,9 +170,16 @@ reads "no claim" (DEV-22).
 15. **RT-21/RT-22 inputs.** The R-142 arm is read, never rebuilt: key, side, price, prior, cause, hold start and the
     candidates' priors come from SUT-R under the R-148 titles (`t5 czSide`, `t5 T …`, `t5 dolWhy`, `t5 hStartB`,
     `t5 dolP1`, `t5 cP pPrior`, `t5 cM pPrior`). A run without them, or with fields that contradict each other or the
-    bars (a new key without a new hold start, a cause that does not fit, a "reached" that R-144's one-tick rule does
-    not confirm), is NOT RUN with the counts. This is a guard, not DEV-74's replay (i): `dol_hold_eval.py` decides
-    whether SUT-R's hold is right, and RT-21 is quotable only after it agrees.
+    bars, is NOT RUN with the counts, in RT-21 and in RT-22. The contradictions are:
+    - a new key without a new hold start, a hold start on another bar, or a cause that does not fit;
+    - a "reached" that R-144's one-tick rule does not confirm, or misses;
+    - a shown target without price, prior or d, or whose price is not `t5 dolP1`;
+    - a hold that starts on a target that is not its side's candidate (R-142 steps 3 and 4 start on c_σ);
+    - a candidate that leads by more than 0.20 on N_hold consecutive engine bars of one hold (step 3 replaces there).
+
+    This is a guard, not DEV-74's replay (i): `dol_hold_eval.py` decides whether SUT-R's hold is right, and RT-21 is
+    quotable only after it agrees. On the PineTS outputs of S17's planted controls (synthetic walk 1) the guard refuses
+    PC-HOLD2, 4, 5, 6 and 7 and lets PC-HOLD3 (Δ 0.15) and PC-HOLD8 through.
 16. **RT-21, R-19 arm.** R-19's side hold replayed on the run's `leadSide` and T₊/T₋. T within a side keeps F-30b's
     challenger, so it follows the run's mode. R-19 has no cause codes: an ended hold is "reached" when price traded one
     tick through the near price as of the previous engine bar while shown, otherwise "not reached". Its candidates are
@@ -184,11 +190,13 @@ reads "no claim" (DEV-22).
     (DEV-74); the simulation counts chart bars, the same thing on its gap-free walks.
 18. **RT-21 parts.** A hold belongs to the part (plan dataset or D11) its start lies in.
 19. **RT-22 rows.** SUT-R's M13 fields qH/qS/qE (row valid) and sH/sS/sE (row state) are used under SUT-R's names:
-    the T5 probe has no plot of them. An invalid row names no side. Bars with fewer than 2 valid rows cannot be
+    the T5 probe has no plot of them. An invalid row names no side; a valid row without a state makes the run NOT RUN. Bars with fewer than 2 valid rows cannot be
     opposed, so they are left out and counted. "Not opposed" is every other bar (0 or 1 row against).
 20. **RT-22 estimate.** Σ n_opp(b)·(reach_opp(b) − reach_not(b)) / Σ n_opp(b) over the bins that hold both groups. The
     bootstrap resamples whole calendar weeks and recomputes it. Mean d per bin and group is reported, because a 0.5-ATR
-    bin leaves some distance difference inside it.
+    bin leaves some distance difference inside it. The pools take each window (symbol, H, mode, first bar, length)
+    once, and never an ablation arm (levelLearner Off or prior none), as vpd reading 18 does; the `pooling` field of a
+    run says which.
 
 ## Gap status
 

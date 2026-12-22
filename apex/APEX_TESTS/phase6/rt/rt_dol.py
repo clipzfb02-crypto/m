@@ -55,6 +55,7 @@ B_BOOT = 2000                    # VP §5 item 4
 SEED = 20261218
 CAUSE = {1: "first", 2: "reached", 3: "removed", 4: "left the band", 5: "replaced"}
 IN_SAMPLE = ("D1", "D2", "D3", "D4")
+P_TOL = 1e-9                     # equality of two exported priors or prices (a guard on the export, not a rule)
 DESIGN_NOTE = "design-in-sample (DATA_TOUCH §5 item 1)"
 
 SIDE = "t5 czSide"
@@ -129,6 +130,17 @@ class DolRun:
             m.append("H")
         return m
 
+    def slim(self) -> "DolRun":
+        """Keep only the columns the two rows read, as arrays under their titles. A 5m dump holds every SUT-R field
+        of up to 210,000 bars, and rt.py loads all runs before it scores the first."""
+        keep: Dict[str, np.ndarray] = {}
+        for t in HOLD_TITLES + R19_TITLES + HTF_FIELDS + ("engine", "t5 mintick", "priorCell"):
+            v = self._find(t)
+            if v is not None:
+                keep[t] = v
+        self.run.raw, self.run._cache, self.run.vpdx, self._c = keep, {}, None, {}
+        return self
+
     @property
     def H(self) -> int:
         return int(self.run.H)
@@ -191,15 +203,22 @@ def _window(hi, lo, eng_idx: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
 
 def holds_r142(d: DolRun) -> Dict[str, Any]:
     """The shown target's holds from the R-148 export, with the export's own consistency counts (fail closed in
-    `rt21`): a key that changes without a new `hStartB`, an end or start whose `dolWhy` does not fit,
-    and a `dolWhy` 2 that R-144's one-tick rule on `dolP1` of the previous engine bar does not confirm (or misses)."""
+    `shown`): a key that changes without a new `hStartB`, an end or start whose `dolWhy` does not fit, a `dolWhy` 2
+    that R-144's one-tick rule on `dolP1` of the previous engine bar does not confirm (or misses), a shown target
+    without price, prior or d, a price that is not `dolP1`, a hold that starts on a target that is not its side's
+    candidate (R-142 steps 3 and 4 start on c_σ, so the priors are equal), and a candidate that leads by more than
+    0.20 on N_hold consecutive engine bars of one hold (step 3 replaces the target on that bar). Without the last
+    four, an empty prior or candidate column would read as a candidate share and a shortfall of 0."""
     eng = np.flatnonzero(d.engine())
     side, P, ps = d.col(SIDE), d.col("t5 T price"), d.col("t5 T pPrior")
     why, hs, p1 = d.col("t5 dolWhy"), d.col("t5 hStartB"), d.col("t5 dolP1")
     ka = [d.col(t) for t in T_KEY]
+    cand = {1: d.col("t5 cP pPrior"), -1: d.col("t5 cM pPrior")}
+    dd = d.col("t5 T dAtr")
+    n_hold = {"BALANCED": 2, "FAST": 1}.get(d.mode)
     shown = np.isfinite(side) & (side != 0) & np.isfinite(ka[0]) & np.isfinite(ka[1]) & np.isfinite(ka[2])
     keys = _keys(ka, shown)
-    best = np.fmax(ps, np.fmax(d.col("t5 cP pPrior"), d.col("t5 cM pPrior")))
+    best = np.fmax(ps, np.fmax(cand[1], cand[-1]))
     try:
         mt = d.col("t5 mintick")
     except KeyError:
@@ -207,7 +226,12 @@ def holds_r142(d: DolRun) -> Dict[str, Any]:
     hi, lo = d.run.ohlc["high"], d.run.ohlc["low"]
     hw, lw = _window(hi, lo, eng)
     bad = {"side_without_key": int(np.sum((np.nan_to_num(side[eng]) != 0) & ~shown[eng])),
-           "key_vs_hStartB": 0, "hStartB_not_this_bar": 0, "cause": 0, "reached_vs_ohlc": 0}
+           "target_without_price_prior_or_d": int(np.sum(shown[eng] & ~(np.isfinite(P) & np.isfinite(ps)
+                                                                        & np.isfinite(dd) & (dd >= 0))[eng])),
+           "price_not_dolP1": int(np.sum(shown[eng] & ~(np.abs(P - p1) <= P_TOL)[eng])),
+           "key_vs_hStartB": 0, "hStartB_not_this_bar": 0, "cause": 0, "reached_vs_ohlc": 0,
+           "start_not_a_candidate": 0, "margin_kept_past_N_hold": 0}
+    weak = 0
     out: List[Dict[str, Any]] = []
     cur, prev = None, None                           # prev: the previous engine bar
     for j, t in enumerate(eng):
@@ -234,6 +258,11 @@ def holds_r142(d: DolRun) -> Dict[str, Any]:
             bad["cause"] += 1
         if thr != (ended and w == 2):
             bad["reached_vs_ohlc"] += 1
+        if started and not abs(cand[1 if side[t] > 0 else -1][t] - ps[t]) <= P_TOL:      # na: not a candidate
+            bad["start_not_a_candidate"] += 1
+        weak = weak + 1 if k is not None and not started and best[t] - ps[t] >= HOLD_DELTA + P_TOL else 0
+        if n_hold is not None and weak >= n_hold:
+            bad["margin_kept_past_N_hold"] += 1
         if t >= W0:                                  # W0: the hold in progress is opened here, as R-149's scorer does
             if cur is not None and (ended or k is None):
                 cur["end"], cur["why"], cur["hit"] = t, w, w == 2
@@ -312,8 +341,9 @@ def holds_r19(d: DolRun) -> Dict[str, Any]:
         cur["end"] = n
         out.append(cur)
     m = e & (side != 0) & (np.arange(n) >= W0)
+    no_p = sum(int(np.sum(e & has[s] & ~np.isfinite(pp[s]))) for s in (1, -1))
     return {"holds": out, "t": np.flatnonzero(m), "side": side.astype(float), "P": P, "ps": ps, "best": best,
-            "bad": {}}
+            "bad": {}, "T_without_prior": no_p}
 
 
 # =====================================================================================================================
@@ -464,6 +494,16 @@ def _pending(d: DolRun, miss: List[str]) -> str:
     return f"NOT RUN (field missing: {', '.join(miss)})"
 
 
+def _hold_gate(d: DolRun, a: Dict[str, Any]) -> Optional[str]:
+    """Why the exported hold of a run cannot be scored, or None."""
+    if any(a["bad"].values()):
+        return ("NOT RUN (the exported hold fields contradict each other or the bars, so they are not R-142's: "
+                + ", ".join(f"{k} {v}" for k, v in a["bad"].items() if v) + ")")
+    if d.run.n > W0 and not a["t"].size:                               # e.g. SUT-R run under "m17_hold" = "r19"
+        return "NOT RUN (SUT-R hold pending: the R-148 titles exist but no bar shows a target)"
+    return None
+
+
 def _strip(x: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in x.items() if not k.startswith("_")}
 
@@ -485,13 +525,13 @@ def rt21(runs: Sequence[DolRun], B: int = B_BOOT, seed: int = SEED) -> Dict[str,
             row["status"] = _pending(d, miss)
             continue
         a142 = holds_r142(d)
-        if any(a142["bad"].values()):
-            row["status"] = ("NOT RUN (the exported hold fields contradict each other or the bars, so they are not "
-                             "R-142's: " + ", ".join(f"{k} {v}" for k, v in a142["bad"].items() if v) + ")")
+        why = _hold_gate(d, a142)
+        if why:
+            row["status"] = why
             continue
         a19 = holds_r19(d)
-        if a19["t"].size and not a142["t"].size:                       # e.g. SUT-R run under "m17_hold" = "r19"
-            row["status"] = "NOT RUN (SUT-R hold pending: the R-148 titles exist but no bar shows a target)"
+        if a19["T_without_prior"]:
+            row["status"] = f"NOT RUN (T+/T- without a prior on {a19['T_without_prior']} side-bars: R-19 arm)"
             continue
         parts = d.segments()
         if not parts:
@@ -617,6 +657,7 @@ def rt22(runs: Sequence[DolRun], B: int = B_BOOT, seed: int = SEED) -> Dict[str,
         "decision": "report only: nothing in v1 (ARCH R-145: no weight without a passed pre-registered test); a gap "
                     "would only route a pre-registered test on a FRESH window (DEV-74)"}
     pool: Dict[Tuple[str, int, str], List[Dict[str, np.ndarray]]] = {}
+    seen: Dict[Tuple, str] = {}                                        # one run per window in the pools (vpd item 18)
     done = 0
     for d in runs:
         row: Dict[str, Any] = {**d.id(), "parts": []}
@@ -624,7 +665,7 @@ def rt22(runs: Sequence[DolRun], B: int = B_BOOT, seed: int = SEED) -> Dict[str,
         if d.tf != "5m":
             row["status"] = "NOT APPLICABLE (the row is 5m only)"
             continue
-        need = (SIDE, "t5 T price", "t5 T dAtr") + HTF_FIELDS
+        need = HOLD_TITLES + HTF_FIELDS
         miss = ([] if "engine" in d.run.raw else ["engine"]) + d.missing(need)
         if miss:
             row["status"] = _pending(d, miss)
@@ -635,14 +676,30 @@ def rt22(runs: Sequence[DolRun], B: int = B_BOOT, seed: int = SEED) -> Dict[str,
             row["status"] = ("NOT RUN (the run's bias rows are not recorded: meta.inputs.style)" if rows is None else
                              f"NOT APPLICABLE (bias rows {'/'.join(rows)}, the row needs D/4H/1H)")
             continue
+        why = _hold_gate(d, holds_r142(d))                             # the shown target is R-142's here as well
+        if why:
+            row["status"] = why
+            continue
         n = d.run.n
         side, P, dd = d.col(SIDE), d.col("t5 T price"), d.col("t5 T dAtr")
         q = np.stack([d.col(x) for x in ("qH", "qS", "qE")]) > 0
-        s = np.where(q, np.nan_to_num(np.stack([d.col(x) for x in ("sH", "sS", "sE")])), 0.0)
+        s = np.stack([d.col(x) for x in ("sH", "sS", "sE")])
+        no_s = int(np.sum((q & ~np.isfinite(s))[:, d.engine()]))
+        if no_s:                                                       # never read a missing state as "not opposed"
+            row["status"] = f"NOT RUN (a valid bias row has no state on {no_s} row-bars)"
+            continue
+        s = np.where(q, s, 0.0)
         shown = d.engine() & (np.nan_to_num(side) != 0) & np.isfinite(P) & np.isfinite(dd) & (dd >= 0)
         nopp = np.sum(s * np.nan_to_num(side) < 0, axis=0)
         valid = q.sum(axis=0)
         parts = d.segments()
+        win = (d.run.symbol, d.H, d.mode, n, int(d.run.time[0]))
+        if (d.run.meta.get("inputs") or {}).get("levelLearner") == "Off" or VPDM._prior_arm(d.run) == "none":
+            row["pooling"] = "not pooled: ablation arm (levelLearner Off or prior none)"
+        elif win in seen:
+            row["pooling"] = f"not pooled: the same window as {seen[win]}"
+        else:
+            row["pooling"], seen[win] = "pooled", d.run.name
         for lab, cls, b0, b1 in parts:
             at = np.arange(n)
             m = shown & (at >= b0) & (at < b1)
@@ -655,10 +712,12 @@ def rt22(runs: Sequence[DolRun], B: int = B_BOOT, seed: int = SEED) -> Dict[str,
             row["parts"].append({"dataset": lab, "class": cls, "bars": [int(b0), int(b1)],
                                  "dropped_fewer_than_2_valid_rows": int(few.sum()), **_report22(o, B, seed)})
             grp = "D11, FRESH (DEV-70)" if lab == "D11" else ("D1-D4, " + DESIGN_NOTE if lab in IN_SAMPLE else None)
-            if grp and t.size:
+            if grp and t.size and row["pooling"] == "pooled":
                 pool.setdefault((grp, d.H, d.mode), []).append(o)
-        row["status"] = "RUN" if parts else f"NOT RUN (fewer than {W0 + 1} bars)"
-        done += bool(parts)
+        obs = sum(p["n"] for p in row["parts"])
+        row["status"] = (f"NOT RUN (fewer than {W0 + 1} bars)" if not parts else "RUN" if obs else
+                         "NOT RUN (no bar with a shown target, 2 valid bias rows and a whole window)")
+        done += bool(obs)
     for (grp, H, mode), os_ in sorted(pool.items()):
         o = {k: np.concatenate([x[k] for x in os_]) for k in os_[0]}
         res["pooled"].append({"group": grp, "H": H, "mode": mode, "runs": len(os_), **_report22(o, B, seed + 1)})
