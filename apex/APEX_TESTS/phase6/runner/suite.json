@@ -1431,7 +1431,7 @@
    "id": "VP-0b/data-touch",
    "family": "VP-0b",
    "stage": 1,
-   "internal": "file_present",
+   "internal": "data_touch",
    "path": "{DATA_TOUCH}",
    "dry": "run"
   },

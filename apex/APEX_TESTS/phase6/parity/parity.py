@@ -46,6 +46,7 @@ Exit codes (runner plug-in contract): 0 PASS, 1 FAIL, 3 NOT RUN / INCOMPLETE / "
 from __future__ import annotations
 
 import argparse
+import collections
 import functools
 import gzip
 import json
@@ -70,6 +71,7 @@ C9 = "c:nine-digit comparison"
 REGISTER = tuple(f"R-{k}" for k in range(1, 16))           # OT §5 register R-1...R-15 (DEV-37, DEV-83)
 EXACT = ("int", "state", "flag", "key")
 SLOT_KIND = "set"                                          # one multiset of members per bar (p_slots)
+Partly = collections.namedtuple("Partly", "n members")     # DEV-94: SUT-P counts n members and has slots for fewer (R-93)
 OVERFLOW = ("overflow",)                                   # more members than slots: the set is unrecorded on both sides
 HOLD_PENDING = "SUT-R hold pending"                        # DEV-73
 SAMPLE = 5
@@ -81,6 +83,7 @@ _NR = "no request returns it: a confirmation close time and the row's ATR are in
 NOT_APPLICABLE = {**{k: _NR for k in ("R1.H.phC", "R1.H.plC", "R2.S.phC", "R2.S.plC", "R1.H.fvC", "R1.H.fvA")},
                   "band.q50": "not an output: the displayed band has two edges, its median is neither drawn nor printed (ARCH §20.2 R-157 b)"}
 P2 = "p2 "                                                 # title prefix of parity/p2_probe.pine (DEV-89)
+P15 = "PASS with R-15"                                     # a series equal only after the mechanical R-15 test (DEV-88, DEV-95)
 P14 = "PASS under R-14"                                    # equal only after the mechanical R-14 rule: never a plain PASS
 R14_PINETS = "0.13.1"                                      # the PineTS version whose source section 6a follows
 
@@ -112,6 +115,8 @@ def nv(v: Any) -> Any:
         except ValueError:
             return v
         return None if math.isnan(f) else f
+    if isinstance(v, Partly):
+        return Partly(v.n, nv(v.members))
     if isinstance(v, (list, tuple)):
         return tuple(nv(x) for x in v)
     if hasattr(v, "item"):                                   # numpy scalar
@@ -143,12 +148,19 @@ def _same_member(a: Any, b: Any) -> bool:
 def same_set(p: Any, r: Any) -> bool:
     """Equal multisets of members: a one-to-one matching with every element equal (§1.2 float rule; an integer element
     is far from its neighbours at that tolerance except beyond 1e9, where it is required to be exact)."""
-    if not isinstance(p, tuple) or not isinstance(r, tuple):
+    if not isinstance(p, tuple) or not isinstance(r, tuple) or isinstance(r, Partly):
         return False
+    if isinstance(p, Partly):                               # DEV-94: equal counts, and every exported member is one of SUT-R's own
+        if any(isinstance(x, str) for x in r) or p.n != len(r) or not len(p.members) < p.n:
+            return False
+        return _matched(p.members, r)
     if any(isinstance(x, str) for x in p + r):              # overflow / malformed slots: equal only when identical
         return p == r and p == OVERFLOW
-    if len(p) != len(r):
-        return False
+    return len(p) == len(r) and _matched(p, r)
+
+
+def _matched(p: Sequence[Any], r: Sequence[Any]) -> bool:
+    """Each member of p equals a member of r of its own (multiplicity counts)."""
     left = list(r)
     for m in p:
         for k, q in enumerate(left):
@@ -445,6 +457,8 @@ def _derive(fn: list, c: Dict[str, list], e: dict, tmap: dict, n: int) -> list:
     name, a, main = fn[0], fn[1:], c.get(e.get("r") or "")
     if name == "const":
         return [a[0]] * n
+    if name == "above":                                     # the probe's own meaning of its flag: more members than slots (R-93)
+        return [None if nv(v) is None else int(nv(v) > a[0]) for v in main]
     if name == "eq":
         return [None if nv(v) is None else int(nv(v) == a[0]) for v in main]
     if name == "hconst":
@@ -507,9 +521,12 @@ def slot_titles(sl: dict) -> List[str]:
     return [sl["t"].replace("{k}", str(k)).replace("{f}", f) for k in range(int(sl["k"])) for f in (sl["f"] or [""])]
 
 
+PARTLY = ("r67NearUp", "r67NearDn", "nkUp", "nkDn")        # the near sets' SUT-R fields: 32 slots per side in the S20 probe (R-93)
+
+
 def p_column(P: Side, e: dict) -> Tuple[Optional[list], List[str]]:
     """(column, missing SUT-P titles). A slot family becomes one tuple of members per bar; a count above the slot number
-    is OVERFLOW; a count that disagrees with the filled slots, or a half-filled slot, is a malformed bar (never equal)."""
+    is OVERFLOW, or for the near sets a Partly with the exported members (DEV-94); a count that disagrees with the filled slots, or a half-filled slot, is a malformed bar (never equal)."""
     sl = e.get("p_slots")
     if not sl:
         col = P.plot(e.get("p"))
@@ -529,7 +546,7 @@ def p_column(P: Side, e: dict) -> Tuple[Optional[list], List[str]]:
         if n is None or n != int(n) or n < 0:
             out.append(("malformed: count", str(n)))
             continue
-        if n > int(sl["k"]):
+        if n > int(sl["k"]) and e["r"] not in PARTLY:
             out.append(OVERFLOW)
             continue
         ms, bad = [], False
@@ -540,7 +557,7 @@ def p_column(P: Side, e: dict) -> Tuple[Optional[list], List[str]]:
                 bad = True
             if k < n:
                 ms.append(v if sl["f"] else v[0])
-        out.append(("malformed: slots do not match the count", str(n)) if bad else tuple(ms))
+        out.append(("malformed: slots do not match the count", str(n)) if bad else tuple(ms) if n <= len(ms) else Partly(int(n), tuple(ms)))
     return out, []
 
 
@@ -739,12 +756,14 @@ def r15_setup(P: Side, R: Side, candles: Optional[list]):
 # DEV-93. calS: a sum near 0 of thousands of stored probabilities. dsUp, dsDn: a rank, where two ring values that differ by less
 # than the storage step are a tie in the script and not in SUT-R.
 STORED = {"calS": "float", "dsUp": "int", "dsDn": "int"}
+STORED_ETA = {"calS": ("etaStarUp", "etaStarDn"), "dsUp": ("etaStarUp",), "dsDn": ("etaStarDn",)}
 
 
-def stored_setup(P: Side, R: Side, candles: Optional[list], scenario: Optional[dict]):
-    """DEV-93, register R-15 on the values of STORED. Returns f(field, j, pv) -> bool. On the first difference SUT-R runs once
+def stored_setup(P: Side, R: Side, candles: Optional[list], scenario: Optional[dict], r15=None):
+    """DEV-93, register R-15 on the values of STORED. Returns f(field, i, j, pv) -> bool. On the first difference SUT-R runs once
     more with PineTS's rounding at the places where the script stores a number (tools/pinets_store.stored_calibration). True
-    only when SUT-P's value is that run's value under §1.2's tolerance and that run holds the same probes on every bar."""
+    only when SUT-P's value is that run's value under §1.2's tolerance (a Draw Score: the same integer), that run holds the same
+    probes on every bar, and eta* passes on the bar or is itself R-15. The re-run is a diagnostic: nothing else reads it."""
     if not candles or P.kind not in ("pinets", "stress:pinets") or scenario is None:
         return None
     memo: list = []
@@ -761,7 +780,13 @@ def stored_setup(P: Side, R: Side, candles: Optional[list], scenario: Optional[d
         keep = all(same("float", x, y) for f in ("calN", "calK") for x, y in zip(S.rec(f) or [None], R.rec(f) or []))
         return S if keep and S.n == R.n else None
 
-    def test(field: str, j: int, pv: Any) -> bool:
+    def eta_ok(f: str, i: int, j: int) -> bool:
+        p, r = P.plot("t5 " + f), R.rec(f)
+        return p is not None and r is not None and (same("float", p[i], r[j]) or bool(r15 and r15(f, i, j, p[i], r[j])))
+
+    def test(field: str, i: int, j: int, pv: Any) -> bool:
+        if not all(eta_ok(f, i, j) for f in STORED_ETA[field]):
+            return False
         if not memo:
             memo.append(run())
         return memo[0] is not None and same(STORED[field], pv, memo[0].rec(field)[j])
@@ -835,20 +860,23 @@ def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], 
         c = C9 if (rawv is not None and j not in stale and same(kind, pv[i], rawv[j])) else (res.cls(e["id"], b) or "unclassified")
         if c == "unclassified" and r15 and e["r"] in ETA_SIDE and r15(e["r"], i, j, pv[i], rv[j]):
             c = "c:R-15"
-        if c == "unclassified" and stored and e["r"] in STORED and stored(e["r"], j, pv[i]):
+        if c == "unclassified" and stored and e["r"] in STORED and stored(e["r"], i, j, pv[i]):
             c = "c:R-15"
         counts[c] += 1
         if len(sample) < SAMPLE:
             sample.append([b, jsonable(pv[i]), jsonable(rv[j]), c])
-    if kind == "float" and diffs:
-        gap = [abs(pv[i] - rv[j]) for _, i, j in diffs if nv(pv[i]) is not None and nv(rv[j]) is not None]
+    if kind in ("float", "int") and diffs:
+        gap = [abs(pv[i] - rv[j]) for _, i, j in diffs if all(isinstance(nv(x), (int, float)) for x in (pv[i], rv[j]))]
         out["max_abs_diff"] = max(gap) if gap else None                             # the raw difference, whatever its class
     n = len(pairs)
     out.update(status="compared", n=n, agree=n - len(diffs), share=(n - len(diffs)) / n if n else None,
                first=diffs[0][0] if diffs else None, last=diffs[-1][0] if diffs else None, ndiff=len(diffs),
                classes=dict(counts), cls=class_summary(dict(counts)), sample=sample,
                raw_checked=rawv is not None, n_value=sum(_has(pv0[i]) or _has(rv0[j]) for _, i, j in pairs))
-    out["verdict"] = (PASS if out["n_value"] or diffs else NEX) if (n and only_c(counts)) else (FAIL if n else NOT_RUN)
+    part = [pv[i].n - len(pv[i].members) for _, i, _ in pairs if isinstance(pv[i], Partly)]
+    if part:
+        out["partly_recorded"] = {"bars": len(part), "uncompared_members": sum(part)}
+    out["verdict"] = (P15 if counts.get("c:R-15") else PASS if out["n_value"] or diffs else NEX) if (n and only_c(counts)) else (FAIL if n else NOT_RUN)
     if not n:
         out["note"] = "no compared bar"
     return out
@@ -1244,7 +1272,16 @@ def compare_vp_r7(P: Side, R: Side, tmap: dict, pairs, *, raw: Optional[Side] = 
 def tally(verdicts: Iterable[str]) -> Dict[str, int]:
     """Rows per verdict, always with these six (R-157, DEV-92: shown next to each other)."""
     c = Counter(verdicts)
-    return {k: c.pop(k, 0) for k in (PASS, FAIL, NOT_RUN, NEX, NAP, OOS)} | dict(c)
+    return {k: c.pop(k, 0) for k in (PASS, FAIL, NOT_RUN, NEX, NAP, OOS)} | dict(c)                      # and P14, P15 where they occur
+
+
+def r15_text(reports: Iterable[dict]) -> str:
+    """DEV-95: every series that passed only with R-15: bars and largest raw difference over the pairs."""
+    per: Dict[str, list] = {}
+    for x in (x for r in reports for x in r.get("series") or [] if x["verdict"] == P15):
+        o = per.setdefault(x["id"], [0, 0.0])
+        o[0], o[1] = o[0] + x["classes"]["c:R-15"], max(o[1], x.get("max_abs_diff") or 0.0)
+    return f"{P15}: " + ", ".join(f"{i} ({n} bars, at most {d:.2g})" for i, (n, d) in per.items()) if per else ""
 
 
 def tally_text(t: Dict[str, int]) -> str:
@@ -1257,7 +1294,7 @@ def unexercised(reports: Iterable[dict], of: str = "series") -> List[str]:
     idle, seen = set(), set()
     for r in reports:
         for x in (r.get("series") or []) if of == "series" else ((r.get("vp_r7") or {}).get("rows") or []):
-            (idle if x["verdict"] == NEX else seen if x["verdict"] in (PASS, FAIL) else set()).add(x["id"])
+            (idle if x["verdict"] == NEX else seen if x["verdict"] in (PASS, P15, FAIL) else set()).add(x["id"])
     return sorted(idle - seen)
 
 
@@ -1300,6 +1337,7 @@ def verdict_of(parts: Iterable[str]) -> str:
             return NEX
     if any(p == FAIL for p in parts):
         return FAIL
+    parts = [PASS if p == P15 else p for p in parts]       # a label of one series; the reports name it beside every family
     if parts and all(p in (PASS, P14) for p in parts):
         return P14 if P14 in parts else PASS
     return INCOMPLETE if any(p in (PASS, P14) for p in parts) else NOT_RUN
@@ -1335,7 +1373,7 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
                           "(set \"skip\" in the scenario and give the whole file as --candles)")
     pairs = align(P, R, warmup)
     r15 = r15_setup(P, R, candles) if candles else None
-    stored = stored_setup(P, R, candles, scenario) if r15 else None
+    stored = stored_setup(P, R, candles, scenario, r15) if r15 else None
     rows = compare_series(P, R, tmap, pairs, res=res, r15=r15, stored=stored)
     ov = tmap.get("overlay") or {}
     alerts = compare_alerts(P, R, pairs, res=res) if ov.get("alerts", True) else {"status": "skipped by overlay", "verdict": NOT_RUN}
@@ -1496,6 +1534,9 @@ def md_report(reports: List[dict], families: Optional[dict] = None, title: str =
         a, d = rep["alerts"], rep["drawings"]
         L += ["", f"- Series rows: {tally_text(rep['tally'])}"]
         idle = [r["id"] for r in rep["series"] + (rep["vp_r7"].get("rows") or []) if r["verdict"] == NEX]
+        part = [f"{r['id']} {r['partly_recorded']['bars']} bars, {r['partly_recorded']['uncompared_members']} members not compared" for r in rep["series"] if r.get("partly_recorded")]
+        if part:
+            L.append(f"- PARTLY RECORDED (more members than SUT-P has slots, R-93): {'; '.join(part)}")
         gaps = [f"{r['id']} {r['max_abs_diff']:.2g} ({r['cls']})" for r in rep["series"] if r.get("max_abs_diff")]
         if gaps:
             L.append(f"- Largest raw difference of the float rows that differ anywhere: {', '.join(gaps)}")
@@ -1579,8 +1620,9 @@ def vpc3(reports: List[dict], others: Iterable[dict] = ()) -> dict:
             if not r.get("vp_c3") or r["verdict"] in (OOS, NAP):
                 continue
             o = per.setdefault(r["id"], {"module": r["module"], "pass": [], "idle": [], "fail": [], "not_run": []})
-            key = {PASS: "pass", FAIL: "fail", NEX: "idle"}.get(r["verdict"], "not_run")
+            key = {PASS: "pass", P15: "pass", FAIL: "fail", NEX: "idle"}.get(r["verdict"], "not_run")
             o[key].append(ds)
+            o["r15"] = o.get("r15", False) or r["verdict"] == P15
     for rep in others:
         for r in rep.get("series") or []:
             if r["verdict"] == FAIL and r["id"] in per:
@@ -1591,7 +1633,7 @@ def vpc3(reports: List[dict], others: Iterable[dict] = ()) -> dict:
         if o["fail"]:
             o["verdict"] = FAIL
         elif (need and ok >= need) or (not need and len(ok) >= 2):
-            o["verdict"] = NEX if oid in idle else PASS
+            o["verdict"] = NEX if oid in idle else P15 if o["r15"] else PASS
         else:
             o["verdict"] = NOT_RUN if not ok else INCOMPLETE
     mods: Dict[str, str] = {}

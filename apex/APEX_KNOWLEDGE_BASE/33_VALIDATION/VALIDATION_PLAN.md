@@ -2148,3 +2148,29 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Known limits:** `dqCode.price`, `dqCode.chart`, `dqCode.feed`, `unit` and `r67DecOvf` stay NOT EXERCISED. M01 runs only where the price is valid (a NaN bar was tried), PineTS has no non-standard chart, the engine sets the feed state to OK, and no input tried gave more than 32 decisions on one bar (11 at most).
 - **Time:** 2026-12-22, before the real run.
 - **Results seen:** no Phase 6 result. BTC pair: calS off by at most 7.3e-8 on 3,861 bars, all reproduced. NQ pair: calS on 1,152 bars and the Draw Score by 1 on 111 bars, all reproduced. Planted faults on build c48b7274: 113,841 and 965 counts.
+
+### DEV-94 · Near sets with more members than the probe has slots (§4.2 X-PAR; R-93)
+
+- **Old:** on a bar where one side has more than 32 near levels, the S20 probe exports 32 of them and sets its flag. SUT-R records all of them and sets its own flag only when its list is lost. The eight rows `r67Near`, `r67NearOvf`, `nq` and `nk` (Up, Dn) read FAIL there.
+- **New:** R-93 defines the case: 32 slots, the slots are a set, more members than slots is an overflow. The probe's flag is compared with "SUT-R's count is above 32" on every bar, both ways. On an overflow bar the counts must be equal, and the 32 exported members must be members of SUT-R's set, each in all its fields and never more often than SUT-R holds it. The report lists these bars as PARTLY RECORDED with the number of members that were not compared. A P(i) test that reads the near set of such a bar still fails closed.
+- **Reason:** two meanings of one flag. Neither side is changed.
+- **Why it is not weaker:** every exported value is compared, and the count covers the rest. No tolerance changes. Controls that must FAIL (`test_parity_titles.py`): one wrong entry among the 32, an entry exported too often, an empty slot, a count off by one on either side, SUT-R's own list lost, the flag missing, the flag set at exactly 32.
+- **Time:** 2026-12-22, before the real run.
+- **Results seen:** no Phase 6 result. NQ pair of DEV-92: 32 bars up and 28 down; 88 and 57 members not compared; all else equal.
+
+### DEV-95 · "PASS with R-15" (follow-up to DEV-88 and DEV-93; §1.2; register R-15)
+
+- **Old:** a series that is equal only after the mechanical R-15 test read PASS, with its class beside it. DEV-93's test for `calS`, `dsUp` and `dsDn` did not look at eta*.
+- **New:** such a series reads **PASS with R-15**, never a plain PASS, with its number of bars and its largest raw difference. The families name these series in their reason. For the three rows of DEV-93, eta* of the same side (both sides for `calS`) must also pass on that bar or be R-15 itself. The re-run covers the whole run and is a diagnostic: SUT-R as it is stays the reference for every other row and for all statistics. A displayed target, a state, an alert, a gate bit or a K4 bar has no such path: a difference there is a FAIL.
+- **Reason:** ruling of 2026-12-22.
+- **Why it is not weaker:** one more condition and a visible label. Controls that must FAIL (`test_parity_r15.py`): the Draw Score off by one on a bar without a near tie, off by two on a bar with one, calS off by 1e-6 and by 1.5 times the tolerance, an unexplained eta*.
+- **Time:** 2026-12-22, before the real run.
+- **Results seen:** no Phase 6 result; the two synthetic pairs of DEV-92, whose verdicts do not change except for the label.
+
+### DEV-96 · VP-0b data-touch re-check, and the audit at every start (§2.2, §3.0 VP-0b; DATA_TOUCH)
+
+- VP-0b data-touch re-check (DATA_TOUCH section 9), 2026-12-22. `check` exited 1 (125 unresolved readers, 1 uncovered pair); all are now resolved and it exits 0. No scope, pattern or exit rule changed. Window classes are unchanged: D8s and X-SIL DESCRIPTIVE-ONLY, all others FITTED. Preparation computed coverage, hit-rate, calibration, sweep-share and reach readouts on real data (listed in section 9), on windows that were not fresh; Phase 6 results may not treat them as unseen. The S11 coverage criterion placement is recorded as a DECIDE use of D1. No Phase 6 statistic was computed.
+- **Old:** the VP-0b row passed when DATA_TOUCH.md was present.
+- **New:** it passes only when `data_touch_audit.py check` also exits 0 on the checkout that runs. It runs at every start, in every shard and in the merge, and is never reused. `shard/plan.py` refuses to make the plan of the real run on a non-zero exit, so no shard can be launched. RESULTS.md says that every result on D1-D7, D9 and D10 is design-in-sample (DATA_TOUCH §5 item 1).
+- **Why it is not weaker:** the row asks for more. Control: an audit that exits 1 fails the row and stops the plan (`test_guard_resume.py`).
+- **Time:** 2026-12-22, before the real run. **Results seen:** none.

@@ -621,6 +621,26 @@ class TestPlanAndContract(TmpMixin, unittest.TestCase):
         finally:
             R._sha_memo = old
 
+    def test_the_data_use_audit_guards_the_start(self):
+        """DEV-96: VP-0b and the shard plan run `data_touch_audit.py check` themselves; a non-zero exit fails both."""
+        sys.path.insert(0, os.path.join(HERE, "..", "..", "shard"))
+        import plan as PLAN
+        ctx, old = ctx_for(self.tmp, pine=S11), R.DATA_AUDIT
+        t = {t.id: t for t in R.build_tasks(ctx)}["VP-0b/data-touch"]
+        argv, sys.argv = sys.argv, ["plan.py", "--pine", S11]
+        try:
+            for rc, want in ((0, R.PASS), (1, R.FAIL)):
+                R.DATA_AUDIT = os.path.join(self.tmp, f"audit{rc}.py")
+                with open(R.DATA_AUDIT, "w") as f:
+                    f.write(f"import sys; assert sys.argv[1:] == ['check']; print('last line'); sys.exit({rc})")
+                st, why, _, _ = R.INTERNAL[t.internal](ctx, t, {})
+                self.assertEqual((st, "last line" in why), (want, rc == 1))
+            PLAN.R.DATA_AUDIT = R.DATA_AUDIT
+            self.assertEqual(PLAN.main(), 1)
+        finally:
+            R.DATA_AUDIT = PLAN.R.DATA_AUDIT = old
+            sys.argv = argv
+
     def test_dataset_parity_roll_up(self):
         """DEV-87: VP-C3 and VP-R7 from the dataset runs. Drawings are not exported there, so X-PAR can fail but never pass."""
         tool, out = os.path.join(R.ROOT, "apex/APEX_TESTS/phase6/parity/parity.py"), os.path.join(self.tmp, "o.json")

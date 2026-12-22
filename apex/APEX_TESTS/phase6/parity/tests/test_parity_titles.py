@@ -133,7 +133,7 @@ def world():
         p["t5 kT" + sd] = [lv.hid() if e else None for e in ENG]
         p["t5 kC" + sd] = [lv2.hid() if e else None for e in ENG]
         # near sets: two members, pool order differs from SUT-R's sorted order; bar 9 has 33 (overflow)
-        r["r67Near" + sd] = [None if i == 9 else tuple(sorted((lv.near(), lv2.near()))) for i in range(N)]
+        r["r67Near" + sd] = [tuple(sorted([lv.near()] * 16 + [lv2.near()] * 17)) if i == 9 else tuple(sorted((lv.near(), lv2.near()))) for i in range(N)]
         n = [33 if i == 9 else 2 for i in range(N)]
         both("r67NearN" + sd, [f"r67NearN{sd}", "t5 ns" + sd], n)
         both("r67NearOvf" + sd, [f"r67NearOvf{sd}"], [int(x > 32) for x in n])
@@ -353,9 +353,50 @@ class TestSlots(Base):
         self.assertEqual(self.fails(self.compare()), ["nqUp", "nsUp"])
 
     def test_overflow(self):
-        self.assertEqual(self.fails(self.compare()), [])        # bar 9: 33 members on both sides
-        self.r["r67NearUp"][9] = (UP.near(),) * 32              # SUT-R recorded a set where SUT-P overflowed
-        self.assertEqual(self.fails(self.compare()), ["nqUp", "r67NearUp"])
+        """DEV-94, bar 9: 33 members, 32 of them exported (UP2 at the even slots, UP at the odd ones; SUT-R has 17 and 16)."""
+        rep = self.compare()
+        self.assertEqual(self.fails(rep), [])
+        for i in ("r67NearUp", "nqUp", "r67NearDn", "nqDn"):
+            self.assertEqual(row(rep, i)["partly_recorded"], {"bars": 1, "uncompared_members": 1})
+        full, one = list(self.r["r67NearUp"]), self.r["r67NearUp"][9]
+
+        def r_set(v):
+            self.setUp()
+            self.r["r67NearUp"][9] = v
+            return self.fails(self.compare())
+        self.assertEqual(r_set(full[9]), [])
+        for v in (one[:-1], one + one[-1:], None, (UP.near(),) * 33, tuple(sorted([UP.near()] * 18 + [UP2.near()] * 15))):      # a count off by one, SUT-R's own
+            self.assertEqual(r_set(v), ["nqUp", "r67NearUp"], v and len(v))                                                    # loss, a wrong multiplicity
+        self.setUp()
+        self.p["r67NearUp.31.price"][9] += 0.25                                         # one wrong entry among the 32
+        self.assertEqual(self.fails(self.compare()), ["r67NearUp"])
+        self.setUp()
+        for k in (1, 3):                                                                # an exported entry twice too often: UP2 18 times
+            for f in ("src", "kind", "state", "price"):
+                self.p[f"r67NearUp.{k}.{f}"][9] = self.p[f"r67NearUp.0.{f}"][9]
+        self.assertEqual(self.fails(self.compare()), ["r67NearUp"])
+        self.setUp()
+        for f in ("src", "kind", "state", "price"):                                     # an empty slot on an overflow bar
+            self.p[f"r67NearUp.31.{f}"][9] = None
+        self.assertEqual(self.fails(self.compare()), ["r67NearUp"])
+        self.setUp()
+        self.p["r67NearOvfUp"][9] = 0                                                   # the flag is missing
+        self.assertEqual(self.fails(self.compare()), ["r67NearOvfUp"])
+        self.setUp()
+        self.p["r67NearNUp"][9] = 34                                                    # the count is off by one on SUT-P's side
+        self.assertEqual(self.fails(self.compare()), ["r67NearNUp", "r67NearUp"])
+
+    def test_the_flag_at_exactly_32(self):
+        """DEV-94: 32 members fill the slots and are no overflow."""
+        for c in (self.p["r67NearNUp"], self.p["t5 nsUp"], self.r["r67NearNUp"]):
+            c[9] = 32
+        self.p["t5 nsN"][9] = 32 + 33
+        self.r["r67NearUp"][9] = tuple(sorted([UP.near()] * 16 + [UP2.near()] * 16))
+        self.p["r67NearOvfUp"][9] = 0
+        rep = self.compare()
+        self.assertEqual((self.fails(rep), "partly_recorded" in row(rep, "r67NearUp")), ([], False))
+        self.p["r67NearOvfUp"][9] = 1
+        self.assertEqual(self.fails(self.compare()), ["r67NearOvfUp"])
 
     def test_decision_values(self):
         self.p["r67Dec.1.q"][4] += 1e-6

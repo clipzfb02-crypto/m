@@ -1668,6 +1668,26 @@ def in_file_present(ctx, t, done):
     return PASS, "present", {"sha256": {rel(x): sha256_file(x) for x in paths}}, paths
 
 
+DATA_AUDIT = os.path.join(HERE, "..", "data_touch_audit.py")
+IN_SAMPLE = ("Every result on D1-D7, D9 and D10 is design-in-sample (DATA_TOUCH §5 item 1): these tests can show conformance and harm, "
+             "never a new edge.")
+
+
+def data_audit():
+    """(exit code, last line) of `data_touch_audit.py check`: 0 only when every reader of real data has its entry."""
+    r = subprocess.run([sys.executable, "-I", DATA_AUDIT, "check"], capture_output=True, text=True, cwd=ROOT)
+    return r.returncode, ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1][:200]
+
+
+def in_data_touch(ctx, t, done):
+    """DEV-96: DATA_TOUCH.md is there and its audit is clean on this very checkout. Run again at every start, never reused."""
+    st, why, det, ev = in_file_present(ctx, t, done)
+    if st != PASS:
+        return st, why, det, ev
+    rc, last = data_audit()
+    return (PASS, "data-use audit clean", det, ev) if rc == 0 else (FAIL, f"data_touch_audit.py check exits {rc}: {last}", det, ev)
+
+
 def in_file_glob(ctx, t, done):
     hits = sorted(globmod.glob(t.spec["glob"]))
     if not hits:
@@ -2624,7 +2644,7 @@ def write_report(ctx, results, fam, acs, code):
     if ctx.dry:
         L += [f"> **{lab}.** Every verdict below is plumbing on synthetic inputs or a printed command. No pre-registered "
               "statistic was computed on real data (VALIDATION_PLAN §2.2).", ""]
-    L += ["## Header (VP-0a, DEV-35, DEV-62)", "",
+    L += [IN_SAMPLE, "", "## Header (VP-0a, DEV-35, DEV-62)", "",
           "| Item | Value |", "|---|---|",
           f"| VALIDATION_PLAN head -n {h['vp']['head_lines']} sha256 | `{h['vp']['sha256']}` (frozen: match) |",
           f"| git SHA | `{h['git']['sha']}`" + (f" (uncommitted changes in: {', '.join(h['git']['dirty_recorded_files'])})" if h['git']['dirty_recorded_files'] else "") + " |",

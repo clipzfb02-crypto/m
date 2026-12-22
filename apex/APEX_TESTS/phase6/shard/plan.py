@@ -148,6 +148,11 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--unknown-s", type=float, default=60.0)
     a = ap.parse_args()
+    if not a.dry_run:                                      # DEV-96: no launch, and no shard, while the data-use audit is not clean
+        rc, last = R.data_audit()
+        if rc:
+            print(f"refused: data_touch_audit.py check exits {rc}: {last}", file=sys.stderr)
+            return 1
     with tempfile.TemporaryDirectory(prefix="p6plan_") as tmp:
         ctx, tasks = context(a.pine, a.dry_run, None, tmp)
         plan = build(ctx, tasks, a.machines, a.unknown_s)

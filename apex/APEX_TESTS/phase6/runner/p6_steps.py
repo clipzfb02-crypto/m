@@ -312,7 +312,8 @@ def _tallies(M, runs):
             for k, n in (t or {}).items():
                 c[k] = c.get(k, 0) + n
         return M.tally_text({**M.tally([]), **c})
-    return {"X-PAR": add(r.get("tally") for r in runs), "VP-R7": add((r.get("vp_r7") or {}).get("tally") for r in runs)}
+    r15 = M.r15_text(runs)                                 # DEV-95: beside the family, by series; no "; ", which separates reasons
+    return {"X-PAR": add(r.get("tally") for r in runs) + (", " + r15 if r15 else ""), "VP-R7": add((r.get("vp_r7") or {}).get("tally") for r in runs)}
 
 
 def cmd_parity_merge(argv):
@@ -422,7 +423,7 @@ def cmd_parity_datasets(argv):
     xs = {r["dataset"]: {"x_par": r["x_par"], "alerts": {k: r["alerts"].get(k) for k in ("verdict", "n_common", "n_equal_r14")}} for r in reps + extra}
     t = _tallies(M, reps + stress)
     v3t = M.tally_text(M.tally(o["verdict"] for o in v3["outputs"].values()))
-    _write(a.out, json.dumps({"families": fam, "tallies": {"VP-R7": t["VP-R7"], "VP-C3": "outputs " + v3t, "X-PAR": _tallies(M, reps)["X-PAR"]}, "vp_r7": r7, "x_par": xs, "not_exercised": idle, "by_control": by_control, "missing": lost, "vpc3": v3}, indent=1))
+    _write(a.out, json.dumps({"families": fam, "tallies": {"VP-R7": t["VP-R7"], "VP-C3": "outputs " + v3t + "".join(", " + x for x in [M.r15_text(reps)] if x), "X-PAR": _tallies(M, reps)["X-PAR"]}, "vp_r7": r7, "x_par": xs, "not_exercised": idle, "by_control": by_control, "missing": lost, "vpc3": v3}, indent=1))
     print(json.dumps({"families": fam, "missing": lost, "modules": v3["modules"]}, ensure_ascii=False))
     return 1 if bad or M.FAIL in map(st, fam.values()) else 3 if lost or idle["X-PAR"] or any(st(fam[k]) != M.PASS for k in ("VP-C3", "VP-R7")) else 0
 

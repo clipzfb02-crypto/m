@@ -44,7 +44,7 @@ class TestR15(unittest.TestCase):
     def test_storage_residuals_are_named_and_nothing_else(self):
         for research in (False, True):
             v, c = world(research)
-            self.assertEqual((v, set(c)), (M.PASS, {"c:R-15"}), (research, c))        # the walk does hold such residuals
+            self.assertEqual((v, set(c)), (M.P15, {"c:R-15"}), (research, c))         # the walk does hold such residuals
             for edit in ({"eta": 3e-9}, {"eta": -1e-6}, {"d": 1e-7, "eta": 3e-9}, {"r": 1e-7}):
                 v, c = world(research, bar=120, **edit)
                 self.assertEqual((v, c.get("unclassified")), (M.FAIL, 1), (research, edit, c))
@@ -75,24 +75,50 @@ class TestStoredSum(unittest.TestCase):
         with ps.stored_calibration():
             cls.S = M.sutr_side(cls.bars, cls.sc)
 
-    def row(self, p, version="0.13.1", scenario=True):
-        P = M.Side("P", self.R.n, plots={"s": p}, kind="pinets", meta={"pinets": version})
-        f = M.stored_setup(P, self.R, self.bars, self.sc if scenario else None)
-        e = {"id": "calS", "module": "M21", "kind": "float", "r": "calS", "p": "s"}
+    def row(self, p, version="0.13.1", scenario=True, field="calS", eta=None):
+        eta = {"t5 " + f: list(eta or self.S.rec(f)) for f in ("etaStarUp", "etaStarDn")}
+        eta.update({"t5 dUp": self.R.rec("dUp"), "t5 dDn": self.R.rec("dDn")})
+        P = M.Side("P", self.R.n, plots={"s": p, **eta}, kind="pinets", meta={"pinets": version})
+        f = M.stored_setup(P, self.R, self.bars, self.sc if scenario else None, M.r15_setup(P, self.R, self.bars))
+        e = {"id": field, "module": "M21", "kind": M.STORED[field], "r": field, "p": "s"}
         return M._series_row(P, self.R, e, None, [(i, i, i) for i in range(513, self.R.n)], None, M.Residuals(), {}, None, f)
 
     def test_calS(self):
         s = [M.nv(x) for x in self.S.rec("calS")]
         r = self.row(s)
-        self.assertEqual((r["verdict"], set(r["classes"])), (M.PASS, {"c:R-15"}), r)
+        self.assertEqual((r["verdict"], set(r["classes"])), (M.P15, {"c:R-15"}), r)
+        self.assertEqual(M.verdict_of([M.PASS, r["verdict"]]), M.PASS)              # the label stays on the series ...
+        self.assertIn(f"calS ({r['classes']['c:R-15']} bars, at most", M.r15_text([{"series": [r]}]))      # ... and in every report
         self.assertGreater(r["max_abs_diff"], 1e-9)                                 # the raw difference stays in the report
         for f in (1.5, -1.5, 1000.0):                                               # just above §1.2's tolerance, where both runs agree
             i = min((k for k in range(600, self.R.n) if s[k]), key=lambda k: abs(s[k] - self.R.rec("calS")[k]))
             d = f * 1e-9 * max(1.0, abs(s[i]))
             r = self.row(s[:i] + [s[i] + d] + s[i + 1:])
             self.assertEqual((r["verdict"], r["classes"].get("unclassified")), (M.FAIL, 1), (d, r))
+        i = next(k for k in range(600, self.R.n) if s[k] and abs(s[k] - self.R.rec("calS")[k]) > 2e-9)
+        r = self.row(s[:i] + [s[i] + 1e-6] + s[i + 1:])                             # on a bar that does hold a storage residual
+        self.assertEqual((r["verdict"], r["classes"].get("unclassified")), (M.FAIL, 1), r)
+        self.assertEqual(self.row(s, eta=[1.0] * self.R.n)["verdict"], M.FAIL)      # eta* itself unexplained: no R-15 for the sum
         self.assertEqual(self.row(s, version="0.13.2")["verdict"], M.FAIL)
         self.assertEqual(self.row(s, scenario=False)["verdict"], M.FAIL)
+
+    def test_draw_score(self):
+        """On these bars no two ring values are near-equal, so the tie is made: SUT-R gets the DS without it."""
+        s, keep = [M.nv(x) for x in self.S.rec("dsUp")], self.R.records["dsUp"]
+        r = self.row(s, field="dsUp")
+        self.assertIn(r["verdict"], (M.PASS, M.P15))
+        i, k = [t for t in range(700, self.R.n) if s[t] not in (None, 0, 1, 2)][:2]
+        try:
+            self.R.records["dsUp"] = keep[:i] + [s[i] - 1] + keep[i + 1:]           # bar i: a near tie
+            r = self.row(s, field="dsUp")
+            self.assertEqual((r["verdict"], r["classes"].get("unclassified"), r["max_abs_diff"]), (M.P15, None, 1), r)
+            for t, d in ((k, 1), (k, -1), (i, 1), (i, -1), (i, -2)):                # off by one without a tie; by two with one
+                r = self.row(s[:t] + [s[t] + d] + s[t + 1:], field="dsUp")
+                if not (t == i and d == -1):                                        # there SUT-P would equal SUT-R: no difference
+                    self.assertEqual((r["verdict"], r["classes"].get("unclassified")), (M.FAIL, 1), (t, d, r))
+            self.assertEqual(self.row(s, field="dsUp", eta=[1.0] * self.R.n)["verdict"], M.FAIL)
+        finally:
+            self.R.records["dsUp"] = keep
 
     def test_nothing_stays_patched(self):
         again = M.sutr_side(self.bars, self.sc)
