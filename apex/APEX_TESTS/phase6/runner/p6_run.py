@@ -715,6 +715,22 @@ def build_stress_tasks(ctx):
                                           # ticks (S47, S48, S48b) add runs that no record covers: no cost, so the plan says unknown
                                           cost=({"rate": "pinets_probe", "bars": n + (n - cut if cut else 0), "span": n} if not by_id[sid].get("ticks") or light else None),
                                           ram_gb=declared_ram({"rate": "pinets_probe", "span": n}), timeout_s=12 * 3600))
+                    # DEV-89: the same scenarios once more with the second probe on the shipped script (full run only; the
+                    # prefix and tick replays are the run above's). parity.py takes its plots after an identity check.
+                    p2 = ctx.paths.get("PROBE2")
+                    if p2 and os.path.isfile(p2):
+                        c2 = os.path.join(ctx.outd, "contracts", "p2_" + tag_p + ".json")
+                        _write_same(c2, json.dumps(dict(con, probe=p2), indent=1))
+                        for sid in gids:
+                            n = int(by_id[sid]["n_bars"])
+                            o2 = os.path.join(res, "p2_" + tag_p, sid + ".json")
+                            tasks.append(Task(id=f"stress/P2/{gid}/run/{sid}", family=fam, stage=4, step=True, real=not _is_synth(by_id[sid]), dry_mode="run",
+                                              cmd=[ctx.node, "run_stress.mjs", "--script", ctx.pine, "--contract", c2, "--tag", "p2_" + tag_p, "--results", res,
+                                                   "--only", sid, "--jobs", "1", "--quiet", "--no-repaint", "--no-realtime"],
+                                              cwd=ctx.paths["STRESS"], data=[ctx.paths["MANIFEST"], base_p, p2] + _scenario_files(ctx, by_id[sid]),
+                                              outputs=[o2], eval={"kind": "stress_run", "result": o2},
+                                              cost={"rate": "pinets_probe", "bars": n, "span": n}, ram_gb=declared_ram({"rate": "pinets_probe", "span": n}),
+                                              timeout_s=12 * 3600))
                     tasks.append(Task(id=pid + "/check", family=fam, stage=4, step=True, soft_after=runs, real=real,
                                       key_extra=[os.path.join(ctx.paths["STRESS"], "check_stress.py")],       # imported by the typed C2 (DEV-79)
                                   cmd=[ctx.py, "-I", os.path.join(ctx.paths["TOOLS"], "check_stress_typed.py"), "--tag", tag_p, "--contract", cpath, "--results", res, "--only", only],
@@ -785,6 +801,7 @@ def build_stress_tasks(ctx):
         ctx.stress_groups.append({
             "gid": gid, "default": bool(g["is_default"]), "ids": gids, "real": real,
             "P": {"tag": tag_p, "runs": [i for i in have if i == pid + "/run" or i.startswith(pid + "/run/")], "check": pid + "/check"},
+            "P2": {"tag": "p2_" + tag_p, "runs": [i for i in have if i.startswith(f"stress/P2/{gid}/run/")]},
             "R": {"tag": tag_r, "runs": [rid + "/run"], "check": rid + "/check"}})
         deps = [x for x in (pid + "/check", rid + "/check") if x in have]
         tasks.append(Task(id=f"VP-C4/verdicts/{gid}", family="VP-C4", stage=4, after=deps or [pid + "/run", rid + "/run"], real=real,
@@ -836,7 +853,7 @@ def split_tasks(ctx, p, entry):
         cmd = [ctx.py, "-I", entry, "--results", ctx.vars["RESULTS"], "--manifest", ctx.paths["MANIFEST"], "--tag-p", g["P"]["tag"], "--tag-r", g["R"]["tag"],
                "--out", js] + (["--dry-run"] if ctx.dry else [])
         tasks.append(Task(id=tid, families=p["families"], stage=6, step=True, real=g["real"], cmd=cmd, cwd=ROOT, eval={"kind": "part_json", "json": js},
-                          soft_after=g["P"]["runs"] + g["R"]["runs"] + [c for c in (g["P"]["check"], g["R"]["check"]) if c in ctx.stress_checks],
+                          soft_after=g["P"]["runs"] + g["P2"]["runs"] + g["R"]["runs"] + [c for c in (g["P"]["check"], g["R"]["check"]) if c in ctx.stress_checks],
                           outputs=[js], ram_gb=3.0, timeout_s=48 * 3600, key_extra=[os.path.join(ctx.paths["P6"], "parity", "*.json")]))
         parts += ["--part", js]
         soft.append(tid)
@@ -852,7 +869,7 @@ def pack_tasks(ctx, tasks):
     the disk. A later reader (--resume after a tool change) gets the files unpacked again."""
     out = []
     for g in getattr(ctx, "stress_groups", []):
-        for sut in ("P", "R"):
+        for sut in ("P", "P2", "R"):
             runs = set(g[sut]["runs"])
             readers = [t.id for t in tasks if runs & set(t.deps)]
             if any(t.id in runs and not t.preset for t in tasks):
@@ -2186,16 +2203,25 @@ def ev_plugin(ctx, t, rc, log):
         st = {"RUN": PASS, "NOT RUN": NOT_RUN, "ERROR": ERROR}.get(x.get("status"), NOT_RUN)
         fam[f] = {"status": st, "reason": "reported; report-only, no pass rule" if st == PASS else (x.get("reason") or f"row {row} not in the report")}
     base, why = {0: PASS, 1: FAIL, 3: NOT_RUN}.get(rc, ERROR), f"plug-in rc {rc}"
+    if p and os.path.isfile(p):                          # R-157: the rows of a family per verdict, NOT APPLICABLE among them
+        for f, txt in (load_json(p).get("tallies") or {}).items():
+            if f in fam:
+                x = fam[f] if isinstance(fam[f], dict) else {"status": fam[f], "reason": why}
+                fam[f] = dict(x, reason="; ".join(y for y in (x.get("reason"), "rows: " + txt) if y))
     ok14 = set(t.eval.get("r14_families") or []) if rc == 3 else set()
-    if ok14 and any(fam.get(f) == PASS_R14 for f in ok14):
+    st_of = lambda x: x.get("status") if isinstance(x, dict) else x                                          # noqa: E731
+    if ok14 and any(st_of(fam.get(f)) == PASS_R14 for f in ok14):
         # DEV-86: exit 3 also means this label. It counts only with both counts of the alert comparison beside it.
         al = [r.get("alerts") or {} for r in load_json(p).get("runs") or []]
         n = [sum(int(x.get(k) or 0) for x in al) for k in ("n_common", "n_equal_r14")]
         if n[1] > 0:
             note = f"alerts equal as printed: {n[0]}, equal under R-14: {n[1]}"
             why += "; " + note
-            fam = {f: ({"status": PASS_R14, "reason": note} if x == PASS_R14 and f in ok14 else x) for f, x in fam.items()}
-            if all((x.get("status") if isinstance(x, dict) else x) in (PASS, PASS_R14) for x in fam.values()):
+            for f in ok14:
+                if st_of(fam.get(f)) == PASS_R14:
+                    old = (fam[f].get("reason") or "") if isinstance(fam[f], dict) else ""
+                    fam[f] = {"status": PASS_R14, "reason": "; ".join([note] + [y for y in old.split("; ") if y.startswith("rows: ")])}
+            if all(st_of(x) in (PASS, PASS_R14) for x in fam.values()):
                 base = PASS_R14
     return base, why, {"families": fam}
 
@@ -2283,7 +2309,7 @@ def _priority(t, est):
     """Longest expected task first; with no history, stress runs (the critical path) before everything else."""
     if t.id in est:
         return est[t.id]
-    if re.match(r"^stress/[PR]/[^/]+/run(/|$)", t.id):
+    if re.match(r"^stress/(P2?|R)/[^/]+/run(/|$)", t.id):
         return 600.0 if "/default/" in t.id else 120.0
     if "live" in t.id or "repaint" in t.id or t.id.startswith(("VP-R1/", "VP-R2/", "VP-R4/")):
         return 100.0

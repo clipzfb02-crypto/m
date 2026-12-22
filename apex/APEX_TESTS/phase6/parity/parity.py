@@ -74,6 +74,12 @@ OVERFLOW = ("overflow",)                                   # more members than s
 HOLD_PENDING = "SUT-R hold pending"                        # DEV-73
 SAMPLE = 5
 PASS, FAIL, NOT_RUN, INCOMPLETE, OOS = "PASS", "FAIL", "NOT RUN", "INCOMPLETE", "OUT OF SCOPE"
+NAP = "NOT APPLICABLE"
+_NR = "no request returns it: a confirmation close time and the row's ATR are inputs of SUT-R's own reconstruction (ARCH §20.2 R-157 a)"
+# The only rows that may read NOT APPLICABLE (DEV-89), by name. A map that marks any other row is refused.
+NOT_APPLICABLE = {**{k: _NR for k in ("R1.H.phC", "R1.H.plC", "R2.S.phC", "R2.S.plC", "R1.H.fvC", "R1.H.fvA")},
+                  "band.q50": "not an output: the displayed band has two edges, its median is neither drawn nor printed (ARCH §20.2 R-157 b)"}
+P2 = "p2 "                                                 # title prefix of parity/p2_probe.pine (DEV-89)
 P14 = "PASS under R-14"                                    # equal only after the mechanical R-14 rule: never a plain PASS
 R14_PINETS = "0.13.1"                                      # the PineTS version whose source section 6a follows
 
@@ -569,7 +575,8 @@ def probe_file_titles(path: str) -> List[str]:
     return out
 
 
-def coverage(tmap: dict, contract: dict, probe: Optional[Sequence[str]] = None, run: Optional[Side] = None) -> dict:
+def coverage(tmap: dict, contract: dict, probe: Optional[Sequence[str]] = None, run: Optional[Side] = None,
+             probe2: Optional[Sequence[str]] = None) -> dict:
     """Is every exported title named in the map? Compares the contract, the probe file and a run with the map and with
     each other. This is about names only; it never says anything on parity."""
     ct, used = contract_titles(contract), map_titles(tmap)
@@ -577,7 +584,7 @@ def coverage(tmap: dict, contract: dict, probe: Optional[Sequence[str]] = None, 
     noR = sorted({t for e in tmap["series"] if not e.get("r") and e.get("scope", "IN") == "IN"
                   for t in ([e["p"]] if e.get("p") else slot_titles(e["p_slots"]) if e.get("p_slots") else [])})
     out: Dict[str, Any] = {"n_contract": len(ct), "n_map": len(used), "unmapped": [t for t in ct if t not in used],
-                           "map_only": sorted(used - cs), "no_sutr_field": noR,
+                           "map_only": sorted(t for t in used - cs if not t.startswith(P2)), "no_sutr_field": noR,
                            "no_sutp_title": sorted(e["id"] for e in tmap["series"] if not e.get("p") and
                                                    not e.get("p_slots") and e.get("scope", "IN") == "IN")}
     own = set(contract.get("data_window_plots") or []) | {contract.get("confirmed_plot")}     # not in the probe file
@@ -585,11 +592,15 @@ def coverage(tmap: dict, contract: dict, probe: Optional[Sequence[str]] = None, 
         out.update(n_probe=len(probe), probe_unmapped=sorted(set(probe) - used),
                    probe_not_in_contract=sorted(set(probe) - cs), contract_not_in_probe=sorted(cs - own - set(probe)),
                    probe_duplicates=sorted(t for t, k in Counter(probe).items() if k > 1))
+    if probe2 is not None:                                   # DEV-89: the second probe's titles and the map's, both ways
+        p2u = {t for t in used if t.startswith(P2)}
+        out.update(n_probe2=len(probe2), probe2_unmapped=sorted(set(probe2) - p2u), map_not_in_probe2=sorted(p2u - set(probe2)),
+                   probe2_duplicates=sorted(t for t, k in Counter(probe2).items() if k > 1))
     if run is not None:
-        out.update(n_run=len(run.plots), run_unmapped=unmapped_plots(run, tmap), run_not_in_contract=sorted(set(run.plots) - cs),
+        out.update(n_run=len(run.plots), run_unmapped=unmapped_plots(run, tmap), run_not_in_contract=sorted(t for t in set(run.plots) - cs if not t.startswith(P2)),
                    contract_not_in_run=[t for t in ct if t not in run.plots])
     bad = ("unmapped", "map_only", "probe_unmapped", "probe_not_in_contract", "contract_not_in_probe", "probe_duplicates",
-           "run_unmapped", "run_not_in_contract", "contract_not_in_run")
+           "run_unmapped", "run_not_in_contract", "contract_not_in_run", "probe2_unmapped", "map_not_in_probe2", "probe2_duplicates")
     out["complete"] = not any(out.get(k) for k in bad)
     return out
 
@@ -653,6 +664,9 @@ def compare_series(P: Side, R: Side, tmap: dict, pairs: List[Tuple[int, int, int
     res = res or Residuals()
     rows = []
     for entry in tmap["series"]:
+        if na_row(entry):
+            rows.append(na_row(entry))
+            continue
         if entry.get("scope", "IN") != "IN":
             rows.append({"id": entry["id"], "module": entry["module"], "kind": entry["kind"], "p": entry.get("p"),
                          "r": entry.get("r"), "status": "out-of-scope", "verdict": OOS, "scope": entry["scope"]})
@@ -747,12 +761,23 @@ def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], 
     kind = e["kind"]
     if e.get("mask") == "pvLive":
         pv, out["ended_bars"] = pv_live(P, pv, rv, pairs)
-    diffs = [(b, i, j) for b, i, j in pairs if not same(kind, pv[i], rv[j])]
+    stale = set()
+    if e.get("valid_in"):
+        # R-158 (a): the output is the level while its own side's state makes it valid, else na. SUT-P's field is read through
+        # SUT-P's state. SUT-R exports the output itself, so a level of SUT-R outside SUT-R's state is a difference.
+        v = e["valid_in"]
+        ps, rs = P.plot(v["p"]), R.rec(v["r"])
+        if ps is None or rs is None:
+            return dict(out, status="title-map miss (SUT-P)" if ps is None else "title-map miss (SUT-R)", verdict=NOT_RUN, note="its state column is missing")
+        out["valid_in"], out["ndiff_raw"] = v, sum(not same(kind, pv[i], rv[j]) for _, i, j in pairs)
+        pv = [x if nv(t) == v["state"] else None for x, t in zip(pv, ps)]
+        stale = {j for _, _, j in pairs if nv(rv[j]) is not None and nv(rs[j]) != v["state"]}
+    diffs = [(b, i, j) for b, i, j in pairs if j in stale or not same(kind, pv[i], rv[j])]
     rawv = _apply(r_column(raw, e, tmap)[0], tf, "R") if (raw is not None and diffs) else None
     counts: Counter = Counter()
     sample = []
     for b, i, j in diffs:
-        c = C9 if (rawv is not None and same(kind, pv[i], rawv[j])) else (res.cls(e["id"], b) or "unclassified")
+        c = C9 if (rawv is not None and j not in stale and same(kind, pv[i], rawv[j])) else (res.cls(e["id"], b) or "unclassified")
         if c == "unclassified" and r15 and e["r"] in ETA_SIDE and r15(e["r"], i, j, pv[i], rv[j]):
             c = "c:R-15"
         counts[c] += 1
@@ -1104,10 +1129,13 @@ def compare_vp_r7(P: Side, R: Side, tmap: dict, pairs, *, raw: Optional[Side] = 
     rows, internal = [], {}
     byid = {e["id"]: e for e in cfg.get("series", [])}
     for e in cfg.get("series", []):
+        if na_row(e):
+            rows.append(na_row(e))
+            continue
         rv = R.htf.get(e["r"])
         row = {"id": e["id"], "kind": e["kind"], "r": e["r"], "p": e.get("p")}
         if rv is None:
-            rows.append(dict(row, status="title-map miss (SUT-R)", verdict=NOT_RUN))
+            rows.append(dict(row, status="title-map miss (SUT-R)" if e["r"] else "no SUT-R field", verdict=NOT_RUN))
             continue
         if e.get("new_from") and e["new_from"] in byid:
             t1 = R.htf.get(byid[e["new_from"]]["r"])
@@ -1137,7 +1165,7 @@ def compare_vp_r7(P: Side, R: Side, tmap: dict, pairs, *, raw: Optional[Side] = 
     compared = [r for r in rows if r["status"] == "compared"]
     if any(r["verdict"] == FAIL for r in compared) or any(internal.values()) or any(p_new_bad.values()):
         verdict = FAIL
-    elif len(compared) < len(rows):
+    elif len(compared) < sum(r["verdict"] != NAP for r in rows):
         verdict = NOT_RUN
     elif n_d < need:
         verdict = INCOMPLETE
@@ -1145,20 +1173,56 @@ def compare_vp_r7(P: Side, R: Side, tmap: dict, pairs, *, raw: Optional[Side] = 
         verdict = PASS
     return {"status": "compared" if compared else "SUT-R side only", "rows": rows, "d_checks": n_d, "min_d_checks": need,
             "d_checks_ok": n_d >= need, "sutr_new_vs_time1_violations": internal, "sutp_new_vs_time1_violations": p_new_bad,
-            "n_compared_rows": len(compared), "n_rows": len(rows), "verdict": verdict,
+            "n_compared_rows": len(compared), "n_rows": len(rows), "tally": tally(r["verdict"] for r in rows), "verdict": verdict,
             "note": "0 mismatches outside named R-1 cases (VP §3.2); a mismatch is passed only when named R-1 in --residuals"}
 
 
 # =====================================================================================================================
 # 9. One comparison
 # =====================================================================================================================
+def tally(verdicts: Iterable[str]) -> Dict[str, int]:
+    """Rows per verdict, always with these five (R-157: NOT APPLICABLE is shown next to the others)."""
+    c = Counter(verdicts)
+    return {k: c.pop(k, 0) for k in (PASS, FAIL, NOT_RUN, NAP, OOS)} | dict(c)
+
+
+def tally_text(t: Dict[str, int]) -> str:
+    return ", ".join(f"{n} {k}" for k, n in t.items() if n or k in (PASS, FAIL, NOT_RUN, NAP))
+
+
+def na_row(entry: dict) -> Optional[dict]:
+    """The row of an entry marked not_applicable; None for any other entry."""
+    if not entry.get("not_applicable"):
+        return None
+    if entry["id"] not in NOT_APPLICABLE:
+        raise ParityError(f"the map marks {entry['id']!r} not applicable; only {', '.join(NOT_APPLICABLE)} may be (R-157)")
+    return {"id": entry["id"], "module": entry.get("module", "M13"), "kind": entry["kind"], "p": None, "r": entry.get("r"),
+            "status": "not applicable", "verdict": NAP, "reason": NOT_APPLICABLE[entry["id"]]}
+
+
 def verdict_of(parts: Iterable[str]) -> str:
-    parts = [p for p in parts if p != OOS]
+    parts = [p for p in parts if p not in (OOS, NAP)]
     if any(p == FAIL for p in parts):
         return FAIL
     if parts and all(p in (PASS, P14) for p in parts):
         return P14 if P14 in parts else PASS
     return INCOMPLETE if any(p in (PASS, P14) for p in parts) else NOT_RUN
+
+
+def add_probe2(P: Side, Q: Side) -> None:
+    """DEV-89: take the "p2 " plots of Q, the run of the same input with the second probe, into P. Q must be the same run
+    otherwise: same bars, and every other plot, alert and drawing that both carry identical (na = na, no tolerance)."""
+    eq = lambda a, b: a is b or a == b or (nv(a) is None and nv(b) is None)                                  # noqa: E731
+    both = [t for t in Q.plots if t in P.plots]
+    bad = [t for t in both if not all(map(eq, P.plots[t], Q.plots[t]))] if P.n == Q.n and P.times == Q.times else ["bars"]
+    bad += [k for k in ("skip", "pinets") if P.meta.get(k) != Q.meta.get(k)]
+    bad += [k for k in ("alerts", "drawings") if None not in (getattr(P, k), getattr(Q, k)) and getattr(P, k) != getattr(Q, k)]
+    extra = [t for t in Q.plots if t not in P.plots and not t.startswith(P2)]
+    if bad or extra or not both or not any(t.startswith(P2) for t in Q.plots):
+        raise ParityError(f"the second probe's run is not the same run as {P.label}: differs on {bad[:5]}, unknown plots {extra[:5]}, "
+                          f"{len(both)} shared plot(s)")
+    P.plots.update({t: c for t, c in Q.plots.items() if t.startswith(P2)})
+    P.meta["probe2_shared_plots"] = len(both)
 
 
 def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, raw_fn=None, res: Optional[Residuals] = None,
@@ -1193,7 +1257,7 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
     for r in rows:
         if r.get("classes", {}).get(C9):
             c9[r["module"]] += r["classes"][C9]
-    in_rows = [r for r in rows if r["verdict"] != OOS]
+    in_rows = [r for r in rows if r["verdict"] not in (OOS, NAP)]
     modules: Dict[str, dict] = {}
     for r in in_rows:
         if not r.get("vp_c3"):
@@ -1232,7 +1296,7 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
             "raw_rerun": raw is not None, "overlay": ov.get("name"), "warmup": warmup,
             "bars": {"compared": len(pairs), "first": pairs[0][0] if pairs else None, "last": pairs[-1][0] if pairs else None,
                      "p_unmatched": p_unmatched, "r_unmatched": max(0, R.n - len(pairs)), "r_missing_in_p": r_gap},
-            "series": rows, "alerts": alerts, "drawings": draw, "vp_r7": r7, "unmapped_p_plots": unmapped,
+            "series": rows, "tally": tally(r["verdict"] for r in rows), "alerts": alerts, "drawings": draw, "vp_r7": r7, "unmapped_p_plots": unmapped,
             "contract_unmapped": c_unmapped, "contract_missing_in_run": c_missing, "pass_blocked_by": blocked,
             "c_nine_digit_per_module": dict(c9), "modules": modules, "x_par": xpar,
             "sutr_checks": sutr_self_checks(R)}
@@ -1318,10 +1382,13 @@ def md_report(reports: List[dict], families: Optional[dict] = None, title: str =
                 continue
             share = f"{100 * r['share']:.2f}% ({r['agree']}/{r['n']})" if r.get("status") == "compared" and r.get("n") else "—"
             st = r["status"] if r["status"] != "compared" else r["verdict"]
+            if "ndiff_raw" in r:
+                st += f" (valid level; the raw field differs on {r['ndiff_raw']} bars)"
             L.append(f"| {r['id']} | {r['module']} | {r['kind']} | {st} | {share} | {_fmt(r.get('first'))} | "
                      f"{_fmt(r.get('last'))} | {r.get('cls', '—')} |")
         a, d = rep["alerts"], rep["drawings"]
-        L.append("")
+        L += ["", f"- Series rows: {tally_text(rep['tally'])}"]
+        L += [f"- NOT APPLICABLE {r['id']}: {r['reason']}" for r in rep["series"] + (rep["vp_r7"].get("rows") or []) if r["verdict"] == NAP]
         if a.get("status") == "compared":
             x = a["r14"]
             L.append(f"- Alerts ({a['note']}): SUT-P {a['n_p']}, SUT-R {a['n_r']}, equal as printed {a['n_common']} "
@@ -1340,7 +1407,7 @@ def md_report(reports: List[dict], families: Optional[dict] = None, title: str =
             L.append(f"- Drawings: {d['status']} ({d['verdict']})")
         r7 = rep["vp_r7"]
         if r7.get("rows") is not None:
-            L.append(f"- VP-R7: {r7['n_compared_rows']}/{r7['n_rows']} R1-R6 series compared; D checks {r7['d_checks']} "
+            L.append(f"- VP-R7: {r7['n_compared_rows']}/{r7['n_rows']} R1-R6 series compared ({tally_text(r7['tally'])}); D checks {r7['d_checks']} "
                      f"(need ≥ {r7['min_d_checks']}); SUT-R new-vs-time[1] violations {sum(r7['sutr_new_vs_time1_violations'].values())}"
                      f" → **{r7['verdict']}**")
         else:
@@ -1393,7 +1460,7 @@ def vpc3(reports: List[dict]) -> dict:
     for rep in reports:
         ds = rep.get("dataset")
         for r in rep["series"]:
-            if not r.get("vp_c3") or r["verdict"] == OOS:
+            if not r.get("vp_c3") or r["verdict"] in (OOS, NAP):
                 continue
             o = per.setdefault(r["id"], {"module": r["module"], "pass": [], "fail": [], "not_run": []})
             key = {PASS: "pass", FAIL: "fail"}.get(r["verdict"], "not_run")
@@ -1466,6 +1533,9 @@ def cmd_stress(a: argparse.Namespace) -> int:
             sc = scen[sid]
             try:
                 P = load_side(os.path.join(pdir, sid + ".json"), f"SUT-P {tp}/{sid}")
+                p2 = os.path.join(a.results, "p2_" + tp, sid + ".json")
+                if os.path.isfile(p2):                             # absent: its rows read "title-map miss (SUT-P)", NOT RUN
+                    add_probe2(P, load_side(p2, f"SUT-P probe 2 {tp}/{sid}"))
             except ParityError as e:
                 notes.append(f"{tp}/{sid}: {e}")
                 reports.append({"run": f"{tp}/{sid}", "error": str(e), "x_par": FAIL, "series": [], "alerts": {},
@@ -1545,7 +1615,7 @@ def cmd_coverage(a: argparse.Namespace) -> int:
     if c is None:
         raise ParityError("coverage needs a contract")
     cov = coverage(load_map(a.map, None, _p_titles(a.p_titles)), c, probe_file_titles(a.probe) if a.probe else None,
-                   load_side(a.p, "SUT-P") if a.p else None)
+                   load_side(a.p, "SUT-P") if a.p else None, probe_file_titles(a.probe2) if a.probe2 else None)
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
         with open(a.out, "w", encoding="utf-8") as fh:
@@ -1570,6 +1640,8 @@ def cmd_compare(a: argparse.Namespace) -> int:
     candles = load_candles(a.candles) if a.candles else None
     sc = read_json(a.scenario) if a.scenario else None
     P = load_side(a.p, "SUT-P")
+    if a.p2:
+        add_probe2(P, load_side(a.p2, "SUT-P probe 2"))
     if a.p_mintick is not None:                               # run_pinets.mjs names the symbol in its output, not the tick
         if P.meta.get("mintick") not in (None, a.p_mintick):
             raise ParityError(f"--p-mintick {a.p_mintick:g}: the SUT-P run says {P.meta['mintick']}")
@@ -1622,6 +1694,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--residuals", default=None, help="JSON with named register cases and triage verdicts")
     ap.add_argument("--contract", default=CONTRACT_PATH, help="contract whose titles must all be mapped and exported "
                     "(default contracts/apex.json; 'none' skips the check and blocks PASS; unused with --overlay)")
+    ap.add_argument("--probe2", default=None, help="coverage: parity/p2_probe.pine")
     ap.add_argument("--probe", default=None, help="coverage: probe file whose plot titles are checked")
     ap.add_argument("--warmup", type=int, default=None)
     ap.add_argument("--p-mintick", type=float, default=None,
@@ -1636,6 +1709,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--only", default=None)
     # compare
     ap.add_argument("--p", default=None)
+    ap.add_argument("--p2", default=None, help="the same run with parity/p2_probe.pine (DEV-89)")
     ap.add_argument("--r", default=None)
     ap.add_argument("--r-raw", default=None)
     ap.add_argument("--candles", default=None)

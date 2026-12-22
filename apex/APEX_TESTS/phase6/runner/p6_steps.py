@@ -304,6 +304,17 @@ def cmd_apex_merge(argv):
     return 1 if M.FAIL in st else 0
 
 
+def _tallies(M, runs):
+    """R-157: rows per verdict over all runs, for the reason text of X-PAR and VP-R7."""
+    def add(ts):
+        c = {}
+        for t in ts:
+            for k, n in (t or {}).items():
+                c[k] = c.get(k, 0) + n
+        return M.tally_text({**M.tally([]), **c})
+    return {"X-PAR": add(r.get("tally") for r in runs), "VP-R7": add((r.get("vp_r7") or {}).get("tally") for r in runs)}
+
+
 def cmd_parity_merge(argv):
     ap = argparse.ArgumentParser(prog="p6_steps.py parity-merge")
     for k in ("--tool", "--manifest", "--out"):
@@ -334,7 +345,7 @@ def cmd_parity_merge(argv):
         notes += [f"{t}: not compared ({why})" for t, _, why in lost]
     if missing:
         notes.append(f"{len(missing)} manifest scenario(s) not compared: {', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}")
-    _write(a.out, json.dumps({"schema": getattr(M, "SCHEMA", None), "families": fam, "verdicts_identical": same, "notes": notes, "runs": runs}, indent=1))
+    _write(a.out, json.dumps({"schema": getattr(M, "SCHEMA", None), "families": fam, "tallies": _tallies(M, runs), "verdicts_identical": same, "notes": notes, "runs": runs}, indent=1))
     print(json.dumps({"families": fam, "runs": len(runs), "notes": notes[:6]}, ensure_ascii=False))
     return M.exit_code(fam)
 
@@ -344,6 +355,7 @@ def cmd_parity_data(argv):
     ap = argparse.ArgumentParser(prog="p6_steps.py parity-data")
     for k in ("--tool", "--data", "--dataset", "--tf", "--symbol", "--p", "--out"):
         ap.add_argument(k, required=True)
+    ap.add_argument("--p2", default=None, help="the same run with parity/p2_probe.pine (DEV-89)")
     ap.add_argument("--last", type=int, default=None)
     ap.add_argument("--lower", action="append", default=[], help="TF=data-lab name")
     a = ap.parse_args(argv)
@@ -358,7 +370,7 @@ def cmd_parity_data(argv):
     for q, d in zip(tmp, (rows, sc)):
         _write(q, json.dumps(d))
     try:
-        return M.main(["compare", "--p", a.p, "--candles", tmp[0], "--scenario", tmp[1], "--dataset", a.dataset, "--label", a.dataset, "--warmup", "513", "--out", a.out])
+        return M.main(["compare", "--p", a.p, "--candles", tmp[0], "--scenario", tmp[1], "--dataset", a.dataset, "--label", a.dataset, "--warmup", "513", "--out", a.out] + (["--p2", a.p2] if a.p2 else []))
     finally:
         for q in tmp:
             os.remove(q)
@@ -388,7 +400,9 @@ def cmd_parity_datasets(argv):
     bad = sorted(r["dataset"] for r in reps if r["x_par"] == M.FAIL)
     fam["X-PAR"] = {"status": M.FAIL if bad else "REPORTED", "reason": f"differences on {', '.join(bad)}" if bad else "no drawings on dataset runs: never a pass"}
     xs = {r["dataset"]: {"x_par": r["x_par"], "alerts": {k: r["alerts"].get(k) for k in ("verdict", "n_common", "n_equal_r14")}} for r in reps}
-    _write(a.out, json.dumps({"families": fam, "vp_r7": r7, "x_par": xs, "missing": lost, "vpc3": v3}, indent=1))
+    t = _tallies(M, reps + stress)
+    v3t = M.tally_text(M.tally(o["verdict"] for o in v3["outputs"].values()))
+    _write(a.out, json.dumps({"families": fam, "tallies": {"VP-R7": t["VP-R7"], "VP-C3": "outputs " + v3t, "X-PAR": _tallies(M, reps)["X-PAR"]}, "vp_r7": r7, "x_par": xs, "missing": lost, "vpc3": v3}, indent=1))
     print(json.dumps({"families": fam, "missing": lost, "modules": v3["modules"]}, ensure_ascii=False))
     return 1 if bad or M.FAIL in fam.values() else 3 if lost or any(fam[k] != M.PASS for k in ("VP-C3", "VP-R7")) else 0
 

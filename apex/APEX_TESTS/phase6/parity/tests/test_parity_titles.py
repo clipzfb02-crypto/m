@@ -228,9 +228,10 @@ class TestLayout(Base):
             by.setdefault(x["status"], []).append(x["id"])
         self.assertGreater(len(by["compared"]), 230)
         self.assertNotIn(PA.HOLD_PENDING, by)
-        self.assertFalse([i for i in by.get("title-map miss (SUT-P)", [])])
+        p2 = {e["id"] for e in self.map["series"] if e.get("p_src")}           # DEV-89: their titles are the second run's
+        self.assertFalse([i for i in by.get("title-map miss (SUT-P)", []) if i not in p2])
         for e in self.map["series"]:                            # the only rows not compared are the declared gaps
-            if e.get("p") and e.get("scope", "IN") == "IN" and e["r"] and not (e.get("r_title") or "").startswith("_p"):
+            if e.get("p") and not e.get("p_src") and e.get("scope", "IN") == "IN" and e["r"] and not (e.get("r_title") or "").startswith("_p"):
                 st = [x["status"] for x in rep["series"] if x["id"].split(".")[0] == e["id"].split(".")[0]]
                 self.assertIn("compared", st, e["id"])
         self.assertNotEqual(rep["x_par"], PA.PASS)              # outputs SUT-R does not export stay NOT RUN
@@ -520,7 +521,7 @@ class TestCoverage(Base):
 
     def test_every_removed_entry_is_noticed(self):
         """Dropping any one map entry leaves a contract title unnamed, except where a second entry reads the title."""
-        S = self.map["series"]
+        S = [e for e in self.map["series"] if not e.get("p_src")]              # the second probe's: test_probe2.py
         use = {}
         for e in S:
             for t in ([e["p"]] if e.get("p") else PA.slot_titles(e["p_slots"]) if e.get("p_slots") else []):

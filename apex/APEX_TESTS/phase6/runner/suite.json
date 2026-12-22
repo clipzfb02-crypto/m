@@ -72,7 +72,8 @@
   "P5": "apex/APEX_TESTS/phase5",
   "STEPS": "apex/APEX_TESTS/phase6/runner/p6_steps.py",
   "RCTL": "apex/APEX_TESTS/phase6/runner/controls",
-  "HOLD_SIM": "apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/checks/r142_dol_hold_sim.py"
+  "HOLD_SIM": "apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/checks/r142_dol_hold_sim.py",
+  "PROBE2": "apex/APEX_TESTS/phase6/parity/p2_probe.pine"
  },
  "datasets": {
   "NQ_1h": {
@@ -259,8 +260,19 @@
      "New iFVG": true,
      "Provisional Sweep Tag and Alert": true
     },
-    "sutr": null,
-    "sutr_not_run": "SUT-R reads alert toggles keyed by class number (Inputs.alerts); a manifest JSON override carries string keys and would switch every class off silently. G5 (R-106 M24) must accept title keys first."
+    "sutr": {
+     "alerts": {
+      "8": true,
+      "9": true,
+      "10": true,
+      "11": true,
+      "12": true,
+      "13": true,
+      "14": true,
+      "15": true
+     },
+     "provSweep": true
+    }
    },
    {
     "id": "V-MAXOBJ",
@@ -3983,12 +3995,66 @@
    "dry": "print"
   },
   {
+   "id": "VP-C3/P2/run/{ds}",
+   "family": "VP-C3",
+   "stage": 5,
+   "step": true,
+   "matrix": {
+    "ds": [
+     "NQ_1h",
+     "ES_5m",
+     "GC_1h",
+     "BTC_1h_last20000"
+    ]
+   },
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--append",
+    "{PROBE2}",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "{ds_lower}",
+    "--skip",
+    "0",
+    "--out",
+    "{OUTD}/start/P2_{ds}_s0.json",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "requires": [
+    "{PROBE2}"
+   ],
+   "outputs": [
+    "{OUTD}/start/P2_{ds}_s0.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/start/P2_{ds}_s0.json",
+    "bars": "{ds_bars}"
+   },
+   "cost": {
+    "rate": "pinets_probe",
+    "bars": "{ds_bars}",
+    "span": "{ds_bars}"
+   },
+   "real": true,
+   "dry": "print"
+  },
+  {
    "id": "VP-C3/data/compare/NQ_1h",
    "family": "VP-C3",
    "stage": 6,
    "step": true,
    "after": [
-    "VP-R3/PC-HOLD1/clean-run/NQ_1h/0"
+    "VP-R3/PC-HOLD1/clean-run/NQ_1h/0",
+    "VP-C3/P2/run/NQ_1h"
    ],
    "cmd": [
     "{PY}",
@@ -4009,6 +4075,8 @@
     "5=NQ_5m",
     "--p",
     "{OUTD}/start/PC_clean_NQ_1h_s0.json",
+    "--p2",
+    "{OUTD}/start/P2_NQ_1h_s0.json",
     "--out",
     "{OUTD}/plugins/parts/parity_data_NQ_1h.json"
    ],
@@ -4041,7 +4109,8 @@
    "stage": 6,
    "step": true,
    "after": [
-    "VP-R3/P/run/ES_5m/0"
+    "VP-R3/P/run/ES_5m/0",
+    "VP-C3/P2/run/ES_5m"
    ],
    "cmd": [
     "{PY}",
@@ -4060,6 +4129,8 @@
     "ES",
     "--p",
     "{OUTD}/start/P_ES_5m_s0.json",
+    "--p2",
+    "{OUTD}/start/P2_ES_5m_s0.json",
     "--out",
     "{OUTD}/plugins/parts/parity_data_ES_5m.json"
    ],
@@ -4091,7 +4162,8 @@
    "stage": 6,
    "step": true,
    "after": [
-    "VP-C3/P/run/GC_1h"
+    "VP-C3/P/run/GC_1h",
+    "VP-C3/P2/run/GC_1h"
    ],
    "cmd": [
     "{PY}",
@@ -4112,6 +4184,8 @@
     "5=GC_5m",
     "--p",
     "{OUTD}/start/C3_GC_1h_s0.json",
+    "--p2",
+    "{OUTD}/start/P2_GC_1h_s0.json",
     "--out",
     "{OUTD}/plugins/parts/parity_data_GC_1h.json"
    ],
@@ -4144,7 +4218,8 @@
    "stage": 6,
    "step": true,
    "after": [
-    "VP-R3/P/run/BTC_1h_last20000/0"
+    "VP-R3/P/run/BTC_1h_last20000/0",
+    "VP-C3/P2/run/BTC_1h_last20000"
    ],
    "cmd": [
     "{PY}",
@@ -4167,6 +4242,8 @@
     "15=BTC_15m",
     "--p",
     "{OUTD}/start/P_BTC_1h_last20000_s0.json",
+    "--p2",
+    "{OUTD}/start/P2_BTC_1h_last20000_s0.json",
     "--out",
     "{OUTD}/plugins/parts/parity_data_BTC_1h.json"
    ],

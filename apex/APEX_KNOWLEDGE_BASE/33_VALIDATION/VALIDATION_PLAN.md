@@ -2081,3 +2081,19 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Why it is not weaker:** the condition is DEV-83's own, now computed instead of claimed. A relative error of 3e-9 in η*, a wrong SUT-R value and another PineTS version all still FAIL (`parity/tests/test_parity_r15.py`).
 - **Time:** 2026-12-22, before the real run.
 - **Results seen:** no Phase 6 result. One synthetic 900-bar run: three bars, all reproduced.
+
+### DEV-89 · The second probe, and what the parity rows compare (R-157, R-158; §1.2, §3.1 VP-C3, §3.2 VP-R7, §4.2 X-PAR; AC-3, AC-4)
+
+- **Old:** the S20 probe is the only probe. No SUT-P plot carries the R1-R6 values or 53 of the parity series, so VP-R7, VP-C3 and X-PAR could only read NOT RUN. The title map lists the six rows phC, plC (R1, R2), fvC and fvA (R1) as request values and `band.q50` as an output, and compares pivots at their confirmation only.
+- **New:**
+  - `phase6/parity/p2_probe.pine` (911 plots, titles "p2 ...") exports those values. The .pine and the S20 probe are not changed. It runs on the shipped script without hooks, under PineTS only.
+  - Every scenario of every stress variant, and NQ 1h, ES 5m, GC 1h and BTC 1h (last 20,000 bars), run once more with it. `parity.py` takes its plots only when the two runs are the same run: same bars, and every plot, alert and drawing that both carry identical with no tolerance. Otherwise the comparison is refused and counts as a FAIL. Without the second run its rows read NOT RUN.
+  - **R-157:** VP-R7 compares the elements the requests return, in their held form on every chart bar: bias, internal bias, pivot prices and times, the open of the row bar after each pivot, the unswept flags, the FVG elements, `time[1]`, for R3 its five; and D, W, M high, low and `time[1]`. New-period flags and q_k stay. A row that §16.1's validity rule discards reads na.
+  - **NOT APPLICABLE:** the six request rows above and `band.q50`, by name, with R-157's reason. The list is closed in `parity.py`; a map that marks any other row is refused. The label is never a pass, and its count is shown next to PASS, FAIL and NOT RUN in every report and in the reasons of X-PAR, VP-C3 and VP-R7. Any other row without a counterpart reads NOT RUN.
+  - **R-158 (a):** `protH` and `protL` are outputs only while S(5)'s state is -1 and +1. SUT-P's raw field is read through SUT-P's own state. A level that SUT-R shows outside SUT-R's own state is a difference. Every bar is compared, na against na included, and the raw field's count of differing bars is reported.
+  - **R-158 (b), (c):** R1's FVG elements and the two bias values are compared in the returned form once SUT-R exports it. Until then the rows read FAIL or NOT RUN.
+  - V-ALERTS has a SUT-R run (alert classes 8-15 on, provisional sweep on). It read NOT RUN because SUT-R could not read the toggles.
+- **Reason:** outputs that VP-C3 and VP-R7 name could not be read, and two forms were open in ARCH.
+- **Why it is not weaker:** 77 rows that could not be compared now can be. Seven rows leave the count because no such value exists, by a ruling and by name. The held form compares every bar, not only events. No tolerance changes. Controls that must FAIL: a level one tick off, missing on either side, shown by SUT-R outside its state, a changed state on either side; a second run that differs in one plot value, alert, drawing or bar; an unlisted NOT APPLICABLE row (`parity/tests/test_probe2.py`).
+- **Time:** 2026-12-22, before the real run.
+- **Results seen:** no Phase 6 result. One synthetic 900-bar comparison was seen before R-158: every row with values on both sides agreed on every bar, and four rows differed in how they show "no valid value". Read-only proof on synthetic bars: plots, colors, alerts, warnings and drawings identical with and without the probe.
