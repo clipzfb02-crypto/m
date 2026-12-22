@@ -99,15 +99,15 @@ def lvr_series(high: Sequence[float], low: Sequence[float], close: Sequence[floa
 
 @contextlib.contextmanager
 def stored_calibration(lvr_of: Optional[Dict[float, float]] = None):
-    """SUT-R with PineTS's storage at every place where the script stores a number on the way to M21's sums (DEV-93):
-    ta.atr returns atr14; f_pPrior and f_pDisp return; f_calUpdate writes the raw shifts into an array and f_calPav the pooled
+    """SUT-R with PineTS's storage at every place where the script stores a number on the way to M21's sums and to the Draw Score
+    ring (DEV-93): ta.atr returns atr14; f_pPrior, f_logitDs and f_pDisp return; f_calUpdate writes the raw shifts into an array and f_calPav the pooled
     ones. Nothing else of SUT-R changes. `lvr_of`: SUT-R's lvr -> the script's (lvr_series), needed in the RESEARCH cell."""
     import numpy as np
     import sutr_calibration as cal
     import sutr_foundation as fnd
     import sutr_ranking as rank
     s10, s12, lv = rank.S10, cal.S12, lvr_of or {}
-    old = fnd.M02Out, s10.f_pPrior, cal._clamp, s12.oe50_shifts
+    old = fnd.M02Out, s10.f_pPrior, cal._clamp, s12.oe50_shifts, s10.f_eta
     clip = tuple(cal.P_DISP_CLAMP)
 
     def m02(**k):
@@ -117,6 +117,11 @@ def stored_calibration(lvr_of: Optional[Dict[float, float]] = None):
         res = bool(research)
         x = lv[float(lvr)] if res else 0.0                                 # a bar without the script's lvr is an error, not a guess
         return np.array([p_prior(float(v), x, res, int(h), s10) for v in np.atleast_1d(np.asarray(d, dtype=float))])
+
+    def eta(d, lvr, research, h, *a, **k):
+        res = bool(research)
+        x = lv[float(lvr)] if res else 0.0
+        return np.array([eta_star(float(v), x, res, int(h), s10) for v in np.atleast_1d(np.asarray(d, dtype=float))])
 
     def clamp(x, lo, hi):
         y = old[2](x, lo, hi)
@@ -131,8 +136,8 @@ def stored_calibration(lvr_of: Optional[Dict[float, float]] = None):
                 (v1, w1, c1), (v2, w2, c2) = pool[-2:]
                 pool[-2:] = [(store((v1 * w1 + v2 * w2) / (w1 + w2)), w1 + w2, c1 + c2)]
         return np.array(raw), np.array([v for v, _, c in pool for _ in range(c)])
-    fnd.M02Out, s10.f_pPrior, cal._clamp, s12.oe50_shifts = m02, prior, clamp, shifts
+    fnd.M02Out, s10.f_pPrior, cal._clamp, s12.oe50_shifts, s10.f_eta = m02, prior, clamp, shifts, eta
     try:
         yield
     finally:
-        fnd.M02Out, s10.f_pPrior, cal._clamp, s12.oe50_shifts = old
+        fnd.M02Out, s10.f_pPrior, cal._clamp, s12.oe50_shifts, s10.f_eta = old

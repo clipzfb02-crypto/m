@@ -2121,3 +2121,30 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Why it is not weaker:** every bar is still compared and no tolerance changes. Controls that must FAIL: two names swapped, a code without a name, a wrong total (`parity/tests/test_probe2.py`).
 - **Time:** 2026-12-22, before the real run.
 - **Results seen:** no Phase 6 result; the two synthetic pairs of DEV-90, same counts. 43 rows had no value on either pair (EXE requests on a 1h chart, coverage and Reach before calibration, among others); only the real datasets can exercise them.
+
+### DEV-92 · NOT EXERCISED, two synthetic pairs, and a correction of DEV-91 (§3.1 VP-C3, §3.2 VP-R7, §4.2 X-PAR; AC-3, AC-4; R-112, R-161)
+
+- **Old:** a row whose two sides were na, 0 or empty on every compared bar read PASS and was only listed (DEV-91). VP-C3 looked at its four datasets alone.
+- **New:**
+  - Such a row reads **NOT EXERCISED**, with its own count per pair. Over all pairs, a row passes only if at least one pair exercised it and none failed. While a row is exercised nowhere, its family reads INCOMPLETE and names the row.
+  - A difference on any pair fails the VP-C3 output, also outside the four datasets. A pair no longer than the warm-up exercises none of the rows that need it.
+  - Two synthetic 1h pairs join the run (`parity/exercise_pair.py`, pinned bytes): BTC (8,380 bars, three holes, 300 bars without volume, a walk on which the calibration gate opens) and NQ (2,819 bars on exchange sessions over a clock change, with hours missing at session starts, at week starts, inside a session and before its end, and two stairs of close levels). Both run with both probes and with drawings.
+  - The report lists its rows in registry order, not in finishing order.
+- **Correction of DEV-91:** its "Known limit" is wrong. The cap of R-112 counts 30-minute request bars, not rows of the 5m or 15m file. NQL 1h needs 34,976 and is not concerned; BTC 1h from 2017 needs 172,938 and is, in its record dumps and start-point runs. SUT-R now applies one cap to every reader (commit 48e02c3). The effect on the BTC 1h history was not measured.
+- **Reason:** 0 = 0 says nothing about a row, and 43 rows had no value on the pairs seen.
+- **Why it is not weaker:** PASS becomes harder to reach, nothing becomes easier. No tolerance changes. Controls (`test_probe2.py`, `test_guard_resume.py`): an idle row never gives a family PASS, one difference on one pair fails it.
+- **Time:** 2026-12-22, before the real run.
+- **Results seen:** no Phase 6 result. The synthetic pairs only. The BTC pair first gave 100 FAIL rows: SUT-R's hole test counted bars, SUT-R kept a row state while q_k = 0 (both ruled in R-161 and fixed in SUT-R, commit 3b2b848), and calS (DEV-93).
+
+### DEV-93 · PineTS storage in calS and the Draw Score; counters whose right value is 0 (§1.2; register R-15; R-161 (c); follow-up to DEV-88)
+
+- **Old:** DEV-88 tests the R-15 storage residual on eta* only. `calS`, `dsUp` and `dsDn` had no such test. `invHits` and `rankViol` could never be exercised.
+- **New:**
+  - PineTS 0.13.1 rounds to 1e-10 in `:=`, `var`, function returns, ta.* returns, and in `array.set`, `array.push`, `array.fill` and `array.new_float` (read from its source; `tools/pinets_store.py`). When one of the three rows differs, SUT-R runs once more with that rounding at the places where the script stores the value. The class is c:R-15 only if this run gives SUT-P's value, under the unchanged tolerance of §1.2, with the same calibration counts on every bar. The largest raw difference is always reported. Any other difference stays FAIL.
+  - `calS` is a sum near 0 of thousands of rounded probabilities. The Draw Score is a rank: two ring values closer than 1e-10 are a tie in the script and not in SUT-R.
+  - `invHits` and `rankViol` pass on 0 only if `parity/counter_controls.py` made the same counter count on the same script bytes with a planted fault, while the unmodified copy stayed at 0. The report names the fault. No other row gets this exception.
+- **Reason:** R-161 (c) and the ruling on calS of 2026-12-22. The Draw Score is the same storage and gets the same test.
+- **Why it is not weaker:** no tolerance changes, and the test is a second computation, not a bound. Controls that must FAIL: calS moved by 1.5 times the tolerance, another PineTS version, no candles; a control report of another script, a fault that does not count, an unmodified copy that does (`test_parity_r15.py`, `test_guard_resume.py`).
+- **Known limits:** `dqCode.price`, `dqCode.chart`, `dqCode.feed`, `unit` and `r67DecOvf` stay NOT EXERCISED. M01 runs only where the price is valid (a NaN bar was tried), PineTS has no non-standard chart, the engine sets the feed state to OK, and no input tried gave more than 32 decisions on one bar (11 at most).
+- **Time:** 2026-12-22, before the real run.
+- **Results seen:** no Phase 6 result. BTC pair: calS off by at most 7.3e-8 on 3,861 bars, all reproduced. NQ pair: calS on 1,152 bars and the Draw Score by 1 on 111 bars, all reproduced. Planted faults on build c48b7274: 113,841 and 965 counts.

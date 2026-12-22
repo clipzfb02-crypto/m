@@ -736,11 +736,13 @@ def r15_setup(P: Side, R: Side, candles: Optional[list]):
     return test
 
 
-STORED_SUMS = ("calS",)                                    # DEV-93: a sum near 0 of thousands of stored probabilities
+# DEV-93. calS: a sum near 0 of thousands of stored probabilities. dsUp, dsDn: a rank, where two ring values that differ by less
+# than the storage step are a tie in the script and not in SUT-R.
+STORED = {"calS": "float", "dsUp": "int", "dsDn": "int"}
 
 
 def stored_setup(P: Side, R: Side, candles: Optional[list], scenario: Optional[dict]):
-    """DEV-93, register R-15 on M21's sum of residuals. Returns f(field, j, pv) -> bool. On the first difference SUT-R runs once
+    """DEV-93, register R-15 on the values of STORED. Returns f(field, j, pv) -> bool. On the first difference SUT-R runs once
     more with PineTS's rounding at the places where the script stores a number (tools/pinets_store.stored_calibration). True
     only when SUT-P's value is that run's value under §1.2's tolerance and that run holds the same probes on every bar."""
     if not candles or P.kind not in ("pinets", "stress:pinets") or scenario is None:
@@ -762,7 +764,7 @@ def stored_setup(P: Side, R: Side, candles: Optional[list], scenario: Optional[d
     def test(field: str, j: int, pv: Any) -> bool:
         if not memo:
             memo.append(run())
-        return memo[0] is not None and same("float", pv, memo[0].rec(field)[j])
+        return memo[0] is not None and same(STORED[field], pv, memo[0].rec(field)[j])
     return test
 
 
@@ -833,7 +835,7 @@ def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], 
         c = C9 if (rawv is not None and j not in stale and same(kind, pv[i], rawv[j])) else (res.cls(e["id"], b) or "unclassified")
         if c == "unclassified" and r15 and e["r"] in ETA_SIDE and r15(e["r"], i, j, pv[i], rv[j]):
             c = "c:R-15"
-        if c == "unclassified" and stored and e["r"] in STORED_SUMS and stored(e["r"], j, pv[i]):
+        if c == "unclassified" and stored and e["r"] in STORED and stored(e["r"], j, pv[i]):
             c = "c:R-15"
         counts[c] += 1
         if len(sample) < SAMPLE:
