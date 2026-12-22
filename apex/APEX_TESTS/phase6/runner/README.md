@@ -127,6 +127,21 @@ the same file name and says so in a note.
   them once per result folder (check_apex also once per scenario; the trio S33-S35 stays together) and merges the parts
   with the tools' own roll-up functions.
 
+## One run over several machines (DEV-84)
+
+The task list is the same with and without shards. `shard/plan.py` splits it, `p6_run.py --shard K --shard-plan PLAN.json
+--real-run` makes one part, `shard/merge.py` joins the parts and writes the usual files. How to launch: `shard/WORKER_PROMPT.md`.
+
+- **Simulation:** 200 tasks `sim/P6-P1/part/A-B` of 5 seeds. `sim/P6-P1/truth` starts only after every VP-0 row passed and the
+  occupancy file exists. `sim/P6-P1/run` joins the parts.
+- **ES live replays:** 24 tasks `.../bar/K` for each of the two rows, then the join under the old id.
+- **On one machine:** tasks linked by raw records stay together. Cheap ones that several shards need are made on each of them.
+- **Merge:** each shard is checked by itself (same plan, tools, data, script; every task key; every file hash), its verdicts are
+  evaluated again from the files it sent, and only then are the shards united. Verdicts on raw records that stay on the shard
+  machine are taken with their input hashes.
+- **Blind controls (DEV-85):** `VP-R3/DEV-66/blind/build` writes three hashes into the header and `HEADER_BLIND.json` before the
+  first check of a control starts.
+
 ## Full-run plan (`--plan`)
 
 `--plan` adds up recorded timings only (`timings.json`, each entry with its source). A process with no record counts
@@ -137,13 +152,13 @@ as "unknown" and adds nothing. For the release candidate at `--jobs 4` with a 14
 | 0 | header | 0 | none | 0 | 0.0 GB | 0 of 0 |
 | 1 | VP-0 pre-flight | 36 | 3 min to 5 min | 0 | 3.0 GB | 22 of 36 |
 | 2 | static gates | 5 | 1 s | 0 | 0.6 GB | 3 of 5 |
-| 3 | repaint (VP-R1, R2, R4) | 24 | 37.3 h to 39.0 h | 4: 37.0 h to 38.4 h | 13.2 GB | 18 of 24 |
+| 3 | repaint (VP-R1, R2, R4) | 72 | 37.3 h to 39.0 h | 52: 37.0 h to 38.4 h | 13.2 GB | 18 of 72 |
 | 4 | stress suite, both SUTs | 474 | 15.5 h to 26.5 h | 24: 2.4 h to 3.9 h | 13.2 GB | 41 of 474 |
-| 5 | start-point parity (P6-S1) and SUT-R record dumps | 94 | 5.3 h to 9.9 h | 17: 3.2 h to 5.6 h | 13.2 GB | 20 of 94 |
-| 6 | assertions, parity, simulation, statistics, outputs | 60 | 64.5 h to 64.6 h | 8: 30 min to 35 min | 8.1 GB | 50 of 60 |
+| 5 | start-point parity (P6-S1) and SUT-R record dumps | 104 | 6.0 h to 11.1 h | 23: 3.9 h to 6.8 h | 13.2 GB | 24 of 104 |
+| 6 | assertions, parity, simulation, statistics, outputs | 261 | 192.6 h to 192.7 h | 8: 30 min to 35 min | 8.1 GB | 52 of 261 |
 
-Simulated wall time, known work only: 75.0 h to 83.0 h. The unknown processes come on top.
-Without the background tasks (VP-R4/ES_1h-live, VP-R4/ES_1h-ticks-from-ES_5m, sim/P6-P1/run): 11.0 h to 19.0 h.
+Simulated wall time, known work only: 74.9 h to 82.1 h on one machine. The unknown processes come on top. Over several
+machines, counting each unknown process as 60 s, the slowest one takes about 9.0 h (10 machines), 6.4 h (15) or 4.9 h (20).
 
 No recorded time (unknown): R-151/hooked-copy, VP-0a/dev62-control, VP-0d/r10-check, VP-0d/r10-devsig-check, VP-0d/r10-devsig-run, VP-0d/r10-run, VP-0d/selftest, VP-0e/sutr x16, VP-C1/pine-parse, VP-R1/dev2 x12, VP-R1/dev62 x4, VP-R3/P x9, VP-R3/PC-HOLD1 x4, VP-R3/R x7, VP-R4/dev62, VP-R5/control-validate, VP-R5/positive-control, X-HOLD/causes x8, X-HOLD/replay x8, X-HOLD/walks, plugin/check_apex x20, plugin/parity x9, plugin/rt, plugin/sim, plugin/vpd, sim/P6-P1, stress/P/V-ALERTS x4, stress/P/V-EVENTS, stress/P/V-FAST x4, stress/P/V-H120 x4, stress/P/V-H20 x4, stress/P/V-H5 x4, stress/P/V-LEARN x4, stress/P/V-MAXOBJ x4, stress/P/default x4, stress/R/V-EVENTS, stress/R/V-FAST, stress/R/V-H120, stress/R/V-H20, stress/R/V-H5, stress/R/V-LEARN, stress/R/V-MAXOBJ, stress/R/default.
 
@@ -264,8 +279,8 @@ and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at t
 5. **Reporting additions.** The DEV-63 and DEV-64 additions are not done (per-run confidence intervals, flake re-run, the
    extra per-family fields). For DEV-66, both readings of every start-point pair are reported: a pair that passes only
    the amended rule gets "PASS (amended rule only)", which counts for VP-R3 and leaves AC-5 at FAIL (DEV-72), and a report
-   without the second reading is NOT RUN. The three blind controls do not exist, so `VP-R3/DEV-66/blind-controls` is
-   NOT BUILT and VP-R3 and AC-5 cannot PASS. They need a session that has not read the evaluators.
+   without the second reading is NOT RUN. The three blind controls are wired (DEV-85): a control
+   that passes under either reading makes its row FAIL. Their first evaluation is in the real run.
    The dry SUT-P pair runs the hooked copy with the probe, like the full run (it ran the bare script until 2026-12-22).
 6. **Shared output folder.** selftest.py (VP-0d) and the R10 controls write into `apex/validation/stress/out/results/`,
    because their CLIs fix that path. All other stress output goes to the run directory.

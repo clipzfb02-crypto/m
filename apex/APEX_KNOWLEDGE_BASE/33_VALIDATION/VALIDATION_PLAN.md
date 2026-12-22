@@ -2019,3 +2019,31 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Why it is not weaker:** no tolerance changes and nothing is classified on its own. A residual becomes (c) only by a residuals entry that names the series and bars, as for R-1 to R-13, and R-15 may be named only for a value that reproduces with the storage rule (as in DEV-80).
 - **Time:** 2026-12-22.
 - **Results seen:** no Phase 6 result.
+
+### DEV-84 · One Phase 6 run over several machines (§3.0; §3.4 P6-P1; VP-R4; DEV-9)
+
+- **Old:** the plan does not say on how many machines the run is made. The runner made each simulation and each live replay as one task, and the simulation could start while VP-0 rows were still open.
+- **New:**
+  - The tests are the same for one machine and for many. The runner's list has the P6-P1 simulation as 200 parts of 5 seeds (seeds 1 to 1000, each once) and each of the two ES live replays as 24 parts, one per live bar. A join task makes the original output, and the original evaluator judges only that.
+  - The simulation starts only when every VP-0 row passed and the measured occupancy file exists. Otherwise it is NOT RUN.
+  - `shard/plan.py` splits the list over N machines. `shard/merge.py` checks every shard, evaluates again what was sent, makes the tasks that need all shards, and writes the usual verdict files. It refuses a missing, repeated, unfinished, stale or changed part, and a shard of another script, plan, suite, tool set or data set.
+  - Raw records stay on their machine. For a check that reads them, the shard sends the verdict and the hashes of the inputs.
+  - A task key names the run folder, repository and interpreters by role, not by path. The versions of the interpreters and packages stay in the key.
+  - A shard or a merge on real data needs `--real-run`.
+- **Reason:** the run takes about three days on one machine.
+- **Why it is not weaker:** no test, threshold, seed, path count, window or control changes. The random streams are fixed per seed and each live bar is replayed from the same closed bars, so a part does not depend on the others. The evidence that joined and single output are equal, with the planted faults, is in `shard/tests/` and `P6_READINESS.md`. One limit is open: a verdict whose raw records stayed on a shard machine is taken from that shard, not evaluated a second time.
+- **Time:** 2026-12-22.
+- **Results seen:** no Phase 6 result; synthetic runs only.
+
+### DEV-85 · The three blind controls are part of the run (DEV-66)
+
+- **Old:** DEV-66 asks for at least three blind controls, each of which must FAIL. The runner's row said NOT BUILT.
+- **New:**
+  - The run checks `blind_controls/SHA256SUMS`, patches three copies of the script under test and writes their three sha256 into the result header and `HEADER_BLIND.json`. Only then does the evaluator read a control.
+  - Each control runs on ES 5m from the first bar and with a start skip of 1,009 bars. 1,009 is not a multiple of 12, so BC1 is exercised, and it is above 1,000, because the author measured BC2 and BC3 as weak at 250.
+  - A control counts as caught only when both readings of DEV-66, amended and pre-results, say FAIL. If either passes, the row is FAIL ("evaluator gap") and P6-S1 cannot PASS. Any other outcome is NOT RUN, which is not a pass.
+- **Reason:** DEV-66 requires the controls before the binding run counts.
+- **Why it is not weaker:** the rows replace a missing control and nothing is relaxed. The skip was chosen from the author's notes on the script's outputs, not from an evaluator result.
+- **Disclosure by the author of the controls:** the permitted plan and ARCH text quotes the rule clauses and the existing PC-* controls.
+- **Time:** 2026-12-22.
+- **Results seen:** none. The evaluator has not been run on these controls. Its first evaluation of them is in the real run.
