@@ -534,7 +534,8 @@ class TestEngineRecord(unittest.TestCase):
         self.assertGreater(n_near, 0)
         self.assertGreater(n_dec, 0)
         for f in E.RECORD_FIELDS:
-            if f.name in ("r67NearUp", "r67NearDn", "r67NearOvfUp", "r67NearOvfDn", "r67Dec", "r67DecOvf"):
+            if f.name in ("r67NearUp", "r67NearDn", "r67NearOvfUp", "r67NearOvfDn", "r67Dec", "r67DecOvf",
+                          "nkUp", "nkDn", "decPx"):              # the same caps (test_vpc3_export)
                 continue
             self.assertEqual(repr(a[f.name]), repr(b[f.name]), f.name)
         with self.assertRaises(ValueError):

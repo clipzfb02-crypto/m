@@ -378,6 +378,7 @@ class M04OutX(M04Out):
     # ARCH §20.2 R-93 (R-67 start-point export, record-only): the effectual R-53 decisions of this bar in execution
     # order, each (kind, keyTk, formT, rule, q, u) with rule DEC_*, q = abs(P - C_t) [price], u = atrE_t [price]
     decisions: List[Tuple[int, int, int, int, float, float]] = field(default_factory=list)
+    decPx: List[float] = field(default_factory=list)       # P, the price the rule reads, of each decision record
     reRan: bool = False                                    # the registry re-entry pass ran (tau mod 5 = 0 or a push)
     ejRan: bool = False                                    # the ejection pass ran (every engine bar)
 
@@ -1167,6 +1168,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             if len(out.inserted) > n_ins or len(out.merged) > n_mrg:     # R-93 rule 1: an effectual entry
                 out.decisions.append((int(e.kind), int(e.keyTk), int(e.formT), DEC_REENTRY_REG,
                                       abs(e.price - c), float(b.ae)))
+                out.decPx.append(float(e.price))
 
     # (7) park re-entry (every bar) within 10 atrE
     if _valid_pos(b.ae, cm):
@@ -1189,6 +1191,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             S.lqPool.append(z)
             out.reentered.append(z.key())
             out.decisions.append((int(z.kind), int(z.keyTk), int(z.formT), DEC_REENTRY_PARK, d, float(b.ae)))
+            out.decPx.append(float(z.price))
 
     # (8) promotion 3 -> 4 (inserted on an earlier bar, survived E3, origin lockout for zones)
     for l in S.lqPool:
@@ -1214,6 +1217,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 S.lqPool.pop(k)
                 out.decisions.append((int(l.kind), int(l.keyTk), int(l.formT), DEC_EJECT, abs(l.price - c),
                                       float(b.ae)))
+                out.decPx.append(float(l.price))
                 if _is_htf_zone(ctx, l):
                     l.st = int(LiqState.CONFIRMED)
                     l.stBar = t

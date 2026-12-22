@@ -223,6 +223,23 @@ def m13_compare(ctx: RunContext) -> str:
     return str(v)
 
 
+def unswept(x: Any, pb: Any, has: Any, side: int) -> np.ndarray:
+    """§20.2 R-159 (b), per row bar r: 1 while no row bar after the bar of the latest pivot confirmed at or before r, up
+    to and including r, has traded strictly beyond its price (raw comparison, an equal print keeps it); 0 without a
+    pivot. x = the row's highs (side +1) or lows (-1); pb / has = the pivot bar and the event on its confirmation bar."""
+    x = np.asarray(x, dtype=np.float64)
+    out, px, ok = np.zeros(len(x)), NaN, False
+    for r in range(len(x)):
+        if has[r]:                                                   # a new pivot restarts the test from its own bar
+            j = int(pb[r])
+            px = x[j]
+            ok = not np.any(side * (x[j + 1:r + 1] - px) > 0)
+        elif side * (x[r] - px) > 0:                                 # na price before the first pivot: False
+            ok = False
+        out[r] = float(ok)
+    return out
+
+
 def _htf_tuple(hb: "s4.Bars", with_fvg: bool, compare: str = "tv9") -> Dict[str, np.ndarray]:
     """The per-HTF-bar values of f_ctxH / f_ctxS as SUT-R needs them (AI-H2, AI-H4, AI-H5)."""
     m = len(hb)
@@ -232,6 +249,7 @@ def _htf_tuple(hb: "s4.Bars", with_fvg: bool, compare: str = "tv9") -> Dict[str,
     si = s5.structure_internal(hb.high, hb.low, hb.close, p3, compare=compare)["st"].astype(np.float64)
     ss = s5.structure_swing(hb.high, hb.low, hb.close, ps, compare=compare)["st"].astype(np.float64)
     out["s"] = np.where(ss != 0, ss, si)
+    out["sw"], out["in"] = ss, si             # R1-R3 elements "bias" and "internal bias" (§20.2 R-158 (c))
     seen_h = np.maximum.accumulate(~np.isnan(p3["ph"])) if m else np.zeros(0, bool)
     seen_l = np.maximum.accumulate(~np.isnan(p3["pl"])) if m else np.zeros(0, bool)
     out["warm"] = (seen_h & seen_l).astype(np.float64)
@@ -245,6 +263,13 @@ def _htf_tuple(hb: "s4.Bars", with_fvg: bool, compare: str = "tv9") -> Dict[str,
         out[key] = px.astype(np.float64)
         out[key + "T"] = np.where(has, ot[np.where(pb >= 0, pb, 0)], NaN) if m else np.zeros(0)
         out[key + "C"] = np.where(has, ct, NaN)
+        # §20.2 R-97: time[len - 1] when the pivot fires = the open of row bar pb + 1; held like the price and time
+        nxt = np.where(has, ot[np.clip(pb + 1, 0, m - 1)], NaN) if m else np.zeros(0)
+        out[key + "N"] = nxt
+        at = np.maximum.accumulate(np.where(has, np.arange(m), -1)) if m else np.zeros(0, int)
+        for c, v in (("", out[key]), ("T", out[key + "T"]), ("N", nxt)):
+            out["h" + key + c] = np.where(at >= 0, v[np.maximum(at, 0)], NaN) if m else np.zeros(0)
+        out["h" + key + "U"] = unswept(hb.high if key == "ph" else hb.low, pb, has, 1 if key == "ph" else -1)
     if with_fvg:
         a = rc.atr(hb.high, hb.low, hb.close, ATR_LEN)
         h2 = rc.shift(hb.high, 2)
@@ -259,6 +284,10 @@ def _htf_tuple(hb: "s4.Bars", with_fvg: bool, compare: str = "tv9") -> Dict[str,
         out["fvT"] = np.where(bull | bear, rc.shift(ot, 1), NaN)
         out["fvC"] = np.where(bull | bear, ct, NaN)
         out["fvA"] = np.where(bull | bear, a, NaN)
+        # §20.2 R-158 (b): the same elements as the request returns them, on every row bar
+        out["rfvDir"] = np.where(bull, 1.0, np.where(bear, -1.0, 0.0))
+        out["rfvTop"], out["rfvBot"] = out["fvTop"], out["fvBot"]
+        out["rfvT"] = np.where(np.arange(m) >= 2, rc.shift(ot, 1), NaN)
     return out
 
 
@@ -303,9 +332,11 @@ def series_m13(ctx: RunContext) -> Dict[str, np.ndarray]:
         out[f"m13_rel{k}"] = np.full(n, float(REL_CODE[rel]))
         z = np.full(n, NaN)
         cols = {"t1": z.copy(), "new": np.zeros(n), "q": np.zeros(n), "s": np.zeros(n), "qWhy": np.full(n, 1.0),
-                "ageCal": z.copy()}
-        ev = {c: z.copy() for c in ("ph", "phT", "phC", "pl", "plT", "plC")} if k in ("H", "S") else {}
-        fv = {c: z.copy() for c in ("fvDir", "fvTop", "fvBot", "fvT", "fvC", "fvA")} if k == "H" else {}
+                "ageCal": z.copy(), "sw": z.copy(), "in": z.copy(), "warm": np.zeros(n)}
+        ev = {c: z.copy() for c in ("ph", "phT", "phC", "phN", "pl", "plT", "plC", "plN", "hph", "hphT", "hphN", "hpl",
+                                    "hplT", "hplN", "hphU", "hplU")} if k in ("H", "S") else {c: z.copy() for c in ("hph", "hpl")}
+        fv = {c: z.copy() for c in ("fvDir", "fvTop", "fvBot", "fvT", "fvC", "fvA", "rfvDir", "rfvTop", "rfvBot",
+                                    "rfvT")} if k == "H" else {}
         if rel == "above":
             hb = prov.full(tf)
             if len(hb) == 0:
@@ -327,8 +358,10 @@ def series_m13(ctx: RunContext) -> Dict[str, np.ndarray]:
                 cols["q"] = (why == 0).astype(np.float64)
                 cols["s"] = _pick(tup["s"], d, ok, 0.0)
                 cols["qWhy"] = why
+                cols["sw"], cols["in"] = _pick(tup["sw"], d, ok), _pick(tup["in"], d, ok)
+                cols["warm"] = warm.astype(np.float64)
                 for c in ev:
-                    ev[c] = _pick(tup[c], d, ok)
+                    ev[c] = _pick(tup[c], d, ok, 0.0 if c.endswith("U") else NaN)
                 for c in fv:
                     fv[c] = _pick(tup[c], d, ok)
         for c, v in cols.items():

@@ -487,6 +487,46 @@ def _class_evt(o: BarOutputs, cls: int) -> int:
     return 0 if m24 is None else (int(m24.classMask) >> (cls - 1)) & 1
 
 
+#: session key of the m12_* series -> SRC code (ARCH §20.2 R-50; tests compare it with sutr_sessions.SESS_SRC)
+SESSION_SRC = (("asia", 3), ("london", 4), ("nyam", 5), ("nypm", 9))
+
+
+def _sess_last(b: BarView) -> List[Tuple[int, Tuple[float, float, float]]]:
+    """(SRC code, (high, low, exact)) of the latest final instance of each session on bar b, by SRC code (series
+    m12_last* of sutr_sessions; a session with no final instance yet is left out)."""
+    out = []
+    for key, src in SESSION_SRC:
+        if f"m12_lastH_{key}" not in b.ctx.series:      # a stub M12 (scaffold tests); series_m12 always has them
+            continue
+        h = float(b.s(f"m12_lastH_{key}"))
+        if h == h:
+            out.append((src, (h, float(b.s(f"m12_lastL_{key}")), float(b.s(f"m12_lastX_{key}")))))
+    return out
+
+
+def dump_records(out: Dict[str, Any]) -> Dict[str, Any]:
+    """`out` with the parity fields left out of `records`: what the JSON dumps write."""
+    return dict(out, records={k: v for k, v in out["records"].items() if k not in PARITY_FIELDS})
+
+
+def _ser(b: BarView, name: str) -> float:
+    return float(b.s(name)) if name in b.ctx.series else NaN
+
+
+def _hold_win(o: BarOutputs) -> Tuple[Optional[int], Optional[int]]:
+    """(wT0, confT) of the shown target (the object of the dolT* fields); wT0 = formT for a kind without a window
+    (ARCH §20.2 R-159 (a): the exported value only, Liq.wT0 stays None for it)."""
+    x = getattr(getattr(o.m17, "hold", None), "target", None)
+    return (None, None) if x is None else (int(x.formT if x.wT0 is None else x.wT0), int(x.confT))
+
+
+def _near_k(c: RunContext, o: BarOutputs, side: int) -> Any:
+    """The keys of the R-93 near set; None (unrecorded) on an overflow, as r67NearUp / r67NearDn."""
+    if _r67_near(c, o, side) is None:
+        return None
+    return tuple(sorted(tuple(int(v) for v in k) for _m, k in _r67(o.m17, "nearKey", side, ())))
+
+
 def _shown(o: BarOutputs) -> Any:
     """The shown DOL target (dolLv of ARCH §20.2 R-142; T of the R-19 side under "m17_hold" = "r19"); None under
     R-111."""
@@ -853,7 +893,81 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("q10Ring", "", PERSIST, "E12", lambda c, e, b, o: float(getattr(o.m20, "q10T", NaN)), plot=False, src="ARCH §20.2 R-87"),
     RecField("q50Ring", "", PERSIST, "E12", lambda c, e, b, o: float(getattr(o.m20, "q50T", NaN)), plot=False, src="ARCH §20.2 R-87"),
     RecField("q90Ring", "", PERSIST, "E12", lambda c, e, b, o: float(getattr(o.m20, "q90T", NaN)), plot=False, src="ARCH §20.2 R-87"),
+    # ---- VALIDATION_PLAN VP-C3 sets (README "VP-C3 sets and VP-R7 values"): per bar a sorted tuple of member tuples,
+    # () when empty; unrounded prices, epoch ms, ARCH integer codes, flags 0/1; left out of the dumps (VPC3_FIELDS) --
+    RecField("m03PivotEvents", "", EVENT, "E4", lambda c, e, b, o: tuple(sorted(
+             (int(p.p), int(p.side), float(p.price), int(p.formT)) for p in o.m03.pivots)), (), plot=False,
+             src="ARCH §3.1 row 03, MATH F-08: chart pivots confirmed at t, (p, side, price, formT)"),
+    RecField("m12SessHL", "", PERSIST, "E1", lambda c, e, b, o: tuple((s, x[0], x[1]) for s, x in _sess_last(b)), (),
+             plot=False, src="ARCH §3.1 row 12, §20.2 R-154: latest final instance per session, (SRC, high, low)"),
+    RecField("m12Exact", "", PERSIST, "E1", lambda c, e, b, o: tuple((s, int(x[2])) for s, x in _sess_last(b)), (),
+             plot=False, src="ARCH §3.1 row 12: EXACT 1 / APPROX 0 of the same instances, (SRC, exact)"),
+    RecField("m04Keys", "", PERSIST, "E10", lambda c, e, b, o: tuple(sorted(x.key() for x in e.m04.lqPool)), (),
+             plot=False, src="ARCH §6.1, §20.2 R-50, R-93: lqPool as it leaves E10, (kind, keyTk, formT)"),
+    RecField("m07Records", "", PERSIST, "E10", lambda c, e, b, o: tuple(sorted(
+             (int(f), int(z.dir), float(z.top), float(z.bottom), float(z.ce), int(z.formT), int(z.mitig))
+             for f, zs in ((0, e.m07.imFvg), (1, e.m07.imIfvg)) for z in zs)), (), plot=False,
+             src="ARCH §3.1 row 07, §6.1 Zone: imFvg + imIfvg, (isIfvg, dir, top, bottom, ce, formT, mitig)"),
+    RecField("m17Ranks", "", PERSIST, "E10", lambda c, e, b, o: tuple(sorted(
+             (*k, r) for ks in o.m17.ranks.values() for r, k in enumerate(ks, 1))), (), plot=False,
+             src="ARCH §8.1, §8.3, §20.2 R-17: rank within the key's side, (kind, keyTk, formT, rank)"),
+    # ---- X-PAR probe fields (README "X-PAR probe fields"); left out of the dumps (PARITY_FIELDS) --------------------
+    RecField("coneStyle", "", PERSIST, "E12", lambda c, e, b, o: int(getattr(o.m20, "coneStyle", 0)), 0, plot=False,
+             src="ARCH §9.2, MATH F-40: outline 0 none, 1 solid, 2 dashed (numbers: ref_s11)"),
+    RecField("coneText", "", PERSIST, "E12", lambda c, e, b, o: int(getattr(o.m20, "coneText", 5)), 5, plot=False,
+             src="ARCH §20.2 R-87: status text code 0 NORMAL ... 5 NONE (numbers 1-4: ref_s11, AF-4)"),
+    RecField("coneCap", "", SERIES, "A", lambda c, e, b, o: int(getattr(getattr(e, "m20", None), "cap", 0)), 0,
+             plot=False, src="ARCH §6.3, §20.2 R-87: cap in force 0 none, 1 15m-30m, 2 CME (numbers: ref_s11)"),
+    RecField("coneStatusRaw", "", PERSIST, "E12", lambda c, e, b, o: int(getattr(o.m20, "coneStatusRaw", 0)), 0,
+             plot=False, src="ARCH §6.3: the cone status before the cap, coded as coneStatus"),
+    RecField("calDisc", "", PERSIST, "E2", lambda c, e, b, o: int(getattr(e.m21, "discarded", 0)), 0, plot=False,
+             src="ARCH §4.2 E2: probes discarded and counted, total since the first bar"),
+    RecField("calDiscBar", "", EVENT, "E2", lambda c, e, b, o: int(getattr(o.m21r, "nDiscarded", 0)), 0, plot=False,
+             src="ARCH §4.2 E2: probes discarded on this bar"),
+    RecField("qReg", "", PERSIST, "E9", lambda c, e, b, o: float(getattr(o.m16, "qReg", NaN)), plot=False,
+             src="ARCH §3.1 row 16, MATH F-43: Q_reg, 1 or 0.8"),
+    RecField("m03rc", "", EVENT, "E4", lambda c, e, b, o: int(getattr(o.m03, "rcBits", 0)), 0, plot=False,
+             src="ARCH §20.2 R-73: M03 reason bits"),
+    RecField("r7From", "", SERIES, "A", lambda c, e, b, o: _ser(b, "m12_r7From"), plot=False,
+             src="ARCH §20.2 R-112: time of the first chart bar with R7 intrabars, na before it"),
+    RecField("r7k", "", SERIES, "A", lambda c, e, b, o: _ser(b, "m12_r7k"), plot=False,
+             src="ARCH §16.1 R7, §20.2 R-112: k = chart TF / ltfTf"),
+    RecField("ringN", "", PERSIST, "E10", lambda c, e, b, o: int(getattr(o.m17, "ringN", 0)), 0, plot=False,
+             src="MATH F-33: #R after this bar's push"),
+    RecField("apprUp", "", PERSIST, "E10", lambda c, e, b, o: int(o.m17.approachingUp), 0, plot=False,
+             src="ARCH §8.3, MATH F-32: Approaching(T+)"),
+    RecField("apprDn", "", PERSIST, "E10", lambda c, e, b, o: int(o.m17.approachingDn), 0, plot=False,
+             src="ARCH §8.3, MATH F-32: Approaching(T-)"),
+    RecField("pCUp", "", PERSIST, "E10", lambda c, e, b, o: _opt(_r67(o.m17, "rank1P", 1)), plot=False,
+             src="ARCH §20.2 R-23, MATH F-30b: pPrior(c+)"),
+    RecField("pCDn", "", PERSIST, "E10", lambda c, e, b, o: _opt(_r67(o.m17, "rank1P", -1)), plot=False,
+             src="ARCH §20.2 R-23, MATH F-30b: pPrior(c-)"),
+    RecField("dIncUp", "", PERSIST, "E10", lambda c, e, b, o: _opt(_r67(o.m17, "dInc", 1)), plot=False,
+             src="ARCH §20.2 R-159 (c): raw d on t of the previous engine bar's T+"),
+    RecField("dIncDn", "", PERSIST, "E10", lambda c, e, b, o: _opt(_r67(o.m17, "dInc", -1)), plot=False,
+             src="ARCH §20.2 R-159 (c): raw d on t of the previous engine bar's T-"),
+) + tuple(
+    RecField(f"{n}{'u' if s > 0 else 'd'}{f}", "", PERSIST, "E10",
+             lambda c, e, b, o, n=n, s=s, j=j: _opt((_r67(o.m17, "selX", None, {}).get((n, s)) or (None,) * 3)[j]),
+             plot=False, src="ARCH §20.2 R-93, R-159 (a), §6.1; DOL §5.3 (CE)")
+    for s in (1, -1) for n in "TCK" for j, f in enumerate(("WT0", "Ce", "ConfT"))
+) + (
+    RecField("dolTWT0", "", PERSIST, "E10", lambda c, e, b, o: _opt(_hold_win(o)[0]), plot=False,
+             src="ARCH §20.2 R-93, R-142, R-159 (a): wT0 of the shown target"),
+    RecField("dolTConfT", "", PERSIST, "E10", lambda c, e, b, o: _opt(_hold_win(o)[1]), plot=False,
+             src="ARCH §6.1, §20.2 R-142: confT of the shown target"),
+    RecField("nkUp", "", PERSIST, "E10", lambda c, e, b, o: _near_k(c, o, 1), (), plot=False,
+             src="ARCH §20.2 R-93: keys of the near set of side +1, (kind, keyTk, formT)"),
+    RecField("nkDn", "", PERSIST, "E10", lambda c, e, b, o: _near_k(c, o, -1), (), plot=False,
+             src="ARCH §20.2 R-93: keys of the near set of side -1, (kind, keyTk, formT)"),
+    RecField("decPx", "", EVENT, "E6", lambda c, e, b, o: None if _r67_dec(c, o) is None else tuple(
+             (float(x),) for x in _r67(o.m04, "decPx", None, ())), (), plot=False,
+             src="ARCH §20.2 R-93: P of each decision record, in r67Dec's order, (P,)"),
 )
+#: the VP-C3 set fields (large), and every field added for the parity comparison: read in process, so the JSON dumps
+#: leave them out (dump_records) and stay as they were
+VPC3_FIELDS = ("m03PivotEvents", "m12SessHL", "m12Exact", "m04Keys", "m07Records", "m17Ranks")
+PARITY_FIELDS = tuple(f.name for f in RECORD_FIELDS[[f.name for f in RECORD_FIELDS].index(VPC3_FIELDS[0]):])
 RECORD_BY_NAME = {f.name: f for f in RECORD_FIELDS}
 
 #: ARCH §13.6 as amended by R-106: the 14 data-window plots in their order (DOL side first). The plots dict of a run
@@ -1119,6 +1233,7 @@ class Engine:
         self.fields = [f for f in RECORD_FIELDS if _step_index(f.step) <= self.upto_ix]
         self.rec: Dict[str, List[Any]] = {f.name: [] for f in self.fields}
         self._last: Dict[str, Any] = {f.name: f.default for f in self.fields}
+        self._members: Dict[tuple, tuple] = {}            # distinct members of the VP-C3 sets (see _record)
         self.engine_bars = 0
         self.legacy = legacy_on(ctx.scenario)
         self.audit: Optional[Dict[str, int]] = None
@@ -1331,6 +1446,9 @@ class Engine:
                 v = int(ran)
             elif ran:
                 v = f.default if (f.step in LEGACY_STEPS and not self.legacy) else f.get(self.ctx, self.es, bar, bo)
+                if type(v) is tuple and f.name in PARITY_FIELDS:      # one object per distinct member and per run of
+                    last = self._last.get(f.name)                   # equal sets: the lists stay small in memory
+                    v = last if v == last else tuple(self._members.setdefault(x, x) for x in v)
                 if f.kind == PERSIST:
                     self._last[f.name] = v
             else:

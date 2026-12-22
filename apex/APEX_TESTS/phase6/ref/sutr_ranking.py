@@ -537,6 +537,8 @@ class M17OutX(M17Out):
     selK: Dict[int, Optional[Tuple[Any, ...]]] = field(default_factory=lambda: {1: None, -1: None})  # challenger
     chalKey: Dict[int, Optional[Key]] = field(default_factory=lambda: {1: None, -1: None})   # kappa after F-30b
     near: Dict[int, Tuple[Tuple[int, int, int, float], ...]] = field(default_factory=lambda: {1: (), -1: ()})
+    dInc: Dict[int, float] = field(default_factory=lambda: {1: NaN, -1: NaN})   # R-159 (c): d of T(t-1), if live in lqPool
+    selX: Dict[Tuple[str, int], Tuple[Any, ...]] = field(default_factory=dict)   # ("T"/"C"/"K", side): (wT0, CE, confT)
     nearKey: Dict[int, Tuple[Any, ...]] = field(default_factory=lambda: {1: (), -1: ()})    # near, with each key
 
 
@@ -624,6 +626,8 @@ def _select_side(ctx: RunContext, st: M17StateX, side: int, pool: List[Liq], bo:
     inc: Optional[Liq] = None
     if prev is not None:
         found = next((x for x in live if x.key() == prev_key), None)
+        if found is not None:
+            out.dInc[side] = NaN if found.dAtr is None else float(found.dAtr)
         if found is not None and _retained(found.dAtr, mode):
             inc = found
         else:
@@ -901,6 +905,9 @@ def r67_export(st: "M17StateX", out: M17OutX, pool: Sequence[Liq], best: Dict[in
         out.selT[s] = _same(st, ("T", s), _sel(best.get(s)))
         out.selC[s] = _same(st, ("C", s), _sel(c))
         out.selK[s] = _same(st, ("K", s), _sel(kx))
+        for nm, x in (("T", best.get(s)), ("C", c), ("K", kx)):       # R-159 (a): formT for a kind without a window
+            if x is not None:
+                out.selX[(nm, s)] = (int(x.formT if x.wT0 is None else x.wT0), (float(x.oTop) + float(x.oBot)) / 2.0, int(x.confT))
         near = sorted((int(x.src), int(x.kind), int(x.st), float(x.price)) for d, x in zip(ds, live) if d <= rh)
         out.near[s] = _same(st, ("N", s), tuple(near))
         # the same members with their keys, for the R-148 start-point replay (contract titles "t5 nq" / "t5 nk")

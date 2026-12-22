@@ -65,6 +65,7 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been comp
 | `sutr_hold.py` | the R-148 / R-150 export of the shown-target hold: the "t5 …" plots, the per-bar `hold` tuple, the RUN.json of `phase5/tools/dol_hold_eval.py`, the packed-key and near-set titles of `tools/hold_replay.py` | Phase 6 tool builder (SUT-R hold, 2026-12-22) |
 | `tests/test_hold.py`, `tests/hold_proof.py` | unit tests of the hold (each step, options, texts, export, both replays on 1,500 synthetic bars) and the DEV-74 proof runner with its planted controls | Phase 6 tool builder (SUT-R hold, 2026-12-22) |
 | `sutr_vpdx.py` | the vpd exports (TASK SUTR-X, 2026-12-18): per-probe O5 records, per-object M06 lifecycle rows, session levels with EXACT/APPROX and the R7 coverage (k, r7From), the per-bar first-touch triple, the M20 k = H ring push log, `m17_prior_cell`; an engine mixin that only reads, output under `out["vpdx"]` (section "vpd exports" below) | Phase 6 tool builder (SUTR-X) |
+| `tests/test_vpc3_export.py` | unit tests of the parity export: VP-C3 sets, X-PAR probe fields, VP-R7 request values, against the candles or the engine state after M17 | SUT-R |
 | `tests/test_vpdx_export.py` | unit tests of the vpd exports on a synthetic walk: digest invariance (whole and per field, in memory and streamed), probe bookkeeping, lifecycle rows = the engine's M06 event log, bar fields, the dump keys, the stream directory read back and read by `vpd.load_run` | Phase 6 tool builder (SUTR-X) |
 
 ## How to run
@@ -973,6 +974,64 @@ Additivity proofs (no VP statistic computed):
 Session trackers take every confirmed valid bar (ARCH §20.2 R-154), so only a window that opens before the chart's
 first bar is a partial instance; vpd keeps those out of the VP-D7 checks and lists them (vpd README open
 interpretation 23).
+
+### Parity export (2026-12-22; VP-C3, X-PAR, VP-R7; ARCH §20.2 R-157 to R-159)
+
+Record-only fields for the parity comparison. Nothing in the engine reads them, and every earlier field, plot, alert
+and drawing is unchanged. `sutr_engine.PARITY_FIELDS` lists them (`VPC3_FIELDS` = the six sets). They are read in
+process: `dump_records()` leaves them out, so the files of `run_plain.py --dump` and `r120_replay.py` stay as they were.
+**Export time** (R-93): each field describes engine bar t as it leaves E10. On a bar the engine skips, *persist* fields
+repeat the last engine bar, *event* fields read their default, and *series* fields have a value on every bar. Prices are
+unrounded, times are epoch ms, codes are ARCH integers, flags are 0 / 1. A set is a sorted tuple of member tuples.
+
+| Field | Definition | Recorded | Without a value | ARCH |
+|---|---|---|---|---|
+| `m03PivotEvents` | (p, side, price, formT) of each chart pivot, p = 3 and 5, side +1 high / −1 low | event, bar i + p | `()` | §3.1 row 03; F-08 |
+| `m12SessHL` | (SRC, high, low) of the latest final instance per session (Asia 3, London 4, NY AM 5, NY PM 9) | persist; from the first valid bar with `time_close` ≥ the end | session left out | row 12; R-50, R-154 |
+| `m12Exact` | (SRC, 1 EXACT / 0 APPROX) of the same instances | persist | as above | row 12; F-23 |
+| `m04Keys` | (kind, keyTk, formT) of each `lqPool` object | persist | `()` | §6.1; R-50, R-93 |
+| `m07Records` | (isIfvg, dir, top, bottom, ce, formT, mitig) of `imFvg` and `imIfvg`; top and bottom are the live (cropped) bounds, ce the middle of the whole gap | persist | `()` | row 07; §6.1 `Zone` |
+| `m17Ranks` | (kind, keyTk, formT, rank), rank 1 … n within the key's side; a retained out-of-band target is ranked too | persist | `()` | §8.1, §8.3; R-17 |
+| `coneStyle` | outline: 0 none, 1 solid, 2 dashed † | persist | 0 | §9.2; F-40 |
+| `coneText` | status text: 0 NORMAL, 1 PROVISIONAL, 2 / 3 PROVISIONAL under the 15m-30m / CME cap, 4 U0, 5 NONE † | persist | 5 | R-87 |
+| `coneCap` | cap in force on the chart: 0 none, 1 15m-30m, 2 CME † | series | 0 | §6.3; R-87 |
+| `coneStatusRaw` | cone status before the cap, coded as `coneStatus` (0 NONE, 1 U0, 2 PROVISIONAL, 3 NORMAL) † | persist | 0 | §6.3 |
+| `calDisc`, `calDiscBar` | probes discarded: total since the first bar; on this bar | persist; event | 0 | §4.2 E2 |
+| `qReg` | Q_reg: 1 once the tercile is unchanged for ⌈H/6⌉ bars, else (also without a tercile) 0.8 | persist | na | F-43 |
+| `m03rc` | M03 reason bits | event | 0 | R-73 |
+| `r7From` | `time` of the first chart bar with R7 intrabars, na before that bar; the first bar when k = 1 | series | na (no lower-TF bars supplied) | R-112 |
+| `r7k` | chart TF / ltfTf; 1 above 1h, where no session is read | series | never | §16.1; R-112 |
+| `ringN` | #𝓡 after this bar's push | persist | 0 | F-33 |
+| `apprUp`, `apprDn` | Approaching(T₊), Approaching(T₋) | persist | 0 | §8.3; F-32 |
+| `pCUp`, `pCDn` | pPrior of the rank-1 candidate c₊, c₋ | persist | na | R-23; F-30b |
+| `dIncUp`, `dIncDn` | raw d on t of the target of the previous engine bar, while it is in `lqPool` with st 4, 5, 6 or 11, kept or not | persist | na | R-159 (c) |
+| `{T,C,K}{u,d}WT0`, `…Ce`, `…ConfT` | wT0, CE and confT of T, c and the challenger κ per side (`TuWT0`, `KdCe`, …) | persist | na without the object | R-93, R-159 (a); §6.1 |
+| `dolTWT0`, `dolTConfT` | the same of the shown target | persist | na | R-142, R-159 (a) |
+| `nkUp`, `nkDn` | (kind, keyTk, formT) of each near-set member | persist | `()`; `None` on an overflow, as `r67NearUp` | R-93 |
+| `decPx` | (P,) per decision record, in the order of `r67Dec`; P = the price the rule reads (registry re-entry: the entry's, also when it merges) | event | `()`; `None` on an overflow | R-93 |
+
+† ARCH names the states; the numbers are those of `ref_s11_cone.py` and `sutr_types.ConeStatus`.
+`…WT0` is formT for every kind (R-159 (a)). Only the export says so: `Liq.wT0` stays None for a chart swing or chart FVG,
+`wS` stays R-93's, and no start-point rule recognises a kind by its wT0. `…Ce` = (oTop + oBot)/2 (DOL §5.3), the price itself for a point level, as `dolTCe`.
+
+**Request values of VP-R7** (`sutr_htf.series_m13`, on every chart bar, [1]-shifted; k = H (R1), S (R2), E (R3)). They
+are Phase A series, not record fields; `parity.sutr_side(htf=True)` reads them all.
+
+| Series | Definition | na | ARCH |
+|---|---|---|---|
+| `m13_t1{k}`; `m13_pd…`, `pw…`, `pm…` + `H`, `L`, `T` (existing) | row time; R4-R6 high, low, time | no completed row bar | §16.1 |
+| `m13_sw{k}`, `m13_in{k}` | bias S(3) and internal bias I(3) ∈ {−1, 0, +1}, apart; `m13_s{k}` stays the combined state | no completed row bar, or a discarded row | R-157, R-158 (c) |
+| `m13_hph{k}`, `m13_hpl{k}` | price of the latest confirmed row pivot high / low, held until the next | before the first pivot | R-157 (c) |
+| `m13_hphT{k}`, `m13_hplT{k}` (H, S) | open time of that pivot's row bar | as the price | R-157 (c) |
+| `m13_hphN{k}`, `m13_hplN{k}` (H, S) | open time of the row bar after the pivot's | as the price | R-97 |
+| `m13_hphU{k}`, `m13_hplU{k}` (H, S) | unswept flag: 1 while no row bar after that pivot's bar has traded strictly beyond its price (raw; an equal print keeps it) | never (0 without a pivot) | R-159 (b) |
+| `m13_rfvDir`, `m13_rfvTop`, `m13_rfvBot`, `m13_rfvT` (R1) | FVG of the row bar: direction 0 without one, bounds, open of the middle row bar | bounds at direction 0; time without two predecessors; all before the first completed row bar | R-158 (b) |
+| `m13_phN{k}`, `m13_plN{k}`, `m13_warm{k}` | event form of the N element beside `m13_ph{k}`; 1 once both pivots exist | off the event | R-97 |
+
+- `protH` / `protL` already follow R-158 (a) on every bar (na outside their state of S(5)).
+- **Proof** (synthetic): S01 (1,500 bars) plain with alert classes 8-15 on, from a later start (skip 250) and under `RAW_COMPARE`, and
+  the 20-bar R-154 fixture: all 334-389 earlier per-field digests (records, plots, plot order, alerts, drawings, M13
+  series) are equal before and after. Tests: `tests/test_vpc3_export.py` (35).
 
 ## Parity contract (VALIDATION_PLAN §1.2, OT T8 extended)
 

@@ -249,7 +249,7 @@ def replay(candles: Any, skip: int, scenario: Mapping[str, Any], *, inputs: Opti
         with DecisionRecorder(m05_bars=bars) as r:
             out = E.run(candles, sc, True, inputs=dict(inputs) if inputs else None, skip=sk)
         wall[name] = round(time.time() - t0, 2)
-        runs[name] = SP.sutr_dump(out, 0 if sk is None else sk, None, candles=candles)
+        runs[name] = SP.sutr_dump(E.dump_records(out), 0 if sk is None else sk, None, candles=candles)
         dec[name] = r.export()
     return {"tool": "r120_replay", "version": TOOL_VERSION, "skip": s, "T0": tms[s], "full": runs["full"],
             "later": runs["later"], "dec": dec, "wall_s": wall}

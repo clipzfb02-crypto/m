@@ -36,6 +36,7 @@ No `sutr_*.py`, `.pine` or test file was changed with these rulings. Each line b
 | F-26 | `sutr_signal.gather_m24` | Defect found by the parity run on S01: the watch list was read from M04 (it is M06's), so class 11 and 12 lines printed "n/a" for the price. | R-92 |
 | F-27 | `sutr_visual` line 2 of the DOL label | Before the ring holds data: "DS — (rank warms up)", ARCH's words. | R-106 item 5, R-109 |
 | F-28 | `sutr_liquidity.ZoneX.invTop` / `invBot`; `sutr_signal` class 15; `sutr_visual.LIVE_REACHED`, Classic line 2; `KIND_NAMES`, `_DISPLAY_RANK` | (a) Class 15 prints the inverted gap's own range. (b) "Traded through · live · provisional" for a point level. (c) An opening gap is "LEVEL"; imbalance and internal swings rank with the chart swing. (d) No change: a breaker is named by its kind, no breaker is built. (e) Classic: "Draw Score — (rank warms up)". | R-156 |
+| F-29 | `sutr_engine.PARITY_FIELDS`; `sutr_htf.series_m13`, `unswept`; `sutr_ranking` `selX`, `dInc`; `sutr_sessions` `m12_last*`, `m12_r7*` | Parity export for VP-C3, X-PAR and VP-R7: 46 record-only fields and the R1-R6 values in held form; no earlier value changes (README "Parity export"). | R-157, R-158, R-159 |
 
 ## Phase 5 (`apex/APEX_ULTIMATE.pine`)
 

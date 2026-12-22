@@ -398,7 +398,7 @@ def write_dump(out, df, later_start: int, path: str) -> dict:
     import start_point_check as SP           # noqa: E402  (lazy: only --dump needs the checker module)
     # additive: the checker's dump, plus the hold export under the contract's "t5 ..." titles (R-148; sutr_hold), and,
     # with the vpd exports, meta.m17_prior_cell and "vpdx"
-    d = SP.sutr_dump(out, int(later_start), None, candles=df)
+    d = SP.sutr_dump(E.dump_records(out), int(later_start), None, candles=df)
     ticks = [v for v in out["records"]["mintick"] if v]
     if ticks and any(v is not None for v in out["records"]["hold"]):
         d["plots"] = HX.contract_plots(out, float(ticks[0]))

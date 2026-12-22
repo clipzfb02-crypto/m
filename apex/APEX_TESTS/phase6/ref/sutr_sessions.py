@@ -310,6 +310,32 @@ def series_m12(ctx: RunContext) -> Dict[str, np.ndarray]:
                 for c, v in (("H", r.high), ("L", r.low), ("S", r.S), ("E", r.E), ("X", r.method)):
                     out[f"m12_fin{c}{slot_}_{r.session}"][j] = float(v)
 
+    # the latest final instance of each session on every bar (record fields m12SessHL, m12Exact): held from the bar it
+    # is final (R-154); of two instances final on one bar (R-30) the one that ends later (slot "2")
+    for sd in s6.SESSIONS:
+        two = ~np.isnan(out[f"m12_finH2_{sd.key}"])
+        col = {c: np.where(two, out[f"m12_fin{c}2_{sd.key}"], out[f"m12_fin{c}_{sd.key}"]) for c in ("H", "L", "X")}
+        at = np.maximum.accumulate(np.where(np.isnan(col["H"]), -1, np.arange(n)))
+        for c, v in col.items():
+            v = (v >= s6.METHOD_LTF).astype(np.float64) if c == "X" else v
+            out[f"m12_last{c}_{sd.key}"] = np.where(at >= 0, v[np.maximum(at, 0)], NaN)
+
+    # ARCH §20.2 R-112: k = chart TF / ltfTf (1 above 1h, where no session is read: ltfTf is the chart's own TF), and
+    # the time of the first chart bar whose R7 array is non-empty, held from that bar on (na when no lower-TF bars came)
+    k7 = tf_min // ltf_minutes(tf_min) if tf_min <= 60 else 1
+    from_ = np.full(n, NaN)
+    if n and k7 == 1:
+        from_[:] = float(t[0])
+    elif n:
+        ib = _intrabars(ctx, tf_min)
+        if ib is not None and len(ib):
+            lt = np.sort(ib["time"].to_numpy(np.int64))[-100_000:]      # calc_bars_count
+            has = np.searchsorted(lt, np.asarray(ctx.closeTime, np.int64), "left") > np.searchsorted(lt, t, "left")
+            if has.any():
+                j = int(np.argmax(has))
+                from_[j:] = float(t[j])
+    out["m12_r7From"], out["m12_r7k"] = from_, np.full(n, float(k7))
+
     slot = s6.slot_index(t, tf_min, tpl)
     out["m12_slotIdx"] = np.asarray(slot, dtype=np.float64)
     out["m12_thinWin"] = s6.thin_window(t, tpl).astype(np.float64)
