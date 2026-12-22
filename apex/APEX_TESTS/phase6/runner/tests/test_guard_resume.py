@@ -165,7 +165,8 @@ class TestGuard(TmpMixin, unittest.TestCase):
         # the full registry: every ES 5m run of SUT-P is heavy, nothing is above the default limit of a 15.7 GB machine
         tasks = R.build_tasks(ctx_for(self.tmp, pine=S11))
         es = [t for t in tasks if t.cmd and t.cmd[0].endswith("node") and any(x.endswith("/ES_5m.csv.gz") for x in t.cmd)
-              and any(x == S11 or x.endswith(("hooked.pine", "hold1.pine")) for x in t.cmd)]
+              and any(x == S11 or x.endswith(("hooked.pine", "hold1.pine")) for x in t.cmd)
+              and t.eval.get("bars") != "400"]                    # DEV-62's companion runs compute 400 bars of the file
         self.assertGreater(len(es), 5)
         for t in es:
             self.assertGreaterEqual(t.ram_gb, G.HEAVY_GB, t.id)
@@ -192,8 +193,8 @@ class TestResume(TmpMixin, unittest.TestCase):
     def test_build_changed_during_the_run_is_an_error(self):
         pine = write(os.path.join(self.tmp, "src", "b.pine"), "one")
         ctx = ctx_for(self.tmp, pine=pine)
-        write(pine, "two")
-        r = R.run_all(ctx, self.tasks()[:1], progress=False)["a"]
+        t = task("a", cmd=[sys.executable, "-c", f"open({pine!r}, 'w').write('two')"], cwd=self.tmp)
+        r = R.run_all(ctx, [t], progress=False)["a"]
         self.assertEqual(r["status"], R.ERROR)
         self.assertIn("changed while", r["reason"])
         self.assertNotIn("a", ctx.cache)

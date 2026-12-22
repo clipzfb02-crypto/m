@@ -13,6 +13,7 @@ $PY -I apex/APEX_TESTS/phase6/runner/p6_run.py --pine apex/APEX_ULTIMATE.pine --
     [--mem-limit-gb N] [--mem-wait-min N] [--list | --plan]
 $PY -I apex/APEX_TESTS/phase6/runner/tests/test_runner.py          # acceptance tests (no PineTS, no real data)
 $PY -I apex/APEX_TESTS/phase6/runner/tests/test_guard_resume.py    # guard, resume, DEV-2, reports, plan (stub commands)
+$PY -I apex/APEX_TESTS/phase6/runner/tests/test_verify.py          # the verifier's adversarial checks (stub commands)
 ```
 
 Output goes to `<out>/runner/<UTC stamp>-<pine sha[:12]>-<dry|full>/`. `phase6/out/` is git-ignored. The run
@@ -23,7 +24,7 @@ directory holds:
 - `stress_results/`, `contracts/` and `manifests/`, which hold the per-run copies;
 - `data/`, the last-N windows (`.csv.gz`);
 - `hooked.pine` and `hooked.json`, the test-time copy with the T5 hooks (R-151);
-- `cuts/`, `repaint/`, `start/`, `xhold/`, `dumps/` and `sim/`, the inputs and reports of those tests;
+- `cuts/`, `dev62/`, `repaint/`, `start/`, `xhold/`, `dumps/` and `sim/`, the inputs and reports of those tests;
 - `REDTEAM_60.md` and `FAILURES.md`. A complete full run also publishes both to `phase6/`;
 - `plugins/`;
 - `cache.json`.
@@ -35,7 +36,7 @@ directory holds:
 | 0 header | The VP `head -n 482` sha256 must match `suite.json` `vp.sha256`, or the run aborts with exit 3, writes `ABORT.txt` and writes no RESULTS. The header records the git SHA and any dirty recorded files, plus the SHA-256 of the .pine and of every harness file (suite `harness_files`, including the runner and suite.json). It also records the SHA-256 of every data file a command actually read, the node, PineTS and Python versions, and the packages. It then checks `missing_timeframes` / `unknown_tickers` across all report metas (DEV-62) and the gated build, i.e. the .pine sha256 in STEP_LOG.md (DEV-62). | VP §3.0, DEV-62 |
 | 1 VP-0 | VP-0a covers prereg.sha256 (first token = the VP hash). VP-0b covers DATA_TOUCH.md. VP-0c runs the repaint self-test with `--with-live` on NQ 1h, GC 1h, ES 5m and BTC 1h; the pass rule is 12/12 checks. VP-0d runs selftest.py (13 DETECTED, the clean controls C1, C2 and C4-C8, the C8 trio and SELFTEST PASS) plus the DEV-36 R10 controls: leakD caught by C6 and C7, lastDep and rtCount by C6, evUnconf by C7b, cleanD clean, and devD not caught by C7 under devsig. VP-0e runs the math reference test plus every SUT-R `ref/tests/test_*.py`. | VP §3.0, DEV-36 |
 | 2 static | VP-C1 covers validate.cjs (0 errors, 0 APX1/3/6/7), `pine_parse.sh` (call only) and `lint_apex.sh` with every lint blocking. VP-R5, VP-H1, VP-H4 and VP-H5 read the same lint log. AC-8 checks the budgets: 22 plot counts = 14 plots + 8 alertcondition (the runner checks 14 plot-family calls, 8 alertcondition and declared ≤ 64), probe ≤ 42, request.security ≤ 8 and tuple elements ≤ 60. The last two come from the lint log. | VP §3.1, §6.1 AC-8 |
-| 3 repaint | VP-R1/R2 run prefix `--alerts` with the 6 DEV-2 cuts (see "The DEV-2 cut rule") on NQ 1h, ES 5m, GC 1h and the last 20,000 bars of BTC 1h (VP §1: SUT-P windows are at most 20,000 bars). VP-R4 runs `--live-bars 24 --ticks 3` on ES 1h, plus `--ticks-from ES_5m@5`. `R-151/hooked-copy` makes the copy that only the probed runs read. | VP §3.2, DEV-2, R-151 |
+| 3 repaint | VP-R1/R2 run prefix `--alerts` with the 6 DEV-2 cuts (see "The DEV-2 cut rule") on NQ 1h, ES 5m, GC 1h and the last 20,000 bars of BTC 1h (VP §1: SUT-P windows are at most 20,000 bars). VP-R4 runs `--live-bars 24 --ticks 3` on ES 1h, plus `--ticks-from ES_5m@5`. A 400-bar run per row shows that no timeframe is missing (DEV-62). `R-151/hooked-copy` makes the copy that only the probed runs read. | VP §3.2, DEV-2, DEV-62, R-151 |
 | 4 stress | run_stress.mjs (SUT-P) and ref/run_stress_sutr.py (SUT-R) on the default set and on V-FAST, V-H120, V-H20, V-H5, V-ALERTS (classes 8-15, DEV-71), V-MAXOBJ, V-LEARN, V-EVENTS (DEV-40 list) and the tick trio. Then check_stress.py runs on both tags. The derived rows are S4.1 C1-C5, RT60 (C1-C5 and C8 trio), VP-R1 C6, VP-R4 C7 and VP-C4 verdict identity. | VP §4.1, DEV-56/57/71 |
 | 5 start point | P6-S1 pairs per DEV-54/55/56. SUT-P skips 0/250/1000/1009 on ES 5m, NQL 1h and the last 20,000 bars of BTC 1h. SUT-R uses skips 5000/5003 on ES 5m and NQL 1h, and 5000/5003/20000 on BTC 1h from 2017, where the K4 identity must pass. The planted control PC-HOLD1 runs first on NQ 1h (0 against 1,009). If the checker does not detect it, no SUT-P pair is read (DEV-73/74). It runs on ES 5m too. Each pair is checked by start_point_check.py with H 60 and W_cal 10000; the prior is static (ES 5m research, others none). The R-120 EURUSD replay precondition is DEV-65 / G11. | VP §3.2 VP-R3, DEV-54/55/65 |
 | 5 dumps | One SUT-R record dump per dataset and horizon (suite `dumps`) for vpd.py and rt.py. | VP §3.6 |
@@ -86,6 +87,19 @@ For each dataset, in this order:
 5. `VP-R1/dev2-htf-cuts/<ds>` passes only if at least 2 cuts are verified, the leak differs for each of 240, D and W at
    every cut, the clean twin never differs, and the build ran exactly these cuts.
 
+## Missing timeframes (DEV-62)
+
+A run that asked for a timeframe it was not given is NOT RUN, never a pass.
+
+- run_pinets.mjs and run_stress.mjs report the two lists (missing timeframes, unknown tickers). A result without them is an
+  ERROR, not an empty list.
+- `repaint_test.mjs` does not report them. For each VP-R1, VP-R2 and VP-R4 row the runner first makes a 400-bar
+  run_pinets.mjs run of the same script, chart file and lower files (`VP-R1/dev62/<ds>`, `VP-R4/dev62/ES_1h`). The row can
+  PASS only if that run lists nothing missing and both runs carry the same script and data SHA-256, chart timeframe,
+  symbol, inputs and lower files. Otherwise it is NOT RUN, and the long run does not start.
+- `VP-0a/dev62-control` is the planted run that DEV-62 asks for: NQ 1h without its 5m file. It must come out NOT RUN.
+- The VP-0c built-in controls ask for "D" only. That run has no DEV-62 list; a "D" that was not served fails its checks.
+
 ## Which file is tested (R-151)
 
 The shipped `.pine` is the file under test everywhere except where the S20 probe is needed. `p6_steps.py hook` calls
@@ -97,7 +111,8 @@ the same file name and says so in a note.
 ## Memory guard (`p6_guard.py`)
 
 - Each task declares a RAM need: `ram_gb`, or base + MB per bar from recorded peaks (0.5 GB + 0.65 MB for PineTS, 1.5 GB +
-  0.6 MB with the S20 probe, 0.4 GB + 0.015 MB for SUT-R). Node gets a heap limit that fits inside it.
+  0.6 MB with the S20 probe, 0.4 GB + 0.015 MB for SUT-R). A live run holds two runs at once, so it declares twice the
+  0.65 MB. Node gets a heap limit that fits inside the need.
 - A task starts only if the declared needs of all running tasks stay at or under the limit (default MemTotal - 1.5 GB)
   and MemAvailable covers what is still to be used. So it also sees memory that other programs hold.
 - At most one task of 6 GB or more runs at a time. Two whole ES 5m runs never overlap, whatever the limit is.
@@ -107,8 +122,9 @@ the same file name and says so in a note.
 - Children run in their own process group and are the kernel's first choice if memory runs out. The peak RSS of each task
   is recorded next to its declared need.
 - Below 2 GB of free disk nothing new starts (NOT RUN). Result files of the stress suite are packed after their last reader.
-- check_apex.py and parity.py hold every result file in memory. The runner starts them once per result folder (check_apex
-  also once per scenario; the trio S33-S35 stays together) and merges the parts with the tools' own roll-up functions.
+- check_apex.py holds every result file it is given in memory; parity.py loads one scenario at a time. The runner starts
+  them once per result folder (check_apex also once per scenario; the trio S33-S35 stays together) and merges the parts
+  with the tools' own roll-up functions.
 
 ## Full-run plan (`--plan`)
 
@@ -118,17 +134,17 @@ as "unknown" and adds nothing. For the release candidate at `--jobs 4` with a 14
 | Stage | Work | Processes | Known work (sum over processes) | Heavy runs (one at a time) | Largest declared RAM | Unknown |
 |---|---|---|---|---|---|---|
 | 0 | header | 0 | none | 0 | 0.0 GB | 0 of 0 |
-| 1 | VP-0 pre-flight | 34 | 3 min to 5 min | 0 | 3.0 GB | 20 of 34 |
+| 1 | VP-0 pre-flight | 36 | 3 min to 5 min | 0 | 3.0 GB | 22 of 36 |
 | 2 | static gates | 5 | 1 s | 0 | 0.6 GB | 3 of 5 |
-| 3 | repaint (VP-R1, R2, R4) | 19 | 37.3 h to 39.0 h | 2: 1.5 h to 2.9 h | 13.2 GB | 13 of 19 |
+| 3 | repaint (VP-R1, R2, R4) | 24 | 37.3 h to 39.0 h | 4: 37.0 h to 38.4 h | 13.2 GB | 18 of 24 |
 | 4 | stress suite, both SUTs | 474 | 15.5 h to 26.5 h | 24: 2.4 h to 3.9 h | 13.2 GB | 41 of 474 |
 | 5 | start-point parity (P6-S1) and SUT-R record dumps | 94 | 5.3 h to 9.9 h | 17: 3.2 h to 5.6 h | 13.2 GB | 20 of 94 |
 | 6 | assertions, parity, simulation, statistics, outputs | 60 | 64.5 h to 64.6 h | 8: 30 min to 35 min | 8.1 GB | 50 of 60 |
 
-Simulated wall time, known work only: 83.2 h to 90.9 h. The unknown processes come on top.
-Without the background tasks (VP-R4/ES_1h-live, VP-R4/ES_1h-ticks-from-ES_5m, sim/P6-P1/run): 10.8 h to 18.4 h.
+Simulated wall time, known work only: 75.0 h to 83.0 h. The unknown processes come on top.
+Without the background tasks (VP-R4/ES_1h-live, VP-R4/ES_1h-ticks-from-ES_5m, sim/P6-P1/run): 11.0 h to 19.0 h.
 
-No recorded time (unknown): R-151/hooked-copy, VP-0d/r10-check, VP-0d/r10-devsig-check, VP-0d/r10-devsig-run, VP-0d/r10-run, VP-0d/selftest, VP-0e/sutr x15, VP-C1/pine-parse, VP-R1/dev2 x12, VP-R3/P x9, VP-R3/PC-HOLD1 x4, VP-R3/R x7, VP-R5/control-validate, VP-R5/positive-control, X-HOLD/causes x8, X-HOLD/replay x8, X-HOLD/walks, plugin/check_apex x20, plugin/parity x9, plugin/rt, plugin/sim, plugin/vpd, sim/P6-P1, stress/P/V-ALERTS x4, stress/P/V-EVENTS, stress/P/V-FAST x4, stress/P/V-H120 x4, stress/P/V-H20 x4, stress/P/V-H5 x4, stress/P/V-LEARN x4, stress/P/V-MAXOBJ x4, stress/P/default x4, stress/R/V-EVENTS, stress/R/V-FAST, stress/R/V-H120, stress/R/V-H20, stress/R/V-H5, stress/R/V-LEARN, stress/R/V-MAXOBJ, stress/R/default.
+No recorded time (unknown): R-151/hooked-copy, VP-0a/dev62-control, VP-0d/r10-check, VP-0d/r10-devsig-check, VP-0d/r10-devsig-run, VP-0d/r10-run, VP-0d/selftest, VP-0e/sutr x16, VP-C1/pine-parse, VP-R1/dev2 x12, VP-R1/dev62 x4, VP-R3/P x9, VP-R3/PC-HOLD1 x4, VP-R3/R x7, VP-R4/dev62, VP-R5/control-validate, VP-R5/positive-control, X-HOLD/causes x8, X-HOLD/replay x8, X-HOLD/walks, plugin/check_apex x20, plugin/parity x9, plugin/rt, plugin/sim, plugin/vpd, sim/P6-P1, stress/P/V-ALERTS x4, stress/P/V-EVENTS, stress/P/V-FAST x4, stress/P/V-H120 x4, stress/P/V-H20 x4, stress/P/V-H5 x4, stress/P/V-LEARN x4, stress/P/V-MAXOBJ x4, stress/P/default x4, stress/R/V-EVENTS, stress/R/V-FAST, stress/R/V-H120, stress/R/V-H20, stress/R/V-H5, stress/R/V-LEARN, stress/R/V-MAXOBJ, stress/R/default.
 
 ## Dry run (`--dry-run`)
 
@@ -165,7 +181,7 @@ No pre-registered statistic is computed on real data (VP §2.2):
 - Each task's cache key is a SHA-256 over:
   - the task id, command and cwd;
   - every input file the command names (the .pine, probe, contract, data) and the declared further inputs;
-  - every code file (`.py .mjs .cjs .js .pine .sh`) in the cwd and in the directory, and its parent, of each file the
+  - every code file (`.py .mjs .cjs .js .sh`) in the cwd and in the directory, and its parent, of each file the
     command names, so a changed imported module (e.g. `ref/sutr_*.py` under `ref/tests/test_*.py`) re-runs the task;
   - the keys and output hashes of its dependencies;
   - the node, PineTS and Python versions.
@@ -175,7 +191,8 @@ No pre-registered statistic is computed on real data (VP §2.2):
   running. An ERROR is never stored.
 - The key covers what a command reads and nothing else. Editing p6_run.py or suite.json does not throw away finished
   runs unless a command line changes. Editing the .pine, a probe, a contract, a tool or an imported module does.
-- If the .pine changes while a command runs, the result of that command is an ERROR and is not stored.
+- The .pine is hashed before and after every command. If it is not the build in the header, the command does not start, or
+  its result is an ERROR and is not stored. A change that is undone while one command runs is not seen.
 - The simulator run (P6-P1) also resumes inside the task, from its own `streams.jsonl`. Every other task starts again from
   the beginning, including the two VP-R4 live runs.
 - One runner per output root (`.lock`). If a killed runner left child processes, the next start names them and stops.
@@ -240,9 +257,13 @@ and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at t
 3. **SUT-R V-ALERTS is NOT RUN**, because the SUT-R alert switches are a dict keyed by class number and cannot be set
    from JSON.
 4. **Memory of the largest runs is a declared value.** The 20,000-bar BTC 1h run with the probe declares 13.2 GB. No such
-   run has been recorded. It needs the machine to itself.
+   run has been recorded. It needs the machine to itself. The 2.5 GB of a check_apex part and the 3.0 GB of a parity part
+   and of a BTC 1h start-point check are also declared, not measured on files of that size. So are the 8.5 GB of the two
+   VP-R4 runs: the two-runs rule was measured at 600 and 1,500 bars, not at 6,270.
 5. **Reporting additions not implemented.** The DEV-63, DEV-64 and DEV-66 additions are not done (per-run confidence
-   intervals, flake re-run, the extra per-family fields). The header carries the DEV-62 fields only.
+   intervals, flake re-run, the extra per-family fields). The header carries the DEV-62 fields only. For DEV-66 this blocks
+   AC-5: start_point_check.py gives the amended rule only, and the three blind controls do not exist. The two rows
+   `VP-R3/DEV-66/*` are NOT BUILT, so VP-R3 and AC-5 cannot PASS until both are there.
 6. **Shared output folder.** selftest.py (VP-0d) and the R10 controls write into `apex/validation/stress/out/results/`,
    because their CLIs fix that path. All other stress output goes to the run directory.
 7. **VP-R4 runs the full history on every tick** (about 97 and 313 full runs of 6,270 bars). A container stop loses the whole
@@ -282,6 +303,7 @@ and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at t
 - `controls/htf_leak.pine`: the planted DEV-2 leak control.
 - `suite.json`: the registry; see `schema`, `families`, `acs`, `tests`, `stress`, `plugins`, `dumps`, `dry_run` and `datasets`.
 - `tests/test_guard_resume.py`: stub tests of the guard, resume after a kill, DEV-2, the hold rows, reports and plan.
+- `tests/test_verify.py`: the independent verifier's adversarial checks (DEV-62, the guard, the build hash, AC-5).
 - `tests/test_runner.py`: the acceptance tests:
   - registry coverage, including the DEV-56 out-of-scope list typed independently;
   - OOS, USER and NOT RUN never PASS;

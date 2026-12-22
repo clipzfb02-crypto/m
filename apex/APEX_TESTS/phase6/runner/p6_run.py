@@ -370,6 +370,7 @@ class Ctx:
             "PLUMB_SC": dr["plumb_scenario"], "PLUMB_JSON": os.path.join(p["STRESS"], "out", dr["plumb_scenario"] + ".json"),
             "PLUMB_TF": dr["plumb_tf"], "PLUMB_SYM": dr["plumb_symbol"], "LATER": str(dr["later_start_skip"]),
             "PLUMB_GZ": os.path.join(self.outd, "data", "plumb.csv.gz"), "HOOKED": os.path.join(self.outd, "hooked.pine"),
+            "PLUMB_30": os.path.join(self.outd, "data", "plumb_30m.csv.gz"),
             "SIM_JOBS": str(max(1, self.jobs - 1)),
         })
         self.guard = G.Guard(getattr(args, "mem_limit_gb", None))
@@ -412,6 +413,21 @@ class Ctx:
             if not os.path.isfile(dst):
                 rows = ["time,open,high,low,close,volume"] + [",".join(str(b[k]) for k in ("openTime", "open", "high", "low", "close", "volume"))
                                                               for b in load_json(self.vars["PLUMB_JSON"])]
+                _gz_write(dst, "\n".join(rows) + "\n")
+        return dst
+
+    def plumb_lower(self):
+        """Each synthetic 60m bar as two 30m bars with the same open, high, low, close and volume, so that a plumbing run
+        has the lower timeframe that R7 asks for (DEV-62). Dry runs only."""
+        dst = self.vars["PLUMB_30"]
+        with self.window_lock:
+            if not os.path.isfile(dst):
+                rows = ["time,open,high,low,close,volume"]
+                for b in load_json(self.vars["PLUMB_JSON"]):
+                    o, h, lo, c = (b[k] for k in ("open", "high", "low", "close"))
+                    v = b["volume"] / 2 if isinstance(b.get("volume"), (int, float)) else ""
+                    rows.append(",".join(map(str, (b["openTime"], o, h, o, o, v))))
+                    rows.append(",".join(map(str, (b["openTime"] + 1800000, o, max(o, c), lo, c, v))))
                 _gz_write(dst, "\n".join(rows) + "\n")
         return dst
 
@@ -480,7 +496,10 @@ class Task:
 # 3,744 MB with the S20 probe; a whole ES 5m run with the probe needs an 11,000 MB heap; SUT-R 182-338 MB per run.
 # The probed runs get a larger base: with a 1,024 MB heap the probed S48b (1,243 bars, full run, 8 tick runs) ran out of
 # memory on 2026-12-22, while the shipped file did 1,500 bars and 6 prefixes in 0.92 GB.
-RAM_MODEL = {"pinets": (0.5, 0.65), "pinets_probe": (1.5, 0.60), "sutr": (0.4, 0.015)}
+# A live run (repaint_test.mjs --mode live) keeps the last tick's run in memory while it computes the next one, so it needs
+# two runs' worth. On 2026-12-22 it ran out of a 1,200 MB heap at 1,500 bars, where the prefix run peaked at 1.13 GB. At
+# 600 bars the heap left after a full collection moved between 350 and 600 MB, with no growth from tick to tick.
+RAM_MODEL = {"pinets": (0.5, 0.65), "pinets_live": (0.5, 1.30), "pinets_probe": (1.5, 0.60), "sutr": (0.4, 0.015)}
 RAM_DEFAULT_GB = 0.6
 
 
@@ -717,7 +736,8 @@ def build_stress_tasks(ctx):
                                   note=("contract template (no apex_py.json yet; DRY RUN plumbing)" if base_r != cr else None)))
                 tasks.append(Task(id=rid + "/check", family=fam, stage=4, step=True, after=[rid + "/run"], real=real,
                                   cmd=[ctx.py, "-I", "check_stress.py", "--tag", tag_r, "--contract", con_r, "--results", res, "--only", only],
-                                  cwd=ctx.paths["STRESS"], eval={"kind": "check_run"}, outputs=[os.path.join(res, tag_r, "summary.json")]))
+                                  cwd=ctx.paths["STRESS"], eval={"kind": "check_run"}, outputs=[os.path.join(res, tag_r, "summary.json")],
+                                  ram_gb=_check_ram(tasks[-1].cost["bars"], 0.010)))
         # ---- verdicts read from the check summaries
         for sut, tag, cid in (("P", tag_p, pid), ("R", tag_r, rid)):
             summ = os.path.join(res, tag, "summary.json")
@@ -749,9 +769,11 @@ def build_stress_tasks(ctx):
     return tasks
 
 
-def _check_ram(bars):
-    """check_stress.py keeps every result of a tag in memory: about 1,000 plot columns x 32 bytes a bar (full + prefix)."""
-    return 0.5 + 0.032 * bars / 1024.0
+def _check_ram(bars, mb=0.032):
+    """check_stress.py keeps every result of a tag in memory: about 1,000 plot columns x 32 bytes a bar (full + prefix) for
+    SUT-P. SUT-R files are smaller: 0.147 GB was recorded for 8 scenarios of about 28,000 bars, so 0.010 MB a bar is
+    about twice the measured slope."""
+    return 0.5 + mb * bars / 1024.0
 
 
 def split_tasks(ctx, p, entry):
@@ -1008,8 +1030,36 @@ def _read(path):
 
 
 def _meta_tf(rep):
+    """The two DEV-62 lists of a run's meta. None = the harness did not report the field, which is not an empty list."""
     m = rep.get("meta") or {}
-    return list(m.get("missing_timeframes") or []), list(m.get("unknown_tickers") or [])
+    return tuple(list(m[k]) if isinstance(m.get(k), list) else None for k in ("missing_timeframes", "unknown_tickers"))
+
+
+# What decides which timeframes a script asks for and which of them the data can build.
+DEV62_SAME = ("script_sha256", "data_sha256", "chart_tf", "symbol", "aggregation", "inputs", "lower", "native_htf", "other_symbols", "appended")
+
+
+def dev62_lists(rep, companion):
+    """(missing, unknown, why) for a repaint_test.mjs report. That tool does not write missing_timeframes, so the lists come
+    from a companion run_pinets.mjs run, and only when the companion had the same script, chart file, lower files, symbol
+    and inputs. (None, None, why) = nothing shows that every timeframe was served."""
+    mt, ut = _meta_tf(rep)
+    if mt is not None and ut is not None:
+        return mt, ut, ""
+    if not companion or not os.path.isfile(companion):
+        return None, None, "the report has no missing_timeframes field and there is no companion run"
+    a, b = rep.get("meta") or {}, _head_meta(companion)
+
+    def val(m, k):
+        x = m.get(k)
+        return [(y.get("tf"), y.get("sha256")) for y in x] if k in ("lower", "native_htf") and isinstance(x, list) else x
+    diff = [k for k in DEV62_SAME if k not in a or k not in b or val(a, k) != val(b, k)]
+    if diff or not a.get("script_sha256"):
+        return None, None, f"the companion run is not of the same script and data ({', '.join(diff) or 'script_sha256'})"
+    mt, ut = _meta_tf({"meta": b})
+    if mt is None or ut is None:
+        return None, None, "the companion run lists no missing_timeframes or unknown_tickers field"
+    return mt, ut, ""
 
 
 def ev_unittest(ctx, t, rc, log):
@@ -1031,10 +1081,12 @@ def ev_selftest12(ctx, t, rc, log):
     checks = [c for r in rep.get("results", []) for c in (r.get("checks") or [])]
     ok = sum(1 for c in checks if c.get("ok"))
     n = int(t.eval.get("n", 12))
-    det = {"ok": ok, "n": len(checks), "missing_timeframes": mt}
-    if mt:
-        return NOT_RUN, f"missing timeframe {mt} (DEV-62)", det
-    return (PASS if ok == n == len(checks) else FAIL), f"{ok}/{len(checks)} controls (need {n}/{n})", det
+    det = {"ok": ok, "n": len(checks), "missing_timeframes": mt, "unknown_tickers": ut}
+    if mt or ut:
+        return NOT_RUN, f"missing timeframe {mt}, unknown ticker {ut} (DEV-62)", det
+    # The built-in controls ask for "D" only, and a "D" that was not served gives NaN plots, which fail their own checks.
+    note = "" if mt is not None else "; the harness reports no missing_timeframes field for its built-in controls"
+    return (PASS if ok == n == len(checks) else FAIL), f"{ok}/{len(checks)} controls (need {n}/{n}){note}", det
 
 
 def ev_vp0d_log(ctx, t, rc, log):
@@ -1225,10 +1277,10 @@ def ev_repaint(ctx, t, rc, log):
     if rc == 2 or not os.path.isfile(p):
         return ERROR, f"harness error (rc {rc}) or no report", {}
     rep = load_json(p)
-    mt, ut = _meta_tf(rep)
+    mt, ut, unproven = dev62_lists(rep, t.eval.get("dev62"))
     det = {"pass": rep.get("pass"), "modes": [r.get("mode") for r in rep.get("results", [])], "missing_timeframes": mt, "unknown_tickers": ut}
-    if mt:
-        return NOT_RUN, f"missing timeframe {mt} (DEV-62)", det
+    if mt or ut:
+        return NOT_RUN, f"missing timeframe {mt}, unknown ticker {ut} (DEV-62)", det
     if t.eval.get("cuts"):                                   # DEV-2: the run must have used the verified cuts, all of them
         try:
             want = load_json(t.eval["cuts"])
@@ -1238,7 +1290,22 @@ def ev_repaint(ctx, t, rc, log):
         det["cuts"] = got
         if not want.get("ok") or got != [want.get("verified")]:
             return ERROR, f"the prefix run used cuts {got}, not the verified set {want.get('verified')} (DEV-2)", det
-    return (PASS if rep.get("pass") and rc == 0 else FAIL), f"report pass={rep.get('pass')} rc={rc}", det
+    ok = rep.get("pass") is True and rc == 0 and bool(rep.get("results"))
+    if ok and unproven:                                      # a FAIL stays a FAIL
+        det["dev62_unproven"] = unproven
+        return NOT_RUN, f"DEV-62 not shown: {unproven}; otherwise report pass=True rc=0", det
+    return (PASS if ok else FAIL), f"report pass={rep.get('pass')} rc={rc}", det
+
+
+def ev_dev62_control(ctx, t, rc, log):
+    """DEV-62's planted control: a run without the lower-timeframe file that R7 asks for must come out NOT RUN."""
+    st, why, det = ev_pinets_run(ctx, t, rc, log)
+    det = {"planted": True, "run_status": st, "run_missing": det.get("missing_timeframes"), "bars": det.get("bars")}
+    if st == NOT_RUN and det["run_missing"]:
+        return PASS, f"the planted run reads NOT RUN: {why}", det
+    if st == DONE:
+        return FAIL, "the planted run without a lower-timeframe file was not caught", det
+    return ERROR, f"the planted run gave {st}: {why}", det
 
 
 def ev_report_only(ctx, t, rc, log):
@@ -1261,7 +1328,9 @@ def ev_start_point(ctx, t, rc, log):
     v, inc = rep.get("verdict"), list(rep.get("incomplete") or [])
     det = {"verdict": v, "failed": rep.get("failed"), "incomplete": inc}
     if v == "PASS":
-        return PASS, "PASS", det
+        return PASS, "PASS under the amended rule (DEV-66's pre-results reading is a separate row)", det
+    if isinstance(v, str) and v.startswith("PASS ("):
+        return NOT_RUN, f"{v}: a labelled verdict is never a plain PASS, and the runner does not check the label's conditions (DEV-56, DEV-64, DEV-66, DEV-72)", det
     if v == "FAIL":
         return FAIL, "failed: " + ", ".join(rep.get("failed") or []), det
     k4_only = inc and all(x.startswith("K4 identity NOT RUN") for x in inc)
@@ -1307,9 +1376,9 @@ def ev_pinets_run(ctx, t, rc, log):
     if rc != 0 or not os.path.isfile(p):
         return ERROR, f"run_pinets rc {rc}{'' if os.path.isfile(p) else '; no output'}", {}
     m = _head_meta(p)
-    if "missing_timeframes" not in m:
-        return ERROR, "the run's meta lists no missing_timeframes field", {}
     mt, ut = _meta_tf({"meta": m})
+    if mt is None or ut is None:
+        return ERROR, "the run's meta lists no missing_timeframes or no unknown_tickers field", {}
     det = {"bars": m.get("bars"), "skip": m.get("skip"), "ms": m.get("ms"), "missing_timeframes": mt, "unknown_tickers": ut, "script_sha256": m.get("script_sha256")}
     if mt or ut:
         return NOT_RUN, f"missing timeframe {mt}, unknown ticker {ut} (DEV-62)", det
@@ -1562,9 +1631,13 @@ def in_probe_budget(ctx, t, done):
 
 
 def in_missing_tf(ctx, t, done):
-    seen, bad_tf, bad_tk = 0, {}, {}
+    seen, bad_tf, bad_tk, unproven = 0, {}, {}, []
     for r in done.values():
         det = r.get("details") or {}
+        if det.get("planted"):                                 # DEV-62's own control: its timeframe is missing on purpose
+            continue
+        if det.get("dev62_unproven"):
+            unproven.append(r["id"])
         if "full_ok" in det:                                   # a stress run: read when it finished (its file may be packed)
             if det.get("missing_timeframes") is not None:
                 seen += 1
@@ -1604,6 +1677,8 @@ def in_missing_tf(ctx, t, done):
         return NOT_RUN, "no run meta read (no harness result in this run)", {}, []
     if bad_tf or bad_tk:
         return FAIL, f"{len(bad_tf)} result(s) with missing timeframes, {len(bad_tk)} with unknown tickers", {"missing": bad_tf, "unknown": bad_tk}, []
+    if unproven:
+        return NOT_RUN, f"{len(unproven)} result(s) do not show that every timeframe was served", {"unproven": unproven}, []
     return PASS, f"missing_timeframes = [] and unknown_tickers = [] on {seen} run meta(s)", {}, []
 
 
@@ -1877,6 +1952,8 @@ def execute(ctx, t, done, cached_only=False):
             ctx.materialise(w)
     if ctx.dry and ctx.vars["PLUMB_GZ"] in cmd:
         ctx.plumb_csv()
+    if ctx.dry and any(ctx.vars["PLUMB_30"] in str(x) for x in cmd):
+        ctx.plumb_lower()
     for x in t.data + [ctx.dataset_path(w) for w in t.windows]:
         if os.path.isfile(x) and (not ctx.dry or not os.path.abspath(x).startswith(ctx.paths["DATA"] + os.sep)):
             h = _sha_memo(x)
@@ -1923,6 +2000,9 @@ def execute(ctx, t, done, cached_only=False):
         return dict(base, status=ERROR, reason=f"outputs of an earlier run could not be cleared: {e}", mode="skipped", cmd=shlex.join(cmd))
     _unpack(ctx, deps)
     timeout = t.timeout or (2700 if ctx.dry else 6 * 3600)
+    if ctx.pine_sha and (not os.path.isfile(ctx.pine) or sha256_file(ctx.pine) != ctx.pine_sha):
+        return dict(base, status=ERROR, reason="the .pine is not the build in the header (it changed since the runner started): nothing was run", mode="skipped",
+                    cmd=shlex.join(map(str, cmd)))
     if ctx.stopping:
         return dict(base, status=ERROR, reason="stopped with the runner", mode="skipped")
 
@@ -2124,6 +2204,9 @@ def pick_tasks(ready, running, jobs, est, admit=None):
     return out
 
 
+FREED = "memory is being freed for"
+
+
 def _needs_memory(t):
     return bool((t.cmd or t.dry_cmd) and not t.preset and not t.internal)
 
@@ -2179,7 +2262,7 @@ def run_all(ctx, tasks, progress=True):
                     return False                               # the multi-hour live runs must not hold the heavy runs back
                 why = guard.never(t) or guard.why_not(t, running, [x for x in out if _needs_memory(x)])
                 if not why and drain and drain != t.id and t.ram_gb >= G.DRAIN_MIN_GB:
-                    why = f"memory is being freed for {drain}"
+                    why = f"{FREED} {drain}"
                 if why:
                     blocked[t.id] = (t, why)
                 return not why
@@ -2204,9 +2287,21 @@ def run_all(ctx, tasks, progress=True):
             if not futs:
                 bg = [t for t in ready if t.background and t in pending] if not blocked else []
                 if bg:                                         # everything else that is left waits for a background task
-                    pending.remove(bg[0])
-                    futs[ex.submit(execute, ctx, bg[0], done)] = bg[0]
-                    continue
+                    t = bg[0]
+                    why = guard.never(t) or guard.why_not(t, [], [])
+                    if not why:
+                        pending.remove(t)
+                        futs[ex.submit(execute, ctx, t, done)] = t
+                        continue
+                    res = execute(ctx, t, done, cached_only=True) if t.id not in looked else None
+                    looked.add(t.id)
+                    if res is None and guard.never(t):
+                        res = row(t, NOT_RUN, guard.never(t))
+                    if res is not None:
+                        pending.remove(t)
+                        finish(t, res)
+                        continue
+                    blocked[t.id] = (t, why)                   # it waits below, like every other task
                 if not blocked:
                     for t in pending:
                         finish(t, row(t, NOT_RUN, "dependency cycle"))
@@ -2215,7 +2310,9 @@ def run_all(ctx, tasks, progress=True):
                 idle_since = idle_since or time.time()         # nothing of ours runs: other programs hold the memory
                 waited = time.time() - idle_since
                 if waited >= ctx.mem_wait_s:
-                    for t, why in blocked.values():
+                    # a task held back only for the task that gets the next memory was never refused itself: it stays
+                    real = [x for x in blocked.values() if not x[1].startswith(FREED)] or list(blocked.values())
+                    for t, why in real:
                         pending.remove(t)
                         finish(t, row(t, NOT_RUN, f"memory guard: waited {waited / 60:.0f} min for memory that other programs hold; {why}"))
                     idle_since = None

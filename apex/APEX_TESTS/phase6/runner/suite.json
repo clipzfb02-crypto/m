@@ -1357,6 +1357,61 @@
    "dry": "run"
   },
   {
+   "id": "VP-0a/dev62-control",
+   "family": "VP-0a",
+   "stage": 1,
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{DATA}/NQ_1h.csv.gz",
+    "--tf",
+    "60",
+    "--symbol",
+    "NQ",
+    "--bars",
+    "400",
+    "--out",
+    "{OUTD}/dev62/planted_no_lower.json",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "outputs": [
+    "{OUTD}/dev62/planted_no_lower.json"
+   ],
+   "eval": {
+    "kind": "dev62_control",
+    "result": "{OUTD}/dev62/planted_no_lower.json",
+    "bars": "400"
+   },
+   "ram_gb": 2.0,
+   "real": true,
+   "data": [
+    "{DATA}/NQ_1h.csv.gz"
+   ],
+   "dry": "plumb",
+   "dry_cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{PLUMB_JSON}",
+    "--tf",
+    "{PLUMB_TF}",
+    "--symbol",
+    "{PLUMB_SYM}",
+    "--bars",
+    "400",
+    "--out",
+    "{OUTD}/dev62/planted_no_lower.json",
+    "--quiet"
+   ],
+   "note": "DEV-62's planted control: a 1h run without the lower-timeframe file that R7 asks for. The row passes only when the run reads NOT RUN."
+  },
+  {
    "id": "VP-0b/data-touch",
    "family": "VP-0b",
    "stage": 1,
@@ -2031,6 +2086,70 @@
    "note": "DEV-2: probes/s4_cuts.py --pick chooses 6 cuts in the last 500 bars, strictly inside a 240, a D and a W bucket, and verifies them"
   },
   {
+   "id": "VP-R1/dev62/{ds}",
+   "family": "VP-R1",
+   "stage": 3,
+   "step": true,
+   "matrix": {
+    "ds": [
+     "NQ_1h",
+     "ES_5m",
+     "GC_1h",
+     "BTC_1h_last20000"
+    ]
+   },
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "{ds_lower}",
+    "--bars",
+    "400",
+    "--out",
+    "{OUTD}/dev62/{ds}.json",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "outputs": [
+    "{OUTD}/dev62/{ds}.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/dev62/{ds}.json",
+    "bars": "400"
+   },
+   "ram_gb": 2.0,
+   "real": true,
+   "dry": "plumb_first",
+   "dry_cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{PLUMB_GZ}",
+    "--tf",
+    "{PLUMB_TF}",
+    "--symbol",
+    "{PLUMB_SYM}",
+    "--lower",
+    "{PLUMB_30}@30",
+    "--bars",
+    "400",
+    "--out",
+    "{OUTD}/dev62/{ds}.json",
+    "--quiet"
+   ],
+   "note": "DEV-62: repaint_test.mjs does not report missing_timeframes; this short run_pinets.mjs run on the same script, chart file and lower files does. Which timeframes are served depends on the files, not on the number of bars."
+  },
+  {
    "id": "VP-R1/{ds}",
    "family": "VP-R1",
    "stage": 3,
@@ -2043,7 +2162,8 @@
     ]
    },
    "after": [
-    "VP-R1/dev2/cuts/{ds}"
+    "VP-R1/dev2/cuts/{ds}",
+    "VP-R1/dev62/{ds}"
    ],
    "cmd": [
     "{NODE}",
@@ -2069,7 +2189,8 @@
    "eval": {
     "kind": "repaint",
     "report": "{OUTD}/repaint/prefix_{ds}.json",
-    "cuts": "{OUTD}/cuts/{ds}.json"
+    "cuts": "{OUTD}/cuts/{ds}.json",
+    "dev62": "{OUTD}/dev62/{ds}.json"
    },
    "cost": {
     "rate": "pinets_prefix",
@@ -2091,6 +2212,8 @@
     "{PLUMB_TF}",
     "--symbol",
     "{PLUMB_SYM}",
+    "--lower",
+    "{PLUMB_30}@30",
     "--mode",
     "prefix",
     "--alerts",
@@ -2205,11 +2328,73 @@
    "eval": {
     "kind": "repaint",
     "report": "{OUTD}/repaint/prefix_{ds}.json",
-    "cuts": "{OUTD}/cuts/{ds}.json"
+    "cuts": "{OUTD}/cuts/{ds}.json",
+    "dev62": "{OUTD}/dev62/{ds}.json"
    },
    "real": true,
    "dry": "plumb_first",
    "note": "VP-R2 = VP-R1 with default inputs: the same run is read (the runner passes no input override)."
+  },
+  {
+   "id": "VP-R4/dev62/ES_1h",
+   "family": "VP-R4",
+   "stage": 3,
+   "step": true,
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{DATA}/ES_1h.csv.gz",
+    "--tf",
+    "60",
+    "--symbol",
+    "ES",
+    "--lower",
+    "{DATA}/ES_5m.csv.gz@5",
+    "--bars",
+    "400",
+    "--out",
+    "{OUTD}/dev62/VP-R4_ES_1h.json",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "outputs": [
+    "{OUTD}/dev62/VP-R4_ES_1h.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/dev62/VP-R4_ES_1h.json",
+    "bars": "400"
+   },
+   "ram_gb": 2.0,
+   "real": true,
+   "dry": "plumb",
+   "dry_cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{PLUMB_JSON}",
+    "--tf",
+    "{PLUMB_TF}",
+    "--symbol",
+    "{PLUMB_SYM}",
+    "--lower",
+    "{PLUMB_30}@30",
+    "--bars",
+    "400",
+    "--out",
+    "{OUTD}/dev62/VP-R4_ES_1h.json",
+    "--quiet"
+   ],
+   "note": "DEV-62: repaint_test.mjs does not report missing_timeframes; this short run_pinets.mjs run on the same script, chart file and lower files does. Which timeframes are served depends on the files, not on the number of bars.",
+   "data": [
+    "{DATA}/ES_1h.csv.gz",
+    "{DATA}/ES_5m.csv.gz"
+   ]
   },
   {
    "id": "VP-R4/ES_1h-live",
@@ -2241,7 +2426,8 @@
    "cwd": "{PINE_DIR}",
    "eval": {
     "kind": "repaint",
-    "report": "{OUTD}/repaint/live_ES_1h.json"
+    "report": "{OUTD}/repaint/live_ES_1h.json",
+    "dev62": "{OUTD}/dev62/VP-R4_ES_1h.json"
    },
    "real": true,
    "data": [
@@ -2260,7 +2446,9 @@
     "{PLUMB_TF}",
     "--symbol",
     "{PLUMB_SYM}",
-    "--bars",
+    "--lower",
+    "{PLUMB_30}@30",
+    "--live-window",
     "300",
     "--mode",
     "live",
@@ -2272,7 +2460,7 @@
     "--out",
     "{OUTD}/repaint/live_ES_1h.json"
    ],
-   "dry_note": "plumbing: 2 live bars x 2 ticks on 300 synthetic bars",
+   "dry_note": "plumbing: 2 live bars x 2 ticks after a window of 300 synthetic bars",
    "cost": {
     "rate": "pinets_live",
     "bars": 6270,
@@ -2281,7 +2469,10 @@
    },
    "timeout_s": 172800,
    "background": true,
-   "note": "full history on every tick (VP text, no window). A container restart loses the whole task: --resume starts it again."
+   "note": "full history on every tick (VP text, no window). A container restart loses the whole task: --resume starts it again.",
+   "after": [
+    "VP-R4/dev62/ES_1h"
+   ]
   },
   {
    "id": "VP-R4/ES_1h-ticks-from-ES_5m",
@@ -2313,7 +2504,8 @@
    "cwd": "{PINE_DIR}",
    "eval": {
     "kind": "repaint",
-    "report": "{OUTD}/repaint/live_ES_1h_ticks5m.json"
+    "report": "{OUTD}/repaint/live_ES_1h_ticks5m.json",
+    "dev62": "{OUTD}/dev62/VP-R4_ES_1h.json"
    },
    "real": true,
    "data": [
@@ -2329,7 +2521,10 @@
    },
    "timeout_s": 172800,
    "background": true,
-   "note": "full history on every tick (VP text, no window). A container restart loses the whole task: --resume starts it again."
+   "note": "full history on every tick (VP text, no window). A container restart loses the whole task: --resume starts it again.",
+   "after": [
+    "VP-R4/dev62/ES_1h"
+   ]
   },
   {
    "id": "VP-R3/PC-HOLD1/build",
@@ -3095,6 +3290,26 @@
    "internal": "file_glob",
    "glob": "{REF}/tests/r120_*",
    "gap": "G11 (DEV-65: the EURUSD 1h later-start pairs replayed and ruled before any binding P6-S1 run; 3c V-7)",
+   "dry": "run"
+  },
+  {
+   "id": "VP-R3/DEV-66/pre-results-reading",
+   "family": "VP-R3",
+   "stage": 5,
+   "preset": [
+    "NOT BUILT",
+    "start_point_check.py reports the amended rule only; DEV-66 asks for the pre-results reading (ii) beside it, and a pair that passes only under (i) is \"PASS (amended rule only)\", never a plain PASS (DEV-72: AC-5 then needs the user's recorded acceptance)"
+   ],
+   "dry": "run"
+  },
+  {
+   "id": "VP-R3/DEV-66/blind-controls",
+   "family": "VP-R3",
+   "stage": 5,
+   "preset": [
+    "NOT BUILT",
+    "DEV-66: at least three blind adversarial controls, written by a session that has not read the evaluators, must FAIL before a binding P6-S1 run is read; none is in the repository"
+   ],
    "dry": "run"
   },
   {
