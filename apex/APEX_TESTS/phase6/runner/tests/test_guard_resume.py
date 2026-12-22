@@ -154,6 +154,13 @@ class TestGuard(TmpMixin, unittest.TestCase):
         self.assertEqual((r["rc"], r["timed_out"]), (3, False))
         self.assertGreater(r["peak_rss_gb"], 200_000_000 / GBF)
 
+    def test_probed_runs_declare_more(self):
+        d = lambda rate, n: R.declared_ram({"rate": rate, "span": n})
+        self.assertGreater(d("pinets_probe", 1243) - 0.3, 1.2)     # 1.0 GB of heap was not enough for the probed S48b
+        self.assertGreater(d("pinets_probe", 6271), 3.744)         # recorded peak, NQ 1h with the probe
+        self.assertGreater((d("pinets_probe", 16786) - 0.3) * 1024, 11000)   # recorded heap, ES 5m with the probe
+        self.assertLessEqual(max(d("pinets_probe", 20000), d("pinets", 20000)), 14.2)
+
     def test_registry_declares_memory(self):
         # the full registry: every ES 5m run of SUT-P is heavy, nothing is above the default limit of a 15.7 GB machine
         tasks = R.build_tasks(ctx_for(self.tmp, pine=S11))
@@ -181,6 +188,15 @@ class TestResume(TmpMixin, unittest.TestCase):
         mk = lambda n, dep=(): task(n, cmd=[sys.executable, self.py, os.path.join(self.tmp, n), os.path.join(o, n), val],
                                     cwd=self.tmp, outputs=[os.path.join(o, n)], after=list(dep))
         return [mk("a"), mk("b", ["a"])]
+
+    def test_build_changed_during_the_run_is_an_error(self):
+        pine = write(os.path.join(self.tmp, "src", "b.pine"), "one")
+        ctx = ctx_for(self.tmp, pine=pine)
+        write(pine, "two")
+        r = R.run_all(ctx, self.tasks()[:1], progress=False)["a"]
+        self.assertEqual(r["status"], R.ERROR)
+        self.assertIn("changed while", r["reason"])
+        self.assertNotIn("a", ctx.cache)
 
     def n(self, x):
         p = os.path.join(self.tmp, x + ".n")
@@ -395,6 +411,26 @@ class TestHoldAndRt(TmpMixin, unittest.TestCase):
         self.assertEqual(ev(dict(ok, bars=5000)), R.ERROR)
         self.assertEqual(ev(dict(ok, missing_timeframes=["5"])), R.NOT_RUN)        # DEV-62
         self.assertEqual(ev({"bars": 5262}), R.ERROR)
+
+
+class TestDev62(TmpMixin, unittest.TestCase):
+    def test_missing_timeframe_reaches_every_reader(self):
+        run, chk, ver, plug = (task(i, after=a, cmd=["x"]) for i, a in (("run", []), ("check", ["run"]), ("verdict", ["check"]), ("plugin/check_apex/apex", ["check"])))
+        base = lambda t, st, **det: {"id": t.id, "families": ["RT60"], "status": st, "reason": "ok", "step": False, "mode": "run", "details": det}
+
+        def go(missing, st=R.PASS):
+            ctx, old = ctx_for(self.tmp), R.execute
+            res = {"run": base(run, R.DONE, full_ok=True, missing_timeframes=missing), "check": base(chk, R.DONE), "verdict": base(ver, st),
+                   plug.id: base(plug, R.PASS, families={"RT60": {"status": R.PASS}})}
+            R.execute = lambda c, t, d, cached_only=False: None if cached_only else res[t.id]
+            try:
+                d = R.run_all(ctx, [run, chk, ver, plug], progress=False)
+            finally:
+                R.execute = old
+            return d["verdict"]["status"], next(f["status"] for f in R.family_rows(ctx, d) if f["family"] == "RT60")
+        self.assertEqual(go([]), (R.PASS, R.PASS))
+        self.assertEqual(go(["30"]), (R.NOT_RUN, R.NOT_RUN))
+        self.assertEqual(go(["30"], R.FAIL), (R.FAIL, R.FAIL))
 
 
 class TestReports(TmpMixin, unittest.TestCase):

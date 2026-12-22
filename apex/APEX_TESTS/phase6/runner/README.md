@@ -96,8 +96,8 @@ the same file name and says so in a note.
 
 ## Memory guard (`p6_guard.py`)
 
-- Each task declares a RAM need: `ram_gb`, or base + MB per bar from recorded peaks (0.5 GB + 0.65 MB for PineTS, 0.4 GB +
-  0.015 MB for SUT-R). Node gets a heap limit that fits inside it.
+- Each task declares a RAM need: `ram_gb`, or base + MB per bar from recorded peaks (0.5 GB + 0.65 MB for PineTS, 1.5 GB +
+  0.6 MB with the S20 probe, 0.4 GB + 0.015 MB for SUT-R). Node gets a heap limit that fits inside it.
 - A task starts only if the declared needs of all running tasks stay at or under the limit (default MemTotal - 1.5 GB)
   and MemAvailable covers what is still to be used. So it also sees memory that other programs hold.
 - At most one task of 6 GB or more runs at a time. Two whole ES 5m runs never overlap, whatever the limit is.
@@ -125,8 +125,8 @@ as "unknown" and adds nothing. For the release candidate at `--jobs 4` with a 14
 | 5 | start-point parity (P6-S1) and SUT-R record dumps | 94 | 5.3 h to 9.9 h | 17: 3.2 h to 5.6 h | 13.2 GB | 20 of 94 |
 | 6 | assertions, parity, simulation, statistics, outputs | 60 | 64.5 h to 64.6 h | 8: 30 min to 35 min | 8.1 GB | 50 of 60 |
 
-Simulated wall time, known work only: 83.2 h to 91.1 h. The unknown processes come on top.
-Without the background tasks (VP-R4/ES_1h-live, VP-R4/ES_1h-ticks-from-ES_5m, sim/P6-P1/run): 10.8 h to 18.7 h.
+Simulated wall time, known work only: 83.2 h to 90.9 h. The unknown processes come on top.
+Without the background tasks (VP-R4/ES_1h-live, VP-R4/ES_1h-ticks-from-ES_5m, sim/P6-P1/run): 10.8 h to 18.4 h.
 
 No recorded time (unknown): R-151/hooked-copy, VP-0d/r10-check, VP-0d/r10-devsig-check, VP-0d/r10-devsig-run, VP-0d/r10-run, VP-0d/selftest, VP-0e/sutr x15, VP-C1/pine-parse, VP-R1/dev2 x12, VP-R3/P x9, VP-R3/PC-HOLD1 x4, VP-R3/R x7, VP-R5/control-validate, VP-R5/positive-control, X-HOLD/causes x8, X-HOLD/replay x8, X-HOLD/walks, plugin/check_apex x20, plugin/parity x9, plugin/rt, plugin/sim, plugin/vpd, sim/P6-P1, stress/P/V-ALERTS x4, stress/P/V-EVENTS, stress/P/V-FAST x4, stress/P/V-H120 x4, stress/P/V-H20 x4, stress/P/V-H5 x4, stress/P/V-LEARN x4, stress/P/V-MAXOBJ x4, stress/P/default x4, stress/R/V-EVENTS, stress/R/V-FAST, stress/R/V-H120, stress/R/V-H20, stress/R/V-H5, stress/R/V-LEARN, stress/R/V-MAXOBJ, stress/R/default.
 
@@ -175,6 +175,7 @@ No pre-registered statistic is computed on real data (VP §2.2):
   running. An ERROR is never stored.
 - The key covers what a command reads and nothing else. Editing p6_run.py or suite.json does not throw away finished
   runs unless a command line changes. Editing the .pine, a probe, a contract, a tool or an imported module does.
+- If the .pine changes while a command runs, the result of that command is an ERROR and is not stored.
 - The simulator run (P6-P1) also resumes inside the task, from its own `streams.jsonl`. Every other task starts again from
   the beginning, including the two VP-R4 live runs.
 - One runner per output root (`.lock`). If a killed runner left child processes, the next start names them and stops.
@@ -262,7 +263,14 @@ and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at t
     (`--exact-trio`) is not run here.
 11. **BTC 5m record dumps are not in the suite**, because the memory need of their readers was not measured. RT-7 and
     RT-14 need D11 data and are NOT RUN.
-12. **The W4 follow-up** of P6-P1 (run only if the falsifier fires) is a manual command; see `sim/README.md`.
+12. **DEV-62 on the stress suite.** The 1h scenarios of the manifest have no lower-timeframe file, and the build asks for
+    30m bars there. Their runs list a missing timeframe, so no row that reads them can PASS (NOT RUN; a FAIL stays a FAIL)
+    and VP-0a/missing-timeframes FAILs, until the manifest gets those files or the plan is amended.
+13. **C2(b) of check_stress.py and the S20 probe.** The check fails any plot above 1e12. The probe exports times in ms
+    and packed ids that are larger, so C2 FAILs on every probed run of both SUTs seen so far. The runner reports it as is.
+14. **AC-8 tuple elements.** VALIDATION_PLAN says 60. R-97 raised the build to 66 and no DEV entry changes AC-8, so
+    AC-8/static-budgets FAILs. The runner keeps 60.
+15. **The W4 follow-up** of P6-P1 (run only if the falsifier fires) is a manual command; see `sim/README.md`.
 
 ## Files
 

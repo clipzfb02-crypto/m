@@ -478,12 +478,15 @@ class Task:
 
 # Declared RAM = base GB + MB per bar, from the recorded peaks (README "Memory guard"): NQ 1h 3,287 MB shipped file and
 # 3,744 MB with the S20 probe; a whole ES 5m run with the probe needs an 11,000 MB heap; SUT-R 182-338 MB per run.
-RAM_MODEL = {"pinets": (0.5, 0.65), "sutr": (0.4, 0.015)}
+# The probed runs get a larger base: with a 1,024 MB heap the probed S48b (1,243 bars, full run, 8 tick runs) ran out of
+# memory on 2026-12-22, while the shipped file did 1,500 bars and 6 prefixes in 0.92 GB.
+RAM_MODEL = {"pinets": (0.5, 0.65), "pinets_probe": (1.5, 0.60), "sutr": (0.4, 0.015)}
 RAM_DEFAULT_GB = 0.6
 
 
 def declared_ram(cost, cmd=None):
-    kind = str((cost or {}).get("rate") or "").split("_")[0]
+    kind = str((cost or {}).get("rate") or "")
+    kind = kind if kind in RAM_MODEL else kind.split("_")[0]
     if kind in RAM_MODEL and cost.get("span"):
         base, mb = RAM_MODEL[kind]
         return base + mb * float(cost["span"]) / 1024.0
@@ -951,6 +954,8 @@ def build_tasks(ctx):
             if t.cost.get("span") and t.dry_mode == "plumb":
                 t.cost = dict(t.cost, bars=t.cost["bars"] / t.cost["span"] * n, span=n)
                 t.ram_gb = declared_ram(t.cost, t.dry_cmd)
+            elif t.cmd and not str(t.cmd[0]).endswith("node"):
+                t.ram_gb = min(t.ram_gb, 1.5)       # the readers get the few short synthetic scenarios only
     ids = [t.id for t in tasks]
     dup = {i for i in ids if ids.count(i) > 1}
     if dup:
@@ -1632,6 +1637,11 @@ def in_vp7_reports(ctx, t, done):
     js = {sut: next((os.path.join(ROOT, e) for e in ev or [] if e.endswith(f"check_apex_{tag}.json")), None)
           for (sut, tag), ev in zip(RP.SUTS, jd.values())}
     rows = RP.redteam_rows(os.path.join(ctx.paths["P6"], "xassert", "redteam_map.json"), js)
+    for sut, tag in RP.SUTS:
+        mt = (done.get(f"plugin/check_apex/{tag}") or {}).get("dev62")
+        for row in rows if mt else []:
+            if row[sut][0] == PASS:
+                row[sut] = (NOT_RUN, f"missing timeframe {', '.join(mt)} in the runs behind it (DEV-62)")
     ent = RP.failure_entries(done, rows)
     other = [r for r in done.values() if r["status"] in (ERROR, NOT_RUN, NOT_BUILT)]
     label = ctx.suite["dry_run"]["label"] if ctx.dry else ("PARTIAL RUN (--only)" if ctx.only else None)
@@ -1928,6 +1938,8 @@ def execute(ctx, t, done, cached_only=False):
     c = {"key": key, "rc": run["rc"], "seconds": round(time.time() - t0, 1), "peak_rss_gb": run["peak_rss_gb"], "ended_utc": utcnow()}
     broken = (run["error"] or (f"timeout after {timeout} s" if run["timed_out"] else None) or ("stopped with the runner" if ctx.stopping else None)
               or (f"stopped by signal {-run['rc']}" + (" (out of memory?)" if run["rc"] == -9 else "") if run["rc"] is not None and run["rc"] < 0 else None))
+    if not broken and ctx.pine_sha and (not os.path.isfile(ctx.pine) or sha256_file(ctx.pine) != ctx.pine_sha):
+        broken = "the .pine changed while the runner worked: this result is not of the build in the header"
     if broken:
         return dict(base, status=ERROR, reason=broken, rc=run["rc"], seconds=c["seconds"], peak_rss_gb=run["peak_rss_gb"], ram_gb=round(t.ram_gb, 1),
                     log=rel(log), evidence=[rel(log)], mode=mode, cmd=shlex.join(map(str, cmd)))
@@ -2116,6 +2128,20 @@ def _needs_memory(t):
     return bool((t.cmd or t.dry_cmd) and not t.preset and not t.internal)
 
 
+def apply_dev62(t, res, done):
+    """DEV-62: a run whose meta lists a missing timeframe is NOT RUN, never a pass. A row that reads such a run, directly
+    or through its checks and plug-ins, cannot PASS either. Its FAIL stays a FAIL."""
+    det = res.get("details") or {}
+    miss = set(det.get("missing_timeframes") or []) if "full_ok" in det else set()
+    for d in t.deps:
+        miss |= set((done.get(d) or {}).get("dev62") or [])
+    if miss:
+        res = dict(res, dev62=sorted(miss, key=str))
+        if res["status"] in (PASS, PASS_K4):
+            res.update(status=NOT_RUN, reason=f"missing timeframe {', '.join(res['dev62'])} in a run this row reads (DEV-62); otherwise {res.get('reason')}")
+    return res
+
+
 def run_all(ctx, tasks, progress=True):
     est = _est_seconds(ctx)
     tm = PL.load()
@@ -2130,7 +2156,7 @@ def run_all(ctx, tasks, progress=True):
     futs, guard, looked, idle_since, said = {}, ctx.guard, set(), None, 0.0
 
     def finish(t, res):
-        done[t.id] = res
+        done[t.id] = res = apply_dev62(t, res, done)
         if progress:
             print(f"[{utcnow()}] {res['status']:<10} {t.id} ({res.get('seconds', 0)} s{', resumed' if res.get('resumed') else ''}) "
                   f"{str(res.get('reason') or '')[:110]}", flush=True)
@@ -2239,6 +2265,7 @@ def family_rows(ctx, results):
                 x = fst[f]
                 st = x.get("status") if isinstance(x, dict) else x
                 st = st if st in (PASS, FAIL, NOT_RUN, NOT_BUILT, ERROR) else NOT_RUN
+                st = NOT_RUN if st == PASS and r.get("dev62") else st
             by_fam.setdefault(f, []).append((r["id"], st, r))
     rows = []
     for fam in ctx.suite["families"]:

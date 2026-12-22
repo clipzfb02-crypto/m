@@ -95,7 +95,7 @@ def write_redteam(path, rows, header, label=None):
     L = ["# Red-team tests 1 to 60", ""]
     if label:
         L += [f"> **{label}.** These rows are plumbing. They are not a result.", ""]
-    L += [f"Run `{header.get('runid')}`, build sha256 `{(header.get('pine') or {}).get('sha256')}`, finished {header.get('finished_utc') or 'in progress'}.",
+    L += [f"Run `{header.get('runid')}`, build sha256 `{(header.get('pine') or {}).get('sha256')}`, started {header.get('started_utc') or 'at an unknown time'}.",
           "SUT-P is the shipped Pine file under PineTS. SUT-R is the Python twin. Only PASS is a pass; INCOMPLETE and NOT RUN are not.", "",
           "| SUT | " + " | ".join(("PASS", "FAIL", "INCOMPLETE", "NOT RUN")) + " |", "|---|---|---|---|---|"]
     for s, _ in SUTS:
