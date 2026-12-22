@@ -23,6 +23,9 @@ Tests: `tests/test_hold.py`; proof: `tests/hold_proof.py`.
   line has "reached" only.
 - **H-9 `hid`, `nq`, `nk`** use the packing that `phase6/tools/hold_replay.py` and the S20 probe's header state. ARCH does
   not define one (R-50: no hash), so the exact key fields are exported beside them.
+- **H-10 `t5 Pv pPrior` / `t5 Pv dAtr`** are na on a bar where the shown target of t−1 is no longer live in lqPool, because
+  it has no d on that bar. The S20 probe reads the old object's reference instead, so SUT-P plots the last stored d and
+  prior there. A parity comparison of these two fields must skip the bars on which the target left the pool.
 
 ## Options
 

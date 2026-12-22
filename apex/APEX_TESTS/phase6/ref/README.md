@@ -76,6 +76,7 @@ $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_scaffold.py -v
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_plain.py -v     # 500-bar PLAIN run, record, invariants, determinism
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_r67_export.py -v       # R-67 export + later start (synthetic series only)
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_hold.py -v             # the R-142 hold, its export and both replays (synthetic)
+$PY -I apex/APEX_TESTS/phase6/ref/tests/test_hold_verify.py -v      # the hold recomputed from the pool, no export read (synthetic, 3-4 min)
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_r94_export.py -v       # R-94 export, --dump, ring C1/C2 (synthetic only)
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_r106_engine.py -v      # R-106 plots, hold, probes, R-111, R-113 (NQ 1h 800 bars)
 for f in apex/APEX_TESTS/phase6/ref/tests/test_*.py; do $PY -I $f || echo "FAILED $f"; done   # every unit test
@@ -838,6 +839,12 @@ $PY -I apex/APEX_TESTS/phase6/ref/tests/hold_proof.py --out DIR --controls --r19
   lvr; the count reset when the rival changes; no `dolHit`; the last unflagged object as c_σ; equality as a hit) each
   FAIL replay (i) on at least one 4,000-bar walk (R-149's wording). The equality copy passes on seed 1, which has no bar
   whose price equals the shown target, and fails on seed 2.
+- `tests/test_hold_verify.py` (independent verification, 2026-12-22): replay (i) takes `dolP1`, the liveness flag and the
+  distances from the export, so a wrong stored price passes it (shown there with a planted copy). This file copies the
+  pool as it leaves E10 and recomputes the hold, the Draw Score of the shown target and every export field from it: 0
+  differences on 1,500-bar walks, also with skipped bars, a time hole, a 0.1 tick with float dust and the raw compare mode
+  (Draw Score under tv9 only). Not shown by any plain walk: dolWhy 3 (removed) is 0 on seeds 1-4 of the proof, so only
+  the time-hole walk and the unit cases test it, and only a unit case tests M04's trim protection.
 - With `m17_hold` = "r19" and `legacy_m22_m23` = true, a 2,500-bar synthetic run reproduces 168 of the 170 per-field digests
   (168 fields, alerts, drawings) of the tree before this change, BALANCED and FAST. The two that differ are intended:
   `invHits` (the stale pre-R-106 `targetLost` audit rule is fixed) and `drawings` (R-146's label words).

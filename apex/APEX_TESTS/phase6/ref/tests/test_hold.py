@@ -350,27 +350,14 @@ class TestExportAndReplay(unittest.TestCase):
         return [k[i] != (k[i - 1] if i else None) for i in range(len(k))]
 
     def test_titles_come_from_the_contract(self):
+        """Exact titles: each one is quoted in the S20 probe, and named (whole) in contracts/apex.json."""
         with open(os.path.join(CONTRACTS, "apex.json"), encoding="utf-8") as f:
-            c = json.load(f)
-        known = set()
-
-        def walk(v):
-            if isinstance(v, dict):
-                for a, b in v.items():
-                    known.add(a)
-                    walk(b)
-            elif isinstance(v, list):
-                for b in v:
-                    walk(b)
-            elif isinstance(v, str):
-                known.add(v)
-        walk(c["probe_titles"])
+            contract = f.read()
         with open(os.path.join(REF, "..", "..", "phase5", "probes", "S20_t5_probe.pine"), encoding="utf-8") as f:
             probe = f.read()
-        for name, title, _, _ in HX.FIELDS:
-            tail = title.split(" ")[-1]
-            self.assertTrue(title in known or title in probe or (tail in probe and title.rsplit(" ", 1)[0] in probe
-                                                                 ), title)
+        for _, title, _, _ in HX.FIELDS:
+            self.assertIn(f'"{title}"', probe)
+            self.assertIn(f'"{title}"', contract)
 
     def test_start_point_export_replays_too(self):
         """tools/hold_replay.py (the P6-S1 hold phase check, written from the ARCH text by another author) reads
