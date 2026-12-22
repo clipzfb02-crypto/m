@@ -1350,10 +1350,12 @@ def reached_now(st: M24StateX, a: AlertIn) -> Optional[Dict[str, Any]]:
     return None if e is None else dict(pv, dest=int(e.toSt))
 
 
-def candidates(st: M24StateX, a: AlertIn) -> Dict[int, List[Tuple[int, Tuple[Any, ...], str]]]:
+def candidates(st: M24StateX, a: AlertIn, px: Optional[Dict[Tuple[Any, ...], Tuple[float, ...]]] = None) -> Dict[int, List[Tuple[int, Tuple[Any, ...], str]]]:
     """Every class event of this engine bar before the scope rules: class -> [(side, R1 key, line without suffix)], each
     list in R-124 order (▲ before ▼; class 13 by event time; class 14 by j). Also maintains class 8's reset rule and
-    class 13's used set (R-128: used up on its first in-window engine bar, fired or held)."""
+    class 13's used set (R-128: used up on its first in-window engine bar, fired or held). `px` collects the unrounded
+    prices of each line by its key (AlertEvent.prices)."""
+    px = {} if px is None else px
     sym, tf, tk = a.ticker, tf_r122(a.tfSec), a.tick
     cand: Dict[int, List[Tuple[int, Tuple[Any, ...], str]]] = {c: [] for c in CLASSES}
     # class 8: the shown target's (side, key) differs from the last announced one; reset on a bar with no target
@@ -1363,6 +1365,7 @@ def candidates(st: M24StateX, a: AlertIn) -> Dict[int, List[Tuple[int, Tuple[Any
         g, liq = int(a.shownSide), a.shown
         sk = (g, tuple(liq.key()))
         if sk != st.ann8:
+            px[(8,) + sk] = (float(liq.price),)
             cand[8].append((g, (8,) + sk, msg_new_target(
                 g, sym, tf, fmt_px(float(liq.price), tk), base_name(liq), fmt_date(int(liq.formT)),
                 dist_text(float(liq.price), a.close, a.atr, a.cmp))))
@@ -1370,6 +1373,7 @@ def candidates(st: M24StateX, a: AlertIn) -> Dict[int, List[Tuple[int, Tuple[Any
     pv = reached_now(st, a)
     if pv is not None:
         g = int(pv["side"])
+        px[(9, g, tuple(pv["key"]))] = (float(pv["price"]),)
         cand[9].append((g, (9, g, tuple(pv["key"])), msg_reached(
             g, sym, tf, fmt_px(pv["price"], tk), pv["name"], fmt_date(pv["formT"]), is_zone_key(pv["key"]), pv["dest"])))
     # classes 10-12: M06's ONE selected event per side (R-5), named and priced as shown at t−1 (R-92)
@@ -1381,10 +1385,11 @@ def candidates(st: M24StateX, a: AlertIn) -> Dict[int, List[Tuple[int, Tuple[Any
         if c is None or (c == 10 and e.rankPrev is None):
             continue
         key = tuple(e.key)
-        px = st.snap.get(key, (NaN, s))[0]
-        if isna(px):                                    # created and resolved on this bar: its price now
-            px = next((float(x.price) for x in a.objects if tuple(x.key()) == key), NaN)
-        cand[c].append((s, (c, s, key), msg_life(c, s, sym, tf, fmt_px(px, tk), _name_of(st, key),
+        p = st.snap.get(key, (NaN, s))[0]
+        if isna(p):                                     # created and resolved on this bar: its price now
+            p = next((float(x.price) for x in a.objects if tuple(x.key()) == key), NaN)
+        px[(c, s, key)] = (float(p),)
+        cand[c].append((s, (c, s, key), msg_life(c, s, sym, tf, fmt_px(p, tk), _name_of(st, key),
                                                  fmt_date(int(key[2])))))
     # class 13: a tier-A or A-FOMC event with 0 <= e − time_close <= max(30 min, chart TF) (R-85, R-141)
     hi = a.timeClose + max(EVENT_AHEAD_MS, int(a.tfMs))
@@ -1405,6 +1410,7 @@ def candidates(st: M24StateX, a: AlertIn) -> Dict[int, List[Tuple[int, Tuple[Any
     for g in (1, -1):
         z = newest.get(g)
         if z is not None:
+            px[(15, g, int(z.formT))] = (float(z.invBot), float(z.invTop))
             cand[15].append((g, (15, g, int(z.formT)), msg_ifvg(g, sym, tf, fmt_px(float(z.invBot), tk),
                                                                 fmt_px(float(z.invTop), tk), fmt_date(int(z.formT)))))
     return cand
@@ -1437,7 +1443,8 @@ def m24_core(st: M24StateX, a: AlertIn) -> M24OutX:
     st.nEng += 1
     n = st.nEng
     out = M24OutX()
-    cand = candidates(st, a)
+    px: Dict[Tuple[Any, ...], Tuple[float, ...]] = {}
+    cand = candidates(st, a, px)
     if cand[9]:
         out.reach = reached_now(st, a)
     fired: List[Tuple[int, int, Tuple[Any, ...], str]] = []
@@ -1476,7 +1483,7 @@ def m24_core(st: M24StateX, a: AlertIn) -> M24OutX:
     if on:
         out.alerts.append(AlertEvent(type="alert", id="alert", message="\n".join(m for _, _, _, m in on),
                                      freq="once_per_bar_close", classes=tuple(dict.fromkeys(c for c, _, _, _ in on)),
-                                     keys=tuple(k for _, _, k, _ in on)))
+                                     keys=tuple(k for _, _, k, _ in on), prices=tuple(px.get(k, ()) for _, _, k, _ in on)))
     for c in gc:
         title, text = ALERTCOND[c]
         out.alerts.append(AlertEvent(type="alertcondition", id=f"alertcondition_{c}", message=text, freq=None,
@@ -1553,4 +1560,5 @@ def live_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, live: T.M06Li
                           pv["name"], fmt_date(pv["formT"]), is_zone_key(pv["key"]))
     return [AlertEvent(type="alert", id="alert", message=msg, freq="once_per_bar",
                        classes=(int(AlertClass.PROVISIONAL_SWEEP),), keys=((int(AlertClass.PROVISIONAL_SWEEP), g,
-                                                                            tuple(pv["key"])),))]
+                                                                            tuple(pv["key"])),),
+                       prices=((float(pv["price"]),),))]

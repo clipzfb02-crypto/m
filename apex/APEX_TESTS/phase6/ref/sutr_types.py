@@ -1730,6 +1730,7 @@ class AlertEvent:
     title: Optional[str] = None
     classes: Tuple[int, ...] = ()             # AlertClass values bundled in this call
     keys: Tuple[Any, ...] = ()                # (class, side, key) dedupe keys
+    prices: Tuple[Tuple[float, ...], ...] = ()  # alert(): per line, the unrounded prices it prints, in printed order
 
 
 @dataclass

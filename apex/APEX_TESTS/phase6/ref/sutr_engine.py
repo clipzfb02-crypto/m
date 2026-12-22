@@ -1320,7 +1320,8 @@ class Engine:
             raise ContractError(f"alerts must be AlertEvent, got {type(a).__name__}")
         self.alerts.append({"type": a.type, "id": a.id, "title": a.title, "message": a.message, "freq": a.freq,
                             "bar": i, "classes": list(a.classes), "keys": [list(k) if isinstance(k, tuple) else k
-                                                                           for k in a.keys]})
+                                                                           for k in a.keys],
+                            "prices": [list(p) for p in a.prices]})
 
     def _record(self, bar: BarView, bo: BarOutputs, ran: bool) -> None:
         for f in self.fields:

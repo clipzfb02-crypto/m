@@ -41,11 +41,12 @@ Modes (stdlib + the SUT-R import; $PY -I parity.py ...):
   vpc3     --reports A.json B.json ... --out OUT.json   VP-C3's dataset rule over per-dataset compare reports
   coverage [--contract C.json] [--probe PROBE.pine] [--p RUN.json] [--out O.json]   contract / probe / run titles
            against the map: 0 = every title named (and the title sets agree), 1 = some are not. Says nothing on parity
-Exit codes (runner plug-in contract): 0 PASS, 1 FAIL, 3 NOT RUN / INCOMPLETE, 2 usage or input error.
+Exit codes (runner plug-in contract): 0 PASS, 1 FAIL, 3 NOT RUN / INCOMPLETE / "PASS under R-14", 2 usage or input error.
 """
 from __future__ import annotations
 
 import argparse
+import functools
 import gzip
 import json
 import math
@@ -53,6 +54,7 @@ import os
 import re
 import sys
 from collections import Counter
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -72,6 +74,8 @@ OVERFLOW = ("overflow",)                                   # more members than s
 HOLD_PENDING = "SUT-R hold pending"                        # DEV-73
 SAMPLE = 5
 PASS, FAIL, NOT_RUN, INCOMPLETE, OOS = "PASS", "FAIL", "NOT RUN", "INCOMPLETE", "OUT OF SCOPE"
+P14 = "PASS under R-14"                                    # equal only after the mechanical R-14 rule: never a plain PASS
+R14_PINETS = "0.13.1"                                      # the PineTS version whose source section 6a follows
 
 
 class ParityError(RuntimeError):
@@ -268,7 +272,7 @@ def load_side(src: Any, label: str, times: Optional[Sequence[int]] = None) -> Si
         f = d["full"] or {}
         if not f.get("ok"):
             raise ParityError(f"{label}: the full run failed: {(f.get('error') or {}).get('message', '?')[:200]}")
-        meta = {k: d.get(k) for k in ("id", "tag", "script", "script_sha256", "contract", "implementation", "pinets")}
+        meta = {k: d.get(k) for k in ("id", "tag", "script", "script_sha256", "contract", "implementation", "pinets", "mintick")}
         return Side(label, len(f["times"]), times=f["times"], plots=f.get("plots"), alerts=f.get("alerts"),
                     drawings=f.get("drawings"), kind="stress:" + str(d.get("implementation") or "pinets"), meta=meta)
     if "records" in d:
@@ -602,6 +606,8 @@ class Residuals:
         d = d or {}
         self.named, self.triage = [], []
         for x in d.get("named") or []:
+            if x.get("register") == "R-14" and self._hit(dict(x, bars="all"), "alerts", 0):
+                raise ParityError("alerts: R-14 is compared mechanically (section 6a), an entry cannot excuse a line")
             if x.get("register") not in REGISTER:
                 raise ParityError(f"named residual {x}: register must be one of R-1...R-15 (OT §5, DEV-37, DEV-83)")
             self.named.append(x)
@@ -737,21 +743,132 @@ def unmapped_plots(P: Side, tmap: dict) -> List[str]:
 # =====================================================================================================================
 # 6. Alerts
 # =====================================================================================================================
+# 6a. The mechanical R-14 rule (OT §5 R-14). PineTS 0.13.1, src/namespaces/Str.ts tostring(x, "mintick"):
+#         decimals = max(0, -floor(log10(mintick || 0.01))), pattern "0." + "0" * decimals, mode halfUp
+#     and numberFormat.ts roundDecimal, halfUp: on the shortest decimal digits of abs(x), a tie away from zero; the sign
+#     goes when every printed digit is 0. SUT-R prints the tick's own decimals (R-51), so at mintick 0.25 the two texts of
+#     20005.25 are "20005.3" and "20005.25". The rule rewrites SUT-R's price fields only.
+def r14_decimals(mintick: float) -> int:
+    return max(0, -math.floor(math.log10(mintick or 0.01)))
+
+
+def _r14_round(x: Decimal, decimals: int) -> Decimal:
+    return abs(x).quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+
+
+@functools.lru_cache(maxsize=None)
+def r14_one_to_one(mintick: float, decimals: int) -> bool:
+    """No two prices on the tick grid print alike. Rounding commutes with a shift by a whole number, and the grid meets
+    one after `den` ticks, so the ticks 0 ... den cover every pair of neighbours."""
+    t = Decimal(repr(float(mintick)))
+    got = [_r14_round(t * k, decimals) for k in range(t.as_integer_ratio()[1] + 1)]
+    return all(a < b for a, b in zip(got, got[1:]))
+
+
+def r14_setup(P: Side, R: Side) -> Tuple[Optional[Tuple[float, int]], str]:
+    """((mintick, decimals), "") when the rule may be used on this pair of runs, else (None, why not)."""
+    def tick(side: Side, col: Optional[list]) -> Optional[float]:
+        v = {nv(x) for x in col or []} - {None}
+        m = nv(side.meta.get("mintick"))
+        v |= set() if m is None else {m}
+        return float(v.pop()) if len(v) == 1 else None
+
+    if P.kind not in ("pinets", "stress:pinets") or P.meta.get("pinets") != R14_PINETS:
+        return None, f"SUT-P is not a run of PineTS {R14_PINETS}"
+    tp, tr = tick(P, P.plot("t5 mintick")), tick(R, R.rec("mintick"))
+    if tp is None or tr is None or tp <= 0 or tr <= 0:
+        return None, f"no single mintick known for {'SUT-P' if tp is None or tp <= 0 else 'SUT-R'}"
+    d = r14_decimals(tp)
+    if not r14_one_to_one(tr, d):
+        return None, f"{d} decimals are not one-to-one on the {tr:g} grid"
+    if tp != tr:
+        return None, f"the runs have different ticks ({tp:g}, {tr:g})"
+    return (tr, d), ""
+
+
+_PX = r"(−?\d+(?:\.\d+)?)"
+_PX_FIELD = (re.compile(rf"(?:BSL|SSL) {_PX}"), re.compile(rf"{_PX}–{_PX}"))      # R-122: classes 7a, 8-12; class 15
+
+
+def r14_message(message: str, prices: Any, mintick: float, decimals: int) -> Tuple[Optional[str], str]:
+    """SUT-R's alert text as PineTS would print its prices, or (None, why not). `prices` is the twin's own record of the
+    unrounded prices of each line. The price field is the third " · " field of a line; nothing else is touched."""
+    lines = message.split("\n")
+    if not isinstance(prices, (list, tuple)) or len(prices) != len(lines):
+        return None, "SUT-R exports no prices for the line"
+    out = []
+    for line, px in zip(lines, prices):
+        if not px:                                          # classes 13 and 14 print no price
+            out.append(line)
+            continue
+        f = line.split(" · ")
+        m = next((m for rx in _PX_FIELD for m in [rx.fullmatch(f[2]) if len(f) > 2 else None] if m), None)
+        if m is None or len(m.groups()) != len(px) or any(nv(x) is None for x in px):
+            return None, "no price field"
+        s, pos = "", 0
+        for k, x in enumerate(px, 1):
+            v = Decimal(repr(float(x)))
+            if v % Decimal(repr(float(mintick))) != 0:
+                return None, "a price off the tick grid"
+            if Decimal(m.group(k).replace("−", "-")) != v:
+                return None, "the printed price is not the recorded one"
+            q = _r14_round(v, decimals)
+            s += f[2][pos:m.start(k)] + ("−" if v < 0 and q != 0 else "") + f"{q:f}"
+            pos = m.end(k)
+        f[2] = s + f[2][pos:]
+        out.append(" · ".join(f))
+    return "\n".join(out), ""
+
+
+def _r14_match(R: Side, bar_of: Dict[int, int], keyed: bool, p_only: Counter, r_only: Counter,
+               rule: Tuple[float, int]) -> Tuple[Counter, Counter, Counter]:
+    """(SUT-P tuples, SUT-R tuples, refusals) of the pairs that are equal once the rule rewrote SUT-R's prices. Only
+    what the exact comparison left over takes part, and each alert is used once."""
+    left_p, left_r = Counter(p_only), Counter(r_only)
+    hit_p: Counter = Counter()
+    hit_r: Counter = Counter()
+    refused: Counter = Counter()
+    for a in R.alerts or []:
+        t = _alert_tuple(a, bar_of, keyed)
+        if t is None or left_r[t] <= 0:
+            continue
+        left_r[t] -= 1
+        if not any(a.get("prices") or []):
+            refused["no price in the text" if a.get("prices") is not None else "SUT-R exports no prices for the line"] += 1
+            continue
+        msg, why = r14_message(t[1], a.get("prices"), *rule)
+        if msg is None:
+            refused[why] += 1
+            continue
+        u = (t[0], msg) + t[2:]
+        if left_p[u] > 0:
+            left_p[u] -= 1
+            hit_p[u] += 1
+            hit_r[t] += 1
+    return hit_p, hit_r, refused
+
+
+def _alert_tuple(a: dict, bar_of: Dict[int, int], keyed: bool) -> Optional[tuple]:
+    b = bar_of.get(int(a["bar"]))
+    if b is None:
+        return None
+    t = (b, str(a.get("message") or ""))
+    return t + (nv(a.get("classes")), nv(a.get("keys"))) if keyed else t
+
+
 def _alert_tuples(side: Side, bar_of: Dict[int, int], keyed: bool) -> Counter:
     c: Counter = Counter()
     for a in side.alerts or []:
-        b = bar_of.get(int(a["bar"]))
-        if b is None:
-            continue
-        t = (b, str(a.get("message") or ""))
-        if keyed:
-            t = t + (nv(a.get("classes")), nv(a.get("keys")))
-        c[t] += 1
+        t = _alert_tuple(a, bar_of, keyed)
+        if t is not None:
+            c[t] += 1
     return c
 
 
 def compare_alerts(P: Side, R: Side, pairs, *, raw: Optional[Side] = None, res: Optional[Residuals] = None) -> dict:
-    """§1.2 alerts: identical multisets of (bar, message), with (class, side, key) when both sides export them."""
+    """§1.2 alerts: identical multisets of (bar, message), with (class, side, key) when both sides export them. Two
+    counts: `n_common` as printed, `n_equal_r14` with the pairs that the mechanical R-14 rule makes equal. When only those
+    pairs differ the verdict is "PASS under R-14", never PASS."""
     res = res or Residuals()
     if P.alerts is None or R.alerts is None:
         return {"status": "not exported", "verdict": NOT_RUN}
@@ -760,6 +877,14 @@ def compare_alerts(P: Side, R: Side, pairs, *, raw: Optional[Side] = None, res: 
     rb = {j: b for b, _, j in pairs}
     cp, cr = _alert_tuples(P, pb, keyed), _alert_tuples(R, rb, keyed)
     p_only, r_only = cp - cr, cr - cp
+    n_common, n_po, n_ro = sum((cp & cr).values()), sum(p_only.values()), sum(r_only.values())
+    rule, why = r14_setup(P, R)
+    r14: Dict[str, Any] = {"applied": rule is not None, "why_not": why, "n": 0, "refused": {}}
+    if rule is not None:
+        r14.update(mintick=rule[0], decimals=rule[1])
+        hp, hr, refused = _r14_match(R, rb, keyed, p_only, r_only, rule)
+        p_only, r_only = p_only - hp, r_only - hr
+        r14.update(n=sum(hp.values()), refused=dict(refused))
     craw = _alert_tuples(raw, rb, keyed) if (raw is not None and raw.alerts is not None and (p_only or r_only)) else None
     counts: Counter = Counter()
     samples: Dict[str, list] = {"p_only": [], "r_only": []}
@@ -774,13 +899,13 @@ def compare_alerts(P: Side, R: Side, pairs, *, raw: Optional[Side] = None, res: 
             bars.append(t[0])
             if len(samples[which]) < SAMPLE:
                 samples[which].append([t[0], t[1][:160], c] + ([jsonable(t[2]), jsonable(t[3])] if keyed else []))
-    n_common = sum((cp & cr).values())
     n = max(sum(cp.values()), sum(cr.values()))
     return {"status": "compared", "keyed": keyed, "n_p": sum(cp.values()), "n_r": sum(cr.values()), "n_common": n_common,
-            "share": n_common / n if n else 1.0, "n_p_only": sum(p_only.values()), "n_r_only": sum(r_only.values()),
+            "share": n_common / n if n else 1.0, "n_p_only": n_po, "n_r_only": n_ro, "r14": r14,
+            "n_equal_r14": n_common + r14["n"], "n_p_only_r14": sum(p_only.values()), "n_r_only_r14": sum(r_only.values()),
             "first": min(bars) if bars else None, "last": max(bars) if bars else None, "classes": dict(counts),
             "cls": class_summary(dict(counts)), "sample": samples,
-            "verdict": PASS if only_c(counts) else FAIL,
+            "verdict": FAIL if not only_c(counts) else P14 if r14["n"] else PASS,
             "note": "tuple (bar, message)" + (" + (classes, keys)" if keyed else
                                               "; class/side/key compared through the M24 alertMask / alertKey series")}
 
@@ -997,9 +1122,9 @@ def verdict_of(parts: Iterable[str]) -> str:
     parts = [p for p in parts if p != OOS]
     if any(p == FAIL for p in parts):
         return FAIL
-    if parts and all(p == PASS for p in parts):
-        return PASS
-    return INCOMPLETE if any(p == PASS for p in parts) else NOT_RUN
+    if parts and all(p in (PASS, P14) for p in parts):
+        return P14 if P14 in parts else PASS
+    return INCOMPLETE if any(p in (PASS, P14) for p in parts) else NOT_RUN
 
 
 def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, raw_fn=None, res: Optional[Residuals] = None,
@@ -1018,7 +1143,7 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
     ov = tmap.get("overlay") or {}
     alerts = compare_alerts(P, R, pairs, res=res) if ov.get("alerts", True) else {"status": "skipped by overlay", "verdict": NOT_RUN}
     draw = compare_drawings(P, R, tmap, res=res) if ov.get("drawings", True) else {"status": "skipped by overlay", "verdict": NOT_RUN}
-    residual = any(r.get("ndiff") for r in rows) or alerts.get("n_p_only") or alerts.get("n_r_only") \
+    residual = any(r.get("ndiff") for r in rows) or alerts.get("n_p_only_r14") or alerts.get("n_r_only_r14") \
         or draw.get("n_p_only") or draw.get("n_r_only")
     if residual and raw is None and raw_fn is not None:
         raw = raw_fn()
@@ -1048,7 +1173,7 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
     p_unmatched = max(0, P.n - max(0, warmup)) - len(pairs)      # SUT-P bars after warm-up with no SUT-R bar
     # SUT-R bars from the first compared one on that SUT-P does not have: a SUT-P run that stopped early or skipped bars
     r_gap = (R.n - pairs[0][2]) - len(pairs) if pairs else 0
-    if (p_unmatched or r_gap) and xpar == PASS:
+    if (p_unmatched or r_gap) and xpar in (PASS, P14):
         xpar = INCOMPLETE                                  # §1.2 covers every bar after the warm-up, not a subset
     unmapped = unmapped_plots(P, tmap)
     c_unmapped, c_missing = [], []
@@ -1064,7 +1189,7 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
         blocked.append(f"{len(c_missing)} contract title(s) the SUT-P run does not carry")
     if not title_check:
         blocked.append("the contract's title check was skipped (--contract none)")
-    if blocked and xpar == PASS:
+    if blocked and xpar in (PASS, P14):
         xpar = INCOMPLETE                                  # §1.2: every exported series; an unnamed one is not compared
     return {"schema": SCHEMA, "label": DRY_LABEL if dry else "", "run": label, "dataset": dataset,
             "p": {"kind": P.kind, "n": P.n, **{k: v for k, v in P.meta.items() if v is not None}},
@@ -1163,8 +1288,12 @@ def md_report(reports: List[dict], families: Optional[dict] = None, title: str =
         a, d = rep["alerts"], rep["drawings"]
         L.append("")
         if a.get("status") == "compared":
-            L.append(f"- Alerts ({a['note']}): SUT-P {a['n_p']}, SUT-R {a['n_r']}, common {a['n_common']} "
-                     f"({100 * a['share']:.2f}%); P-only {a['n_p_only']}, R-only {a['n_r_only']}; first/last differing bar "
+            x = a["r14"]
+            L.append(f"- Alerts ({a['note']}): SUT-P {a['n_p']}, SUT-R {a['n_r']}, equal as printed {a['n_common']} "
+                     f"({100 * a['share']:.2f}%), equal under R-14 {a['n_equal_r14']}"
+                     + (f" (prices to {x['decimals']} decimals at mintick {x['mintick']:g})" if x["applied"] else
+                        f" (rule not used: {x['why_not']})")
+                     + f"; P-only {a['n_p_only_r14']}, R-only {a['n_r_only_r14']} after both; first/last differing bar "
                      f"{_fmt(a['first'])}/{_fmt(a['last'])}; class {a['cls']} → **{a['verdict']}**")
         else:
             L.append(f"- Alerts: {a['status']} ({a['verdict']})")
@@ -1338,7 +1467,7 @@ def cmd_stress(a: argparse.Namespace) -> int:
                      + (" ..." if len(missing) > 8 else ""))
     if verdicts_same and not all(verdicts_same.values()):
         vpc4 = FAIL
-    elif vpc4_bar == PASS and (len(verdicts_same) < len(reports) or missing):
+    elif vpc4_bar in (PASS, P14) and (len(verdicts_same) < len(reports) or missing):
         vpc4 = INCOMPLETE          # per-bar parity alone, or check_stress verdicts not on every run, or S01-S50 not all run
     else:
         vpc4 = vpc4_bar
@@ -1406,6 +1535,10 @@ def cmd_compare(a: argparse.Namespace) -> int:
     candles = load_candles(a.candles) if a.candles else None
     sc = read_json(a.scenario) if a.scenario else None
     P = load_side(a.p, "SUT-P")
+    if a.p_mintick is not None:                               # run_pinets.mjs names the symbol in its output, not the tick
+        if P.meta.get("mintick") not in (None, a.p_mintick):
+            raise ParityError(f"--p-mintick {a.p_mintick:g}: the SUT-P run says {P.meta['mintick']}")
+        P.meta["mintick"] = a.p_mintick
     if candles and not a.r and "skip" not in (sc or {}) and P.meta.get("skip"):
         sc = dict(sc or {}, skip=int(P.meta["skip"]))         # the in-process SUT-R starts where the SUT-P run did (ECR-1)
     if a.r:
@@ -1456,6 +1589,8 @@ def build_parser() -> argparse.ArgumentParser:
                     "(default contracts/apex.json; 'none' skips the check and blocks PASS; unused with --overlay)")
     ap.add_argument("--probe", default=None, help="coverage: probe file whose plot titles are checked")
     ap.add_argument("--warmup", type=int, default=None)
+    ap.add_argument("--p-mintick", type=float, default=None,
+                    help="compare: the tick of the SUT-P run's symbol, for a run file without it (alerts, R-14)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--dry-run", action="store_true", help=f"synthetic scenarios only; output labelled '{DRY_LABEL}'")
     # stress

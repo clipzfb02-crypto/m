@@ -9,8 +9,8 @@
 
 Files: `parity.py` (library + CLI), `title_map_sutr.json` (title map),
 `tests/test_parity.py` (stdlib unittest, 32 tests: the comparison rules, triage, families, CLI) and
-`tests/test_parity_titles.py` (34 tests: title coverage, probe layout, slot families, R-148 hold rows, adversarial
-cases).
+`tests/test_parity_titles.py` (title coverage, probe layout, slot families, R-148 hold rows, adversarial cases) and
+`tests/test_parity_r14.py` (the R-14 rule and its controls).
 
 ## Comparison rules (VP §1.2, DEV-37/38/51/56/57)
 
@@ -33,6 +33,18 @@ Every differing bar of every series is a residual and gets a class:
   a human verdict, given in `--residuals` with a note citing ARCH. The tool
   never guesses (a), (b) or (d); a residual nobody classified stays
   `unclassified` and fails the series.
+
+**Alert prices, R-14.** PineTS 0.13.1 prints `str.tostring(x, format.mintick)` with max(0, −⌊log10(mintick)⌋) decimals,
+half up, SUT-R with the tick's own decimals. `compare_alerts` first counts the alerts that are equal as printed
+(`n_common`). For the rest it rewrites the price fields of SUT-R's text by that rule, taken from the PineTS source, and
+counts the pairs that are then equal in every character (`n_equal_r14`). When only such pairs differed, the verdict is
+"PASS under R-14": never PASS, exit code 3. The rule is used only when all of this holds, else the difference is a FAIL:
+
+- SUT-P is a run of PineTS 0.13.1, both ticks are known and equal, and no two prices on the tick grid print alike;
+- SUT-R exports the unrounded prices of the line (`prices`), each is on the tick grid and is the one printed.
+
+`run_pinets.mjs` names the symbol in its output but not the tick: give it with `--p-mintick`. The report states the tick,
+the decimals or why the rule was not used. An R-14 entry in `--residuals` for `alerts` is refused.
 
 `--residuals` format:
 
@@ -208,12 +220,9 @@ In a, b and c every compared hold field agrees on every bar of both windows. Cla
 - **Settled by R-155 (one name table) and R-153 (zone wording).** Was (d) alert texts: ARCH had no table of level names (`BSL` / `Swing H`, `BEAR FVG` / `BEFVG`, `ASIA H` / `Asia H`).
 - **Settled by R-156 (a): the range in a class 15 line** when several FVGs of one side invert on one bar and merge. Was
   (d), 4 lines on S01: SUT-R printed the union after the merge; it now prints the dated gap's own range, as SUT-P does.
-- **Open: price digits in alert texts (R-14).** S01, script sha256 `c48b7274...`, every class on, synthetic: 727 of 1,837
-  alerts differ and X-PAR reads FAIL. With R-14's rule (one decimal, half up) put on SUT-R's prices, as a diagnosis only,
-  all 1,109 `alert()` lines agree. `parity.py` does not apply that rule: it only accepts the id R-14 from a `--residuals`
-  entry that names the bars, and no entry exists for this run. SUT-R's prices stay exact.
-- **In the PineTS register since DEV-83 (R-14, R-15), class (c) once a residuals entry names them:** `str.tostring(x, format.mintick)` prints 19968.75 as "19968.8" at
-  mintick 0.25. `calS` differs by up to 5.2e-9 with |S| up to 55, probably PineTS's rounding of stored sums (not proven).
+- **Price digits in alert texts (R-14): compared mechanically, "PASS under R-14".** S01, script sha256 `c48b7274...`,
+  every class on, synthetic: 1,110 of 1,837 alerts equal as printed, 1,837 of 1,837 under R-14.
+- **In the PineTS register since DEV-83 (R-15), class (c) once a residuals entry names it:** `calS` differs by up to 5.2e-9 with |S| up to 55, probably PineTS's rounding of stored sums (not proven).
   The stress scenarios show the same kind of difference: up to 2.3e-8 on NQ prices, and up to 1.4e-7 (30 rows: distances,
   priors, quantiles) on S33, whose prices are near 1.15.
   With names and price digits removed, a, b and c have the same alerts on the same bars.
