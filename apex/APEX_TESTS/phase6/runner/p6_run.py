@@ -2165,7 +2165,7 @@ def _judge(ctx, t, base, c, cmd, mode, log, read, outs, key):
         st, why, det = (DONE if rc == 0 else ERROR), f"rc {rc}", {}
     if lost and st in (DONE, PASS):
         st, why = ERROR, f"rc {rc}, but the command did not write {', '.join(lost[:3])}"
-    evidence = [rel(x) for x in dict.fromkeys([log] + read + outs) if os.path.isfile(x) or rel(x) in ctx.remote]
+    evidence = [rel(x) for x in dict.fromkeys([log] + read + outs) if os.path.isfile(x) or os.path.isfile(x + ".gz") or rel(x) in ctx.remote]
     return dict(base, status=st, reason=why, details=det, evidence=evidence, log=rel(log), rc=rc, seconds=c["seconds"], mode=mode,
                 cmd=shlex.join(map(str, cmd)), dry_note=t.dry_note if mode == "plumb" else None, key=key, ram_gb=round(t.ram_gb, 1),
                 peak_rss_gb=c.get("peak_rss_gb"), outputs_sha={k: h for k, h in (c.get("files") or {}).items() if k != rel(log)})
@@ -2469,6 +2469,7 @@ def run_all(ctx, tasks, progress=True, given=None):
                 except Exception as e:  # noqa: BLE001
                     res = dict(row(t, ERROR, f"runner: {type(e).__name__}: {e}"), mode="error")
                 finish(t, res)
+    done = {t.id: done[t.id] for t in tasks if t.id in done} | done      # every report lists rows in registry order, not as they finished
     if ctx.stopping:
         return done
     for t in finals:
@@ -2611,6 +2612,7 @@ def _show(r, dry):
 def write_report(ctx, results, fam, acs, code):
     lab = ctx.suite["dry_run"]["label"]
     ctx.header["finished_utc"] = utcnow()
+    ctx.header["data_declared_not_used"].sort()                # tasks add to it in the order they ran
     tests = sorted(results.values(), key=lambda r: (r.get("stage") if isinstance(r.get("stage"), int) else 9, r["id"]))
     out = {"label": lab if ctx.dry else "Phase 6 run", "header": ctx.header, "exit_code": code, "notes": ctx.notes,
            "acceptance": acs, "families": fam,

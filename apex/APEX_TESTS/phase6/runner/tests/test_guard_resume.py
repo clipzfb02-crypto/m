@@ -358,7 +358,7 @@ class TestDev2(TmpMixin, unittest.TestCase):
             self.assertIn(ctx.vars["HOOKED"], ts[x].cmd, x)
             self.assertTrue(any("S20_t5_probe" in str(c) for c in ts[x].cmd) or "--contract" in ts[x].cmd, x)
         hooked = {t.id for t in ts.values() if t.cmd and ctx.vars["HOOKED"] in t.cmd and t.id != "R-151/hooked-copy"}
-        self.assertTrue(all(h.startswith(("VP-R3/", "VP-C3/P/run/", "stress/P/")) for h in hooked), hooked)
+        self.assertTrue(all(h.startswith(("VP-R3/", "VP-C3/P/run/", "VP-C3/SYN/run", "VP-C3/SYN-NQ/run", "stress/P/")) for h in hooked), hooked)
         for h in hooked:
             self.assertIn("R-151/hooked-copy", ts[h].deps, h)
 
@@ -602,23 +602,48 @@ class TestPlanAndContract(TmpMixin, unittest.TestCase):
         self.assertEqual(ac["status"], p14)
         self.assertIn("counts 8 and 3", ac["why"])
 
+    def test_a_twin_change_drops_every_stored_twin_result(self):
+        """DEV-92: the --resume key holds the content of SUT-R's files, so no older record dump or statistic can be reused."""
+        ctx = ctx_for(self.tmp, pine=S11)
+        ts = {t.id: t for t in R.build_tasks(ctx)}
+        old = R._sha_memo
+
+        def key(i, seen):
+            deps = {d: {"key": key(d, seen)} for d in (ts[i].after or []) + (ts[i].soft_after or []) if d in ts}
+            return seen.setdefault(i, R._cache_key(ctx, ts[i], ts[i].cmd or [], deps))
+
+        want = [i for i in ts if i.startswith(("dumps/", "VP-R3/R/", "VP-C3/data/")) or i in ("plugin/vpd", "plugin/rt", "plugin/parity-datasets")]
+        self.assertGreater(len(want), 40)
+        a = {i: key(i, {}) for i in want[:2] + want[-8:]}
+        R._sha_memo = lambda f: "other" if f.endswith("ref/sutr_sessions.py") else old(f)
+        try:
+            self.assertEqual([i for i in a if key(i, {}) == a[i]], [])
+        finally:
+            R._sha_memo = old
+
     def test_dataset_parity_roll_up(self):
         """DEV-87: VP-C3 and VP-R7 from the dataset runs. Drawings are not exported there, so X-PAR can fail but never pass."""
         tool, out = os.path.join(R.ROOT, "apex/APEX_TESTS/phase6/parity/parity.py"), os.path.join(self.tmp, "o.json")
         ds = ("NQ_1h", "ES_5m", "GC_1h", "BTC_1h")
 
-        def go(r7, m17=None, xpar=None, stress="INCOMPLETE", drop=()):
+        def go(r7, m17=None, xpar=None, stress="INCOMPLETE", drop=(), more=None, rid="a", control=None):
+            if more:                                                             # a further pair, or none
+                dump(os.path.join(self.tmp, "more.json"), {"runs": [{"dataset": "SYN", "x_par": "FAIL" if more == "FAIL" else "INCOMPLETE", "alerts": {},
+                                                                      "vp_r7": {}, "series": [{"id": "a", "module": "M17", "verdict": more}]}]})
             for d in ds:
                 f = os.path.join(self.tmp, d + ".json")
                 dump(f, {"runs": [{"dataset": d, "x_par": (xpar or {}).get(d, "INCOMPLETE"), "vp_r7": {"verdict": r7.get(d, "INCOMPLETE")}, "alerts": {},
-                                   "series": [{"id": "a", "module": "M17", "vp_c3": True, "verdict": (m17 or {}).get(d, "PASS")}]}]})
+                                   "series": [{"id": rid, "module": "M17", "vp_c3": rid == "a", "verdict": (m17 or {}).get(d, "PASS")}]}]})
                 if d in drop:
                     os.remove(f)
             s = dump(os.path.join(self.tmp, "s.json"), {"runs": [{"vp_r7": {"verdict": stress}}]})
+            if control:
+                dump(os.path.join(self.tmp, "ctl.json"), control)
             r = subprocess.run([sys.executable, "-I", STEPS, "parity-datasets", "--tool", tool, "--stress", s, "--r7", "NQ_1h", "--r7", "BTC_1h", "--out", out]
-                               + [y for d in ds for y in ("--report", os.path.join(self.tmp, d + ".json"))], capture_output=True, text=True)
+                               + (["--extra", os.path.join(self.tmp, "more.json")] if more else [])
+                               + (["--controls", os.path.join(self.tmp, "ctl.json"), "--script", S11] if control else []) + [y for d in ds for y in ("--report", os.path.join(self.tmp, d + ".json"))], capture_output=True, text=True)
             f = json.loads(read(out))["families"]
-            return r.returncode, f["VP-C3"], f["VP-R7"], f["X-PAR"]["status"]
+            return (r.returncode,) + tuple(x["status"] if isinstance(x, dict) else x for x in (f["VP-C3"], f["VP-R7"], f["X-PAR"]))
         ok = {"NQ_1h": "PASS", "BTC_1h": "PASS"}
         self.assertEqual(go(ok), (0, "PASS", "PASS", "REPORTED"))
         self.assertEqual(go({"NQ_1h": "PASS"})[:3], (3, "PASS", "INCOMPLETE"))
@@ -628,6 +653,18 @@ class TestPlanAndContract(TmpMixin, unittest.TestCase):
         self.assertEqual(go(ok, m17={"GC_1h": "NOT RUN"})[:2], (3, "NOT RUN"))
         self.assertEqual(go(ok, xpar={"ES_5m": "FAIL"}), (1, "PASS", "PASS", "FAIL"))
         self.assertNotIn("PASS", go(ok, drop=("ES_5m",)))
+        idle = {d: "NOT EXERCISED" for d in ds}                                  # DEV-92: agreement without a value anywhere is no pass
+        self.assertEqual(go(ok, m17=idle), (3, "INCOMPLETE", "PASS", "INCOMPLETE"))
+        self.assertIn("NOT EXERCISED on any pair: a", json.loads(read(out))["families"]["VP-C3"]["reason"])
+        self.assertEqual(go(ok, m17=idle, more="PASS"), (0, "PASS", "PASS", "REPORTED"))           # one pair with a value is enough
+        self.assertEqual(go(ok, more="FAIL"), (1, "FAIL", "PASS", "FAIL"))                          # and one difference fails
+        self.assertEqual(go(ok, m17=dict(idle, GC_1h="PASS")), (0, "PASS", "PASS", "REPORTED"))
+        sha = R._sha_memo(S11)                                                    # DEV-93: 0 = 0 of an assertion counter needs its planted fault
+        ctl = lambda sha=sha, u=0, p=3, i="invHits": {"script_sha256": sha, "counters": {i: {"fault": "x", "unmodified": u, "planted": p}}}      # noqa: E731
+        for i, c, want in (("invHits", None, "INCOMPLETE"), ("invHits", ctl(), "REPORTED"), ("invHits", ctl(sha="0" * 64), "INCOMPLETE"), ("invHits", ctl(p=0), "INCOMPLETE"),
+                           ("invHits", ctl(p=None), "INCOMPLETE"), ("invHits", ctl(u=1), "INCOMPLETE"), ("unit", ctl(i="unit"), "INCOMPLETE")):
+            self.assertEqual(go(ok, m17=idle, rid=i, control=c)[3], want, (i, c))
+        self.assertIn("counted 3", (go(ok, m17=idle, rid="invHits", control=ctl()), json.loads(read(out))["by_control"]["invHits"])[1])
         det = {"families": {"X-PAR": {"status": "REPORTED"}, "VP-C3": "PASS", "VP-R7": "PASS"}}
         rows = {"d": {"id": "plugin/parity-datasets", "families": ["VP-C3", "VP-R7", "X-PAR"], "status": R.PASS, "step": False, "mode": "run", "details": det}}
         fr = {f["family"]: f["status"] for f in R.family_rows(ctx_for(self.tmp, pine=S11), rows)}

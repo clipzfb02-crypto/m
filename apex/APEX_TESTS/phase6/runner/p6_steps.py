@@ -343,6 +343,8 @@ def cmd_parity_merge(argv):
     if lost:                                                       # a tag without a comparison is never part of a PASS
         fam = {k: (M.INCOMPLETE if v in (M.PASS, M.P14) else v) for k, v in fam.items()}
         notes += [f"{t}: not compared ({why})" for t, _, why in lost]
+    idle = {"X-PAR": M.unexercised(runs), "VP-R7": M.unexercised(runs, "vp_r7")}      # DEV-92: judged by parity-datasets, over all pairs
+    notes += [f"{f}, stress pairs alone: {M.idle_text(i)}" for f, i in idle.items() if i]
     if missing:
         notes.append(f"{len(missing)} manifest scenario(s) not compared: {', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}")
     _write(a.out, json.dumps({"schema": getattr(M, "SCHEMA", None), "families": fam, "tallies": _tallies(M, runs), "verdicts_identical": same, "notes": notes, "runs": runs}, indent=1))
@@ -356,10 +358,15 @@ def cmd_parity_data(argv):
     for k in ("--tool", "--data", "--dataset", "--tf", "--symbol", "--p", "--out"):
         ap.add_argument(k, required=True)
     ap.add_argument("--p2", default=None, help="the same run with parity/p2_probe.pine (DEV-89)")
+    ap.add_argument("--csv", default=None, help="a file outside the data lab: the synthetic series of parity/exercise_pair.py (DEV-92)")
     ap.add_argument("--last", type=int, default=None)
     ap.add_argument("--lower", action="append", default=[], help="TF=data-lab name")
     a = ap.parse_args(argv)
     M = _module(a.tool)
+    if a.csv:                                                      # the loader reads NAME.csv.gz of one folder
+        if os.path.basename(a.csv) != a.data + ".csv.gz":
+            raise SystemExit("--csv must be named after --data")
+        os.environ["APEX_DATA"] = os.path.dirname(os.path.abspath(a.csv))
     sys.path[:0] = [os.path.join(os.path.dirname(HERE), x) for x in ("ref", "ref/tests")]
     import run_plain  # noqa: E402  (the loader of every other SUT-R data run)
     rows = run_plain.load(a.data, last=a.last).to_dict("records")
@@ -385,26 +392,39 @@ def cmd_parity_datasets(argv):
         ap.add_argument(k, required=True)
     ap.add_argument("--report", action="append", default=[])
     ap.add_argument("--r7", action="append", default=[])
+    ap.add_argument("--extra", action="append", default=[], help="a further pair's report: judged like a stress pair (DEV-92)")
+    ap.add_argument("--controls", help="counter_controls.py's report (DEV-93)")
+    ap.add_argument("--script", help="the script under test, for the report's sha256")
     a = ap.parse_args(argv)
     M = _module(a.tool)
-    lost = [os.path.basename(p) for p in a.report + [a.stress] if not os.path.isfile(p)]
+    lost = [os.path.basename(p) for p in a.report + a.extra + [a.stress] if not os.path.isfile(p)]
     reps = [r for p in a.report if os.path.isfile(p) for r in _json(p)["runs"]]
     stress = _json(a.stress)["runs"] if os.path.isfile(a.stress) else []
-    v3 = M.vpc3(reps)
+    extra = [r for p in a.extra if os.path.isfile(p) for r in _json(p)["runs"]]
+    stress = stress + extra
+    v3 = M.vpc3(reps, stress)
+    idle = {"X-PAR": M.unexercised(reps + stress), "VP-R7": M.unexercised(reps + stress, "vp_r7"), "VP-C3": v3["not_exercised"]}      # DEV-92
+    proven = M.counters_proven(_json(a.controls), _sha(open(a.script, "rb").read())) if a.controls and a.script and os.path.isfile(a.controls) else {}      # DEV-93
+    by_control = {i: proven[i] for i in idle["X-PAR"] if i in proven}
+    idle["X-PAR"] = [i for i in idle["X-PAR"] if i not in proven]
     r7 = {r["dataset"]: r["vp_r7"].get("verdict", M.NOT_RUN) for r in reps}
     short = [r["vp_r7"].get("verdict") for r in stress if r.get("vp_r7")]
     bar = M.FAIL if M.FAIL in list(r7.values()) + short else M.PASS if a.r7 and all(r7.get(d) == M.PASS for d in a.r7) else M.INCOMPLETE
-    fam = {"VP-C3": v3["verdict"], "VP-R7": bar}
+    fam = {"VP-C3": v3["verdict"], "VP-R7": M.no_plain_pass(bar, idle["VP-R7"])}
     if lost:
         fam = {k: (M.INCOMPLETE if v in (M.PASS, M.P14) else v) for k, v in fam.items()}
-    bad = sorted(r["dataset"] for r in reps if r["x_par"] == M.FAIL)
+    bad = sorted(r["dataset"] for r in reps + extra if r["x_par"] == M.FAIL)
     fam["X-PAR"] = {"status": M.FAIL if bad else "REPORTED", "reason": f"differences on {', '.join(bad)}" if bad else "no drawings on dataset runs: never a pass"}
-    xs = {r["dataset"]: {"x_par": r["x_par"], "alerts": {k: r["alerts"].get(k) for k in ("verdict", "n_common", "n_equal_r14")}} for r in reps}
+    if not bad and (idle["X-PAR"] or lost):                        # no plain pass while a row was exercised nowhere, or a report is lost
+        fam["X-PAR"] = {"status": M.INCOMPLETE, "reason": "; ".join(x for x in (M.idle_text(idle["X-PAR"]), "missing: " + ", ".join(lost) if lost else "") if x)}
+    fam = {f: ({"status": x, "reason": M.idle_text(idle[f])} if isinstance(x, str) and idle.get(f) and x != M.FAIL else x) for f, x in fam.items()}
+    st = lambda x: x["status"] if isinstance(x, dict) else x                                                # noqa: E731
+    xs = {r["dataset"]: {"x_par": r["x_par"], "alerts": {k: r["alerts"].get(k) for k in ("verdict", "n_common", "n_equal_r14")}} for r in reps + extra}
     t = _tallies(M, reps + stress)
     v3t = M.tally_text(M.tally(o["verdict"] for o in v3["outputs"].values()))
-    _write(a.out, json.dumps({"families": fam, "tallies": {"VP-R7": t["VP-R7"], "VP-C3": "outputs " + v3t, "X-PAR": _tallies(M, reps)["X-PAR"]}, "vp_r7": r7, "x_par": xs, "missing": lost, "vpc3": v3}, indent=1))
+    _write(a.out, json.dumps({"families": fam, "tallies": {"VP-R7": t["VP-R7"], "VP-C3": "outputs " + v3t, "X-PAR": _tallies(M, reps)["X-PAR"]}, "vp_r7": r7, "x_par": xs, "not_exercised": idle, "by_control": by_control, "missing": lost, "vpc3": v3}, indent=1))
     print(json.dumps({"families": fam, "missing": lost, "modules": v3["modules"]}, ensure_ascii=False))
-    return 1 if bad or M.FAIL in fam.values() else 3 if lost or any(fam[k] != M.PASS for k in ("VP-C3", "VP-R7")) else 0
+    return 1 if bad or M.FAIL in map(st, fam.values()) else 3 if lost or idle["X-PAR"] or any(st(fam[k]) != M.PASS for k in ("VP-C3", "VP-R7")) else 0
 
 
 CMDS = {"parity-data": cmd_parity_data, "parity-datasets": cmd_parity_datasets, "apex-part": cmd_apex_part, "apex-merge": cmd_apex_merge, "parity-merge": cmd_parity_merge, "cuts": cmd_cuts, "hook": cmd_hook, "blind": cmd_blind, "sim-verdict": cmd_sim_verdict}

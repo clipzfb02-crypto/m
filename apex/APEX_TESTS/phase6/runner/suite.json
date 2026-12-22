@@ -4048,6 +4048,392 @@
    "dry": "print"
   },
   {
+   "id": "VP-C3/SYN/series",
+   "family": "VP-C3",
+   "stage": 5,
+   "step": true,
+   "dev": [
+    "DEV-92"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{P6}/parity/exercise_pair.py",
+    "--out",
+    "{OUTD}/data/SYN_BTC_1h.csv.gz"
+   ],
+   "outputs": [
+    "{OUTD}/data/SYN_BTC_1h.csv.gz"
+   ]
+  },
+  {
+   "id": "VP-C3/SYN/run",
+   "family": "VP-C3",
+   "stage": 5,
+   "step": true,
+   "after": [
+    "R-151/hooked-copy",
+    "VP-C3/SYN/series"
+   ],
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{HOOKED}",
+    "--append",
+    "{PROBE}",
+    "--data",
+    "{OUTD}/data/SYN_BTC_1h.csv.gz",
+    "--tf",
+    "60",
+    "--symbol",
+    "BTC",
+    "--skip",
+    "0",
+    "--out",
+    "{OUTD}/start/C3_SYN_BTC_1h_s0.json",
+    "--drawings",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "requires": [
+    "{PROBE}"
+   ],
+   "outputs": [
+    "{OUTD}/start/C3_SYN_BTC_1h_s0.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/start/C3_SYN_BTC_1h_s0.json",
+    "bars": 8380
+   },
+   "cost": {
+    "rate": "pinets_probe",
+    "bars": "8380",
+    "span": "8380"
+   },
+   "dev": [
+    "DEV-92"
+   ]
+  },
+  {
+   "id": "VP-C3/SYN/run-p2",
+   "family": "VP-C3",
+   "stage": 5,
+   "step": true,
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--append",
+    "{PROBE2}",
+    "--data",
+    "{OUTD}/data/SYN_BTC_1h.csv.gz",
+    "--tf",
+    "60",
+    "--symbol",
+    "BTC",
+    "--skip",
+    "0",
+    "--out",
+    "{OUTD}/start/P2_SYN_BTC_1h_s0.json",
+    "--drawings",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "requires": [
+    "{PROBE2}"
+   ],
+   "outputs": [
+    "{OUTD}/start/P2_SYN_BTC_1h_s0.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/start/P2_SYN_BTC_1h_s0.json",
+    "bars": 8380
+   },
+   "cost": {
+    "rate": "pinets_probe",
+    "bars": "8380",
+    "span": "8380"
+   },
+   "dev": [
+    "DEV-92"
+   ],
+   "after": [
+    "VP-C3/SYN/series"
+   ]
+  },
+  {
+   "id": "VP-C3/SYN/compare",
+   "family": "VP-C3",
+   "stage": 6,
+   "step": true,
+   "after": [
+    "VP-C3/SYN/run",
+    "VP-C3/SYN/run-p2"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{STEPS}",
+    "parity-data",
+    "--tool",
+    "{P6}/parity/parity.py",
+    "--data",
+    "SYN_BTC_1h",
+    "--csv",
+    "{OUTD}/data/SYN_BTC_1h.csv.gz",
+    "--dataset",
+    "SYN_BTC_1h",
+    "--tf",
+    "60",
+    "--symbol",
+    "BTC",
+    "--p",
+    "{OUTD}/start/C3_SYN_BTC_1h_s0.json",
+    "--p2",
+    "{OUTD}/start/P2_SYN_BTC_1h_s0.json",
+    "--out",
+    "{OUTD}/plugins/parts/parity_data_SYN_BTC_1h.json"
+   ],
+   "outputs": [
+    "{OUTD}/plugins/parts/parity_data_SYN_BTC_1h.json"
+   ],
+   "eval": {
+    "kind": "part_json",
+    "json": "{OUTD}/plugins/parts/parity_data_SYN_BTC_1h.json"
+   },
+   "data": [
+    "{OUTD}/data/SYN_BTC_1h.csv.gz"
+   ],
+   "key_extra": [
+    "{P6}/parity/*.json",
+    "{P6}/parity/parity.py",
+    "{REF}/*.py",
+    "{REF}/tests/run_plain.py",
+    "{CONTRACT_P}"
+   ],
+   "ram_gb": 5.0,
+   "timeout_s": 86400,
+   "dev": [
+    "DEV-92"
+   ]
+  },
+  {
+   "id": "VP-C3/SYN-NQ/series",
+   "family": "VP-C3",
+   "stage": 5,
+   "step": true,
+   "dev": [
+    "DEV-93"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{P6}/parity/exercise_pair.py",
+    "--pair",
+    "nq",
+    "--out",
+    "{OUTD}/data/SYN_NQ_1h.csv.gz"
+   ],
+   "outputs": [
+    "{OUTD}/data/SYN_NQ_1h.csv.gz"
+   ]
+  },
+  {
+   "id": "VP-C3/SYN-NQ/run",
+   "family": "VP-C3",
+   "stage": 5,
+   "step": true,
+   "after": [
+    "R-151/hooked-copy",
+    "VP-C3/SYN-NQ/series"
+   ],
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{HOOKED}",
+    "--append",
+    "{PROBE}",
+    "--data",
+    "{OUTD}/data/SYN_NQ_1h.csv.gz",
+    "--tf",
+    "60",
+    "--symbol",
+    "NQ",
+    "--skip",
+    "0",
+    "--out",
+    "{OUTD}/start/C3_SYN_NQ_1h_s0.json",
+    "--drawings",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "requires": [
+    "{PROBE}"
+   ],
+   "outputs": [
+    "{OUTD}/start/C3_SYN_NQ_1h_s0.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/start/C3_SYN_NQ_1h_s0.json",
+    "bars": 2819
+   },
+   "cost": {
+    "rate": "pinets_probe",
+    "bars": "2819",
+    "span": "2819"
+   },
+   "dev": [
+    "DEV-93"
+   ]
+  },
+  {
+   "id": "VP-C3/SYN-NQ/run-p2",
+   "family": "VP-C3",
+   "stage": 5,
+   "step": true,
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--append",
+    "{PROBE2}",
+    "--data",
+    "{OUTD}/data/SYN_NQ_1h.csv.gz",
+    "--tf",
+    "60",
+    "--symbol",
+    "NQ",
+    "--skip",
+    "0",
+    "--out",
+    "{OUTD}/start/P2_SYN_NQ_1h_s0.json",
+    "--drawings",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "requires": [
+    "{PROBE2}"
+   ],
+   "outputs": [
+    "{OUTD}/start/P2_SYN_NQ_1h_s0.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/start/P2_SYN_NQ_1h_s0.json",
+    "bars": 2819
+   },
+   "cost": {
+    "rate": "pinets_probe",
+    "bars": "2819",
+    "span": "2819"
+   },
+   "dev": [
+    "DEV-93"
+   ],
+   "after": [
+    "VP-C3/SYN-NQ/series"
+   ]
+  },
+  {
+   "id": "VP-C3/SYN-NQ/compare",
+   "family": "VP-C3",
+   "stage": 6,
+   "step": true,
+   "after": [
+    "VP-C3/SYN-NQ/run",
+    "VP-C3/SYN-NQ/run-p2"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{STEPS}",
+    "parity-data",
+    "--tool",
+    "{P6}/parity/parity.py",
+    "--data",
+    "SYN_NQ_1h",
+    "--csv",
+    "{OUTD}/data/SYN_NQ_1h.csv.gz",
+    "--dataset",
+    "SYN_NQ_1h",
+    "--tf",
+    "60",
+    "--symbol",
+    "NQ",
+    "--p",
+    "{OUTD}/start/C3_SYN_NQ_1h_s0.json",
+    "--p2",
+    "{OUTD}/start/P2_SYN_NQ_1h_s0.json",
+    "--out",
+    "{OUTD}/plugins/parts/parity_data_SYN_NQ_1h.json"
+   ],
+   "outputs": [
+    "{OUTD}/plugins/parts/parity_data_SYN_NQ_1h.json"
+   ],
+   "eval": {
+    "kind": "part_json",
+    "json": "{OUTD}/plugins/parts/parity_data_SYN_NQ_1h.json"
+   },
+   "data": [
+    "{OUTD}/data/SYN_NQ_1h.csv.gz"
+   ],
+   "key_extra": [
+    "{P6}/parity/*.json",
+    "{P6}/parity/parity.py",
+    "{REF}/*.py",
+    "{REF}/tests/run_plain.py",
+    "{CONTRACT_P}"
+   ],
+   "ram_gb": 5.0,
+   "timeout_s": 86400,
+   "dev": [
+    "DEV-93"
+   ]
+  },
+  {
+   "id": "VP-C3/SYN/counter-controls",
+   "family": "VP-C3",
+   "stage": 5,
+   "step": true,
+   "dev": [
+    "DEV-93"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{P6}/parity/counter_controls.py",
+    "--script",
+    "{PINE}",
+    "--node",
+    "{NODE}",
+    "--pine-dir",
+    "{PINE_DIR}",
+    "--work",
+    "{OUTD}/counter_controls",
+    "--out",
+    "{OUTD}/plugins/parts/counter_controls.json"
+   ],
+   "outputs": [
+    "{OUTD}/plugins/parts/counter_controls.json"
+   ],
+   "eval": {
+    "kind": "part_json",
+    "json": "{OUTD}/plugins/parts/counter_controls.json"
+   },
+   "key_extra": [
+    "{P6}/parity/exercise_pair.py"
+   ],
+   "ram_gb": 4.0,
+   "timeout_s": 7200
+  },
+  {
    "id": "VP-C3/data/compare/NQ_1h",
    "family": "VP-C3",
    "stage": 6,
@@ -4283,7 +4669,10 @@
     "VP-C3/data/compare/NQ_1h",
     "VP-C3/data/compare/ES_5m",
     "VP-C3/data/compare/GC_1h",
-    "VP-C3/data/compare/BTC_1h"
+    "VP-C3/data/compare/BTC_1h",
+    "VP-C3/SYN/compare",
+    "VP-C3/SYN-NQ/compare",
+    "VP-C3/SYN/counter-controls"
    ],
    "cmd": [
     "{PY}",
@@ -4306,6 +4695,14 @@
     "{OUTD}/plugins/parts/parity_data_GC_1h.json",
     "--report",
     "{OUTD}/plugins/parts/parity_data_BTC_1h.json",
+    "--extra",
+    "{OUTD}/plugins/parts/parity_data_SYN_BTC_1h.json",
+    "--extra",
+    "{OUTD}/plugins/parts/parity_data_SYN_NQ_1h.json",
+    "--controls",
+    "{OUTD}/plugins/parts/counter_controls.json",
+    "--script",
+    "{PINE}",
     "--out",
     "{OUTD}/plugins/parity_datasets.json"
    ],

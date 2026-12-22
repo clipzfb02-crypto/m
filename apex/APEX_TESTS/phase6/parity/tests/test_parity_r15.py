@@ -55,5 +55,49 @@ class TestR15(unittest.TestCase):
         self.assertGreater(c["unclassified"], 1)
 
 
+class TestStoredSum(unittest.TestCase):
+    """DEV-93: calS. SUT-P's values are made by SUT-R with PineTS's storage; the real tool is compared on the synthetic pairs."""
+
+    @classmethod
+    def setUpClass(cls):
+        import numpy as np
+        rng = np.random.default_rng(5)
+        x = np.round((20000 + np.cumsum(rng.standard_normal(1100 * 20) * 6.0)) * 4) / 4
+        x, prev, cls.bars = x.reshape(1100, 20), 20000.0, []
+        for i, w in enumerate(x):
+            cls.bars.append({"time": 1767571200000 + 3600000 * i, "openTime": 1767571200000 + 3600000 * i, "open": float(prev), "high": float(max(prev, w.max())),
+                             "low": float(min(prev, w.min())), "close": float(w[-1]), "volume": 500.0})
+            prev = w[-1]
+        cls.sc = {"symbol": "BTC", "tf": "60", "Horizon": "20"}
+        cls.R = M.sutr_side(cls.bars, cls.sc)
+        M.r15_setup(cls.R, cls.R, None)
+        import pinets_store as ps
+        with ps.stored_calibration():
+            cls.S = M.sutr_side(cls.bars, cls.sc)
+
+    def row(self, p, version="0.13.1", scenario=True):
+        P = M.Side("P", self.R.n, plots={"s": p}, kind="pinets", meta={"pinets": version})
+        f = M.stored_setup(P, self.R, self.bars, self.sc if scenario else None)
+        e = {"id": "calS", "module": "M21", "kind": "float", "r": "calS", "p": "s"}
+        return M._series_row(P, self.R, e, None, [(i, i, i) for i in range(513, self.R.n)], None, M.Residuals(), {}, None, f)
+
+    def test_calS(self):
+        s = [M.nv(x) for x in self.S.rec("calS")]
+        r = self.row(s)
+        self.assertEqual((r["verdict"], set(r["classes"])), (M.PASS, {"c:R-15"}), r)
+        self.assertGreater(r["max_abs_diff"], 1e-9)                                 # the raw difference stays in the report
+        for f in (1.5, -1.5, 1000.0):                                               # just above §1.2's tolerance, where both runs agree
+            i = min((k for k in range(600, self.R.n) if s[k]), key=lambda k: abs(s[k] - self.R.rec("calS")[k]))
+            d = f * 1e-9 * max(1.0, abs(s[i]))
+            r = self.row(s[:i] + [s[i] + d] + s[i + 1:])
+            self.assertEqual((r["verdict"], r["classes"].get("unclassified")), (M.FAIL, 1), (d, r))
+        self.assertEqual(self.row(s, version="0.13.2")["verdict"], M.FAIL)
+        self.assertEqual(self.row(s, scenario=False)["verdict"], M.FAIL)
+
+    def test_nothing_stays_patched(self):
+        again = M.sutr_side(self.bars, self.sc)
+        self.assertEqual([M.nv(x) for x in again.rec("calS")], [M.nv(x) for x in self.R.rec("calS")])
+
+
 if __name__ == "__main__":
     unittest.main()

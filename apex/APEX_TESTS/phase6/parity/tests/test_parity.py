@@ -156,7 +156,7 @@ class TestPlanted(unittest.TestCase):
         rep = self.compare()
         for x in rep["series"]:
             if x["verdict"] != PA.OOS:
-                self.assertEqual(x["verdict"], PA.PASS, x)
+                self.assertEqual(x["verdict"], PA.PASS if x["n_value"] else PA.NEX, x)
                 self.assertEqual(x["share"], 1.0)
         self.assertEqual(rep["alerts"]["verdict"], PA.PASS)
         self.assertFalse(rep["alerts"]["keyed"])                    # SUT-P carries no keys -> (bar, message)
@@ -473,7 +473,7 @@ class TestSutrInProcess(unittest.TestCase):
         rep = PA.compare_runs(P, R, PA.load_map())
         compared = [x for x in rep["series"] if x.get("status") == "compared"]
         self.assertGreaterEqual(len(compared), 30)
-        self.assertTrue(all(x["verdict"] == PA.PASS for x in compared))
+        self.assertTrue(all(x["verdict"] == (PA.PASS if x["n_value"] else PA.NEX) for x in compared))
         self.assertEqual(rep["alerts"]["verdict"], PA.PASS)
         self.assertEqual(rep["drawings"]["verdict"], PA.PASS)
         self.assertEqual(sum(rep["vp_r7"]["sutr_new_vs_time1_violations"].values()), 0)

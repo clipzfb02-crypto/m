@@ -75,6 +75,7 @@ HOLD_PENDING = "SUT-R hold pending"                        # DEV-73
 SAMPLE = 5
 PASS, FAIL, NOT_RUN, INCOMPLETE, OOS = "PASS", "FAIL", "NOT RUN", "INCOMPLETE", "OUT OF SCOPE"
 NAP = "NOT APPLICABLE"
+NEX = "NOT EXERCISED"                                      # DEV-92: equal, but without a value on either side: never a pass
 _NR = "no request returns it: a confirmation close time and the row's ATR are inputs of SUT-R's own reconstruction (ARCH §20.2 R-157 a)"
 # The only rows that may read NOT APPLICABLE (DEV-89), by name. A map that marks any other row is refused.
 NOT_APPLICABLE = {**{k: _NR for k in ("R1.H.phC", "R1.H.plC", "R2.S.phC", "R2.S.plC", "R1.H.fvC", "R1.H.fvA")},
@@ -666,7 +667,7 @@ def only_c(counts: Dict[str, int]) -> bool:
 # 5. Series
 # =====================================================================================================================
 def compare_series(P: Side, R: Side, tmap: dict, pairs: List[Tuple[int, int, int]], *, raw: Optional[Side] = None,
-                   res: Optional[Residuals] = None, r15=None) -> List[dict]:
+                   res: Optional[Residuals] = None, r15=None, stored=None) -> List[dict]:
     res = res or Residuals()
     rows = []
     for entry in tmap["series"]:
@@ -678,7 +679,7 @@ def compare_series(P: Side, R: Side, tmap: dict, pairs: List[Tuple[int, int, int
                          "r": entry.get("r"), "status": "out-of-scope", "verdict": OOS, "scope": entry["scope"]})
             continue
         for row, tf in expand(entry, tmap.get("unpack", {})):
-            rows.append(_series_row(P, R, row, tf, pairs, raw, res, tmap, r15))
+            rows.append(_series_row(P, R, row, tf, pairs, raw, res, tmap, r15, stored))
     return rows
 
 
@@ -735,8 +736,38 @@ def r15_setup(P: Side, R: Side, candles: Optional[list]):
     return test
 
 
+STORED_SUMS = ("calS",)                                    # DEV-93: a sum near 0 of thousands of stored probabilities
+
+
+def stored_setup(P: Side, R: Side, candles: Optional[list], scenario: Optional[dict]):
+    """DEV-93, register R-15 on M21's sum of residuals. Returns f(field, j, pv) -> bool. On the first difference SUT-R runs once
+    more with PineTS's rounding at the places where the script stores a number (tools/pinets_store.stored_calibration). True
+    only when SUT-P's value is that run's value under §1.2's tolerance and that run holds the same probes on every bar."""
+    if not candles or P.kind not in ("pinets", "stress:pinets") or scenario is None:
+        return None
+    memo: list = []
+
+    def run() -> Optional[Side]:
+        import pinets_store as ps                                                  # r15_setup put tools/ on the path
+        skip, lvr = int(P.meta.get("skip") or 0), R.rec("lvr")
+        if str(P.meta.get("pinets")) not in ps.VERSIONS or lvr is None or len(candles) != P.n + skip or R.n != P.n:
+            return None
+        lvs = ps.lvr_series(*([c[k] for c in candles] for k in ("high", "low", "close")), skip)
+        _sutr()
+        with ps.stored_calibration({float(x): lvs[j + skip] for j, x in enumerate(lvr) if nv(x) is not None}):
+            S = sutr_side(candles, scenario)
+        keep = all(same("float", x, y) for f in ("calN", "calK") for x, y in zip(S.rec(f) or [None], R.rec(f) or []))
+        return S if keep and S.n == R.n else None
+
+    def test(field: str, j: int, pv: Any) -> bool:
+        if not memo:
+            memo.append(run())
+        return memo[0] is not None and same("float", pv, memo[0].rec(field)[j])
+    return test
+
+
 def _has(v: Any) -> bool:
-    """A value that can show a difference: not na, not an empty set, not 0."""
+    """A value that can show a difference: not na, not an empty set, not 0 (codes before they become names)."""
     return nv(v) is not None and v != () and v != 0
 
 
@@ -745,7 +776,7 @@ def to_names(col: list, table: dict, side: str) -> list:
     return [None if nv(v) is None else table.get(str(int(v)) if nv(v) == int(v) else "", f"{side}: code {v} has no name") for v in col]
 
 
-def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], res: Residuals, tmap: dict, r15=None) -> dict:
+def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], res: Residuals, tmap: dict, r15=None, stored=None) -> dict:
     out = {"id": e["id"], "module": e["module"], "kind": e["kind"], "p": e.get("p"), "r": e.get("r"),
            "p_fixed": bool(e.get("p_fixed", False)), "vp_c3": bool(e.get("vp_c3", False))}
     if e.get("overlay"):
@@ -774,7 +805,7 @@ def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], 
         return dict(out, status="title-map miss (SUT-P)", verdict=NOT_RUN, missing_sutp=pmiss,
                     note="SUT-P run has no plot titled " + ", ".join(repr(t) for t in pmiss[:4]) +
                          (f" and {len(pmiss) - 4} more" if len(pmiss) > 4 else ""))
-    kind = e["kind"]
+    kind, pv0, rv0 = e["kind"], pv, rv
     if e.get("codes"):                                      # ARCH names the states, each side has its own numbers
         t = tmap["code_names"][e["codes"]]
         pv, rv, kind, out["codes"] = to_names(pv, t["p"], "SUT-P"), to_names(rv, t["r"], "SUT-R"), "state", e["codes"]
@@ -802,15 +833,20 @@ def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], 
         c = C9 if (rawv is not None and j not in stale and same(kind, pv[i], rawv[j])) else (res.cls(e["id"], b) or "unclassified")
         if c == "unclassified" and r15 and e["r"] in ETA_SIDE and r15(e["r"], i, j, pv[i], rv[j]):
             c = "c:R-15"
+        if c == "unclassified" and stored and e["r"] in STORED_SUMS and stored(e["r"], j, pv[i]):
+            c = "c:R-15"
         counts[c] += 1
         if len(sample) < SAMPLE:
             sample.append([b, jsonable(pv[i]), jsonable(rv[j]), c])
+    if kind == "float" and diffs:
+        gap = [abs(pv[i] - rv[j]) for _, i, j in diffs if nv(pv[i]) is not None and nv(rv[j]) is not None]
+        out["max_abs_diff"] = max(gap) if gap else None                             # the raw difference, whatever its class
     n = len(pairs)
     out.update(status="compared", n=n, agree=n - len(diffs), share=(n - len(diffs)) / n if n else None,
                first=diffs[0][0] if diffs else None, last=diffs[-1][0] if diffs else None, ndiff=len(diffs),
                classes=dict(counts), cls=class_summary(dict(counts)), sample=sample,
-               raw_checked=rawv is not None, n_value=sum(_has(pv[i]) or _has(rv[j]) for _, i, j in pairs))
-    out["verdict"] = PASS if (n and only_c(counts)) else (FAIL if n else NOT_RUN)
+               raw_checked=rawv is not None, n_value=sum(_has(pv0[i]) or _has(rv0[j]) for _, i, j in pairs))
+    out["verdict"] = (PASS if out["n_value"] or diffs else NEX) if (n and only_c(counts)) else (FAIL if n else NOT_RUN)
     if not n:
         out["note"] = "no compared bar"
     return out
@@ -986,7 +1022,7 @@ def compare_alerts(P: Side, R: Side, pairs, *, raw: Optional[Side] = None, res: 
             "n_equal_r14": n_common + r14["n"], "n_p_only_r14": sum(p_only.values()), "n_r_only_r14": sum(r_only.values()),
             "first": min(bars) if bars else None, "last": max(bars) if bars else None, "classes": dict(counts),
             "cls": class_summary(dict(counts)), "sample": samples,
-            "verdict": FAIL if not only_c(counts) else P14 if r14["n"] else PASS,
+            "verdict": FAIL if not only_c(counts) else P14 if r14["n"] else PASS if n else NEX,
             "note": "tuple (bar, message)" + (" + (classes, keys)" if keyed else
                                               "; class/side/key compared through the M24 alertMask / alertKey series")}
 
@@ -1117,7 +1153,7 @@ def compare_drawings(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None
     return {"status": "compared", "n_p": len(pk), "n_r": len(rk), "n_matched": n_match, "share": n_match / n if n else 1.0,
             "n_p_only": len(p_only), "n_r_only": len(r_only), "hidden_dropped": {"p": ph, "r": rh},
             "r_out_of_list": len(rx), "by_type": by_type, "classes": dict(counts), "cls": class_summary(dict(counts)),
-            "sample": sample, "verdict": PASS if only_c(counts) else FAIL,
+            "sample": sample, "verdict": FAIL if not only_c(counts) else PASS if n else NEX,
             "label_text_chars": nch,
             "note": "DOL-only list (DEV-56) on SUT-R roles " + ", ".join(roles or []) + "; DEV-51 hidden/label rules; "
                     f"label text compared on its first {nch} characters (run_stress.mjs export limit)"}
@@ -1150,6 +1186,7 @@ def compare_vp_r7(P: Side, R: Side, tmap: dict, pairs, *, raw: Optional[Side] = 
         return {"status": "no SUT-R M13 series (needs the in-process SUT-R run)", "verdict": NOT_RUN, "min_d_checks": need}
     rows, internal = [], {}
     byid = {e["id"]: e for e in cfg.get("series", [])}
+    val = lambda e, pv, rv: sum(_has(pv[i]) or _has(rv[j]) for _, i, j in pairs)                                # noqa: E731
     for e in cfg.get("series", []):
         if na_row(e):
             rows.append(na_row(e))
@@ -1173,9 +1210,9 @@ def compare_vp_r7(P: Side, R: Side, tmap: dict, pairs, *, raw: Optional[Side] = 
         for b, i, j in diffs:
             c = C9 if (rawv is not None and same(e["kind"], pv[i], rawv[j])) else (res.cls(e["id"], b) or "unclassified")
             counts[c] += 1
-        rows.append(dict(row, status="compared", n=len(pairs), n_value=sum(_has(pv[i]) or _has(rv[j]) for _, i, j in pairs), ndiff=len(diffs), first=diffs[0][0] if diffs else None,
+        rows.append(dict(row, status="compared", n=len(pairs), n_value=val(e, pv, rv), ndiff=len(diffs), first=diffs[0][0] if diffs else None,
                          last=diffs[-1][0] if diffs else None, classes=dict(counts), cls=class_summary(dict(counts)),
-                         verdict=PASS if all(k == "c:R-1" for k in counts) else FAIL))   # VP-R7: named R-1 only
+                         verdict=FAIL if any(k != "c:R-1" for k in counts) else PASS if diffs or val(e, pv, rv) else NEX))   # VP-R7: named R-1 only
     dnew = R.htf.get("m13_pdNew")
     n_d = sum(1 for b, _, j in pairs if dnew is not None and (nv(dnew[j]) or 0) == 1)
     p_new_bad = {}
@@ -1203,13 +1240,44 @@ def compare_vp_r7(P: Side, R: Side, tmap: dict, pairs, *, raw: Optional[Side] = 
 # 9. One comparison
 # =====================================================================================================================
 def tally(verdicts: Iterable[str]) -> Dict[str, int]:
-    """Rows per verdict, always with these five (R-157: NOT APPLICABLE is shown next to the others)."""
+    """Rows per verdict, always with these six (R-157, DEV-92: shown next to each other)."""
     c = Counter(verdicts)
-    return {k: c.pop(k, 0) for k in (PASS, FAIL, NOT_RUN, NAP, OOS)} | dict(c)
+    return {k: c.pop(k, 0) for k in (PASS, FAIL, NOT_RUN, NEX, NAP, OOS)} | dict(c)
 
 
 def tally_text(t: Dict[str, int]) -> str:
-    return ", ".join(f"{n} {k}" for k, n in t.items() if n or k in (PASS, FAIL, NOT_RUN, NAP))
+    return ", ".join(f"{n} {k}" for k, n in t.items() if n or k in (PASS, FAIL, NOT_RUN, NEX, NAP))
+
+
+def unexercised(reports: Iterable[dict], of: str = "series") -> List[str]:
+    """DEV-92: the rows of X-PAR ("series") or VP-R7 ("vp_r7") that agreed without a value on every pair that compared them.
+    One pair with a value and an equal result takes a row off this list; a failed or missing row is judged elsewhere."""
+    idle, seen = set(), set()
+    for r in reports:
+        for x in (r.get("series") or []) if of == "series" else ((r.get("vp_r7") or {}).get("rows") or []):
+            (idle if x["verdict"] == NEX else seen if x["verdict"] in (PASS, FAIL) else set()).add(x["id"])
+    return sorted(idle - seen)
+
+
+ASSERT0 = ("invHits", "rankViol")                          # R-161 (c): counters whose only right value is 0
+
+
+def counters_proven(control: Optional[dict], script_sha: str) -> Dict[str, str]:
+    """DEV-93: {id: text} of the assertion counters that a planted fault made count on this very script (counter_controls.py)."""
+    if not control or not script_sha or control.get("script_sha256") != script_sha:
+        return {}
+    c = control.get("counters") or {}
+    return {i: f"{i} is 0 on every pair and counted {c[i]['planted']} with the fault \"{c[i]['fault']}\" (counter_controls.py)" for i in ASSERT0
+            if i in c and c[i].get("unmodified") == 0 and (c[i].get("planted") or 0) > 0}
+
+
+def no_plain_pass(v: str, idle: Sequence[str]) -> str:
+    """A family with a row that no pair exercised is never a pass."""
+    return INCOMPLETE if idle and v in (PASS, P14, NEX) else v
+
+
+def idle_text(idle: Sequence[str]) -> str:
+    return f"{len(idle)} row(s) NOT EXERCISED on any pair: {', '.join(idle)}" if idle else ""
 
 
 def na_row(entry: dict) -> Optional[dict]:
@@ -1224,6 +1292,10 @@ def na_row(entry: dict) -> Optional[dict]:
 
 def verdict_of(parts: Iterable[str]) -> str:
     parts = [p for p in parts if p not in (OOS, NAP)]
+    if NEX in parts:                                       # neither for nor against; alone it is no pass
+        parts = [p for p in parts if p != NEX]
+        if not parts:
+            return NEX
     if any(p == FAIL for p in parts):
         return FAIL
     if parts and all(p in (PASS, P14) for p in parts):
@@ -1249,7 +1321,8 @@ def add_probe2(P: Side, Q: Side) -> None:
 
 def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, raw_fn=None, res: Optional[Residuals] = None,
                  warmup: int = 0, label: str = "", dataset: Optional[str] = None, dry: bool = False,
-                 contract: Optional[dict] = None, title_check: bool = True, candles: Optional[list] = None) -> dict:
+                 contract: Optional[dict] = None, title_check: bool = True, candles: Optional[list] = None,
+                 scenario: Optional[dict] = None) -> dict:
     """Compare two runs. `raw` (or `raw_fn()`, called only when residuals exist) is SUT-R re-run with RAW_COMPARE.
     `contract` (contracts/apex.json) adds the title check: every contract title must be in the map and in the run.
     `title_check` False (the CLI's --contract none) says that the check was left out on request: never PASS."""
@@ -1260,7 +1333,8 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
                           "(set \"skip\" in the scenario and give the whole file as --candles)")
     pairs = align(P, R, warmup)
     r15 = r15_setup(P, R, candles) if candles else None
-    rows = compare_series(P, R, tmap, pairs, res=res, r15=r15)
+    stored = stored_setup(P, R, candles, scenario) if r15 else None
+    rows = compare_series(P, R, tmap, pairs, res=res, r15=r15, stored=stored)
     ov = tmap.get("overlay") or {}
     alerts = compare_alerts(P, R, pairs, res=res) if ov.get("alerts", True) else {"status": "skipped by overlay", "verdict": NOT_RUN}
     draw = compare_drawings(P, R, tmap, res=res) if ov.get("drawings", True) else {"status": "skipped by overlay", "verdict": NOT_RUN}
@@ -1269,7 +1343,7 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
     if residual and raw is None and raw_fn is not None:
         raw = raw_fn()
     if residual and raw is not None:                    # the DEV-51 class (c) re-run: re-compare with RAW_COMPARE
-        rows = compare_series(P, R, tmap, pairs, raw=raw, res=res, r15=r15)
+        rows = compare_series(P, R, tmap, pairs, raw=raw, res=res, r15=r15, stored=stored)
         if alerts.get("status") == "compared":
             alerts = compare_alerts(P, R, pairs, raw=raw, res=res)
         if draw.get("status") == "compared":
@@ -1279,6 +1353,15 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
     for r in rows:
         if r.get("classes", {}).get(C9):
             c9[r["module"]] += r["classes"][C9]
+    if not pairs and P.n <= max(0, warmup):                 # DEV-92: the input ends inside the warm-up, so there is nothing to compare
+        for r in rows + (r7.get("rows") or []):
+            if r["status"] == "compared" and r["verdict"] in (NOT_RUN, PASS):
+                r["verdict"] = NEX
+        for d in (alerts, draw, r7):
+            if d.get("status") == "compared" and d["verdict"] != FAIL:
+                d["verdict"] = NEX
+        if "tally" in r7:
+            r7["tally"] = tally(r["verdict"] for r in r7["rows"])
     in_rows = [r for r in rows if r["verdict"] not in (OOS, NAP)]
     modules: Dict[str, dict] = {}
     for r in in_rows:
@@ -1410,9 +1493,12 @@ def md_report(reports: List[dict], families: Optional[dict] = None, title: str =
                      f"{_fmt(r.get('last'))} | {r.get('cls', '—')} |")
         a, d = rep["alerts"], rep["drawings"]
         L += ["", f"- Series rows: {tally_text(rep['tally'])}"]
-        idle = [r["id"] for r in rep["series"] + (rep["vp_r7"].get("rows") or []) if r["verdict"] == PASS and not r.get("n_value")]
-        if idle:                                            # agreement on na, 0 or the empty set alone shows little
-            L.append(f"- PASS without a value on any compared bar (na, 0 or empty on both sides): {len(idle)}: {', '.join(idle)}")
+        idle = [r["id"] for r in rep["series"] + (rep["vp_r7"].get("rows") or []) if r["verdict"] == NEX]
+        gaps = [f"{r['id']} {r['max_abs_diff']:.2g} ({r['cls']})" for r in rep["series"] if r.get("max_abs_diff")]
+        if gaps:
+            L.append(f"- Largest raw difference of the float rows that differ anywhere: {', '.join(gaps)}")
+        if idle:
+            L.append(f"- NOT EXERCISED (na, 0 or empty on both sides on every compared bar): {len(idle)}: {', '.join(idle)}")
         L += [f"- NOT APPLICABLE {r['id']}: {r['reason']}" for r in rep["series"] + (rep["vp_r7"].get("rows") or []) if r["verdict"] == NAP]
         if a.get("status") == "compared":
             x = a["r14"]
@@ -1479,32 +1565,41 @@ def exit_code(families: Dict[str, str]) -> int:
 VPC3_DATASETS = ("NQ_1h", "ES_5m", "GC_1h", "BTC_1h")
 
 
-def vpc3(reports: List[dict]) -> dict:
-    """VP-C3: §1.2 parity on ≥ 2 datasets per output, on every dataset for the M17 outputs (DEV-56: no M22/M23)."""
+def vpc3(reports: List[dict], others: Iterable[dict] = ()) -> dict:
+    """VP-C3: §1.2 parity on ≥ 2 datasets per output, on every dataset for the M17 outputs (DEV-56: no M22/M23). DEV-92: at
+    least one pair, of these or of `others` (the stress pairs), must have a value on the output, and a difference on any pair fails it."""
+    others = list(others)
+    idle = set(unexercised(list(reports) + others))
     per: Dict[str, dict] = {}
     for rep in reports:
         ds = rep.get("dataset")
         for r in rep["series"]:
             if not r.get("vp_c3") or r["verdict"] in (OOS, NAP):
                 continue
-            o = per.setdefault(r["id"], {"module": r["module"], "pass": [], "fail": [], "not_run": []})
-            key = {PASS: "pass", FAIL: "fail"}.get(r["verdict"], "not_run")
+            o = per.setdefault(r["id"], {"module": r["module"], "pass": [], "idle": [], "fail": [], "not_run": []})
+            key = {PASS: "pass", FAIL: "fail", NEX: "idle"}.get(r["verdict"], "not_run")
             o[key].append(ds)
+    for rep in others:
+        for r in rep.get("series") or []:
+            if r["verdict"] == FAIL and r["id"] in per:
+                per[r["id"]]["fail"].append(rep.get("dataset") or rep.get("label") or "other pair")
     for oid, o in per.items():
         need = set(VPC3_DATASETS) if o["module"] == "M17" else None
-        ok = set(o["pass"]) & set(VPC3_DATASETS)
+        ok = set(o["pass"] + o["idle"]) & set(VPC3_DATASETS)
         if o["fail"]:
             o["verdict"] = FAIL
         elif (need and ok >= need) or (not need and len(ok) >= 2):
-            o["verdict"] = PASS
+            o["verdict"] = NEX if oid in idle else PASS
         else:
             o["verdict"] = NOT_RUN if not ok else INCOMPLETE
     mods: Dict[str, str] = {}
     for o in per.values():
         mods.setdefault(o["module"], [])
         mods[o["module"]].append(o["verdict"])        # type: ignore[attr-defined]
-    return {"outputs": per, "modules": {m: verdict_of(v) for m, v in mods.items()},
-            "verdict": verdict_of([o["verdict"] for o in per.values()]) if per else NOT_RUN,
+    idle &= set(per)
+    return {"outputs": per, "modules": {m: no_plain_pass(verdict_of(v), [x for x in v if x == NEX]) for m, v in mods.items()},
+            "verdict": no_plain_pass(verdict_of([o["verdict"] for o in per.values()]), sorted(idle)) if per else NOT_RUN,
+            "not_exercised": sorted(idle),
             "datasets": sorted({rep.get("dataset") for rep in reports if rep.get("dataset")})}
 
 
@@ -1581,7 +1676,7 @@ def cmd_stress(a: argparse.Namespace) -> int:
                     rep_notes.append(f"SUT-R result file unreadable: {e}")
             warm = a.warmup if a.warmup is not None else _contract_warmup(P)
             rep = compare_runs(P, R, tmap, raw_fn=lambda c=candles, s=sc: sutr_side(c, s, raw=True), res=res, warmup=warm,
-                               label=f"{tp} vs SUT-R / {sid}", dry=a.dry_run, contract=contract, title_check=a.contract != "none", candles=candles)
+                               label=f"{tp} vs SUT-R / {sid}", dry=a.dry_run, contract=contract, title_check=a.contract != "none", candles=candles, scenario=sc or {})
             rep["notes"] = rep_notes
             reports.append(rep)
             sp, sr = os.path.join(a.results, tp, "summary.json"), os.path.join(a.results, tr, "summary.json")
@@ -1602,8 +1697,10 @@ def cmd_stress(a: argparse.Namespace) -> int:
     else:
         vpc4 = vpc4_bar
     r7s = [r["vp_r7"].get("verdict", NOT_RUN) for r in reports if r.get("vp_r7")]
-    fam = {"X-PAR": verdict_of(xs) if xs else NOT_RUN, "VP-C4": vpc4,
-           "VP-R7": verdict_of(r7s) if r7s else NOT_RUN,
+    idle, idle7 = unexercised(reports), unexercised(reports, "vp_r7")
+    notes += [f"{f}: {idle_text(i)}" for f, i in (("X-PAR", idle), ("VP-R7", idle7)) if i]
+    fam = {"X-PAR": no_plain_pass(verdict_of(xs), idle) if xs else NOT_RUN, "VP-C4": vpc4,
+           "VP-R7": no_plain_pass(verdict_of(r7s), idle7) if r7s else NOT_RUN,
            "VP-C3": NOT_RUN}
     notes.append("VP-C3 is decided on NQ 1h, ES 5m, GC 1h and BTC 1h dataset runs (`parity.py vpc3`), not on the stress suite")
     obj = {"schema": SCHEMA, "label": DRY_LABEL if a.dry_run else "", "families": fam, "verdicts_identical": verdicts_same,
@@ -1682,8 +1779,8 @@ def cmd_compare(a: argparse.Namespace) -> int:
     raw = load_side(a.r_raw, "SUT-R RAW_COMPARE") if a.r_raw else None
     raw_fn = (lambda: sutr_side(candles, sc, raw=True)) if (raw is None and candles is not None) else None
     rep = compare_runs(P, R, tmap, raw=raw, raw_fn=raw_fn, res=res, warmup=a.warmup or 0, label=a.label or "compare",
-                       dataset=a.dataset, dry=a.dry_run, contract=_contract(a), title_check=a.contract != "none", candles=candles)
-    fam = {"X-PAR": rep["x_par"], "VP-R7": rep["vp_r7"].get("verdict", NOT_RUN)}
+                       dataset=a.dataset, dry=a.dry_run, contract=_contract(a), title_check=a.contract != "none", candles=candles, scenario=sc or {})
+    fam = {"X-PAR": no_plain_pass(rep["x_par"], unexercised([rep])), "VP-R7": no_plain_pass(rep["vp_r7"].get("verdict", NOT_RUN), unexercised([rep], "vp_r7"))}
     if a.out:
         write_out(a.out, {"schema": SCHEMA, "families": fam, "runs": [rep]}, md_report([rep], fam))
     print(json.dumps({"families": fam, "series_fail": [r["id"] for r in rep["series"] if r["verdict"] == FAIL][:10],

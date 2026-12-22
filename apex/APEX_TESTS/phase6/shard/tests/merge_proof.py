@@ -22,15 +22,19 @@ import shardlib as SH  # noqa: E402
 
 DROP_ROW = ("seconds", "peak_rss_gb", "key", "resumed")
 DROP_HEAD = ("runid", "started_utc", "finished_utc", "argv", "memory_guard", "shards")
-TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ|\d+(\.\d+)? (ms|s)\b|\d+(\.\d+)?s\b")
+TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|\+00:00)|\d+(\.\d+)? (ms|s)\b|\d+(\.\d+)?s\b")
 
 
-def clean(text, d):
-    text = SH.VOLATILE.sub(b"", text.replace(os.path.abspath(d), "@").replace(R.rel(os.path.abspath(d)), "@").replace(os.path.basename(d), "@run").encode()).decode()
-    return TIME.sub("#", text)
+def clean(text, dirs):
+    """Without times and with one name for every run folder: a file made on a shard names that shard's folder."""
+    for d in sorted({x for d in dirs for x in (os.path.abspath(d), R.rel(os.path.abspath(d)))}, key=len, reverse=True):
+        text = text.replace(d, "@")
+    for d in {os.path.basename(d) for d in dirs}:
+        text = re.sub(rf"(\brunid\W{{1,4}}|\bRun `|^# Phase 6 RESULTS · ){re.escape(d)}\b", r"\1@run", text, flags=re.M)
+    return TIME.sub("#", SH.VOLATILE.sub(b"", text.encode()).decode())
 
 
-def verdicts(d):
+def verdicts(d, dirs):
     r = R.load_json(os.path.join(d, "RESULTS.json"))
     for k in DROP_HEAD:
         r["header"].pop(k, None)
@@ -44,7 +48,7 @@ def verdicts(d):
     with open(os.path.join(d, "RESULTS.md"), encoding="utf-8") as f:
         md = [re.sub(r" \[(resumed: |[\d.]+ s, peak ).*?\]", "", x) for x in f]
     out["RESULTS.md"] = "".join(md)
-    return {k: clean(v, d) for k, v in out.items()}
+    return {k: clean(v, dirs) for k, v in out.items()}
 
 
 def main():
@@ -68,13 +72,18 @@ def main():
     rc, why, log = join(packs[::-1])
     print("join:", rc, why, "|", " | ".join(log.strip().splitlines())[:300])
     plan = R.load_json(a.plan)
-    one, many = verdicts(a.single), verdicts(os.path.join(a.work, "m", "runner", plan["runid"]))
+    joined = os.path.join(a.work, "m", "runner", plan["runid"])
+    dirs = [a.single, joined] + a.shards
+    one, many = verdicts(a.single, dirs), verdicts(joined, dirs)
     for k in sorted(set(one) | set(many)):
         same = one.get(k) == many.get(k)
         bad += not same
         print(f"{'IDENTICAL' if same else 'DIFFERENT':<10} {k} ({len(one.get(k) or '')} characters)")
         if not same:
             x, y = (one.get(k) or "").splitlines(), (many.get(k) or "").splitlines()
+            for tag, v in (("single", one), ("merged", many)):               # for a look at the difference
+                with open(os.path.join(a.work, f"{os.path.basename(k)}.{tag}"), "w", encoding="utf-8") as f:
+                    f.write(v.get(k) or "")
             diff = [(p, q) for p, q in zip(x, y) if p != q]
             print(f"   {len(x)} / {len(y)} lines, {len(diff)} differ; first: {[(p[:200], q[:200]) for p, q in diff[:3]]}")
 

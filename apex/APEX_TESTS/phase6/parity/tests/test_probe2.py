@@ -111,6 +111,34 @@ class TestValidLevel(unittest.TestCase):
                 self.assertEqual(self.row(**edit)[:2], (M.FAIL, 1))
 
 
+class TestNotExercised(unittest.TestCase):
+    """DEV-92: agreement without a value is no pass, and one pair with a value is enough over all pairs."""
+
+    def row(self, p, r, kind="float"):
+        e = {"id": "x", "module": "M03", "kind": kind, "r": "x", "p": "x"}
+        n = len(p)
+        return M._series_row(M.Side("P", n, plots={"x": p}), M.Side("R", n, records={"x": r}), e, None, [(k, k, k) for k in range(n)], None, M.Residuals(), {})["verdict"]
+
+    def test_row(self):
+        for p, r, want in (([None, None], [None, None], M.NEX), ([0, None], [0, None], M.NEX), ([None, 2.0], [None, 2.0], M.PASS), ([0, 1], [0, 1], M.PASS),
+                           ([None, 0], [None, None], M.FAIL), ([None, 2.0], [None, None], M.FAIL)):
+            self.assertEqual(self.row(p, r), want, (p, r))
+        self.assertEqual(self.row([(), ()], [(), ()], "set"), M.NEX)
+
+    def test_over_all_pairs(self):
+        rep = lambda **v: {"dataset": v.pop("ds", None), "series": [{"id": k, "module": "M03", "vp_c3": True, "verdict": x} for k, x in v.items()]}       # noqa: E731
+        a, b = rep(ds="NQ_1h", x=M.PASS, y=M.NEX), rep(ds="GC_1h", x=M.NEX, y=M.NEX)
+        self.assertEqual(M.unexercised([a, b]), ["y"])
+        self.assertEqual(M.unexercised([a, b, rep(y=M.PASS)]), [])
+        v = M.vpc3([a, b])
+        self.assertEqual((v["outputs"]["x"]["verdict"], v["outputs"]["y"]["verdict"], v["verdict"], v["not_exercised"]), (M.PASS, M.NEX, M.INCOMPLETE, ["y"]))
+        self.assertEqual(M.vpc3([a, b], [rep(y=M.PASS)])["verdict"], M.PASS)     # a stress pair exercised it
+        self.assertEqual(M.vpc3([a, b], [rep(y=M.FAIL)])["outputs"]["y"]["verdict"], M.FAIL)      # a difference on any pair fails the output
+        self.assertEqual(M.verdict_of([M.PASS, M.FAIL, M.NEX]), M.FAIL)
+        self.assertEqual((M.verdict_of([M.NEX]), M.verdict_of([M.PASS, M.NEX]), M.no_plain_pass(M.PASS, ["y"])), (M.NEX, M.PASS, M.INCOMPLETE))
+        self.assertEqual(M.exit_code({"X-PAR": M.NEX}), 3)
+
+
 class TestR159Controls(unittest.TestCase):
     """R-159's three values through the real map entries: equal columns pass, one planted bar fails."""
     MAP = M.load_map(os.path.join(HERE, "..", "title_map_sutr.json"), None, None)
