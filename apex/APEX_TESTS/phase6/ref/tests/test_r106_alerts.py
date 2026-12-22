@@ -352,6 +352,12 @@ class TestClass14(unittest.TestCase):
         self.assertTrue(all(ln[3].endswith(" · ● non-standard chart: DOL off [L1]") for ln in o.lines))
 
 
+class TestToggles(unittest.TestCase):
+    def test_json_keys(self):
+        self.assertEqual(SG.alert_toggles({"8": True, "9": False}), SG.alert_toggles({8: True, 9: False}))
+        self.assertTrue(SG.alert_toggles({"8": True})[8])
+
+
 class TestClass15(unittest.TestCase):
     def test_latest_per_side(self):
         # R-156 (a): a gap absorbed on the same bar widened the record to 6886.75; the line keeps the dated gap's range

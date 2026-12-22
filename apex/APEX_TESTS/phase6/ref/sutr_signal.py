@@ -1321,9 +1321,10 @@ class M24OutX(M24Out):
 def alert_toggles(alerts: Dict[int, bool]) -> Dict[int, bool]:
     """The 8 toggles of §17.5 ⑨. sutr_types.ALERT_DEFAULT_ON still holds the pre-R-106 defaults {1 ... 5}; an input map
     equal to that stale default map is read as R-106's defaults (class 9 ON, the rest OFF). Change request CR-1 in
-    notes/r106_alerts.md."""
+    notes/r106_alerts.md. A scenario read from JSON has the class numbers as strings."""
+    alerts = {int(c): on for c, on in dict(alerts).items()}
     stale = {int(c): (c in T.ALERT_DEFAULT_ON) for c in AlertClass}
-    if dict(alerts) == stale:
+    if alerts == stale:
         return {c: c in ALERT_DEFAULT_R106 for c in CLASSES}
     return {c: bool(alerts.get(c, False)) for c in CLASSES}
 
