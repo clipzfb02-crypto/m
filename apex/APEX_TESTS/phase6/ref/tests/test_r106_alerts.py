@@ -463,7 +463,8 @@ class TestM25(unittest.TestCase):
         self.assertEqual(d["boxes"], [])
         lab = d["labels"][0]
         self.assertEqual((lab["role"], lab["x"], lab["y"]), ("dolLabel", 30, 103.5))
-        self.assertEqual(lab["text"], "DOL ▲ PDH\n1.8 ATR [L2] · DS 74 (rank) [K2·L4]\nnot a trade signal")
+        self.assertEqual(lab["text"], "DOL ▲ PDH\n1.8 ATR away [L2] · Draw Score 74/100 (nearness vs recent "
+                                      "targets, not a chance) [K2·L4]\nnot a trade signal")     # R-146, R-147
         tt = lab["tooltip"]
         self.assertNotIn("%", tt)
         for s in (V.TT_R107, V.TT_R94, V.TT_R115, "Not a trade signal.", V.TT_R109.format(n=74)):
@@ -511,7 +512,7 @@ class TestM25(unittest.TestCase):
         self.assertEqual((bx["role"], bx["left"], bx["right"], bx["top"], bx["bottom"], bx["transp"], bx["style"],
                           bx["colour"]), ("targetZone", 3, 30, 98.0, 96.0, 92, "dashed", "#FF1744"))
         self.assertEqual(d["labels"][0]["text"],
-                         "DOL ▼ BUFVG\n1.0 ATR [L2] · DS — (rank warms up) [K2·L4]\nnot a trade signal")
+                         "DOL ▼ BUFVG\n1.0 ATR away [L2] · Draw Score — (warms up) [K2·L4]\nnot a trade signal")
         self.assertIn(V.TT_ZONE, d["labels"][0]["tooltip"])
 
     def test_no_target_label(self):

@@ -1056,9 +1056,11 @@ STD_GATED = frozenset({8, 9, 10, 11, 12, 15})          # R-111: ANDed with stdCh
 R1_SCOPE = 10                                          # DEV-58 (R1): a fired key does not fire on the next 10 engine bars
 R2_WINDOW, R2_MAX = 4, 3                               # DEV-58 (R2): fired on >= 3 of the previous 4 engine bars -> held
 ALERT_DEFAULT_R106 = frozenset({9})                    # R-106 item 6: class 9 ON; 8 OFF (EP-5, amended 2026-12-18); rest OFF
-#: class 9 (R-106 item 6, R-122, DEV-57): destinations that leave the live states -> the detail words of the line
+#: class 9 under the superseded R-106 item 6 rule (scenario "m17_hold" = "r19"): destinations that leave the live
+#: states -> the detail words of the line. Under R-142/R-144 the reach is M17's own step 1 and the words are REACH_WORDS.
 REACH_DEST: Dict[int, str] = {int(LiqState.SWEPT): "traded through [L3]", int(LiqState.REJECTED): "traded through [L3]",
                               int(LiqState.CONSUMED): "filled to its midpoint [L3]"}
+REACH_WORDS = "traded through [L3]"                    # R-144: one hit rule, points and zones (notes/hold.md H-1)
 #: classes 10-12 from M06's selected event per side (R-5, R-51, R-106 item 6): destination -> class
 LIFE_CLASS: Dict[int, int] = {int(LiqState.REJECTED): 10, int(LiqState.RECLAIMED): 11, int(LiqState.ACCEPTED): 12}
 #: R-122 words of classes 10-12: (name, ▲ detail, ▼ detail)
@@ -1213,7 +1215,8 @@ def select_life_event(events: Sequence[Any], side: int) -> Optional[Any]:
 def reach_event(prev_side: int, prev_key: Optional[Key], events: Sequence[Any]) -> Optional[Any]:
     """Class 9's raw event (R-106 item 6, R-125, DEV-57): the LifeEvent of the shown target of the previous engine bar
     (side σ(t−1), its key) whose destination leaves the live states: 7 (L7), 8 (L6) or 12 (Z3). A Z4 crop (11) is not
-    reached. Shared with M25's "Reached ✓ [L1]", so the label and the event fall on the same bar."""
+    reached. Shared with M25's "Reached ✓ [L1]", so the label and the event fall on the same bar. SUPERSEDED by R-144:
+    read only while M17OutX.hold is None (scenario "m17_hold" = "r19")."""
     if prev_key is None or prev_side == 0:
         return None
     for e in events:
@@ -1228,9 +1231,9 @@ def msg_new_target(g: int, sym: str, tf: str, px: str, name: str, date: str, d: 
     return f"{head} [L1] · {NOT_SIGNAL}" if d is None else f"{head} · {d} ATR [L2] · {NOT_SIGNAL}"
 
 
-def msg_reached(g: int, sym: str, tf: str, px: str, name: str, date: str, dest: int) -> str:
+def msg_reached(g: int, sym: str, tf: str, px: str, name: str, date: str, dest: Optional[int] = None) -> str:
     return (f"APEX DOL {arrow(g)} target reached · {sym} {tf} · {liq_word(g)} {px} · {name} formed {date} · "
-            f"{REACH_DEST[int(dest)]} · {NOT_SIGNAL}")
+            f"{REACH_WORDS if dest is None else REACH_DEST[int(dest)]} · {NOT_SIGNAL}")
 
 
 def msg_life(c: int, g: int, sym: str, tf: str, px: str, name: str, date: str) -> str:
@@ -1292,8 +1295,9 @@ class AlertIn:
     std: bool = True                                    # chart.is_standard (M01Out.stdChart; R-111)
     close: float = NaN                                  # C_t
     atr: float = NaN                                    # A_t (M02)
-    shownSide: int = 0                                  # M17OutX.classicSide (R-19 hold)
-    shown: Optional[Any] = None                         # M17OutX.classicTarget = T of classicSide
+    shownSide: int = 0                                  # M17OutX.classicSide = czSide (R-142 hold)
+    shown: Optional[Any] = None                         # M17OutX.classicTarget = dolLv
+    hold: Optional[Any] = None                          # M17OutX.hold (R-142); None = the R-19 rule, reach_event decides
     events: Sequence[Any] = ()                          # M06Out.events (LifeEvent)
     objects: Sequence[Any] = ()                         # lqPool + imPark + lqWatch now (next bar's t−1 snapshot)
     tierEvents: Sequence[Tuple[int, int]] = ()          # M14's (epoch ms, tier) near this bar
@@ -1331,6 +1335,23 @@ def _name_of(st: M24StateX, key: Key) -> str:
     return nm if nm is not None else key_name(key)
 
 
+def reached_now(st: M24StateX, a: AlertIn) -> Optional[Dict[str, Any]]:
+    """Class 9's raw event on this engine bar, before the scope rules: the shown target of t-1 (R-125: its side is
+    sigma(t-1), its name and price those shown then) with `dest`. R-144: M17's hold step 1 found its near price dolP1
+    traded through by one tick, zones included (dest None). Under the R-19 option: M06's event (reach_event)."""
+    pv = st.prevShown
+    if a.hold is not None:
+        if not a.hold.reached:
+            return None
+        if pv is None or tuple(pv["key"]) != tuple(a.hold.hitKey) or int(pv["side"]) != int(a.hold.prevSide):
+            raise AssertionError(f"M24's shown target of t-1 {pv} is not the one M17's hold ended {a.hold.hitKey}")
+        return dict(pv, dest=None)
+    if pv is None:
+        return None
+    e = reach_event(pv["side"], pv["key"], a.events)
+    return None if e is None else dict(pv, dest=int(e.toSt))
+
+
 def candidates(st: M24StateX, a: AlertIn) -> Dict[int, List[Tuple[int, Tuple[Any, ...], str]]]:
     """Every class event of this engine bar before the scope rules: class -> [(side, R1 key, line without suffix)], each
     list in R-124 order (▲ before ▼; class 13 by event time; class 14 by j). Also maintains class 8's reset rule and
@@ -1347,14 +1368,12 @@ def candidates(st: M24StateX, a: AlertIn) -> Dict[int, List[Tuple[int, Tuple[Any
             cand[8].append((g, (8,) + sk, msg_new_target(
                 g, sym, tf, fmt_px(float(liq.price), tk), base_name(liq, a.tfSec), fmt_date(int(liq.formT)),
                 dist_text(float(liq.price), a.close, a.atr, a.cmp))))
-    # class 9: T_σ(t−1) left the live states (destinations 7, 8, 12), whether or not class 8 announced it
-    pv = st.prevShown
+    # class 9: the shown target of t−1 was reached (R-144), whether or not class 8 announced it
+    pv = reached_now(st, a)
     if pv is not None:
-        e = reach_event(pv["side"], pv["key"], a.events)
-        if e is not None:
-            g = int(pv["side"])
-            cand[9].append((g, (9, g, tuple(pv["key"])), msg_reached(
-                g, sym, tf, fmt_px(pv["price"], tk), pv["name"], fmt_date(pv["formT"]), int(e.toSt))))
+        g = int(pv["side"])
+        cand[9].append((g, (9, g, tuple(pv["key"])), msg_reached(
+            g, sym, tf, fmt_px(pv["price"], tk), pv["name"], fmt_date(pv["formT"]), pv["dest"])))
     # classes 10-12: M06's ONE selected event per side (R-5), named and priced as shown at t−1 (R-92)
     for s in (1, -1):
         e = select_life_event(a.events, s)
@@ -1421,10 +1440,8 @@ def m24_core(st: M24StateX, a: AlertIn) -> M24OutX:
     n = st.nEng
     out = M24OutX()
     cand = candidates(st, a)
-    pv = st.prevShown
     if cand[9]:
-        e = reach_event(pv["side"], pv["key"], a.events)
-        out.reach = dict(pv, dest=int(e.toSt))
+        out.reach = reached_now(st, a)
     fired: List[Tuple[int, int, Tuple[Any, ...], str]] = []
     eng: set = set()
     for c in CLASSES:
@@ -1501,7 +1518,7 @@ def gather_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOu
         i=bar.i, time=int(bar.time), timeClose=int(bar.timeClose), tfSec=int(ctx.tfSec), tfMs=int(ctx.tfMs),
         tick=float(ctx.sym.mintick), ticker=ctx.sym.ticker, toggles=alert_toggles(ctx.inputs.alerts),
         std=bool(getattr(bo.m01, "stdChart", True)), close=float(bar.close), atr=float(bo.m02.atr14),
-        shownSide=side if shown is not None else 0, shown=shown, events=list(bo.m06.events), objects=objs,
+        shownSide=side if shown is not None else 0, shown=shown, hold=getattr(m17, "hold", None), events=list(bo.m06.events), objects=objs,
         tierEvents=tier, dq=dq_slots_r106(bo), slotMin=None if smin is None else int(smin), newIfvg=newz,
         cmp=m24_compare(ctx))
 
@@ -1531,8 +1548,9 @@ def live_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, live: T.M06Li
     g = int(pv["side"])
     if not live.provSweepLive.get(g):
         return []
-    m17 = es.m17                                          # M06's live flag reads M17's committed best of that side
-    best = None if m17 is None else (m17.bestUp if g > 0 else m17.bestDn)
+    m17 = es.m17                                          # M06's live flag reads M17's committed targets: the shown
+    hold = getattr(m17, "hold", None)                     # target of the hold (R-142), else T of that side (R-19)
+    best = None if m17 is None else hold.target if hold is not None else (m17.bestUp if g > 0 else m17.bestDn)
     if best is None or tuple(best.key()) != tuple(pv["key"]):
         return []
     msg = msg_provisional(g, ctx.sym.ticker, tf_r122(ctx.tfSec), fmt_px(pv["price"], float(ctx.sym.mintick)),

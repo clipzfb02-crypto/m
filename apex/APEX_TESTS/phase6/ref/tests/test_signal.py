@@ -1,4 +1,5 @@
-"""Unit tests of sutr_signal (SUT-R M23 Signal Engine, E14; M24 Alert Engine, E16).
+"""Unit tests of sutr_signal's M23 Signal Engine (E14). R-106 removed M23 from the engine: SUT-R runs it only under
+scenario "legacy_m22_m23" (G13), and these tests keep that legacy code right. M24's tests: test_r106_alerts.py.
 
 Fixtures are hand-checkable: APEX_MATHEMATICS.md EX-09 (MNQ 5m BUY, net R +0.816 / -1.041) for the O7 arithmetic, the
 MATH F-65 hash by hand (tau = 0), and small flat-price bars (close 100, A = 10, tick 0.25) where every distance in the
@@ -622,178 +623,8 @@ class TestPlotsAndPlacebo(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# M24 (ARCH §14; R-51; R-5)
+# M24: R-106 replaced its classes, texts and records (8-15 only); the tests are test_r106_alerts.py and test_hold.py
 # ---------------------------------------------------------------------------------------------------------------------
-
-def alert_in(m23=None, **kw):
-    a = S.AlertIn(i=20, time=T0 + 20 * HOUR, tick=0.25, ticker="NQ1!", tfText="1h", tfSec=3600, H=10,
-                  mode=int(Mode.FAST), toggles={int(c): True for c in AlertClass}, m23=m23 or S.M23OutX(),
-                  close=100.0, atr=10.0, timeOf=lambda b: T0 + b * HOUR)
-    for k, v in kw.items():
-        if not hasattr(a, k):
-            raise AttributeError(k)
-        setattr(a, k, v)
-    return a
-
-
-def marker_out(fixed=False):
-    cfg = flat_cfg(fixed=fixed)
-    out = S.m23_core(S.M23StateX(), sig(i=20, cfg=cfg), cfg)
-    return out
-
-
-def ev(key, side, toSt, rankPrev=None, wasBest=False):
-    return T.LifeEvent(key=key, side=side, fromSt=int(LiqState.TOUCHED), toSt=int(toSt), wasBest=wasBest,
-                       rankPrev=rankPrev)
-
-
-class TestMessages(unittest.TestCase):
-    def test_qualified_message(self):
-        o = marker_out()
-        msg = S.msg_qualified(o.marker, alert_in(o))
-        lines = msg.split("\n")
-        self.assertTrue(lines[0].startswith("APEX ▲ QUALIFIED BUY STATE (not an edge) [L4] · NQ1! 1h · 100.00"))
-        self.assertIn("→ Swing H 120.00 (+2.0 ATR) · stop 90.00 (−1.0 ATR) · CRR′ 0.02 OK (est.)", lines[1])
-        self.assertIn("R:R 2.00 gross / 1.90 net · break-even 0.34 [L2]", lines[1])
-        self.assertIn("(E2) [provisional].", lines[2])
-        self.assertIn("Here: record: collecting (n = 0) [R].", lines[2])
-        self.assertIn("Range 10b: 95.00–105.00 [L2]. Events: none in horizon. FAST H10.", lines[3])
-        self.assertNotIn(",", msg.replace("Events: ", "").split("Tested:")[0])          # no thousands separator
-        o = marker_out(fixed=True)
-        self.assertIn("CRR′fix 0.04 OK", S.msg_qualified(o.marker, alert_in(o)))       # AI-S19
-
-    def test_every_class_message_has_tag_and_not_an_edge(self):
-        st = S.M24StateX()
-        sc = S.ScenX(side=1, key=(0, 480, T0), T=120.0, I=90.0, C_emit=100.0, emitT=T0, emitBar=10, H=10,
-                     state=int(ScenState.INVALIDATED), endBar=14)
-        o = marker_out()
-        o.ended = sc
-        st.prevBest = {1: ((0, 480, T0), "PDH", 120.0, 74), -1: None}
-        st.names[(1, 360, T0)] = "Asia L"
-        a = alert_in(o, newLead={1: True, -1: False}, best={1: liq(1, 121.0), -1: None}, dAtr={1: 2.1, -1: NaN},
-                     tradedBest={1: True, -1: False},
-                     events=[ev((0, 480, T0), 1, LiqState.REJECTED, rankPrev=1, wasBest=True),
-                             ev((1, 360, T0), -1, LiqState.RECLAIMED, rankPrev=None)],
-                     aheadA30=True, dqBlockedNow=["costs"], newIfvg=True)
-        cand = S.candidate_events(st, a)
-        classes = [c for c, _, _, _ in cand]
-        self.assertEqual(sorted(classes), [1, 3, 7, 8, 9, 10, 11, 13, 14, 15])
-        for c, _, _, m in cand:
-            self.assertIn(S.TAG[c], m, c)
-            if c <= 12:
-                self.assertIn("(not an edge)", m, c)
-            self.assertIsNone(re.search(r"-\d", m), c)                                  # U+2212, never "-"
-        msg = dict((c, m) for c, _, _, m in cand)
-        self.assertIn("stop 90.00 touched at the", msg[3])
-        self.assertIn("ended: invalidated", msg[7])
-        self.assertIn("Swing H 121.00 (+2.1 ATR) · DS —", msg[8])
-        self.assertIn("PDH 120.00 (+2.0 ATR) · DS 74 (rank)", msg[9])
-        self.assertIn("PDH 120.00 (+2.0 ATR) · DS 74 (rank) · rejected", msg[10])
-        self.assertIn("Asia L 90.00 (−1.0 ATR) · unranked", msg[11])
-
-    def test_provisional_flag_kept(self):
-        self.assertIn("[provisional]", S.TESTED_TEXT)
-        for c, (title, text) in S.ALERTCOND.items():
-            self.assertIn(S.TAG[c], text)
-            if c <= 12:
-                self.assertIn("(not an edge)", text)
-
-
-class TestM24(unittest.TestCase):
-    def test_single_bundle_priority_and_dedupe(self):
-        st = S.M24StateX()
-        o = marker_out()
-        o.ended = S.ScenX(side=-1, key=(1, 1, 1), T=80.0, I=110.0, C_emit=100.0, emitT=T0, emitBar=10, H=10,
-                          state=int(ScenState.INVALIDATED), endBar=20)
-        a = alert_in(o, newLead={1: True, -1: False}, best={1: liq(1, 120.0), -1: None}, dAtr={1: 2.0, -1: NaN},
-                     tradedBest={1: True, -1: False})
-        st.prevBest = {1: ((0, 470, T0), "Swing H", 117.5, None), -1: None}
-        out = S.m24_core(st, a)
-        bundles = [e for e in out.alerts if e.type == "alert"]
-        self.assertEqual(len(bundles), 1)
-        self.assertEqual(bundles[0].freq, "once_per_bar_close")
-        self.assertEqual(bundles[0].classes, (3, 1, 7, 8, 9))                            # 3 before 1; 9 right after 8
-        conds = sorted(int(e.id.split("_")[1]) for e in out.alerts if e.type == "alertcondition")
-        self.assertEqual(conds, [1, 3, 7, 8, 9])
-        self.assertEqual(out.classMask, sum(1 << (c - 1) for c in (1, 3, 7, 8, 9)))
-        self.assertEqual(out.levelKey, o.marker.key)                                     # first keyed class: 1
-        # the same events again (T+ of t-1 unchanged): every class deduped
-        st.prevBest = {1: ((0, 470, T0), "Swing H", 117.5, None), -1: None}
-        out2 = S.m24_core(st, a)
-        self.assertEqual(out2.alerts, [])
-        self.assertEqual(out2.classMask, 0)
-
-    def test_toggles_gate_only_the_bundle(self):
-        st = S.M24StateX()
-        o = marker_out()
-        tg = {int(c): False for c in AlertClass}
-        out = S.m24_core(st, alert_in(o, toggles=tg))
-        self.assertEqual([e.type for e in out.alerts], ["alertcondition"])
-        self.assertEqual(out.alerts[0].id, "alertcondition_1")
-
-    def test_dq_suffix_once(self):
-        st = S.M24StateX()
-        out = S.m24_core(st, alert_in(marker_out(), dq={"price": int(T.DQ.OK), "costs": int(T.DQ.DEGRADED)},
-                                      newIfvg=True))
-        msg = [e for e in out.alerts if e.type == "alert"][0].message
-        self.assertTrue(msg.endswith(" · DQ: costs DEGRADED"))
-        self.assertEqual(msg.count("DQ:"), 1)
-
-    def test_lifecycle_selection_r5(self):
-        st = S.M24StateX()
-        evs = [ev((0, 1, 1), 1, LiqState.RECLAIMED, rankPrev=2), ev((0, 2, 1), 1, LiqState.REJECTED, rankPrev=1),
-               ev((0, 3, 1), 1, LiqState.ACCEPTED, rankPrev=None)]
-        self.assertEqual(S.select_life_event(evs, 1).key, (0, 2, 1))
-        out = S.m24_core(st, alert_in(events=evs))
-        self.assertEqual([e.classes for e in out.alerts if e.type == "alert"], [(10,)])  # one event per side
-        # an unranked sweep (destination 8) is not class 10; the selection does not fall through to another class
-        st = S.M24StateX()
-        evs = [ev((0, 1, 1), 1, LiqState.REJECTED, rankPrev=None), ev((0, 2, 1), 1, LiqState.CONSUMED, rankPrev=None)]
-        self.assertEqual(S.m24_core(st, alert_in(events=evs)).alerts, [])
-        # ties by the smaller key; unranked after ranked
-        evs = [ev((0, 9, 1), -1, LiqState.ACCEPTED, rankPrev=None), ev((0, 5, 1), -1, LiqState.RECLAIMED, rankPrev=3),
-               ev((0, 4, 1), -1, LiqState.SWEPT, rankPrev=3)]
-        self.assertEqual(S.select_life_event(evs, -1).key, (0, 4, 1))
-        self.assertIsNone(S.select_life_event(evs, 1))
-
-    def test_scenario_classes(self):
-        for state, cls in ((ScenState.TARGET, (4, 7)), (ScenState.EXPIRED, (6, 7)), (ScenState.REPLACED, (5,))):
-            st = S.M24StateX()
-            o = S.M23OutX()
-            o.ended = S.ScenX(side=1, key=(0, 1, 1), T=120.0, I=90.0, C_emit=100.0, emitT=T0, emitBar=10, H=10,
-                              state=int(state), endBar=20)
-            out = S.m24_core(st, alert_in(o))
-            self.assertEqual([e.classes for e in out.alerts if e.type == "alert"], [cls], state)
-
-    def test_class_13_15_keys_per_bar(self):
-        st = S.M24StateX()
-        self.assertEqual(len(S.m24_core(st, alert_in(aheadA30=True)).alerts), 2)
-        self.assertEqual(S.m24_core(st, alert_in(aheadA30=True)).alerts, [])            # same bar time: deduped
-        self.assertEqual(len(S.m24_core(st, alert_in(aheadA30=True, time=T0 + 21 * HOUR)).alerts), 2)
-
-
-class _Ctx:
-    def __init__(self, prov, tog):
-        self.inputs = T.Inputs(provSweep=prov)
-        self.inputs.alerts[int(AlertClass.PROVISIONAL_SWEEP)] = tog
-        self.sym = T.SymbolInfo(ticker="NQ1!", tickerid="CME_MINI:NQ1!", root="NQ", prefix="CME_MINI", type="futures",
-                                mintick=0.25, pointvalue=20.0, timezone="America/New_York", session="")
-        self.tfSec = 3600
-
-
-class TestLive(unittest.TestCase):
-    def test_provisional_sweep_gating(self):
-        es = T.EngineState()
-        es.m17 = T.M17State(bestUp=liq(1, 120.0))
-        live = T.M06Live(provSweepLive={1: True, -1: False})
-        self.assertEqual(S.live_m24(_Ctx(False, True), es, None, live), [])
-        self.assertEqual(S.live_m24(_Ctx(True, False), es, None, live), [])
-        out = S.live_m24(_Ctx(True, True), es, None, live)
-        self.assertEqual(len(out), 1)
-        self.assertEqual((out[0].type, out[0].freq), ("alert", "once_per_bar"))
-        self.assertTrue(out[0].message.startswith("PROVISIONAL · APEX liquidity sweep ▲"))
-        self.assertIn("(not an edge) [L3]", out[0].message)
-        self.assertEqual(S.live_m24(_Ctx(True, True), es, None, T.M06Live()), [])
 
 
 class TestGapUnknown(unittest.TestCase):
@@ -977,10 +808,14 @@ class TestR72(unittest.TestCase):
             S.advance_trade(tr, cfg, 1)
             self.assertEqual(math.isnan(tr.netR), nan, mode)
 
-    def test_m24_distance(self):                                             # A <= 0 -> "(n/a ATR)"
-        self.assertEqual(S._dist(110.0, alert_in(atr=self.E)), "(n/a ATR)")
-        self.assertNotEqual(S._dist(110.0, alert_in(atr=self.E, cmp="raw")), "(n/a ATR)")
-        self.assertEqual(S._dist(110.0, alert_in()), "(+1.0 ATR)")
+    def test_m24_distance(self):                                             # R-72: A > 0 guards class 8's distance
+        for mode, has in (("tv9", False), ("raw", True)):
+            x = liq(1, 120.0)
+            a = S.AlertIn(i=20, time=T0, timeClose=T0 + HOUR, tfSec=3600, tfMs=HOUR, tick=0.25, ticker="NQ1!",
+                          close=110.0, atr=self.E, shownSide=1, shown=x, cmp=mode, toggles={8: True})
+            msg = [e for e in S.m24_core(S.M24StateX(), a).alerts if e.type == "alert"][0].message
+            self.assertIn("new target", msg)
+            self.assertEqual("ATR [L2]" in msg, has, mode)
 
 
 if __name__ == "__main__":

@@ -377,7 +377,7 @@ What changed is in README "R-106 output set". Readings and open items:
    (|v| > 1e12) therefore still flags `_p up formT` / `_p dn formT` (epoch milliseconds). The contract declares them;
    the checker's owner should skip `time_fields` in C2(b) (not a threshold change).
 4. **Owned elsewhere.** R-111 gating of alert classes 8-12 and 15 is M24's (G5, `sutr_signal.py`); the class 8 / 9
-   probes mirror M24's mask. Switching off M22 / M23 (their outputs are now record only) is a later follow-up. The
+   probes mirror M24's mask. M22 / M23 (their outputs are record only) are off by default since 2026-12-22 (G13, `notes/hold.md`). The
    SUT-P side of every item here (titles, probe fields, dqCode slots, R-111, R-113) is parity work for the Pine owner.
 5. **Stress findings (`check_stress.py --tag apex_py_r106 --contract contracts/apex_py.json`, 56 scenarios; C1 PASS 56
    and the invariant counters 0 on all).** None is a G4 change of a value (the per-field digests show every surviving

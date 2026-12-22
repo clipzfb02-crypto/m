@@ -70,8 +70,10 @@ class TestPlainRun(unittest.TestCase):
         self.assertGreater(meta["engineBars"], BARS - 20)          # bars 0-12 have no ATR14 (dataOK false)
         es = self.eng.es
         for n in ("m01", "m03", "m04", "m06", "m07", "m09", "m10", "m12", "m13", "m14", "m16", "m17", "m20", "m21",
-                  "m23", "m24", "m25", "m26"):
+                  "m24", "m25", "m26"):
             self.assertIsNotNone(getattr(es, n, None), n)
+        self.assertEqual((getattr(es, "m22", None), getattr(es, "m23", None)), (None, None))     # G13: off by default
+        self.assertFalse(meta["legacyM22M23"])
         self.assertEqual(set(self.out["drawings"]), {"lines", "boxes", "labels", "polylines"})
 
     def test_every_record_field_and_plot(self):
@@ -79,9 +81,10 @@ class TestPlainRun(unittest.TestCase):
         self.assertEqual(set(rec), {f.name for f in E.RECORD_FIELDS})
         for name, vals in rec.items():
             self.assertEqual(len(vals), BARS, name)
-        want = [f.title for f in E.RECORD_FIELDS if f.plot]
+        want = [f.title for f in E.plot_fields()]
         self.assertEqual(list(plots), want)
-        self.assertEqual(len([t for t in want if not t.startswith("_p ")]), 18)     # ARCH §13.6
+        self.assertEqual(sorted(want), sorted(f.title for f in E.RECORD_FIELDS if f.plot))
+        self.assertEqual(len([t for t in want if not t.startswith(("_p ", "t5 "))]), 14)     # ARCH §13.6 as amended by R-106
         # the kinds: SERIES on every bar, ENGINE 0/1, EVENT default off engine bars, PERSIST carried
         eng = rec["engine"]
         self.assertEqual(sum(eng), self.out["meta"]["engineBars"])
@@ -247,7 +250,7 @@ class TestRawCompareRegistry(unittest.TestCase):
         # each key with an invalid value stops a plain run with a ValueError naming it: the module reads the key on
         # a plain run (80 NQ 1h bars, 67 engine bars); with RAW_COMPARE the run completes, invariants 0
         df = rc.load("NQ_1h").iloc[:80].reset_index(drop=True)
-        sc = {"symbol": "NQ", "tf": "60"}
+        sc = {"symbol": "NQ", "tf": "60", E.LEGACY_KEY: True}     # m22_ / m23_compare are read by M22 / M23 only (G13)
         for key in R72_EXPECTED:
             with self.assertRaisesRegex(ValueError, key):
                 E.run(df, dict(sc, **{key: "bogus"}), True)

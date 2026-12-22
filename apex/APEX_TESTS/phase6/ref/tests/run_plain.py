@@ -74,6 +74,7 @@ for p in (P5, REF):
 
 import refcommon as rc  # noqa: E402
 import sutr_engine as E  # noqa: E402
+import sutr_hold as HX  # noqa: E402
 import sutr_vpdx as VX  # noqa: E402
 
 TF_OF_SUFFIX = {"1m": "1", "5m": "5", "15m": "15", "1h": "60", "4h": "240", "1D": "D", "1W": "W"}
@@ -395,13 +396,16 @@ def write_dump(out, df, later_start: int, path: str) -> dict:
     if tools not in sys.path:
         sys.path.insert(0, tools)
     import start_point_check as SP           # noqa: E402  (lazy: only --dump needs the checker module)
-    if out.get("vpdx") is None:
-        return SP.sutr_dump(out, int(later_start), path, candles=df)
-    # additive: the checker's dump, plus meta.m17_prior_cell and the vpd exports under their own key
+    # additive: the checker's dump, plus the hold export under the contract's "t5 ..." titles (R-148; sutr_hold), and,
+    # with the vpd exports, meta.m17_prior_cell and "vpdx"
     d = SP.sutr_dump(out, int(later_start), None, candles=df)
-    ex = VX.dump_extras(out)
-    d["meta"]["m17_prior_cell"] = ex["m17_prior_cell"]
-    d["vpdx"] = ex["vpdx"]
+    ticks = [v for v in out["records"]["mintick"] if v]
+    if ticks and any(v is not None for v in out["records"]["hold"]):
+        d["plots"] = HX.contract_plots(out, float(ticks[0]))
+    if out.get("vpdx") is not None:
+        ex = VX.dump_extras(out)
+        d["meta"]["m17_prior_cell"] = ex["m17_prior_cell"]
+        d["vpdx"] = ex["vpdx"]
     if path:
         import gzip
         op = gzip.open if path.endswith(".gz") else open

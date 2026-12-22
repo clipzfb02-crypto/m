@@ -8,8 +8,9 @@ SUT-R is the second system under test of VALIDATION_PLAN §1.1: a Python impleme
 2. **Parity (AC-3).** SUT-R's use for those statistics is valid only while it matches SUT-P (`APEX_ULTIMATE.pine` under
    PineTS 0.13.1) on every dataset both systems can run, under the contract of VALIDATION_PLAN §1.2 (below).
 
-**Status: integrated, rulings applied; R-106 output set since 2026-12-18 (`SUTR_VERSION` 1.2-r106, "R-106 output
-set" below).** The integration rulings (ARCH §20.2
+**Status: integrated, rulings applied; R-106 output set since 2026-12-18 ("R-106 output set" below); the shown-target
+hold of R-142 … R-150 since 2026-12-22 (`SUTR_VERSION` 1.3-r142, "R-142 hold" below), with M22 / M23 off by default
+(G13).** The integration rulings (ARCH §20.2
 R-70…R-92, VALIDATION_PLAN DEV-51) are applied: F-1 … F-22 of `notes/rulings.md`, with the readings and the Phase 6
 completeness review in `notes/followups.md`. Every provider file exists. A PLAIN run (every
 module from its SUT-R file, no stand-ins) executes Phase A, E0-E17, the live section, Phase C, the alerts, the
@@ -61,6 +62,8 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been comp
 | `tests/test_r94_export.py` | unit tests of the R-94 native export (η*, ETA50; the reference brute force over η* reproduces DS), `run_plain.py --dump`, and the checker's C1 / C2 on SUT-R runs of a synthetic walk | critic round 2 (2026-12-11) |
 | `tests/test_engine_verify.py` | regression tests of the integration verification (`notes/integration_verification.md`): a 1,000-bar PLAIN run on NQ 1h with an unconfirmed last bar, checked against ARCH values recomputed in the test (drift latch carried, ECR-5 fields PERSIST, first period roll not new, ATR and sessions) | integration verifier |
 | `tests/test_r106_engine.py` | unit tests of the R-106 output set (G4, 2026-12-18): the 14 plots and the legacy fields, the R-19 hold against VALIDATION_PLAN DEV-56 clause (iii) (synthetic and 800 NQ 1h bars), F-31 `leadSide`, the shown-target probes, the dqCode slots, the M20 / M21 probes, R-111, R-113, F-53 `k4Half` | Phase 6 tool builder (G4) |
+| `sutr_hold.py` | the R-148 / R-150 export of the shown-target hold: the "t5 …" plots, the per-bar `hold` tuple, the RUN.json of `phase5/tools/dol_hold_eval.py`, the packed-key and near-set titles of `tools/hold_replay.py` | Phase 6 tool builder (SUT-R hold, 2026-12-22) |
+| `tests/test_hold.py`, `tests/hold_proof.py` | unit tests of the hold (each step, options, texts, export, both replays on 1,500 synthetic bars) and the DEV-74 proof runner with its planted controls | Phase 6 tool builder (SUT-R hold, 2026-12-22) |
 | `sutr_vpdx.py` | the vpd exports (TASK SUTR-X, 2026-12-18): per-probe O5 records, per-object M06 lifecycle rows, session levels with EXACT/APPROX and the R7 coverage (k, r7From), the per-bar first-touch triple, the M20 k = H ring push log, `m17_prior_cell`; an engine mixin that only reads, output under `out["vpdx"]` (section "vpd exports" below) | Phase 6 tool builder (SUTR-X) |
 | `tests/test_vpdx_export.py` | unit tests of the vpd exports on a synthetic walk: digest invariance (whole and per field, in memory and streamed), probe bookkeeping, lifecycle rows = the engine's M06 event log, bar fields, the dump keys, the stream directory read back and read by `vpd.load_run` | Phase 6 tool builder (SUTR-X) |
 
@@ -72,6 +75,7 @@ $PY -I apex/APEX_TESTS/phase6/ref/tests/test_types.py -v
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_scaffold.py -v
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_plain.py -v     # 500-bar PLAIN run, record, invariants, determinism
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_r67_export.py -v       # R-67 export + later start (synthetic series only)
+$PY -I apex/APEX_TESTS/phase6/ref/tests/test_hold.py -v             # the R-142 hold, its export and both replays (synthetic)
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_r94_export.py -v       # R-94 export, --dump, ring C1/C2 (synthetic only)
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_r106_engine.py -v      # R-106 plots, hold, probes, R-111, R-113 (NQ 1h 800 bars)
 for f in apex/APEX_TESTS/phase6/ref/tests/test_*.py; do $PY -I $f || echo "FAILED $f"; done   # every unit test
@@ -127,7 +131,8 @@ Scenario keys SUT-R reads besides `tf`, `symbol`, `symbol_info`, `inputs`, `even
 `m26_compare` (21 keys; `sutr_engine.R72_KEYS` maps each key to its module and `sutr_engine.RAW_COMPARE` sets them all
 to `"raw"`, the DEV-51 class (c) re-run; an invalid value raises `ValueError` naming the key), the other ranking options of
 `sutr_ranking.OPTIONS`, and `m17_prior_cell` (`"arch"` = ARCH §8.2's cell, default; `"none"` = the NONE cell p0 on
-every bar, the "prior with vs without" ablation), `skip` (ECR-1 later start, see above) and the R-93 export caps
+every bar, the "prior with vs without" ablation), `skip` (ECR-1 later start, see above), `m17_hold` (`"r142"`
+default / `"r19"`) and `legacy_m22_m23` (default false: M22 / M23 do not run; "R-142 hold" below), and the R-93 export caps
 `r67_near_k` / `r67_dec_m` (defaults `sutr_engine.R67_NEAR_K` = 40, `R67_DEC_M` = 16; tests lower them to force an
 overflow). `lower` entries are
 `{"tf": "5", "json": <file>}` (stress scenarios) or `{"tf": "5", "data": ["NQ", "5m"]}` / `"NQ_5m"` (data lab, cut
@@ -636,10 +641,11 @@ ARCH §20.2 R-106 (the user's decision: DOL only, BUY/SELL removed) replaces the
 step calls are unchanged: every module still runs, and a field the plot set dropped stays in `records`.
 
 - **Legacy, record only** (`sutr_engine.LEGACY_R106`, `plot=False`): `sgState`, `markEvt`, `stop`, `crrP`,
-  `reasonCode`. M22 / M23 still run (their outputs feed nothing the 14 plots show); switching them off is a later
-  follow-up (`notes/followups.md` §G4).
-- **Plot 1, `DOL side −1/0/+1 [K2·L4]`** = M17's R-19 hold side `classicSide` (`sutr_ranking._classic`), carried on
-  bars where the engine did not run. The hold follows VALIDATION_PLAN DEV-56 clause (iii) as written: the leading side
+  `reasonCode`. M22 / M23 are off by default since 2026-12-22 (G13): these fields hold their defaults unless scenario
+  `legacy_m22_m23` is true.
+- **Plot 1, `DOL side −1/0/+1 [K2·L4]`** = the side of the shown target, `czSide`, under R-142's hold ("R-142 hold"
+  below), carried on bars where the engine did not run. The rest of this item describes the R-19 hold it replaced
+  (`sutr_ranking._classic`; scenario `m17_hold` = "r19", and `r19Side`, `_p czCh`, `_p czChSide` on every run). It follows VALIDATION_PLAN DEV-56 clause (iii) as written: the leading side
   (MATH F-31: +1 when T₊ exists and there is no T₋ or pUp > pDn + 1e-6; equal priors give 0) is shown; another leading
   side takes over after 2 consecutive engine bars in either mode (`sutr_ranking.CLASSIC_CHAL_BARS`; the clause names no
   mode), and at once when nothing is shown or the shown side has no T; with no leading side the shown side is kept
@@ -670,7 +676,7 @@ step calls are unchanged: every module still runs, and a field the plot set drop
 
 | # | Field (`records`) | Plot title (`plots`) | Kind | Step | Source |
 |---|---|---|---|---|---|
-| 1 | `dolSide` | `DOL side −1/0/+1 [K2·L4]` | persist | E10 | ARCH §13.6 as amended by R-106 (plot 1): R-19 hold side (sutr_ranking classicSide); 0 under R-111 |
+| 1 | `dolSide` | `DOL side −1/0/+1 [K2·L4]` | persist | E10 | ARCH §13.6 as amended by R-106 (plot 1) and R-142: czSide, the side of the shown target dolLv; 0 under R-111 |
 | 2 | `tgtUp` | `Target ▲ price [L1]` | persist | E10 | ARCH §13.6 3 (R-111) |
 | 3 | `tgtDn` | `Target ▼ price [L1]` | persist | E10 | ARCH §13.6 4 (R-111) |
 | 4 | `dUp` | `Dist ▲ ATR [L2]` | persist | E10 | ARCH §13.6 5 (R-111) |
@@ -699,8 +705,8 @@ step calls are unchanged: every module still runs, and a field the plot set drop
 | 62 | `q50H` | `_p q50H` | persist | E12 | VALIDATION_PLAN VP-C3 M20 [ATR]; R-106 item 8 |
 | 63 | `q90H` | `_p q90H` | persist | E12 | VALIDATION_PLAN VP-C3 M20 [ATR]; R-106 item 8 |
 | 64 | `emH` | `_p EM_H` | persist | E12 | VALIDATION_PLAN VP-C3 M20 EM_H; R-106 item 8 |
-| 65 | `czCh` | `_p czCh` | persist | E10 | R-106 item 9: the hold's challenger count after this bar |
-| 66 | `czChSide` | `_p czChSide` | persist | E10 | R-106 item 9: the side challenging the shown side (0 none) |
+| 65 | `czCh` | `_p czCh` | persist | E10 | R-106 item 9: the R-19 hold's challenger count after this bar (replayed beside R-142) |
+| 66 | `czChSide` | `_p czChSide` | persist | E10 | R-106 item 9: the side challenging R-19's shown side (0 none) |
 | 67 | `dolPx` | `_p dol price` | persist | E10 | R-106 item 5: price of the shown DOL target (dolLv); na without one or under R-111 |
 | 68 | `dolTop` | `_p dol top` | persist | E10 | R-106 item 5 |
 | 69 | `dolBot` | `_p dol bottom` | persist | E10 | R-106 item 5 |
@@ -749,6 +755,96 @@ ATR14 from the close); C4 FAIL 1 (S02 flatline: the shown target is more than 50
 SMA-14 ATRs away on 28 bars, 0.9-6.5 Wilder ATR14). `notes/followups.md` §5 routes each. G4 verifier re-run on the tree after G5
 (`notes/followups.md` §5 item 6): digests and hold replay confirmed; C3 now PASS 56; the M26 counter `xCaps_targetLost`
 is non-zero on 7 stress scenarios and the long plain runs since G5's M25 / M26 change (0 on the G4 tree; owner G5).
+
+### R-142 hold (2026-12-22, `SUTR_VERSION` 1.3-r142; ARCH §20.2 R-142 … R-150; VALIDATION_PLAN DEV-73 … DEV-76)
+
+The shown target is one held object (`dolLv`), not "T of the held side". On each engine bar, in this order:
+
+1. **Outcome** (R-144): `high > dolP1` (buy side) or `low < dolP1` (sell side), with `dolP1` = the near price stored on the
+   previous engine bar. One tick through ends the hold as reached, for points and zones. The object gets `dolHit` and is
+   never a candidate again. This is class 9.
+2. **Removal**: the object left lqPool or the live states (cause 3), or its raw d left [0, 6.6] (cause 4).
+3. **Rival**: the best other candidate must have `pPrior` ≥ the shown target's + 0.20 on N_CH engine bars in a row
+   (BALANCED 2, FAST 1); then it replaces the shown target (cause 5).
+4. **Start**: F-31 on the two sides' candidates, on the same bar.
+
+A side's candidate c_σ is T_σ, or, while T_σ carries `dolHit`, the first unflagged object in §8.3's order. Readings:
+`notes/hold.md`; AI-K27 and AI-K28 in `sutr_ranking.py`. M04's trim protects the shown target. R-146: `dsShown` is the Draw
+Score of the shown target. R-147: the label's "previous: …" line and the tooltip's cause line come from `dolWhy`.
+Scenario `m17_hold` = "r19" restores the superseded side hold for VP RT-21.
+
+Titles are those of `contracts/apex.json` and the S20 probe. `hid` = (keyTk·16 + kind)·4e7 + floor(formT / 60000).
+`Pv` is the shown target of t−1 with its d and `pPrior` on t; `cP` / `cM` are c₊ / c₋; `riv` is step 3's rival. `dolP1`
+(row 189) is the value stored at the end of the bar, so the price step 1 tested on t is row 189 of the previous engine
+bar. `hold` holds the rest (`sutr_hold.SNAP_FIELDS`): the flagged key, F-30b's c per side (R-150) and, while T_σ is
+flagged, the side's 10 nearest eligible objects and their number (DEV-76). `run_plain.py --dump` adds
+`sutr_hold.contract_plots`: the "t5 …" plots, `Tu / Td / Cu / Cd hid` and the near sets with keys, which is what
+`tools/start_point_check.py` needs for the "hold phase (R-142)" cause.
+
+| # | Field (`records`) | Plot title (`plots`) | Kind | Step | Source |
+|---|---|---|---|---|---|
+| 169 | `czSide` | `t5 czSide` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 170 | `hCh` | `t5 hCh` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 171 | `dolWhy` | `t5 dolWhy` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 172 | `dolTHid` | `t5 T hid` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 173 | `dolTKeyTk` | `t5 T keyTk` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 174 | `dolTKind` | `t5 T kind` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 175 | `dolTFormT` | `t5 T formT` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 176 | `dolTSrc` | `t5 T src` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 177 | `dolTSide` | `t5 T side` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 178 | `dolTSt` | `t5 T st` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 179 | `dolTPrice` | `t5 T price` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 180 | `dolTCe` | `t5 T ce` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 181 | `dolTPPrior` | `t5 T pPrior` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 182 | `dolTDAtr` | `t5 T dAtr` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 183 | `rivSide` | `t5 rivSide` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 184 | `rivKeyTk` | `t5 riv keyTk` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 185 | `rivKind` | `t5 riv kind` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 186 | `rivFormT` | `t5 riv formT` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 187 | `rivP` | `t5 rivP` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 188 | `hStartB` | `t5 hStartB` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 189 | `dolP1` | `t5 dolP1` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 190 | `dolPvHid` | `t5 Pv hid` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 191 | `dolPvPPrior` | `t5 Pv pPrior` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 192 | `dolPvDAtr` | `t5 Pv dAtr` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 193 | `cPHid` | `t5 cP hid` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 194 | `cPPPrior` | `t5 cP pPrior` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 195 | `cPDAtr` | `t5 cP dAtr` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 196 | `cMHid` | `t5 cM hid` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 197 | `cMPPrior` | `t5 cM pPrior` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 198 | `cMDAtr` | `t5 cM dAtr` | persist | E10 | ARCH §20.2 R-148 (title: contracts/apex.json) |
+| 199 | `mintick` | `t5 mintick` | series | A | ARCH §20.2 R-148 |
+| 200 | `dsShown` | (record only) | persist | E10 | ARCH §20.2 R-146: Draw Score of the shown target |
+| 201 | `r19Side` | (record only) | persist | E10 | the superseded R-19 side hold replayed on this run's T+ / T- (VALIDATION_PLAN RT-21) |
+| 202 | `holdNear` | (record only) | persist | E10 | ARCH §20.2 R-93 / R-148: (near set of +1, of -1) with keys, ((src, kind, state, price), key) each |
+| 203 | `hold` | (record only) | persist | E16 | ARCH §20.2 R-148 / R-150, DEV-75 / DEV-76: sutr_hold.SNAP_FIELDS tuple |
+
+**Proof** (DEV-74's "SUT-R implements"; synthetic walks only, no market data; one process, 25-45 minutes):
+
+```bash
+$PY -I apex/APEX_TESTS/phase6/ref/tests/hold_proof.py --out DIR --controls --r19
+```
+
+- Replay (i) (`phase5/tools/dol_hold_eval.py`) on SUT-R's own fields: 0 disagreements on all 11,987 engine bars of each of
+  the seeds 1-4, in BALANCED and in FAST; `causes` clean on all eight; no near tie.
+- `tools/hold_replay.py`, a second replay by another author, agrees on every bar of the 1,500-bar runs in `test_hold.py`.
+- Mean rates over the four walks, a sanity check and no plan statistic. BALANCED against R-149's replay value: changes per
+  100 engine bars 14.737 (14.7), per-bar reach 0.699 (0.699), rival-lead share 0.094 (0.094), abandoned then reached
+  0.175 (0.175), ping-pong 0.035 (0.035), reached while shown 0.585 (0.585). FAST: 21.029 (19.4), 0.736 (0.727), 0.000
+  (0.000), 0.234 (0.225), 0.105 (0.089), 0.543 (0.543). R-149's FAST column is N_CH = 1 replayed on BALANCED T₊ / T₋
+  (`checks/r142_dol_hold_sim.py` runs BALANCED only); the FAST values that `phase5/STEP_LOG.md` reports for SUT-P's real
+  FAST run on the same walks (21.029, 0.736, 0.234) equal SUT-R's.
+- Eight planted copies of `sutr_ranking.py` (N_CH + 1; margin 0.15; the held target's prior read from T; the prior without
+  lvr; the count reset when the rival changes; no `dolHit`; the last unflagged object as c_σ; equality as a hit) each
+  FAIL replay (i) on at least one 4,000-bar walk (R-149's wording). The equality copy passes on seed 1, which has no bar
+  whose price equals the shown target, and fails on seed 2.
+- With `m17_hold` = "r19" and `legacy_m22_m23` = true, a 2,500-bar synthetic run reproduces 168 of the 170 per-field digests
+  (168 fields, alerts, drawings) of the tree before this change, BALANCED and FAST. The two that differ are intended:
+  `invHits` (the stale pre-R-106 `targetLost` audit rule is fixed) and `drawings` (R-146's label words).
+- Stress suite (`run_stress_sutr.py --tag apex_py_hold`, 56 scenarios, then `check_stress.py` with `apex_py.json`): C1, C3
+  PASS 56, C4 PASS 55, C6 PASS 51 (n/a 5), C7 PASS 3, C8 PASS, and the M26 invariant counters are 0 on all 56 (they were not
+  since G5: `notes/followups.md` §5 item 6). C2 FAIL 55, only on time and packed-key plots (`time_fields`, `id_fields`:
+  the checker does not read them yet); C4 FAIL 1 (S02) and C5 FAIL 19, the same counts as before (§5 item 5).
 
 ### R-67 start-point export and later start (2026-12-11; ARCH §20.2 R-67, R-93; ECR-1)
 
@@ -854,7 +950,7 @@ Additivity proofs (no VP statistic computed):
 - `tests/test_vpdx_export.py` (6 tests, OK). Pre-existing failures, identical on a clean checkout of HEAD and not
   touched here: `test_engine_plain` 2 (the plot list now starts with the R-106 DOL side plot; `--digest-only` rc 1
   from the `xScen_tag` invariant), `test_r67_export` 2 and `test_r94_export` 1 (the record grew after rows 134-137:
-  `k4HalfUp`, `k4HalfDn`, `class8`, `class9`).
+  `k4HalfUp`, `k4HalfDn`, `class8`, `class9`). Fixed 2026-12-22 with the R-142 hold (stale expectations).
 - Independent verification (2026-12-18, SUTR-X verifier): `tests/test_vpdx_export.py` now 7 tests, OK; the new
   `TestRingPushLogWrap` runs H = 5 (Custom style, W_g = 165) so every tercile ring wraps, and the push log replayed
   into FIFO deques equals the engine's own k = H rings value for value (and nH0..nH2 on every engine bar); the
@@ -865,7 +961,7 @@ Additivity proofs (no VP statistic computed):
   HEAD: 17 of 25 files rc 0; the 8 failing files (`test_calibration` 1, `test_engine_plain` 2,
   `test_engine_scaffold` 1, `test_r67_export` 2, `test_r94_export` 1, `test_signal` 1 + 10 errors, `test_sutr_debug`
   3 + 3, `test_sutr_visual` 15 + 22) fail with the identical FAIL/ERROR lists on that pre-SUTR-X worktree, so none
-  comes from this export (they follow the R-106 G4/G5 output-set changes).
+  comes from this export (they follow the R-106 G4/G5 output-set changes; fixed 2026-12-22).
 
 Observation for the owners of M12 (not changed here): `sutr_sessions` (ref_s6) builds a session from engine bars
 only, so a window that opens before the run's first engine bar is a partial instance. Seen on the synthetic walk:

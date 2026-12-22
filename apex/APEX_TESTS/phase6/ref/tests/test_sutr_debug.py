@@ -23,6 +23,7 @@ import numpy as np  # noqa: E402
 import sutr_debug as D  # noqa: E402
 import sutr_engine as E  # noqa: E402
 import sutr_forecast as F  # noqa: E402
+import sutr_ranking as K  # noqa: E402
 import sutr_signal as SG  # noqa: E402
 import sutr_types as T  # noqa: E402
 import sutr_visual as V  # noqa: E402
@@ -402,7 +403,7 @@ class TestScenario(unittest.TestCase):
     def ctx_with(self, edits):
         return mk_ctx(700, edits=edits, inputs={"mode": "FAST"})
 
-    def end(self, ctx, state, end, i=None, tag=True, mk=0):
+    def end(self, ctx, state, end, i=None, tag=False, mk=0):
         i = end if i is None else i
         es = mk_es(ctx)
         sc = scen(1, emit=600, state=state, end=end)
@@ -437,12 +438,12 @@ class TestScenario(unittest.TestCase):
         ctx = self.ctx_with({620: (100.0, 101.0, 97.0, 100.0)})
         self.assertEqual(self.end(ctx, T.ScenState.REPLACED, 630, mk=-1).hits, {"xScen_end": 1})  # already stopped
 
-    def test_tag_required(self):
+    def test_no_tag_or_marker_object(self):                                    # R-106: DOL only
         ctx = self.ctx_with({})
-        self.assertEqual(self.end(ctx, T.ScenState.EXPIRED, 660, tag=False).hits, {"xScen_tag": 1})
+        self.assertEqual(self.end(ctx, T.ScenState.EXPIRED, 660, tag=True).hits, {"xScen_tag": 1})
 
     def test_with_the_visual_engine(self):
-        """E16 then E17 on the same bar: M25's tag satisfies M26's check (VALIDATION_PLAN X-SCEN)."""
+        """E16 then E17 on the same bar: M25 draws no marker or tag for M23's output (R-106)."""
         ctx = self.ctx_with({605: (100.0, 103.75, 99.0, 100.0)})
         es = mk_es(ctx)
         o = SG.M23OutX(markEvt=1)
@@ -502,6 +503,18 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual(self.band(0.2, False, state="live").hits, {})       # the frozen plan is not T_sigma
         self.assertEqual(self.band(NaN, False).hits, {"xBand": 1})
 
+    def test_band_reads_the_held_target(self):
+        """R-142: the shown object's own d; a held target may be outside the band up to 6.6, a new one may not."""
+        x = liq(103.5)
+        for d, changed, want in ((3.0, True, {}), (0.1, False, {}), (6.5, False, {}), (6.7, False, {"xBand": 1}),
+                                 (0.1, True, {"xBand": 1})):
+            x.dAtr = d
+            for kind, role in (("lines", "target"), ("boxes", "targetZone")):
+                self.es.m25.disp = {"lines": [], "labels": [], "boxes": []}
+                self.es.m25.disp[kind] = [{"role": role, "state": "target", "side": 1}]
+                m17 = K.M17OutX(dAtrUp=99.0, hold=K.HoldOut(target=x, side=1, changed=changed))
+                self.assertEqual(step(self.ctx, self.es, 5, m17=m17).hits, want, (d, changed, role))
+
     def test_k4(self):
         self.es.m25.disp["labels"] = [{"text": "PDH ▲ 1.8 ATR · PoT 60b 64% ±6 [K4·L4]", "role": "targetLabel"}]
         self.assertEqual(step(self.ctx, self.es, 5).hits, {"xK4_reach": 1})
@@ -552,8 +565,9 @@ class TestAudit(unittest.TestCase):
     def setUp(self):
         self.ctx = mk_ctx(40)
         self.es = mk_es(self.ctx)
+        self.ctx.inputs.show = {"path": True}                              # ② toggle, OFF by default (item 5)
         b = liq(103.5)
-        bo = T.BarOutputs(i=39, m02=mk_bo(39).m02, m17=T.M17Out(bestUp=b, dAtrUp=1.75), m23=SG.M23OutX(),
+        bo = T.BarOutputs(i=39, m02=mk_bo(39).m02, m17=K.M17OutX(bestUp=b, dAtrUp=1.75, classicSide=1, classicTarget=b),
                           m21r=T.M21ResolveOut())
         V.events_m25(self.ctx, self.es, T.BarView(self.ctx, 39), bo)
         V.v1_m25(self.ctx, self.es, T.BarView(self.ctx, 39), bo)
@@ -589,6 +603,16 @@ class TestAudit(unittest.TestCase):
         self.es.m25.fixed["lines"] = [o for o in self.es.m25.fixed["lines"] if o["role"] != "target"]
         self.assertEqual(D.audit_m26(self.ctx, self.es)["xCaps_targetLost"], 1)
 
+    def test_target_lost_zone_box(self):                                   # a zone is drawn as a box (V-R2)
+        z = liq(103.5, kind=T.KD_FVG_UP)
+        bo = T.BarOutputs(i=39, m02=mk_bo(39).m02, m17=K.M17OutX(bestUp=z, dAtrUp=1.75, classicSide=1, classicTarget=z),
+                          m21r=T.M21ResolveOut())
+        V.events_m25(self.ctx, self.es, T.BarView(self.ctx, 39), bo)
+        V.v23_m25(self.ctx, self.es, T.BarView(self.ctx, 39), bo)
+        self.assertEqual(D.audit_m26(self.ctx, self.es)["xCaps_targetLost"], 0)
+        self.es.m25.fixed["boxes"] = []
+        self.assertEqual(D.audit_m26(self.ctx, self.es)["xCaps_targetLost"], 1)
+
     def test_anchor_not_last_confirmed(self):
         self.es.m25.anchorBar = 38
         self.es.m25.path["points"] = [{"index": 38 + k, "price": float(self.ctx.close[38])}
@@ -606,6 +630,7 @@ class TestRealRun(unittest.TestCase):
         import refcommon as rc
         df = rc.load(("ES", "5m"), bars=2000)
         cls.ctx = E.build_context(df, {"symbol": "ES", "tf": "5"}, True, None, E.Registry())
+        cls.ctx.inputs.show = {"path": True}                               # ② toggle, OFF by default (item 5)
         cls.eng = E.Engine(cls.ctx)
         cls.res = cls.eng.run()
 
@@ -683,7 +708,6 @@ class TestR72(unittest.TestCase):
             c = with_mode(mk_ctx(700, edits={605: (100.0, 103.75 - E9, 99.0, 100.0)}, inputs={"mode": "FAST"}),
                           mode)
             es = mk_es(c)
-            es.m25.tags.append({"emitBar": 600, "endBar": 605, "x": 605, "text": "✓", "role": "tag"})
             o = SG.M23OutX()
             o.scenEnd, o.ended = (1, int(T.ScenState.TARGET)), scen(1, emit=600, state=T.ScenState.TARGET, end=605)
             self.assertEqual(D.step_m26(c, es, T.BarView(c, 605), mk_bo(605, m23=o)).hits, want, mode)

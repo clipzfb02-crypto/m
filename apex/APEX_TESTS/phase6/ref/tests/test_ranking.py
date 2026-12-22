@@ -912,9 +912,10 @@ class TestOutputs(unittest.TestCase):
         np.testing.assert_array_equal(np.asarray(du), mi["ds_up"])
 
     def test_classic_side_challenger(self):
-        """ARCH §13.2 / DOL §8.4 (AI-K22): 2-bar side challenger in any mode; kept with no leading side while its
-        T lives; immediate when nothing is shown."""
-        rig = Rig(make_ctx(inputs={"mode": "FAST"}))
+        """ARCH §13.2 / DOL §8.4 (AI-K22), the R-19 side hold that R-142 superseded and VP RT-21 compares (scenario
+        "m17_hold" = "r19"): 2-bar side challenger in any mode; kept with no leading side while its T lives; immediate
+        when nothing is shown."""
+        rig = Rig(make_ctx(inputs={"mode": "FAST"}, scenario={"m17_hold": "r19"}))
         up = rig.liq(1, 101.0)
         dn = rig.liq(-1, 98.0)
         out = rig.step()

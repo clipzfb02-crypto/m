@@ -481,7 +481,8 @@ class TestEngineRecord(unittest.TestCase):
                                                                                           "r67EjRan"))))
         self.assertTrue(all(kinds[n] == E.EVENT for n in ("r67Dec", "r67DecN", "r67DecOvf", "r67ReRan",
                                                           "r67EjRan")))
-        self.assertEqual(len(E.RECORD_FIELDS), 114 + len(R67_NAMES) + 4)   # + rows 134-137 (R-94, test_r94_export)
+        # the export keeps its place, rows 115-133: later fields are only ever appended (R-94, R-112, R-148, ...)
+        self.assertEqual([f.name for f in E.RECORD_FIELDS[114:114 + len(R67_NAMES)]], list(R67_NAMES))
 
     def test_non_engine_bars_and_engine_bars(self):
         r, n = self.out["records"], len(self.c)

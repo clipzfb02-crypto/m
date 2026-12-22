@@ -57,7 +57,7 @@ class TestR94Export(unittest.TestCase):
     def test_declaration(self):
         by = E.RECORD_BY_NAME
         names = [f.name for f in E.RECORD_FIELDS]
-        self.assertEqual(names[-4:], list(R94))               # rows 134-137, after the R-67 export
+        self.assertEqual(names[133:137], list(R94))           # rows 134-137, after the R-67 export; later rows append
         for n in R94:
             self.assertFalse(by[n].plot, n)
         self.assertEqual((by["etaStarUp"].kind, by["etaStarDn"].kind), (E.EVENT, E.EVENT))

@@ -44,11 +44,12 @@ Counters in `inv` (all must stay 0 on any data)
   xBand            a displayed leading target with d outside [0.25, 6] that is not an R-16 retained incumbent
   xK4_reach        a "PoT" readout while k4On is false; xK4_pct a "%" string without "±" or "· n " (VP-H2, L-PCT)
   xScen_end        a scenario end that is not the first of stop touch / one-tick target / emission + H (or a REPLACED
-                   end whose scenario had already resolved); xScen_tag no outcome tag at the resolution bar
+                   end whose scenario had already resolved); xScen_tag a marker or outcome-tag object
+                   exists (R-106 and VP DEV-57 removed them; before R-106: no tag at the resolution bar)
   xConf            FAST emission != decision bar, or BALANCED emission != decision bar + 1 with E16 A.6 true
   xGap             gapBar[i] != (abs(O_i - C_{i-1}) > 4 A_{i-1}) on an engine bar (the SUT-R oracle of X-GAP)
   xAlert_bundles   more than one bundled alert() (once_per_bar_close) on one bar
-Reports (not violations): mergePairsLater (R-8), xBandRetained (R-16 / AI-V10), gapUnchecked (A_{i-1} na),
+Reports (not violations): mergePairsLater (R-8), xBandRetained (R-16 / AI-V10; from R-142 the held target), gapUnchecked (A_{i-1} na),
 xPathUnchecked (M20 without ring sizes), xConfUnchecked (M23 without the marker snapshot).
 Not checked per bar (they need two runs or planted scenarios): X-LIFE, X-PERM, X-LEARN, X-VOLINV, X-SCALE, X-HTFQ,
 X-DST, X-NEUTRAL (a marker rate; VALIDATION_PLAN §3 keeps rates pre-registered), X-ALERT's dedupe scopes (M24's own
@@ -403,6 +404,9 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         st.marked.append((s, key))
         st.lastMark[s] = i
 
+    if es.m25 is not None and (es.m25.markers or es.m25.tags):              # R-106: DOL only
+        _hit(st, hits, "xScen_tag", i)
+
     # ---- X-SCEN (§9.5, R-44) ----------------------------------------------------------------------------------------
     if m23 is not None and m23.scenEnd is not None:
         sc = getattr(m23, "ended", None)
@@ -416,9 +420,6 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 w_state, w_bar = scen_resolution(ctx, sc, i, md)
                 if (w_state, w_bar) != (int(sc.state), int(sc.endBar)):
                     _hit(st, hits, "xScen_end", i, f"{sc.state}@{sc.endBar} vs {w_state}@{w_bar}")
-            if es.m25 is not None and not any(t["emitBar"] == sc.emitBar and t["endBar"] == sc.endBar
-                                              and t["x"] == V.f_x(sc.endBar, i) for t in es.m25.tags):
-                _hit(st, hits, "xScen_tag", i)
 
     # ---- X-PATH (cone order and status; the path end is audit_m26) -----------------------------------------------------
     if m20 is not None:
@@ -436,14 +437,19 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     # ---- X-BAND (AI-V10) and X-K4 --------------------------------------------------------------------------------------
     k4 = bool(bo.m21r.k4On) if bo.m21r is not None else False
     if es.m25 is not None and m17 is not None:
-        for ln in es.m25.disp["lines"]:
-            if ln["role"] != "target" or ln.get("state") != "target":
+        hold = getattr(m17, "hold", None)
+        for ln in es.m25.disp["lines"] + es.m25.disp["boxes"]:
+            if ln["role"] not in ("target", "targetZone") or ln.get("state") != "target":
                 continue
             s = int(ln["side"])
             dd = m17.dAtrUp if s > 0 else m17.dAtrDn
+            if hold is not None:                         # R-142: the shown object is dolLv, not always T of its side
+                dd = NaN if hold.target is None else float(hold.target.dAtr)
             if _cmp(dd, ">=", T.BAND_LO, md) and _cmp(dd, "<=", T.BAND_HI, md):
                 continue
             ret = bool(getattr(m17, "retained", {}).get(s, False))
+            if hold is not None and not hold.changed:    # R-142 step 2 keeps a held target while 0 <= d <= 6.6
+                ret = True
             if ret and _cmp(dd, ">=", 0.0, md) and _cmp(dd, "<=", 6.6, md):
                 rep["xBandRetained"] += 1
             else:
@@ -526,7 +532,11 @@ def audit_m26(ctx: RunContext, es: EngineState) -> Dict[str, int]:
     abo = st.anchorBo
     if abo is not None and abo.m17 is not None and not str(ctx.inputs.look).startswith("Classic") \
             and st.fixed["labels"]:
-        for s, b in ((1, abo.m17.bestUp), (-1, abo.m17.bestDn)):
-            if b is not None and not any(ln["role"] == "target" and ln["side"] == s for ln in st.fixed["lines"]):
-                out["xCaps_targetLost"] += 1
+        # R-106 item 5: one target is drawn, the shown one (R-142 dolLv): a dashed line, or a box for a zone (V-R2)
+        s, b = V._shown(abo.m17)
+        std = abo.m01 is None or bool(getattr(abo.m01, "stdChart", True))
+        if b is not None and std and V.show_flags(ctx)["dolTarget"] and not any(
+                o["role"] in ("target", "targetZone") and o["side"] == s and o.get("state") == "target"
+                for o in st.fixed["lines"] + st.fixed["boxes"]):
+            out["xCaps_targetLost"] += 1
     return out

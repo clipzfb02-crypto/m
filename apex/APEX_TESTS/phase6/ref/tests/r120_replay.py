@@ -8,7 +8,8 @@ stand as written. 'Indirect P' is not a cause, so such bars stay unattributed an
 planted controls." DEV-65 names the pairs, the bars and the controls (`r120_controls.json`).
 
 What one replay does (`replay` + `analyse`; the `run` command on the data-lab pairs):
-  1. two SUT-R runs on the same candles, the full run and ECR-1's later start (`sutr_engine.run(..., skip=s)`), each
+  1. two SUT-R runs on the same candles, the full run and ECR-1's later start (`sutr_engine.run(..., skip=s)`), both
+     under the R-19 side hold unless the scenario names `m17_hold` (the hold DEV-65's bars were read on), and each
      under a `DecisionRecorder`: every M04 `insert_point` outcome (create / merge / refused, with the entrant), every
      M04 merge-at-creation (entrant, the target before and after: price, display source, effectual, outer print), the
      M07 void-merge updates M04 applies, and M05 region membership on chosen bars. The recorder only wraps the
@@ -47,6 +48,7 @@ import argparse
 import bisect
 import copy
 import gzip
+import inspect
 import json
 import math
 import os
@@ -236,6 +238,9 @@ def replay(candles: Any, skip: int, scenario: Mapping[str, Any], *, inputs: Opti
     js = sorted({j + k for j in m05_j for k in range(-M05_MARGIN, M05_MARGIN + 1) if j + k >= 0})
     sc = dict(scenario)
     sc.pop("skip", None)
+    # R-120 / DEV-65 name their bars and the carry-over reading (c) on the R-19 side hold that was in force then; the
+    # R-142 hold's own phase cause is the checker's (R-148). A scenario that names m17_hold keeps its value.
+    sc.setdefault("m17_hold", "r19")
     runs: Dict[str, Any] = {}
     dec: Dict[str, Any] = {}
     wall: Dict[str, float] = {}
@@ -253,6 +258,8 @@ def replay(candles: Any, skip: int, scenario: Mapping[str, Any], *, inputs: Opti
 def check_pair(rp: Mapping[str, Any], file_rows: Optional[int] = None, **kw: Any) -> Dict[str, Any]:
     """tools/start_point_check on the replay's pair with every disagreement listed (details), rule dev56."""
     kw.setdefault("rule", "dev56")
+    if "hold" in inspect.signature(SP.check).parameters:      # the checker's R-148 option
+        kw.setdefault("hold", "r19")                          # `replay`'s default hold rule
     return SP.check(rp["full"], rp["later"], offset=int(rp["skip"]), details=10 ** 9, file_rows=file_rows, **kw)
 
 

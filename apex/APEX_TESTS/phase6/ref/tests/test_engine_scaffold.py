@@ -197,7 +197,7 @@ class TestSchedule(unittest.TestCase):
 
     def test_call_sites_follow_the_schedule(self):
         tr = []
-        out = E.run(candles(4), {"symbol": "ES", "tf": "5"}, providers=stub_modules(), trace=tr)
+        out = E.run(candles(4), {"symbol": "ES", "tf": "5", E.LEGACY_KEY: True}, providers=stub_modules(), trace=tr)
         bar0 = [(s, m, f) for i, s, m, f in tr if i == 0 and s not in ("A", "V1", "V2-V3")]
         self.assertEqual(bar0, E.call_order())
         self.assertEqual(out["meta"]["engineBars"], 4)
@@ -210,9 +210,26 @@ class TestSchedule(unittest.TestCase):
         self.assertEqual([(i, s, m, f) for i, s, m, f in tr if s == "end"], [(3, "end", "M26", "audit_m26")])
         self.assertEqual(out["meta"]["audit"], {"xPath_end": 0, "stub": 1})
 
+    def test_m22_m23_off_by_default(self):
+        """G13 (P6_READINESS): R-106 removed M22 and M23; by default they are neither loaded, initialised nor called,
+        and their record fields hold the defaults."""
+        mods = stub_modules()
+        del mods["sutr_risk"]                               # a missing M22 file must not matter
+        tr = []
+        out = E.run(candles(4), {"symbol": "ES", "tf": "5"}, providers=mods, trace=tr)
+        bar0 = [(s, m, f) for i, s, m, f in tr if i == 0 and s not in ("A", "V1", "V2-V3")]
+        self.assertEqual(bar0, [(s, m, "(off)" if s in E.LEGACY_STEPS else f) for s, m, f in E.call_order()])
+        for f in E.RECORD_FIELDS:
+            if f.step in E.LEGACY_STEPS:
+                self.assertTrue(all(v == f.default or (v != v and f.default != f.default)
+                                    for v in out["records"][f.name]), f.name)
+        self.assertIs(out["meta"]["legacyM22M23"], False)
+        with self.assertRaises(ValueError):
+            E.run(candles(3), {"symbol": "ES", "tf": "5", E.LEGACY_KEY: 1}, providers=stub_modules())
+
     def test_realtime_last_bar(self):
         tr = []
-        out = E.run(candles(5), {"symbol": "ES", "tf": "5"}, False, providers=stub_modules(live=True),
+        out = E.run(candles(5), {"symbol": "ES", "tf": "5", E.LEGACY_KEY: True}, False, providers=stub_modules(live=True),
                     inputs={"provSweep": True}, trace=tr)
         self.assertEqual(out["meta"]["engineBars"], 4)
         self.assertFalse(any(i == 4 and s.startswith("E") for i, s, _, _ in tr))
@@ -277,15 +294,14 @@ class TestContracts(unittest.TestCase):
 
 class TestOutputs(unittest.TestCase):
     def test_plot_titles_are_arch_13_6(self):
-        want = ["APEX state −1/0/+1 [L4]", "APEX marker event −1/0/+1 [L4]", "Target ▲ price [L1]",
+        want = ["DOL side −1/0/+1 [K2·L4]", "Target ▲ price [L1]",
                 "Target ▼ price [L1]", "Dist ▲ ATR [L2]", "Dist ▼ ATR [L2]", "Draw Score ▲ [K2·L4]",
                 "Draw Score ▼ [K2·L4]", "Reach ▲ H [K4·L4, na until calibrated]",
-                "Reach ▼ H [K4·L4, na until calibrated]", "Stop price [L3]", "CRR′ [L2]", "Range q10 at H [L2]",
-                "Range q90 at H [L2]", "Range coverage [R]", "Vol percentile [L2]", "Reason code N [—]",
-                "K4 gate on [—]"]
-        titles = [f.title for f in E.RECORD_FIELDS if f.plot]
-        self.assertEqual(titles[:18], want)
-        self.assertTrue(all(t.startswith("_p ") for t in titles[18:]))
+                "Reach ▼ H [K4·L4, na until calibrated]", "Range q10 at H [L2]", "Range q90 at H [L2]",
+                "Range coverage [R]", "Vol percentile [L2]", "K4 gate on [—]"]            # R-106 item 9: 14 plots
+        titles = [f.title for f in E.plot_fields()]
+        self.assertEqual(titles[:14], want)
+        self.assertTrue(all(t.startswith(("_p ", "t5 ")) for t in titles[14:]))
         self.assertEqual(len(titles), len(set(titles)))
         self.assertEqual(len(E.RECORD_BY_NAME), len(E.RECORD_FIELDS))
 

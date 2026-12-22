@@ -530,13 +530,17 @@ def step_m06(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
 
 def live_m06(ctx: RunContext, es: EngineState, bar: BarView) -> M06LiveX:
     """State 7a (ARCH §6.2; DOL §6.4): on the unconfirmed bar, `high > P` against the displayed targets of the last
-    confirmed bar (es.m17.bestUp / bestDn, committed on an earlier bar). Opt-in input; never writes state."""
+    confirmed bar (es.m17.bestUp / bestDn, on the shown side es.m17.hold.target; committed on an earlier bar). Opt-in input; never writes state."""
     out = M06LiveX()
     if not ctx.inputs.provSweep or es.m17 is None:
         return out
     c = Cmp(es.m06.compare if isinstance(es.m06, M06StateX) else str((ctx.scenario or {}).get("m06_compare", "tv9")))
     a1 = bar.s("atr14", 1) if "atr14" in ctx.series else NaN
-    for side, liq in ((1, es.m17.bestUp), (-1, es.m17.bestDn)):
+    shown = {1: es.m17.bestUp, -1: es.m17.bestDn}
+    hold = getattr(es.m17, "hold", None)
+    if hold is not None and hold.target is not None:     # ARCH §20.2 R-142: dolLv may not be T of its side
+        shown[int(hold.side)] = hold.target
+    for side, liq in shown.items():
         if liq is None or liq.st not in LIVE_POOL:
             continue
         hit = c.traded(liq.side, liq.price, bar.high, bar.low)

@@ -12,7 +12,7 @@ were not opened. Types are sutr_types'; the engine calls the functions below thr
 
 Inputs read: bo.m02 (atr14 = A_t, atrE), bo.m03 (pivots, rangeFreeze), bo.m13 (HTF/STF pivots, PD/PW/PM, htfFvg),
 bo.m12.levels (sessions, OR, PD/PW/PM), bo.m07 (FVG candidates), es.m06.deadKeys (read and appended: arrival
-rejections, DOL §3.3), es.m17.bestUp/bestDn (incumbents T+/T- as of t-1, budget trim). Phase A series "holeBar"
+rejections, DOL §3.3), es.m17.bestUp/bestDn/hold.target (T+/T- and the shown target as of t-1, budget trim). Phase A series "holeBar"
 (owner M01) when present. Pine semantics: na comparisons are false (MATH §0.3); trade-through is strict (`high > P`,
 DOL §2); every loop runs in a fixed order so the pool is deterministic for a bar sequence (DOL §3.5).
 
@@ -497,12 +497,17 @@ def _farthest(items: Sequence[Any], c: float, skip: Optional[set] = None,
 
 
 def _incumbents(es: EngineState) -> set:
+    """Keys the budget trim never removes, as of t-1 (edge E-7): T+ and T-, and the shown target dolLv (ARCH §20.2
+    R-142 "Protection"; None under scenario "m17_hold" = "r19")."""
     m17 = es.m17
     out = set()
     if m17 is not None:
         for b in (m17.bestUp, m17.bestDn):
             if b is not None:
                 out.add(b.key())
+        hold = getattr(m17, "hold", None)
+        if hold is not None and hold.target is not None:
+            out.add(hold.target.key())
     return out
 
 

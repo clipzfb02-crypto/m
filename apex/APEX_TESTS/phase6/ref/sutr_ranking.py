@@ -44,7 +44,9 @@ after E6, bo.m04/bo.m06 events of t for the change causes, es.m17 as of t-1, M21
        are not warm;
     7. probe candidates for M21's issue step (E15): per (side, bucket) the nearest eligible candidate, T itself in
        T's bucket, no role-1 probe while T is outside the band (DOL §10.3, AI-5);
-    8. the Classic zone's 2-bar side challenger (ARCH §13.2; DOL §8.4), any mode, as state;
+    8. the shown target (R-106 item 5) by ARCH §20.2 R-142's hold (_hold: reached / removed / rival / start; R-144's
+       one-tick hit rule and dolHit flag), its Draw Score (R-146), and beside it the superseded R-19 side hold
+       (_classic; the shown target only under "m17_hold" = "r19");
     9. ETA50 of T+ and T- (MATH F-35, every engine bar) and, in Display Detailed or Debug, `geom`: ETA50 plus, on
        the last confirmed bar only, the first-touch triple Pi(a, b; H), Pi(b, a; H), N (ARCH §8.5 with RT_math
        M-23), P_up of races decided only in Debug.
@@ -54,7 +56,7 @@ Private subclasses (README "rules for module writers": subclass, never rename): 
 and counters; M17OutX adds ETA50, eta*, ring size, role-1 keys, the rank-1 candidate's key and pPrior (R-23), p_disp
 per probe key, the Classic zone, per-bar diagnostics; M17LastX adds the Debug-only P_up of races decided.
 
-READINGS CHOSEN where ARCH is silent, ambiguous or contradicts itself (README "Open items" AI-K1 ... AI-K24; each
+READINGS CHOSEN where ARCH is silent, ambiguous or contradicts itself (README "Open items" AI-K1 ... AI-K28; each
 is also an archIssue of the Phase 6 report). The scenario key in brackets switches the reading where one exists.
 
 AI-K1  Retention band (ruled: ARCH §20.2 R-16). The incumbent is retained while live and 0 <= d <= 6.6 (v2 1.1 x 6),
@@ -141,6 +143,16 @@ AI-K22 Classic zone (ARCH §13.2, DOL §8.4): "the leading destination, with a 2
        consecutive engine bars, and at once when nothing is shown or the shown side has no T; with no leading side, the
        shown side is kept while its T exists" = the four branches of _classic; equal priors give leadSide 0 (F-31),
        so they keep the shown side and reset the challenger (tests/test_r106_engine.py replays it independently).
+       SUPERSEDED for the shown target by R-142 (2026-12-18; AI-K27): _classic is still replayed on every bar and
+       exported as r19Side, czCh and czChSide, because VALIDATION_PLAN RT-21 compares the two rules.
+AI-K27 R-142 readings. (a) Steps 3-4 compare with this module's operators (tv9 by default, R-72): the lead test is
+       round9(p_rival) >= round9(p_shown + 0.20). (b) "Its near price stored at the end of each engine bar's E10" is
+       dolLv.price after the hold step, so a price M06 moved at E3 of t (a Z4 crop) is first tested on t + 1. (c) The
+       window of step 1 is M06's (all bars since the previous engine bar, at most 500 back; R-7, R-56), kept in M17's
+       own lastBar. (d) An object that moved from lqPool to imPark has "left lqPool" (removed, 3), whatever its d.
+AI-K28 R-144's per-object flag is a set of flagged frozen keys (kind, keyTk, formT), not a field of Liq: "never shown
+       again" then also holds for an object that leaves the registry and is registered again under the same key. A
+       per-object flag would forget it; the two can differ only on such a re-entry.
 AI-K23 Comparisons: TradingView rounds float comparison operands to 9 digits, PineTS (SUT-P) does not. Ruled by
        ARCH §20.2 R-72: tv9 by default, raw = the PineTS diagnostic ["m17_compare": "tv9" | "raw"]; the rank sort
        and the binary search are built-ins and stay on raw floats; DS's equality fix is an operator, so
@@ -186,6 +198,7 @@ import numpy as np  # noqa: E402
 
 import ref_s10_prior as S10  # noqa: E402  (Phase 5 S10 prior reference; VALIDATION_PLAN §1.1 allows importing it)
 import refcommon as rc  # noqa: E402  (round9: TradingView's nine-digit comparison)
+from sutr_lifecycle import _window_extremes  # noqa: E402  (R-7 / R-56 window, the one M06's sweep test uses)
 from sutr_types import (  # noqa: E402
     APPROACH_P, BAND_HI, BAND_LO, CHALLENGER_BARS, DS_MIN_VALUES, DS_RING_BARS,
     IMMINENT_ATR, KD_FVG_DN, KD_FVG_UP, KD_RNG_H, KD_RNG_L, LIVE_TARGET_STATES, P_DISP_CLAMP,
@@ -199,6 +212,8 @@ from sutr_types import (  # noqa: E402
 RETAIN_LO, RETAIN_HI = 0.0, 6.6      # incumbent retention 0 <= d <= 6.6 (ARCH §20.2 R-16; DOL §8.3; AI-K1)
 LEAD_EPS = 1e-6                      # strict margin of the challenger and the leading side (ARCH §8.3; F-31)
 CLASSIC_CHAL_BARS = 2                # Classic zone side challenger, any mode (ARCH §13.2)
+HOLD_DELTA = 0.20                    # R-142 step 3: the prior lead a rival needs over the shown target
+ELIG_EXPORT = 10                     # R-148: members exported per side while T of that side is flagged
 ETA50_GT120 = 999                    # "> 120 bars" (the S10 export code; AI-K13)
 PRIOR_SWEEP_BARS = 24                # RC_PRIOR_SWEEP window in engine bars (ARCH §20.2 R-14; DOL §12.3; AI-K25)
 _M17_DYN_BITS = (RC_FRESH, RC_APPROACH, RC_IMMINENT, RC_PRIOR_SWEEP, RC_ROUTE_FVG, RC_ROUTE_POOL, RC_ROUTE_RANGE,
@@ -214,6 +229,13 @@ WHY_NONE, WHY_FIRST, WHY_LIFECYCLE, WHY_EJECT, WHY_TRIM, WHY_BAND, WHY_CHALLENGE
 WHY_NAMES = {WHY_NONE: "none", WHY_FIRST: "first", WHY_LIFECYCLE: "lifecycle", WHY_EJECT: "eject",
              WHY_TRIM: "trim", WHY_BAND: "band", WHY_CHALLENGER: "challenger", WHY_UNEXPLAINED: "unexplained"}
 
+# dolWhy (ARCH §20.2 R-142; the numbers are the ruling's): the cause of the last change of the shown target
+DW_NONE, DW_FIRST, DW_REACHED, DW_REMOVED, DW_BAND, DW_REPLACED = range(6)
+DW_NAMES = {DW_NONE: "none", DW_FIRST: "first", DW_REACHED: "reached", DW_REMOVED: "removed", DW_BAND: "band",
+            DW_REPLACED: "replaced"}
+# R-147's <reason> of a removal (dolWhy 3)
+RM_NONE, RM_GAP, RM_CROWDED, RM_INVALID = range(4)
+
 #: scenario keys that switch a reading (first value = default)
 OPTIONS: Dict[str, Tuple[Any, ...]] = {
     "m17_compare": ("tv9", "raw"),            # AI-K23 (R-72: tv9 default)
@@ -222,6 +244,8 @@ OPTIONS: Dict[str, Tuple[Any, ...]] = {
     "m17_ring_window": ("bars", "engine"),    # AI-K8
     "m17_ds_count": ("tv9_fix", "raw"),       # AI-K12 (R-72: the equality fix is an operator)
     "m17_verify_ds": (False, True),           # brute-force DS check on every bar (tests, smoke)
+    "m17_hold": ("r142", "r19"),              # AI-K27: the shown target's hold (R-142; "r19" = the superseded side hold,
+                                              # kept for VALIDATION_PLAN RT-21 only)
     "m17_prior_cell": ("arch", "none"),       # ablation: "none" forces ARCH §8.2's NONE cell (p0) on every bar
 }
 
@@ -413,7 +437,43 @@ def _mirror_insert(m: List[float], v: float) -> None:
 
 
 @dataclass
+class HoldOut:
+    """R-142 / R-148: what the hold step of one engine bar decided and read (record and M24 / M25 input). The numbers
+    are copies of this bar's values; the Liq references are valid while the bar is processed."""
+    changed: bool = False                   # the shown target changed on this bar
+    why: int = DW_NONE                      # dolWhy after the bar (the cause of the LAST change)
+    reason: int = RM_NONE                   # R-147's reason of the last change when its cause is DW_REMOVED
+    side: int = 0                           # czSide after the bar
+    target: Optional[Liq] = None            # dolLv after the bar
+    hCh: int = 0
+    dolP1: float = NaN                      # dolLv's near price stored at the end of this bar's E10
+    startB: Optional[int] = None            # bar_index the hold started on (None without a shown target)
+    startN: Optional[int] = None            # and its engine-bar count
+    chgN: Optional[int] = None              # engine-bar count of the last change
+    prevKey: Optional[Key] = None           # dolLv of t-1
+    prevSide: int = 0
+    prevObj: Optional[Liq] = None           # its object (names; it may have left the pool)
+    prevP1: float = NaN                     # dolP1 of t-1, the price step 1 tested
+    prevLive: bool = False                  # still in lqPool in a live state on t
+    prevD: float = NaN                      # its raw d and pPrior on t (NaN when not live)
+    prevP: float = NaN
+    reached: bool = False                   # step 1 ended the hold on this bar (class 9 before R-125 and R2)
+    hitKey: Optional[Key] = None            # the key that got dolHit on this bar
+    hitN: int = 0                           # objects flagged so far
+    cand: Dict[int, Optional[Liq]] = field(default_factory=lambda: {1: None, -1: None})   # c_sigma of steps 3-4
+    rival: Optional[Liq] = None             # step 3's rival (None when step 3 did not run or found none)
+    rivalP: float = NaN
+    rank1: Dict[int, Optional[Liq]] = field(default_factory=lambda: {1: None, -1: None})  # F-30b's c (R-150)
+    eligN: Dict[int, Optional[int]] = field(default_factory=lambda: {1: None, -1: None})  # only while T is flagged
+    elig: Dict[int, Tuple[Tuple[Key, float], ...]] = field(default_factory=lambda: {1: (), -1: ()})
+
+
+@dataclass
 class M17StateX(M17State):
+    hold: Optional[HoldOut] = None          # R-142 state as of the last engine bar (dolLv, czSide, dolP1, hCh, dolWhy)
+    dolHit: set = field(default_factory=set)   # R-144's per-object flag as the set of flagged frozen keys (AI-K28)
+    lastBar: Optional[int] = None           # bar_index of the last engine bar (step 1's window)
+    holdChanges: Dict[int, int] = field(default_factory=lambda: {k: 0 for k in DW_NAMES})   # changes by dolWhy
     dsRingBar: Deque[int] = field(default_factory=lambda: deque(maxlen=DS_RING_BARS))   # stamp of each dsRing entry
     engineBars: int = 0                     # engine bars seen (the 'engine' ring window counts these)
     classicSide: int = 0                    # side the Classic zone shows (0 hidden)
@@ -449,10 +509,14 @@ class M17OutX(M17Out):
     rank1Key: Dict[int, Optional[Key]] = field(default_factory=lambda: {1: None, -1: None})   # c: rank-1 eligible
     rank1P: Dict[int, float] = field(default_factory=lambda: {1: NaN, -1: NaN})   # pPrior(c) (R-23 F-30b replay)
     pDispByKey: Dict[Key, float] = field(default_factory=dict)   # p_disp of every probe candidate (frozen at issue)
-    classicSide: int = 0                    # R-106 item 5 / R-19 hold: the side the Clean and Classic views show
-    classicTarget: Optional[Liq] = None
-    czCh: int = 0                           # R-106 item 9 probe: the hold's challenger count after this bar (0-1)
-    czChSide: int = 0                       # R-106 item 9 probe: the side challenging the shown side (0 none)
+    classicSide: int = 0                    # czSide: the side the Clean and Classic views show ("m17_hold")
+    classicTarget: Optional[Liq] = None     # dolLv: the shown target
+    hold: Optional[HoldOut] = None          # R-142 (None under "m17_hold" = "r19")
+    dsShown: Optional[int] = None           # R-146: DS of the shown target (= DS of its side while it is T)
+    etaStarShown: float = NaN
+    r19Side: int = 0                        # the superseded R-19 side hold, always replayed beside (VP RT-21)
+    czCh: int = 0                           # R-19's challenger count after this bar (0-1) and its side (0 none)
+    czChSide: int = 0
     retained: Dict[int, bool] = field(default_factory=lambda: {1: False, -1: False})   # T outside the band, retained
     chalCount: Dict[int, int] = field(default_factory=lambda: {1: 0, -1: 0})
     rankViol: int = 0                       # violations on this bar
@@ -473,6 +537,7 @@ class M17OutX(M17Out):
     selK: Dict[int, Optional[Tuple[Any, ...]]] = field(default_factory=lambda: {1: None, -1: None})  # challenger
     chalKey: Dict[int, Optional[Key]] = field(default_factory=lambda: {1: None, -1: None})   # kappa after F-30b
     near: Dict[int, Tuple[Tuple[int, int, int, float], ...]] = field(default_factory=lambda: {1: (), -1: ()})
+    nearKey: Dict[int, Tuple[Any, ...]] = field(default_factory=lambda: {1: (), -1: ()})    # near, with each key
 
 
 # =====================================================================================================================
@@ -663,6 +728,127 @@ def _classic(st: M17StateX, lead: int, best: Dict[int, Optional[Liq]]) -> None:
     st.classicChalKey = _key(best.get(st.classicChalSide)) if st.classicChalSide != 0 else None
 
 
+# =====================================================================================================================
+# The shown-target hold (ARCH §20.2 R-142, R-144; AI-K27, AI-K28)
+# =====================================================================================================================
+
+
+def _hold_candidate(st: M17StateX, T: Optional[Liq], ranked: Sequence[Liq]) -> Optional[Liq]:
+    """R-142 "Candidates": T of the side unless it carries dolHit; then the side's best eligible object without the
+    flag in the §8.3 order (`ranked` = the eligible set in that order), at any depth, else none."""
+    if T is None or T.key() not in st.dolHit:
+        return T
+    return next((x for x in ranked if x.key() not in st.dolHit), None)
+
+
+def _hold_better(a: Liq, b: Liq, eps: float, mode: str) -> Liq:
+    """a = the buy side's candidate, b = the sell side's: the higher pPrior by more than eps, else the smaller raw d,
+    else +1 (R-142 step 3 with eps 0, step 4 = F-31 with 1e-6)."""
+    if _cmp(a.pPrior, ">", b.pPrior + eps, mode):
+        return a
+    if _cmp(b.pPrior, ">", a.pPrior + eps, mode):
+        return b
+    return b if _cmp(b.dAtr, "<", a.dAtr, mode) else a
+
+
+def _hold_reached(side: int, p1: float, hw: float, lw: float, tick: float, mode: str) -> bool:
+    """R-144: high > P (buy side) or low < P (sell side), P = dolP1 on the tick grid; equality is not a hit."""
+    if isna(p1):
+        return False
+    pr = pine_round(p1 / tick) * tick
+    if mode == "raw" and min(abs(hw - pr), abs(lw - pr)) < 1e-10 and (
+            abs(hw - pr) < 1e-10 if side > 0 else abs(lw - pr) < 1e-10):
+        return False                                 # the product k * tick may miss the bar's literal by one ulp
+    return _cmp(hw, ">", pr, mode) if side > 0 else _cmp(lw, "<", pr, mode)
+
+
+def _removal_reason(key: Key, bo: BarOutputs) -> int:
+    """R-147's <reason> of dolWhy 3: "data gap" (the segment break's HOLE event), "too many levels nearby" (M04 trim or
+    eject), "no longer valid" (anything else)."""
+    if bo.m04 is not None:
+        for e in reversed(bo.m04.events):
+            if e.key == key and int(e.toSt) in (int(LiqState.INVALIDATED), int(LiqState.EXPIRED)):
+                return RM_CROWDED
+    if bo.m06 is not None:
+        for e in reversed(bo.m06.events):
+            if e.key == key and int(e.toSt) not in _LIVE:
+                return RM_GAP if str(getattr(e, "rule", "")) == "HOLE" else RM_INVALID
+    return RM_INVALID
+
+
+def _hold(ctx: RunContext, st: M17StateX, bar: BarView, bo: BarOutputs, pool: Sequence[Liq],
+          best: Dict[int, Optional[Liq]], mode: str) -> HoldOut:
+    """R-142's four steps on engine bar t, in the ruling's order. Reads the bar's own caches (raw d and pPrior of E10),
+    dolP1 and the hold state of t-1, and the prices since the previous engine bar; nothing else (no DS, K4, HTF,
+    structure, volume or level type)."""
+    n_hold = CHALLENGER_BARS[Mode(ctx.mode)]         # N_hold = N_CH: 2 BALANCED, 1 FAST
+    prev = st.hold if st.hold is not None else HoldOut()
+    cur, side = prev.target, prev.side
+    cur_key = _key(cur)
+    out = HoldOut(why=prev.why, reason=prev.reason, startB=prev.startB, startN=prev.startN, chgN=prev.chgN,
+                  prevKey=cur_key, prevSide=side, prevObj=cur, prevP1=prev.dolP1)
+    ended = DW_NONE
+    live = None
+    if cur is not None:
+        live = next((x for x in pool if x.key() == cur_key and int(x.st) in _LIVE), None)
+        if live is not None:
+            out.prevLive, out.prevD, out.prevP = True, float(live.dAtr), float(live.pPrior)
+        # step 1: outcome (reads dolP1 of t-1, never the object)
+        hw, lw = _window_extremes(ctx, int(bar.i), st.lastBar)
+        if _hold_reached(side, prev.dolP1, hw, lw, float(ctx.sym.mintick), mode):
+            ended = DW_REACHED
+            st.dolHit.add(cur_key)
+            out.reached, out.hitKey = True, cur_key
+        # step 2: removal
+        elif live is None:
+            ended = DW_REMOVED
+        elif not _retained(live.dAtr, mode):
+            ended = DW_BAND
+    st.lastBar = int(bar.i)
+    # candidates (after step 1's flag)
+    for s in (1, -1):
+        ranked = sorted((x for x in pool if x.side == s and int(x.st) in _LIVE and _in_band(x.dAtr, mode)),
+                        key=_rank_key)
+        out.rank1[s] = ranked[0] if ranked else None
+        T = best.get(s)
+        out.cand[s] = _hold_candidate(st, T, ranked)
+        if T is not None and T.key() in st.dolHit:   # R-148 / R-150: what a replay needs to re-pick c_sigma
+            near = sorted(ranked, key=lambda x: (float(x.dAtr), x.key()))
+            out.eligN[s] = len(near)
+            out.elig[s] = tuple((x.key(), float(x.dAtr)) for x in near[:ELIG_EXPORT])
+    cu, cd = out.cand[1], out.cand[-1]
+    new, h_ch = None, 0
+    if cur is not None and ended == DW_NONE:
+        # step 3: rival
+        new = live
+        a = None if cu is None or cu.key() == cur_key else cu
+        b = None if cd is None or cd.key() == cur_key else cd
+        riv = b if a is None else a if b is None else _hold_better(a, b, 0.0, mode)
+        if riv is not None:
+            out.rival, out.rivalP = riv, float(riv.pPrior)
+            if _cmp(riv.pPrior, ">=", live.pPrior + HOLD_DELTA, mode):
+                h_ch = prev.hCh + 1
+        if h_ch >= n_hold:
+            new, ended, h_ch = riv, DW_REPLACED, 0
+    else:
+        # step 4: start (F-31 on the candidates)
+        new = cd if cu is None else cu if cd is None else _hold_better(cu, cd, LEAD_EPS, mode)
+        if cur is None and new is not None:
+            ended = DW_FIRST
+    out.target, out.side = new, 0 if new is None else int(new.side)
+    out.hCh = h_ch
+    out.dolP1 = NaN if new is None else float(new.price)
+    out.hitN = len(st.dolHit)
+    if _key(new) != cur_key:
+        out.changed, out.why, out.chgN = True, ended, st.engineBars
+        out.reason = _removal_reason(cur_key, bo) if ended == DW_REMOVED else RM_NONE
+        out.startB = None if new is None else int(bar.i)
+        out.startN = None if new is None else st.engineBars
+        st.holdChanges[ended] += 1
+    st.hold = out
+    return out
+
+
 #: ARCH §20.2 R-93 element order of the R-67 export tuples (README "R-67 start-point export")
 SEL_FIELDS = ("kind", "keyTk", "formT", "wS", "state", "price", "src")
 NEAR_FIELDS = ("src", "kind", "state", "price")
@@ -717,6 +903,9 @@ def r67_export(st: "M17StateX", out: M17OutX, pool: Sequence[Liq], best: Dict[in
         out.selK[s] = _same(st, ("K", s), _sel(kx))
         near = sorted((int(x.src), int(x.kind), int(x.st), float(x.price)) for d, x in zip(ds, live) if d <= rh)
         out.near[s] = _same(st, ("N", s), tuple(near))
+        # the same members with their keys, for the R-148 start-point replay (contract titles "t5 nq" / "t5 nk")
+        out.nearKey[s] = _same(st, ("NK", s), tuple(sorted(
+            ((int(x.src), int(x.kind), int(x.st), float(x.price)), x.key()) for d, x in zip(ds, live) if d <= rh)))
 
 
 def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M17OutX:
@@ -872,11 +1061,26 @@ def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 if cnt == "raw" and bf != ds:
                     st.dsVerifyMismatch += 1
 
-    # 7. Classic zone (ARCH §13.2) ----------------------------------------------------------------------------------
+    # 7. the shown target: R-142's hold; R-19's superseded side hold is replayed beside it -----------------------------
     _classic(st, lead, best)
-    out.classicSide = st.classicSide
+    out.r19Side = st.classicSide
     out.czCh, out.czChSide = int(st.classicChalCount), int(st.classicChalSide)
-    out.classicTarget = best.get(st.classicSide) if st.classicSide != 0 else None
+    if option(ctx, "m17_hold") == "r142":
+        out.hold = _hold(ctx, st, bar, bo, pool, best, mode)
+        out.classicSide, out.classicTarget = out.hold.side, out.hold.target
+    else:
+        out.classicSide = st.classicSide
+        out.classicTarget = best.get(st.classicSide) if st.classicSide != 0 else None
+    shown = out.classicTarget                        # R-146: DS of the shown target on the unchanged ring
+    if shown is not None:
+        if shown is best[1]:
+            out.etaStarShown, out.dsShown = e_up, out.dsUp
+        elif shown is best[-1]:
+            out.etaStarShown, out.dsShown = e_dn, out.dsDn
+        else:
+            out.etaStarShown = eta_star(ctx, shown.dAtr, lvr, H)
+            if warm:
+                out.dsShown = draw_score(st.dsSorted, out.etaStarShown, option(ctx, "m17_ds_count"))
 
     # 8. ETA50 and first-touch geometry (ARCH §8.5; MATH F-34, F-35) ----------------------------------------------
     out.etaUp = eta50(ctx, best[1].dAtr) if best[1] is not None else None
@@ -895,7 +1099,9 @@ def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
 
 
 __all__ = [
-    "RETAIN_LO", "RETAIN_HI", "LEAD_EPS", "CLASSIC_CHAL_BARS", "ETA50_GT120", "VALIDATED_CELLS", "OPTIONS",
+    "RETAIN_LO", "RETAIN_HI", "LEAD_EPS", "CLASSIC_CHAL_BARS", "HOLD_DELTA", "ELIG_EXPORT", "HoldOut",
+    "DW_NONE", "DW_FIRST", "DW_REACHED", "DW_REMOVED", "DW_BAND", "DW_REPLACED", "DW_NAMES",
+    "RM_NONE", "RM_GAP", "RM_CROWDED", "RM_INVALID", "ETA50_GT120", "VALIDATED_CELLS", "OPTIONS",
     "WHY_NONE", "WHY_FIRST", "WHY_LIFECYCLE", "WHY_EJECT", "WHY_TRIM", "WHY_BAND", "WHY_CHALLENGER",
     "WHY_UNEXPLAINED", "WHY_NAMES", "option", "asset_class_arch", "research_static", "prior_cell", "f_pPrior", "approach_distance",
     "eta_star", "eta50", "approaching", "p_disp", "draw_score", "route_counts", "PRIOR_SWEEP_BARS", "M17StateX",

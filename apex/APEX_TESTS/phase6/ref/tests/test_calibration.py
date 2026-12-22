@@ -614,8 +614,14 @@ class TestCrossCheckReference(unittest.TestCase):
         self.assertEqual(_same(run["ctx"].series["holeBar"], run["hole_own"]), (True, None))
         return run
 
-    def test_nq_1h_with_window_eviction(self):
-        self.check("NQ", "1h", inputs={"wCal": 5000}, want_evict=True)
+    def test_nq_1h_custom_window(self):
+        # R-113: a Custom W_cal is max(the input, 100 H) = 6,000 here, nearly the whole file: no window eviction
+        run = self.check("NQ", "1h", inputs={"wCalMode": "Custom", "wCalIn": 5000})
+        self.assertEqual(run["ctx"].hc.W_cal, 6000)
+
+    def test_es_5m_with_window_eviction(self):
+        run = self.check("ES", "5m", inputs={"wCalMode": "Custom", "wCalIn": 5000}, want_evict=True)
+        self.assertEqual(run["ctx"].hc.W_cal, 6000)
 
     def test_es_5m(self):
         self.check("ES", "5m", bars=12000, skip=8000)

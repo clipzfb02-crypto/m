@@ -40,6 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import sutr_hold as HX  # noqa: E402  (R-148 / R-150 export fields of the shown-target hold)
 from sutr_types import (  # noqa: E402
     DQ_SUBSYSTEMS, MODULE_NAMES, NaN, RHO_TPL, AlertEvent, BarOutputs, BarView, Drawings, EngineState, Excluded,
     Inputs, M01Out, M02Out, M03Out, M04Out, M04State, M05Out, M06Live, M06Out, M06State, M07Out, M07State, M08Out,
@@ -47,7 +48,7 @@ from sutr_types import (  # noqa: E402
     M22Out, M23Out, M23State, M24Out, M26Out, Mode, Outcome, RunContext, bucket_of, default_template, derive_constants, vstate_code,
     resolve_horizon, rho_key, symbol_info_of, tf_seconds, w_cal_setting)
 
-SUTR_VERSION = "1.2-r106"
+SUTR_VERSION = "1.3-r142"
 
 #: ARCH §20.2 R-72 / VALIDATION_PLAN DEV-51 (rulings F-4): the scenario that switches every SUT-R operator comparison
 #: to raw doubles (PineTS 0.13.1's rule). The default (absent keys) is TradingView's nine-digit rule "tv9". A SUT-R
@@ -64,6 +65,21 @@ R72_KEYS: Dict[str, Tuple[str, ...]] = {
     "m22_compare": ("M22",), "m23_compare": ("M23",), "m24_compare": ("M24",), "m25_compare": ("M25",),
     "m26_compare": ("M26",)}
 RAW_COMPARE: Dict[str, str] = {k: "raw" for k in R72_KEYS}
+
+#: G13 (P6_READINESS): R-106 removed M22 Risk and M23 Signal from the engine, so SUT-R does not run them by default.
+#: scenario {LEGACY_KEY: True} runs them for the record-only legacy fields (every E13 / E14 field: LEGACY_R106,
+#: nOpen, tradeState*, stop*, crr*, costRT, cmrH), which hold their defaults otherwise. No other module reads them.
+LEGACY_KEY = "legacy_m22_m23"
+LEGACY_STEPS = ("E13", "E14")
+
+
+def legacy_on(scenario: Optional[Dict[str, Any]]) -> bool:
+    v = (scenario or {}).get(LEGACY_KEY, False)
+    if not isinstance(v, bool):
+        raise ValueError(f"scenario[{LEGACY_KEY!r}] must be a bool, got {v!r}")
+    return v
+
+
 STRESS_OUT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "validation", "stress", "out"))
 
 
@@ -472,7 +488,8 @@ def _class_evt(o: BarOutputs, cls: int) -> int:
 
 
 def _shown(o: BarOutputs) -> Any:
-    """The DOL target the Clean view shows (R-106 item 5: T of the R-19 hold's side); None under R-111."""
+    """The shown DOL target (dolLv of ARCH §20.2 R-142; T of the R-19 side under "m17_hold" = "r19"); None under
+    R-111."""
     return getattr(o.m17, "classicTarget", None) if _std(o) else None
 
 
@@ -558,11 +575,11 @@ DW = "ARCH §13.6"
 PR = "VALIDATION_PLAN §1.3 probe (title provisional, AI-R6)"
 R67 = "ARCH §20.2 R-67 / R-93 start-point export"
 VP3 = "VALIDATION_PLAN VP-C3"
-LEG = ", legacy record-only (R-106: not a plot; M22/M23 still run)"
+LEG = ", legacy record-only (R-106: not a plot; recorded only under scenario legacy_m22_m23, G13)"
 RECORD_FIELDS: Tuple[RecField, ...] = (
     # ---- the 18 data-window plots of ARCH §13.6, in table order, exact titles --------------------------------------
     # R-106 (2026-12-16): rows 1, 2, 11, 12 and 17 (sgState, markEvt, stop, crrP, reasonCode) are record-only legacy
-    # fields (plot=False, values unchanged; M22/M23 still run, G13 turns them off). The 14 plots are DW14 below, in
+    # fields (plot=False, written only while scenario LEGACY_KEY runs M22 / M23; G13). The 14 plots are DW14 below, in
     # R-106's order with "DOL side" first; R-111 sets the target and Reach plots na on a non-standard chart.
     RecField("sgState", "APEX state −1/0/+1 [L4]", PERSIST, "E14", lambda c, e, b, o: o.m23.sgState, 0, plot=False,
              src=DW + " 1" + LEG),
@@ -773,11 +790,11 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     # BUILD_PLAN S12 interfaces. Appended so every earlier field keeps its position (README "R-106 engine") ---------
     RecField("dolSide", "DOL side −1/0/+1 [K2·L4]", PERSIST, "E10",
              lambda c, e, b, o: int(getattr(o.m17, "classicSide", 0)) if _std(o) else 0, 0,
-             src="ARCH §13.6 as amended by R-106 (plot 1): R-19 hold side (sutr_ranking classicSide); 0 under R-111"),
+             src="ARCH §13.6 as amended by R-106 (plot 1) and R-142: czSide (sutr_ranking classicSide); 0 under R-111"),
     RecField("czCh", "_p czCh", PERSIST, "E10", lambda c, e, b, o: int(getattr(o.m17, "czCh", 0)), 0,
-             src="R-106 item 9: the hold's challenger count after this bar"),
+             src="R-106 item 9: R-19's challenger count after this bar (superseded by t5 hCh; kept for RT-21)"),
     RecField("czChSide", "_p czChSide", PERSIST, "E10", lambda c, e, b, o: int(getattr(o.m17, "czChSide", 0)), 0,
-             src="R-106 item 9: the side challenging the shown side (0 none)"),
+             src="R-106 item 9: the side challenging R-19's side (0 none; superseded, RT-21)"),
     RecField("dolPx", "_p dol price", PERSIST, "E10", lambda c, e, b, o: _px(_shown(o)),
              src="R-106 item 5: price of the shown DOL target (dolLv); na without one or under R-111"),
     RecField("dolTop", "_p dol top", PERSIST, "E10", lambda c, e, b, o: _px(_shown(o), "top"), src="R-106 item 5"),
@@ -815,7 +832,22 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("class8", "_p class8 event", EVENT, "E16", lambda c, e, b, o: _class_evt(o, 8), 0,
              src="R-106 item 6: class 8 'New DOL target' fired (alertMask bit 7)"),
     RecField("class9", "_p class9 event", EVENT, "E16", lambda c, e, b, o: _class_evt(o, 9), 0,
-             src="R-106 item 6: class 9 'DOL target reached' fired (alertMask bit 8)"),
+             src="R-106 item 6, R-144: class 9 'DOL target reached' fired (alertMask bit 8)"),
+) + tuple(
+    # ---- ARCH §20.2 R-148 / R-150, VALIDATION_PLAN DEV-73 ... DEV-76: the shown-target hold (sutr_hold.py) ---------
+    RecField(name, title, PERSIST, "E10", get, default, src="ARCH §20.2 R-148 (title: contracts/apex.json)")
+    for name, title, get, default in HX.FIELDS
+) + (
+    RecField("mintick", "t5 mintick", SERIES, "A", lambda c, e, b, o: float(c.sym.mintick), src="ARCH §20.2 R-148"),
+    RecField("dsShown", "", PERSIST, "E10",
+             lambda c, e, b, o: _na_off(o, _opt(getattr(o.m17, "dsShown", None))), plot=False,
+             src="ARCH §20.2 R-146: Draw Score of the shown target"),
+    RecField("r19Side", "", PERSIST, "E10", lambda c, e, b, o: int(getattr(o.m17, "r19Side", 0)), 0, plot=False,
+             src="the superseded R-19 side hold replayed on this run's T+ / T- (VALIDATION_PLAN RT-21)"),
+    RecField("holdNear", "", PERSIST, "E10", HX.near_keys, None, plot=False,
+             src="ARCH §20.2 R-93 / R-148: (near set of +1, of -1) with keys, ((src, kind, state, price), key) each"),
+    RecField("hold", "", PERSIST, "E16", HX.snapshot, None, plot=False,
+             src="ARCH §20.2 R-148 / R-150, DEV-75 / DEV-76: sutr_hold.SNAP_FIELDS tuple"),
 )
 RECORD_BY_NAME = {f.name: f for f in RECORD_FIELDS}
 
@@ -1083,6 +1115,7 @@ class Engine:
         self.rec: Dict[str, List[Any]] = {f.name: [] for f in self.fields}
         self._last: Dict[str, Any] = {f.name: f.default for f in self.fields}
         self.engine_bars = 0
+        self.legacy = legacy_on(ctx.scenario)
         self.audit: Optional[Dict[str, int]] = None
 
     # ---- helpers ------------------------------------------------------------------------------------------------------
@@ -1096,6 +1129,9 @@ class Engine:
     def _call(self, step: str, module: str, fname: str, out_type: Any, bar: BarView, bo: BarOutputs) -> Any:
         """One engine call site: resolve the provider function, call it, check the declared output type."""
         if not self._active(step):
+            return None
+        if step in LEGACY_STEPS and not self.legacy:         # G13: M22 and M23 are not part of the engine (R-106)
+            self._log(bar.i, step, module, "(off)")
             return None
         f = self.reg.fn(module, fname)
         self._log(bar.i, step, module, fname)
@@ -1124,7 +1160,7 @@ class Engine:
             fname = f"init_{n}"
             if not any(f.name == fname for f in prov.fns):
                 continue
-            if not self._active(_first_step(m)):
+            if not self._active(_first_step(m)) or (_first_step(m) in LEGACY_STEPS and not self.legacy):
                 continue
             f = self.reg.fn(m, fname)
             if f is None:
@@ -1238,9 +1274,9 @@ class Engine:
         bo.m19 = self._excluded("E11", "M19", bar)
         # E12 cone, coverage, FQS, EM_H
         bo.m20 = self._call("E12", "M20", "step_m20", M20Out, bar, bo)
-        # E13 risk
+        # E13 risk (R-106: removed from the engine; None unless scenario LEGACY_KEY)
         bo.m22 = self._call("E13", "M22", "step_m22", M22Out, bar, bo)
-        # E14 signal machine and O7 ledger
+        # E14 signal machine and O7 ledger (as E13)
         bo.m23 = self._call("E14", "M23", "step_m23", M23Out, bar, bo)
         # E15 probe issue (M21 issue)
         bo.m21i = self._call("E15", "M21", "issue_m21", M21IssueOut, bar, bo)
@@ -1288,7 +1324,7 @@ class Engine:
             elif f.kind == ENGINE:
                 v = int(ran)
             elif ran:
-                v = f.get(self.ctx, self.es, bar, bo)
+                v = f.default if (f.step in LEGACY_STEPS and not self.legacy) else f.get(self.ctx, self.es, bar, bo)
                 if f.kind == PERSIST:
                     self._last[f.name] = v
             else:
@@ -1343,6 +1379,7 @@ class Engine:
                 "mode": Mode(ctx.mode).name, "H": ctx.H, "hNote": ctx.hNote, "hc": asdict(ctx.hc),
                 "inputs": asdict(ctx.inputs), "n": ctx.n, "engineBars": self.engine_bars, "upto": self.upto,
                 "skip": int(h["skip"]) if h else 0, "firstTime": int(ctx.time[0]),
+                "legacyM22M23": self.legacy, "hold": str((ctx.scenario or {}).get("m17_hold", "r142")),
                 "dsCount": str((ctx.scenario or {}).get("m17_ds_count", "tv9_fix")),   # R-94 C1 count mode
                 "excluded": {m: p.excluded for m, p in PROVIDERS.items() if p.excluded},
                 "seriesOwner": dict(ctx.seriesOwner), "audit": self.audit}

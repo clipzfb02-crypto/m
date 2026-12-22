@@ -117,7 +117,8 @@ class TestPlotSet(unittest.TestCase):
         self.assertEqual(titles[:14], TITLES14)
         self.assertEqual(list(E.DW14), [E.RECORD_BY_NAME[n].name for n in E.DW14])
         self.assertEqual([E.RECORD_BY_NAME[n].title for n in E.DW14], TITLES14)
-        self.assertTrue(all(t.startswith("_p ") for t in titles[14:]), [t for t in titles[14:] if t[:3] != "_p "])
+        # then the probe plots: "_p ..." (VP §1.3) and the shared "t5 ..." titles of the hold export (R-148)
+        self.assertTrue(all(t.startswith(("_p ", "t5 ")) for t in titles[14:]))
         self.assertEqual(len(titles), len(set(titles)))
 
     def test_legacy_fields_are_record_only(self):
@@ -210,15 +211,23 @@ class TestRun(unittest.TestCase):
         for t in LEGACY.values():
             self.assertNotIn(t, plots)
         for name in LEGACY:
-            self.assertEqual(len(self.rec[name]), BARS)       # still recorded (M22 / M23 still run)
+            self.assertEqual(len(self.rec[name]), BARS)       # recorded, at their defaults (G13: M22 / M23 off)
+            d = E.RECORD_BY_NAME[name].default
+            self.assertTrue(all(same(v, d) for v in self.rec[name]), name)
         self.assertEqual(self.rec["invHits"][-1], 0)
 
-    def test_dol_side_replays_r19_hold(self):
+    def test_dol_side_is_the_shown_target(self):                  # R-142: czSide; tests/hold_proof.py replays it
+        r = self.rec
+        self.assertEqual(r["dolSide"], r["czSide"])
+        self.assertTrue(all(same(a, b) for a, b in zip(r["dolPx"], r["dolTPrice"])))
+        self.assertGreater(sum(1 for i in self.eng if r["dolSide"][i] != r["r19Side"][i]), 0)
+
+    def test_r19_replica_side(self):                              # RT-21's other arm on the same T+ / T-
         r = self.rec
         lead = [int(r["leadSide"][i]) for i in self.eng]
         has_t = [{1: not isna(r["tgtUp"][i]), -1: not isna(r["tgtDn"][i])} for i in self.eng]
         want = replay_hold(lead, has_t)
-        got = [(int(r["dolSide"][i]), int(r["czCh"][i]), int(r["czChSide"][i])) for i in self.eng]
+        got = [(int(r["r19Side"][i]), int(r["czCh"][i]), int(r["czChSide"][i])) for i in self.eng]
         self.assertEqual(got, want)
         sides = {g[0] for g in got}
         self.assertTrue({1, -1} <= sides, sides)                # the window exercises both sides
@@ -246,6 +255,7 @@ class TestRun(unittest.TestCase):
 
     def test_shown_target_probes(self):
         r = self.rec
+        n_not_t = 0
         for i in range(BARS):
             s = r["dolSide"][i]
             src = {1: "tgtUp", -1: "tgtDn"}.get(s)
@@ -253,11 +263,18 @@ class TestRun(unittest.TestCase):
                 for k in ("dolPx", "dolTop", "dolBot", "dolKey0"):
                     self.assertTrue(isna(r[k][i]), (k, i))
                 continue
-            self.assertEqual(r["dolPx"][i], r[src][i], i)
             sfx = "Up" if s == 1 else "Dn"
+            # R-142: the shown target is dolLv, which need not be T of its side
+            self.assertEqual((r["dolPx"][i], r["czSide"][i], r["dolTSide"][i]), (r["dolTPrice"][i], s, s), i)
+            t = r["r67T" + sfx][i]
+            if t is None or tuple(t[:3]) != (r["dolTKind"][i], r["dolTKeyTk"][i], r["dolTFormT"][i]):
+                n_not_t += 1
+                continue
+            self.assertEqual(r["dolPx"][i], r[src][i], i)
             self.assertTrue(same(r["dolTop"][i], r["tgtTop" + sfx][i]), i)
             self.assertTrue(same(r["dolBot"][i], r["tgtBot" + sfx][i]), i)
             self.assertTrue(same(r["dolKey0"][i], r["tgtKey0" + sfx][i]), i)
+        self.assertGreater(n_not_t, 0)                           # the run holds a target beside T at least once
 
     def test_dq_code_r106_item_12(self):
         r, df = self.rec, self.df
@@ -314,7 +331,7 @@ class TestHoldVersusChallenger(unittest.TestCase):
             eng = [i for i, v in enumerate(r["engine"]) if v]
             lead = [int(r["leadSide"][i]) for i in eng]
             has_t = [{1: not isna(r["tgtUp"][i]), -1: not isna(r["tgtDn"][i])} for i in eng]
-            got = [(int(r["dolSide"][i]), int(r["czCh"][i]), int(r["czChSide"][i])) for i in eng]
+            got = [(int(r["r19Side"][i]), int(r["czCh"][i]), int(r["czChSide"][i])) for i in eng]
             self.assertEqual(got, replay_hold(lead, has_t), m)
             self.assertGreater(sum(1 for g in got if g[1] == 1), 0, m)     # a 1-bar challenger exists in FAST too
 
@@ -351,12 +368,11 @@ class TestR111(unittest.TestCase):
 
     def test_engine_otherwise_unchanged(self):
         gated = {"dolSide", "tgtUp", "tgtDn", "dUp", "dDn", "dsUp", "dsDn", "reachUp", "reachDn", "dolPx", "dolTop",
-                 "dolBot", "dolKey0", "k4HalfUp", "k4HalfDn", "dqCode"}
+                 "dolBot", "dolKey0", "k4HalfUp", "k4HalfDn", "dqCode", "dsShown"}   # dsShown: R-146, gated as dsUp/dsDn
         a, b = self.std["records"], self.ns["records"]
         for f in E.RECORD_FIELDS:
-            # E16 = the alert layer (R-111 gates classes 8-12 and 15 there); E13 / E14 = M22 / M23, REMOVED by R-106 and
-            # still running for the legacy record (M23's old rule reads the chart type: reasonCode differs, by design)
-            if f.name in gated or f.step in ("E13", "E14", "E16"):
+            # E16 = the alert layer (R-111 gates classes 8-12 and 15 there)
+            if f.name in gated or f.step == "E16":
                 continue
             self.assertTrue(all(same(x, y) for x, y in zip(a[f.name], b[f.name])), f.name)
 
