@@ -266,6 +266,7 @@ and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at t
    the amended rule gets "PASS (amended rule only)", which counts for VP-R3 and leaves AC-5 at FAIL (DEV-72), and a report
    without the second reading is NOT RUN. The three blind controls do not exist, so `VP-R3/DEV-66/blind-controls` is
    NOT BUILT and VP-R3 and AC-5 cannot PASS. They need a session that has not read the evaluators.
+   The dry SUT-P pair runs the hooked copy with the probe, like the full run (it ran the bare script until 2026-12-22).
 6. **Shared output folder.** selftest.py (VP-0d) and the R10 controls write into `apex/validation/stress/out/results/`,
    because their CLIs fix that path. All other stress output goes to the run directory.
 7. **VP-R4 runs the full history on every tick** (about 97 and 313 full runs of 6,270 bars). A container stop loses the whole

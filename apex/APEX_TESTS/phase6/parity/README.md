@@ -199,9 +199,17 @@ In a, b and c every compared hold field agrees on every bar of both windows. Cla
   so NY PM's high includes bar 11, before the first engine bar (13): 20,233.5 against 20,217.25. The shown target
   differs. Smallest case: `parity/fixtures/r79_tracker_before_engine.csv` (20 bars, NQ 5m); first difference at bar 14, `Target ▲ price [L1]`.
   The warm-up window hides it.
+- **(d) name of a merged session level**, seen on the 1h stress scenarios S33, S34, S43b and S48b and on S01 in every
+  compared variant, not on the walks. DOL spec line 130 orders the display source "... PD > session > OR ..." and gives no
+  order between two sessions. SUT-P keeps the existing name, SUT-R ranks Asia first. On S48b bar 532 the Asia low 19,600.5
+  joins the NY AM low 19,599.5: `t5 T src` is 5 in SUT-P and 3 in SUT-R, and SUT-R logs one more decision record. Target
+  prices agree. In a scratch copy where sessions tie in SUT-R, all 14 to 25 such rows per scenario agree and no new row
+  differs. The committed twin is unchanged: the architect rules.
 - **(d) alert texts.** ARCH has no table of level names (`BSL` / `Swing H`, `BEAR FVG` / `BEFVG`, `ASIA H` / `Asia H`).
 - **Not in the PineTS register, so not yet (c):** `str.tostring(x, format.mintick)` prints 19968.75 as "19968.8" at
   mintick 0.25. `calS` differs by up to 5.2e-9 with |S| up to 55, probably PineTS's rounding of stored sums (not proven).
+  The stress scenarios show the same kind of difference: up to 2.3e-8 on NQ prices, and up to 1.4e-7 (30 rows: distances,
+  priors, quantiles) on S33, whose prices are near 1.15.
   With names and price digits removed, a, b and c have the same alerts on the same bars.
 - **Export convention, inside the warm-up:** SUT-P's calibration, gate and `atrE` exports are 0 before the first engine
   bar where SUT-R has na, and SUT-P sets the EXE event flag on a bar before it.

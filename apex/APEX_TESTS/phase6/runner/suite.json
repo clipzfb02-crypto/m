@@ -3390,11 +3390,19 @@
      "{LATER}"
     ]
    },
+   "after": [
+    "R-151/hooked-copy"
+   ],
+   "requires": [
+    "{PROBE}"
+   ],
    "dry_cmd": [
     "{NODE}",
     "run_pinets.mjs",
     "--script",
-    "{PINE}",
+    "{HOOKED}",
+    "--append",
+    "{PROBE}",
     "--data",
     "{PLUMB_JSON}",
     "--tf",

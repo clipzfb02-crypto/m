@@ -265,6 +265,17 @@ class TestStartPoint(TmpMixin, unittest.TestCase):
                     self.assertIn(ds.replace("_last20000", ""), c[c.index("--ohlc") + 1], t.id)
         self.assertEqual(n, 9 + 7 + 3)
 
+    def test_dry_sut_p_pair_takes_the_real_path(self):
+        """The dry pair must run the hooked copy with the probe, as the full run does: the bare script has no P6-S1 fields."""
+        def shape(c):
+            c = [str(x) for x in c]
+            return os.path.basename(c[c.index("--script") + 1]), os.path.basename(c[c.index("--append") + 1])
+        full = {shape(t.cmd) for t in R.build_tasks(ctx_for(self.tmp, pine=S11)) if t.id.startswith("VP-R3/P/run/")}
+        dry = [t for t in R.build_tasks(ctx_for(self.tmp, pine=S11, dry=True)) if t.id.startswith("VP-R3/dry/P-pair-run/")]
+        self.assertEqual(len(dry), 2)
+        self.assertEqual({shape(t.dry_cmd) for t in dry}, full)
+        self.assertTrue(all("R-151/hooked-copy" in t.after for t in dry))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
