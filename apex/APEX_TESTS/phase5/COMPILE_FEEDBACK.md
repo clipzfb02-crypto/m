@@ -28,12 +28,12 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
 
 - 2026-12-18 ~20:45 UTC: the user compiled the S16 file on fbcharts (Pine Script): **"No errors"**. Checkpoint 2 CLOSED.
 
-## Checkpoint 3 (after S20, the release candidate; file sha256 6cf2af8f…, 7,583 lines)
+## Checkpoint 3 (after S20, the release candidate; file sha256 1dc279c5…, 7,546 lines)
 
-- Requested from the user 2026-12-22 (S20b step writer). The file is `apex/APEX_ULTIMATE.pine` at the S20b commit (the same as `apex/APEX_TESTS/phase5/snapshots/S20.pine`; the S20b gate passed on it on 2026-12-22). Phase 6 claims nothing about TradingView until this checkpoint is done (BUILD_PLAN S20 "Acceptance").
+- Requested from the user 2026-12-22 (S20b step writer; file and count updated by the S20b review the same day). The file is `apex/APEX_ULTIMATE.pine` at the commit "APEX Phase 5 S20b review fixes" (the same as `apex/APEX_TESTS/phase5/snapshots/S20.pine`; the S20b gate passed on it on 2026-12-22). Phase 6 claims nothing about TradingView until this checkpoint is done (BUILD_PLAN S20 "Acceptance").
 - New since checkpoint 2 (S16): the hold on the shown target (S17), the Clean "DOL only" default with the Classic and Detailed views (S17, S18), the Debug view (S19), and the S20 hardening (the new header, every input hidden from the status line, the test hooks removed). 14 data-window plots and 8 `alertcondition`s; no test plot is left.
 - **Checklist (do them in order; report what you see, with line numbers for any message):**
-  1. **Compile.** Paste the file into the Pine Editor, save and add it to a chart. Report every red error and yellow warning, or "no errors". Watch for "too many local variables": the offline count is 1,018 top-level declarations against a limit of 1,000 (the S16 file, 984, compiled). Only this compile can tell. If it appears, report it; the fix is in the code.
+  1. **Compile.** Paste the file into the Pine Editor, save and add it to a chart. Report every red error and yellow warning, or "no errors". Watch for "too many local variables": the offline count is 998 top-level declarations against a limit of 1,000 variables per scope (the S16 file, 984, compiled; TradingView counts in its own way). Only this compile can tell. If it appears, report it; the fix is in the code.
   2. **Default chart.** 1h chart of NQ1! or ES1!, default settings: you should see only the DOL target (one line or box) and its label. Nothing else.
   3. **Phone width.** Shrink the window to phone width: the label's last line reads "not a trade signal".
   4. **Bar Replay.** Replay from about 200 bars back to the end. Compare the target and label with a fresh load. Report any bar where they differ.

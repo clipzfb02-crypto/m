@@ -7,7 +7,8 @@ Run: python -I apex/APEX_TESTS/phase5/t5/test_t5_hooks.py   (the Phase 5 venv; s
 t5_hooks: on the shipped engine every hook anchors once and the patch only inserts (removing the insertions gives the
 file back byte for byte); a base that already holds hooks, misses an anchor or has no f_calKey is refused (exit 2).
 r96_check: a synthetic export that obeys R-93 passes; one planted defect per check class (a missing title, a wrong wS,
-a near-set price, a decision record's q, a count, a ran flag) fails by that class.
+a near-set price, a decision record's q, a count, a ran flag) fails by that class. The wS plants include the S20b
+review's defect: a chart swing whose display src a merge raised, exported with wT0 instead of its frozen wS.
 """
 import copy
 import io
@@ -78,10 +79,15 @@ class HookPatch(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(td, "h2.pine")))
 
 
+B = 12          # the bar of synth() that carries the objects
+
+
 def synth():
-    """A 10-bar export that obeys R-93: bar 7 has an up swing target, a down FVG candidate, a near member and a record."""
+    """A 20-bar export that obeys R-93, with its chart bars. The chart's only swing(5) pivot is the high of bar 6 (0.75 =
+    3 ticks), confirmed at the close of bar 11. Bar 12 has that swing as the up target, the same swing merged with a PDH
+    (src 6) as the up candidate, a session level as the up challenger, a down FVG candidate, a near member and a record."""
     titles = R.r96_titles(CONTRACT)
-    n = 10
+    n = 20
     times = [1700000000000 + 3600000 * i for i in range(n)]
     P = {t: [None] * n for t in titles}
     for c in ("r67NearNUp", "r67NearNDn", "r67NearOvfUp", "r67NearOvfDn", "r67DecN", "r67DecOvf", "r67ReRan", "r67EjRan",
@@ -91,7 +97,7 @@ def synth():
           "t5 ejRan": [0] * n, "t5 engine": [0] * n}
     for s in ("u", "d"):
         for x in ("T", "C", "K"):
-            for f in ("kind", "keyTk", "formT", "st", "price", "src", "wT0"):
+            for f in ("kind", "keyTk", "formT", "st", "price", "src", "wT0", "confT"):
                 t5[f"t5 {x}{s} {f}"] = [None] * n
     for s in ("Up", "Dn"):
         for x in ("etaStar", "eta50"):
@@ -105,16 +111,28 @@ def synth():
         for f in ("rule", "hid", "raw", "unit"):
             t5[f"t5 r{k} {f}"] = [None] * n
     P.update(t5)
-    i = 7
+    i = B
+    close = lambda b: times[b] + 3600000
     # T up: chart swing (src 0, kind 0) formed on bar 6: wS = time of bar 1
     for f, v in (("kind", 0), ("keyTk", 3), ("formT", times[6]), ("state", 4), ("price", 101.25), ("src", 0), ("wS", times[1])):
         P[f"r67TUp.{f}"][i] = v
-    for f, v in (("kind", 0), ("keyTk", 3), ("formT", times[6]), ("st", 4), ("price", 101.25), ("src", 0), ("wT0", times[3])):
+    for f, v in (("kind", 0), ("keyTk", 3), ("formT", times[6]), ("st", 4), ("price", 101.25), ("src", 0), ("wT0", times[6]), ("confT", close(11))):
         P[f"t5 Tu {f}"][i] = v
+    # C up: the same swing after a merge with a PDH: src 6, price moved out, wS still the time of bar 1 (R-93)
+    for f, v in (("kind", 0), ("keyTk", 3), ("formT", times[6]), ("state", 4), ("price", 101.5), ("src", 6), ("wS", times[1])):
+        P[f"r67CUp.{f}"][i] = v
+    for f, v in (("kind", 0), ("keyTk", 3), ("formT", times[6]), ("st", 4), ("price", 101.5), ("src", 6), ("wT0", times[6]), ("confT", close(11))):
+        P[f"t5 Cu {f}"][i] = v
+    # K up: a session level (src 3) whose window starts on the same bar and at the same price but ends (confirms) on
+    # bar 9: its wS is its wT0
+    for f, v in (("kind", 0), ("keyTk", 3), ("formT", times[6]), ("state", 4), ("price", 101.25), ("src", 3), ("wS", times[6])):
+        P[f"r67KUp.{f}"][i] = v
+    for f, v in (("kind", 0), ("keyTk", 3), ("formT", times[6]), ("st", 4), ("price", 101.25), ("src", 3), ("wT0", times[6]), ("confT", close(9))):
+        P[f"t5 Ku {f}"][i] = v
     # C down: chart FVG (src 13, kind 3) formed on bar 5: wS = time of bar 4
     for f, v in (("kind", 3), ("keyTk", 1), ("formT", times[5]), ("state", 5), ("price", 99.5), ("src", 13), ("wS", times[4])):
         P[f"r67CDn.{f}"][i] = v
-    for f, v in (("kind", 3), ("keyTk", 1), ("formT", times[5]), ("st", 5), ("price", 99.5), ("src", 13), ("wT0", times[5])):
+    for f, v in (("kind", 3), ("keyTk", 1), ("formT", times[5]), ("st", 5), ("price", 99.5), ("src", 13), ("wT0", times[5]), ("confT", close(6))):
         P[f"t5 Cd {f}"][i] = v
     # near up: the T object
     P["r67NearNUp"][i] = 1
@@ -136,6 +154,11 @@ def synth():
     return {"meta": {}, "times": times, "plots": P}
 
 
+def chart(times):
+    """The chart file of synth(): flat bars (high 0.25, low 0) with one swing(5) high, bar 6 at 0.75."""
+    return {t: (0.75 if b == 6 else 0.25, 0.0) for b, t in enumerate(times)}
+
+
 class R96Check(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -144,12 +167,12 @@ class R96Check(unittest.TestCase):
         cls.spc = spc
         cls.titles = R.r96_titles(CONTRACT)
 
-    def run_check(self, d):
+    def run_check(self, d, bars=None):
         with tempfile.TemporaryDirectory() as td:
             p = os.path.join(td, "run.json")
             with open(p, "w") as f:
                 json.dump(d, f)
-            return R.check(p, self.titles, self.spc)
+            return R.check(p, self.titles, self.spc, bars or chart(d["times"]))
 
     def test_titles_count(self):
         self.assertEqual(len(self.titles), 506)
@@ -160,7 +183,9 @@ class R96Check(unittest.TestCase):
         r = self.run_check(synth())
         self.assertEqual(r["fails"], {})
         self.assertEqual(r["counts"]["dec_records"], 1)
-        self.assertEqual(r["counts"]["sel_nonnone"].get("wS_k5"), 1)
+        self.assertEqual(r["counts"]["sel_nonnone"].get("wS_k5"), 2)
+        self.assertEqual(r["counts"]["sel_nonnone"].get("wS_merged"), 1)
+        self.assertEqual(r["counts"]["sel_nonnone"].get("wS_k0"), 1)
         self.assertEqual(r["counts"]["sel_nonnone"].get("wS_k1"), 1)
 
     def plant(self, fn, cls):
@@ -176,28 +201,45 @@ class R96Check(unittest.TestCase):
         self.assertEqual(r["fails"]["titles"], ["r67KDn.src"])
 
     def test_ws_swing_offset(self):
-        self.plant(lambda P, T: P["r67TUp.wS"].__setitem__(7, T[2]), "wS")
+        self.plant(lambda P, T: P["r67TUp.wS"].__setitem__(B, T[2]), "wS")
 
     def test_ws_fvg_offset(self):
-        self.plant(lambda P, T: P["r67CDn.wS"].__setitem__(7, T[5]), "wS")
+        self.plant(lambda P, T: P["r67CDn.wS"].__setitem__(B, T[5]), "wS")
 
     def test_selection_field(self):
-        self.plant(lambda P, T: P["r67TUp.state"].__setitem__(7, 5), "sel")
+        self.plant(lambda P, T: P["r67TUp.state"].__setitem__(B, 5), "sel")
 
     def test_selection_none_mismatch(self):
         self.plant(lambda P, T: P["t5 Ku kind"].__setitem__(3, 0), "sel")
 
+    def test_ws_merged_swing_from_display_src(self):
+        """S20b review: src 6 read as the creating source gives wT0 = formT; R-93 freezes the chart swing's wS."""
+        self.plant(lambda P, T: P["r67CUp.wS"].__setitem__(B, T[6]), "wS")
+
+    def test_ws_session_as_swing(self):
+        self.plant(lambda P, T: P["r67KUp.wS"].__setitem__(B, T[1]), "wS")
+
+    def test_src0_without_a_pivot(self):
+        d = synth()
+        bars = chart(d["times"])
+        bars[d["times"][9]] = (1.0, 0.0)       # bar 6 is no longer a swing(5) high
+        self.assertIn("wS", self.run_check(d, bars)["fails"])
+
+    def test_wrong_chart_file(self):
+        d = synth()
+        self.assertIn("data", self.run_check(d, {t + 1: v for t, v in chart(d["times"]).items()})["fails"])
+
     def test_near_price(self):
-        self.plant(lambda P, T: P["r67NearUp.0.price"].__setitem__(7, 101.5), "near")
+        self.plant(lambda P, T: P["r67NearUp.0.price"].__setitem__(B, 101.5), "near")
 
     def test_near_count(self):
-        self.plant(lambda P, T: P["t5 nsUp"].__setitem__(7, 2), "near")
+        self.plant(lambda P, T: P["t5 nsUp"].__setitem__(B, 2), "near")
 
     def test_dec_q(self):
-        self.plant(lambda P, T: P["r67Dec.0.q"].__setitem__(7, 7.25), "dec")
+        self.plant(lambda P, T: P["r67Dec.0.q"].__setitem__(B, 7.25), "dec")
 
     def test_dec_key(self):
-        self.plant(lambda P, T: P["r67Dec.0.formT"].__setitem__(7, T[5]), "dec")
+        self.plant(lambda P, T: P["r67Dec.0.formT"].__setitem__(B, T[5]), "dec")
 
     def test_ran_flag(self):
         self.plant(lambda P, T: P["r67ReRan"].__setitem__(4, 1), "scalar")

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# rc_tests.sh: the S20b release-candidate harness dry run, OFFLINE_TOOLCHAIN §7.1 T2, T3, T4 / T6, T7 and T9 (BUILD_PLAN
+# rc_tests.sh: the S20b release-candidate harness dry run, OFFLINE_TOOLCHAIN §7.1 T2, T3, T4 / T6, T7, T9 and T10's per-bar part (BUILD_PLAN
 # S20 "Full harness dry run"), on apex/APEX_ULTIMATE.pine. T1 is the step gate's G1, T4 / T6 on NQ 1h and GC 1h and T3
-# on NQ 1h and GC 1h are its G5, T5 is its milestone, T10 is behavioural/S20.sh B9's back-to-back S20a / RC runs and
+# on NQ 1h and GC 1h are its G5, T5 is its milestone, T10's ms/bar is behavioural/S20.sh B9's back-to-back S20a / RC runs and
 # T8 is cited per step (RC_RESULTS.md). Run from the repository root:
-#   RC_DIR=<scratch>/rc bash apex/APEX_TESTS/phase5/rc/rc_tests.sh [T2 T3 T46 T7 T9]   (default: all five)
+#   RC_DIR=<scratch>/rc bash apex/APEX_TESTS/phase5/rc/rc_tests.sh [T2 T3 T46 T7 T9 T10]   (default: all six)
 # A run whose script, tool, arguments and data (SHA-256) are unchanged is reused from $RC_DIR/runs. Every PineTS run
 # is sequential (the machine runs the gate's ES 5m runs beside it; ES full runs are not used here). Summaries go to
 # $RC_DIR/T*.txt and are read by rc_report.py. Pass criteria are OFFLINE_TOOLCHAIN §7.1's, applied by rc_report.py.
@@ -12,14 +12,16 @@ P5=apex/APEX_TESTS/phase5; VP=apex/validation/pine; DATA=apex/validation/data; P
 SCR=${APEX_SCRATCH:-/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad}
 PY="$SCR/apexvenv/bin/python -I"
 RC=${RC_DIR:-$SCR/rc}; mkdir -p "$RC/runs" "$RC/data"
-STAGES=${*:-T2 T3 T46 T7 T9}
+STAGES=${*:-T2 T3 T46 T7 T9 T10}
 sha() { sha256sum "$1" | awk '{print $1}'; }
 log() { echo "[$(date -u +%H:%M:%S)] $*" | tee -a "$RC/progress.log"; }
 # run NAME DATAFILE run_pinets-args...: cached plain run of the RC file with --drawings
 run() {
   local name=$1 data=$2; shift 2
-  local key; key=$(printf '%s\n' "$(sha $PINE)" "$(sha $VP/run_pinets.mjs)" "$(sha $data)" "$*" | sha256sum | awk '{print $1}')
+  local key a xsha=""; for a in "$@"; do [ -f "$a" ] && xsha="$xsha $(sha "$a")"; done   # an appended probe is keyed too
+  key=$(printf '%s\n' "$(sha $PINE)" "$(sha $VP/run_pinets.mjs)" "$(sha $data)" "$*$xsha" | sha256sum | awk '{print $1}')
   if [ -f "$RC/runs/$name.json" ] && [ "$(cat "$RC/runs/$name.key" 2>/dev/null)" = "$key" ]; then log "run $name: reused"; return 0; fi
+  rm -f "$RC/runs/$name.json" "$RC/runs/$name.key"   # a failed re-run must not leave the previous build's result
   NODE_OPTIONS=--max-old-space-size=6000 node $VP/run_pinets.mjs --script $PINE --data "$data" "$@" --drawings --quiet \
     --out "$RC/runs/$name.json" > "$RC/runs/$name.log" 2>&1
   local e=$?; [ $e -eq 0 ] && echo "$key" > "$RC/runs/$name.key"; log "run $name: exit $e"; return $e
@@ -29,6 +31,7 @@ rt() {
   local name=$1; shift
   local key; key=$(printf '%s\n' "$(sha $PINE)" "$(sha $VP/repaint_test.mjs)" "$(sha $VP/run_pinets.mjs)" "$*" | sha256sum | awk '{print $1}')
   if [ -f "$RC/runs/$name.txt" ] && [ "$(cat "$RC/runs/$name.key" 2>/dev/null)" = "$key" ]; then log "rt $name: reused"; return 0; fi
+  rm -f "$RC/runs/$name.json" "$RC/runs/$name.key" "$RC/runs/$name.txt" "$RC/runs/$name.exit"
   NODE_OPTIONS=--max-old-space-size=6000 node $VP/repaint_test.mjs "$@" --out "$RC/runs/$name.json" > "$RC/runs/$name.txt" 2>&1
   local e=$?; echo "$e" > "$RC/runs/$name.exit"; [ $e -le 1 ] && echo "$key" > "$RC/runs/$name.key"; log "rt $name: exit $e"; return 0
 }
@@ -70,6 +73,12 @@ T9)  # perturbations
   run T9_ES1m $DATA/ES_1m.csv.gz --tf 1 --symbol ES --bars 3000
   run T9_ES1D $DATA/ES_1D.csv.gz --tf 1D --symbol ES
   run T9_bars300 $DATA/NQ_1h.csv.gz "${NQ[@]}" --bars 300 ;;
+T10) # objects alive after every bar (t10_pools.pine), with the default inputs and with every drawing toggle on in Debug
+  ON='{"Display":"Debug","Other-side target":true,"Forward path":true,"80% range cone":true,"Bias table":true,"Session levels":true,"HTF levels":true,"Structure labels":true,"Liquidity map (candidate pool)":true,"Imbalance boxes (FVG / OB / iFVG)":true,"Ghosts":true,"Order Blocks":true,"Breaker Blocks":true}'
+  for ds in NQ60 ES5; do
+    case $ds in NQ60) f=NQ_1h; a=("${NQ[@]}") ;; ES5) f=ES_5m; a=("${ES5[@]}" --bars 8000) ;; esac
+    run T10_${ds}_default $DATA/$f.csv.gz "${a[@]}" --append $P5/rc/t10_pools.pine
+    run T10_${ds}_allon $DATA/$f.csv.gz "${a[@]}" --append $P5/rc/t10_pools.pine --inputs "$ON"; done ;;
 *) log "unknown stage $st" ;;
 esac; done
 log "rc_tests.sh done"

@@ -1,0 +1,8 @@
+// t10_pools.pine: the T10 debug plots (OFFLINE_TOOLCHAIN §7.1 T10 "per bar through a debug plot of the pool sizes"; S20b
+// review). Appended by rc_tests.sh T10 to apex/APEX_ULTIMATE.pine for PineTS runs only, never part of the shipped file:
+// the objects of each type alive after every bar.
+plot(label.all.size(), "t10 labels", display = display.data_window)
+plot(line.all.size(), "t10 lines", display = display.data_window)
+plot(box.all.size(), "t10 boxes", display = display.data_window)
+plot(polyline.all.size(), "t10 polylines", display = display.data_window)
+plot(table.all.size(), "t10 tables", display = display.data_window)

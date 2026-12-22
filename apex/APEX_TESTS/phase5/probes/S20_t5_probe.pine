@@ -655,20 +655,26 @@ t5Prev := dolLv
 // Decision records r67Dec.<k>.kind / keyTk / formT / rule / q / u for k < 32 (the hook arrays: q = abs(P − C), u = atrE),
 // with r67DecN and r67DecOvf; ran flags r67ReRan (registry re-entry pass) and r67EjRan (ejection pass; park re-entry
 // runs on the same bars). Units atr14, atr200, atrE on every bar.
-// wS (R-93 "Window start wS", frozen at creation): a chart swing (src 0, kind BSL / SSL) the open of chart bar i − 5, i
-// the pivot bar (its formT); a chart FVG (src 13, kind 2 / 3) the open of chart bar t − 2, the bar before its formT
-// (the middle candle); OB, breaker and opening gap (kinds 4, 5, 10) none; every other (windowed) kind wT0. The chart
-// bar times come from this run's own bars (r96T): a formT that is not one of them, or an index before the run's first
-// bar, gives na (fail-closed: Phase 6 never reads P on na).
+// wS (R-93 "Window start wS", frozen at creation from the CREATING source and never changed by a merge): a chart swing
+// (T1) the open of chart bar i − 5, i the pivot bar (its formT); a chart FVG (src 13, kind 2 / 3) the open of chart bar
+// t − 2, the bar before its formT (the middle candle); OB, breaker and opening gap (kinds 4, 5, 10) none; every other
+// (windowed) kind wT0. The display source src does not name the creating source: a merge raises it (f_mergeInto, naming
+// order), so a chart swing merged with a PDH or a range edge carries that src. The frozen fields do: a chart swing is
+// the only kind 0 / 1 object with tfSec = the chart's timeframe that is confirmed exactly SW_P bars after its formT bar
+// (a session or OR confirms on the bar that holds its end; a request row is above the chart timeframe; a 1D chart's own
+// PDH / PDL confirms 1 bar on). S20b review: the first S20b probe read src here and gave a merged chart swing wT0 (its
+// own formT) instead. The chart bar times come from this run's own bars (r96T): a formT that is not one of them, or an index before the run's first bar,
+// gives na (fail-closed: Phase 6 never reads P on na).
 var array<int> r96T = array.new<int>()   // cap: the run's bar count (one time per chart bar)
 r96T.push(time)
 f_r96wS(Liq l) =>
-    int k = l.kind == KD_OB_UP or l.kind == KD_OB_DN or l.kind == KD_GAP ? -1 : l.src == SRC_SWING and (l.kind == KD_BSL or l.kind == KD_SSL) ? 5 : l.src == SRC_IMB and (l.kind == KD_FVG_UP or l.kind == KD_FVG_DN) ? 1 : l.src == SRC_SWING_INT ? -1 : 0
+    int i  = r96T.binary_search(l.formT)
+    bool sw = (l.kind == KD_BSL or l.kind == KD_SSL) and l.tfSec == timeframe.in_seconds() and i >= 0 and l.confBar - i == SW_P
+    int k = l.kind == KD_OB_UP or l.kind == KD_OB_DN or l.kind == KD_GAP or l.src == SRC_SWING_INT ? -1 : sw ? SW_P : l.src == SRC_IMB and (l.kind == KD_FVG_UP or l.kind == KD_FVG_DN) ? 1 : 0
     int res = na
     if k == 0
         res := l.wT0
     else if k > 0
-        int i = r96T.binary_search(l.formT)
         res := i >= k ? r96T.get(i - k) : na
     res
 Liq r96KUp = na(m17.kKindUp) ? na : candUp

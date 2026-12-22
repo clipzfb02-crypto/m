@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """r96_check.py: check a milestone run of the S20 T5 probe against ARCH §20.2 R-96 and R-93 (S20b).
 
-usage: python -I r96_check.py RUN.json [RUN.json ...] --contract apex/validation/stress/contracts/apex.json
+usage: python -I r96_check.py RUN.json [RUN.json ...] --data CHART.csv.gz [CHART.csv.gz ...] (one per run, in order)
+                                      --contract apex/validation/stress/contracts/apex.json
                                       [--spc apex/APEX_TESTS/phase6/tools] [--json OUT.json]
 
 For each run (a PineTS export of the hooked copy t5/t5_hooks.py writes, with probes/S20_t5_probe.pine appended):
@@ -13,14 +14,21 @@ For each run (a PineTS export of the hooked copy t5/t5_hooks.py writes, with pro
      as multisets of (src, kind, state, price ticks) with the same counts and overflow flags, the decision records in
      push order (rule, f_calKey(kind, keyTk, formT) = the t5 hid, q = raw, u = unit) with the same counts, the ran
      flags, η* (etaStarUp / Dn), engine, ETA50 and the units atr14 / atr200 / atrE, all exactly (na = na);
-  4. wS follows R-93 "Window start wS": a chart swing (src 0, kind 0 / 1) the time of the run's bar 5 before formT's
-     bar, a chart FVG (src 13, kind 2 / 3) the bar before, OB / breaker / opening gap (kinds 4, 5, 10) and internal
-     pivots (src 14) none, every other kind the object's wT0 (the "t5 .. wT0" row); a formT that is not a bar of the
-     run, or fewer bars before it than the offset, gives none.
+  4. wS follows R-93 "Window start wS" (frozen at creation from the creating source; a merge never changes it): a chart
+     swing the time of the run's bar 5 before formT's bar, a chart FVG (src 13, kind 2 / 3) the bar before, OB / breaker
+     / opening gap (kinds 4, 5, 10) and internal pivots (src 14) none, every other object its wT0 (the "t5 .. wT0" row);
+     a formT that is not a bar of the run, or fewer bars before it than the offset, gives none. The exported src is the
+     display source, which a merge raises, so the creating source of a kind 0 / 1 object is recomputed here from the
+     chart file (--data), not read from src and not by the probe's own rule (tfSec and confBar): it is a chart swing iff
+     its formT bar is a 5-bar pivot (MATH F-08: above the 5 bars before it, at or above the 5 after it; mirrored for a
+     low) whose extreme is keyTk ticks and its confT is the close of the 5th bar after formT. A src 0 object that is not
+     one is a failure.
 Exit 0 when every check holds on every run, 1 otherwise, 2 on bad input. Numbers are counts of bars; nothing is
 estimated.
 """
 import argparse
+import csv
+import gzip
 import json
 import math
 import os
@@ -49,17 +57,54 @@ def cal_key(kind, key_tk, form_t):
     return (key_tk * 16.0 + kind) * 40000000.0 + math.floor(form_t / 60000.0)
 
 
-def ws_offset(src, kind):
-    """The probe's f_r96wS order: -1 none, 0 wT0, k > 0 the bar k before formT's bar."""
+SW_P = 5
+
+
+def ws_offset(src, kind, swing):
+    """R-93's window start: -1 none, 0 wT0, k > 0 the bar k before formT's bar. swing: created as a chart swing."""
     if kind in (4, 5, 10):
         return -1
-    if src == 0 and kind in (0, 1):
-        return 5
+    if swing:
+        return SW_P
     if src == 13 and kind in (2, 3):
         return 1
     if src == 14:
         return -1
     return 0
+
+
+def load_bars(path):
+    """{open time (ms): (high, low)} of a chart file."""
+    op = gzip.open if path.endswith(".gz") else open
+    with op(path, "rt", encoding="utf-8") as f:
+        return {int(float(r["time"])): (float(r["high"]), float(r["low"])) for r in csv.DictReader(f)}
+
+
+class Swings:
+    """Was a kind 0 / 1 object created as a chart swing (M03's swing(5) pivot, DOL T1)? From the chart's own bars."""
+
+    def __init__(self, times, bars, mintick):
+        self.t, self.mt = times, mintick
+        self.ix = {t: i for i, t in enumerate(times)}
+        self.hi = [bars[t][0] for t in times]
+        self.lo = [bars[t][1] for t in times]
+        self.memo = {}
+
+    def __call__(self, kind, key_tk, form_t, conf_t):
+        k = (kind, key_tk, form_t, conf_t)
+        if k not in self.memo:
+            self.memo[k] = self._is(*k)
+        return self.memo[k]
+
+    def _is(self, kind, key_tk, form_t, conf_t):
+        j = self.ix.get(form_t)
+        if kind not in (0, 1) or j is None or j < SW_P or j + SW_P >= len(self.t) or na(conf_t):
+            return False
+        v = self.hi if kind == 0 else [-x for x in self.lo]
+        ext = self.hi[j] if kind == 0 else self.lo[j]
+        nxt = self.t[j + SW_P + 1] if j + SW_P + 1 < len(self.t) else math.inf
+        return (all(v[j] > v[j - a] and v[j] >= v[j + a] for a in range(1, SW_P + 1))
+                and round(ext / self.mt) == key_tk and self.t[j + SW_P] < conf_t <= nxt)
 
 
 def r96_titles(contract):
@@ -72,7 +117,7 @@ def r96_titles(contract):
     raise SystemExit(f"{contract}: no probe_titles group named 'R-96 exact titles ...'")
 
 
-def check(path, titles, spc):
+def check(path, titles, spc, bars):
     out = {"run": path, "fails": {}, "counts": {}}
     fails = out["fails"]
 
@@ -98,6 +143,11 @@ def check(path, titles, spc):
     out["counts"]["bars"] = n
     tix = {t: i for i, t in enumerate(times)}
     mt = P["t5 mintick"]
+    lost = [t for t in times if t not in bars]
+    if lost:
+        fails["data"] = [f"{len(lost)} run bars are not in the chart file (first {lost[0]}): wrong --data"]
+        return out
+    swing = Swings(times, bars, mt[0])
     # selection slots
     nsel = Counter()
     for s, sl in SIDES:
@@ -116,7 +166,13 @@ def check(path, titles, spc):
                 for a, b in SEL_MAP:
                     if not eq(rec[a], P[f"{tag} {b}"][i]):
                         fail("sel", i, f"{f}.{a} {rec[a]} != {tag} {b} {P[f'{tag} {b}'][i]}")
-                k = ws_offset(rec["src"], rec["kind"])
+                sw = swing(rec["kind"], rec["keyTk"], rec["formT"], P[f"{tag} confT"][i])
+                if rec["src"] == 0 and rec["kind"] in (0, 1) and not sw:
+                    fail("wS", i, f"{f} src 0 kind {rec['kind']} formT {rec['formT']} is no swing({SW_P}) pivot of the chart file")
+                    continue
+                if sw and rec["src"] != 0:
+                    nsel["wS_merged"] += 1
+                k = ws_offset(rec["src"], rec["kind"], sw)
                 if k < 0:
                     want = None
                 elif k == 0:
@@ -194,10 +250,14 @@ def check(path, titles, spc):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("runs", nargs="+")
+    ap.add_argument("--data", nargs="+", required=True, help="the chart file of each run, in order")
     ap.add_argument("--contract", required=True)
     ap.add_argument("--spc", default="apex/APEX_TESTS/phase6/tools")
     ap.add_argument("--json")
     a = ap.parse_args(argv)
+    if len(a.data) != len(a.runs):
+        print(f"--data needs one chart file per run ({len(a.data)} for {len(a.runs)})")
+        return 2
     sys.path.insert(0, os.path.abspath(a.spc))
     try:
         import start_point_check as spc  # noqa: E402
@@ -206,13 +266,13 @@ def main(argv=None):
         return 2
     titles = r96_titles(a.contract)
     res, bad = [], 0
-    for p in a.runs:
+    for p, dp in zip(a.runs, a.data):
         if not os.path.isfile(p):
             print(f"  FAIL  {p}: no such run")
             bad += 1
             continue
         try:
-            r = check(p, titles, spc)
+            r = check(p, titles, spc, load_bars(dp))
         except spc.InputError as e:
             print(f"  FAIL  {p}: start_point_check.load_run refused it: {e}")
             bad += 1
@@ -226,7 +286,8 @@ def main(argv=None):
         else:
             print(f"  ok    {name}: {c['bars']} bars, all {c['titles']} R-96 titles, load_run rebuilt R-93's tuples; selection "
                   f"slots equal the t5 rows ({sum(v for k, v in c['sel_nonnone'].items() if k.startswith('r67'))} non-none "
-                  f"slot-bars; wS by rule: swing {c['sel_nonnone'].get('wS_k5', 0)}, FVG {c['sel_nonnone'].get('wS_k1', 0)}, "
+                  f"slot-bars; wS by rule: swing {c['sel_nonnone'].get('wS_k5', 0)} "
+                  f"(of them {c['sel_nonnone'].get('wS_merged', 0)} merged, with another display src), FVG {c['sel_nonnone'].get('wS_k1', 0)}, "
                   f"wT0 {c['sel_nonnone'].get('wS_k0', 0)}, none {c['sel_nonnone'].get('wS_k-1', 0)}); near sets equal "
                   f"(max {c['near_max']} of {K_NEAR}); {c['dec_records']} decision records equal (max {c['dec_max']} per bar, "
                   f"rules {c['dec_rules']}); ran flags, η*, engine ({c['engine_bars']} engine bars), ETA50 and units equal")

@@ -9,7 +9,8 @@ declarations; `request.*` calls; `plot(` and `alertcondition(` calls. Per scope,
 estimate against Pine's 1,000 variables per scope): the global scope (declarations at column 0) and the largest local
 scope (declarations at one indentation level inside one block, counted until the block ends). A declaration is a line
 `[var|varip] [type] name = …` or `[a, b] = …` (each tuple name counts) at that block's own indentation. This is a
-static estimate: the compiler's own count (and the IL-token count) is read only at user compile checkpoint 3.
+static estimate (type fields are not variables and are not counted; the `const` share is printed, because whether the
+compiler counts constants is not documented): the compiler's own count (and the IL-token count) is read only at user compile checkpoint 3.
 """
 import re
 import sys
@@ -30,7 +31,7 @@ def indent(x):
 
 def opener(s):
     """A line that opens a local block (its body is the next, deeper-indented code line)."""
-    return bool(re.match(r'^(if|else|for|while|switch|method|type)\b', s) or s.endswith('=>')
+    return bool(re.match(r'^(if|else|for|while|switch|method)\b', s) or s.endswith('=>')
                 or re.search(r'=\s*(if|switch|for|while)\b', s))
 
 
@@ -73,9 +74,10 @@ def report(path):
     plots = len(re.findall(r'^plot\(', C, re.M))
     alc = len(re.findall(r'^alertcondition\(', C, re.M))
     glob, blocks = scopes(lines)
+    con = len(re.findall(r'^const\s', C, re.M))
     print(f'{path}: {len(lines)} lines, {len(code)} code lines (non-blank, non-comment); {len(fns)} functions, {len(meths)} methods, '
           f'{len(types)} types; {var} var/varip declarations ({gvar} global); {req} request.* calls; {plots} plot() + {alc} alertcondition()')
-    print(f'  variables per scope (static estimate, limit 1,000): global {glob}; largest local scopes: ' +
+    print(f'  variables per scope (static estimate, limit 1,000): global {glob} ({con} of them const); largest local scopes: ' +
           '; '.join(f'{c} in "{h}" (L{n})' for c, n, h in blocks[:3]))
     return len(lines), len(code)
 

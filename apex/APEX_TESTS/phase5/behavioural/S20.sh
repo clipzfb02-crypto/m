@@ -43,7 +43,9 @@
 #   B10 R-96 (S20b): the milestone's unmodified NQ 1h and ES 5m runs carry every R-96 exact title; their flattened
 #      R-93 tuples load through phase6 start_point_check.load_run (parse only: no checker verdict, no statistic) and
 #      equal the probe's "t5 ..." rows field by field (keys, prices, states, near-set counts, decision records, ran
-#      flags, η*, ETA50, units); wS follows R-93 (chart swing: the bar 5 before formT; chart FVG: the bar before).
+#      flags, η*, ETA50, units); wS follows R-93, frozen at creation (chart swing: the bar 5 before formT, also after a merge
+#      raised its display src; chart FVG: the bar before), the creating source recomputed from the chart files.
+#      t5/test_t5_hooks.py plants a defect in every field class and must see each one FAIL.
 set -u
 P5=apex/APEX_TESTS/phase5; OUT=$P5/out; VP=apex/validation/pine; DATA=apex/validation/data
 PINE=apex/APEX_ULTIMATE.pine; S19=$P5/snapshots/S19.pine; T5P=$P5/probes/S20_t5_probe.pine
@@ -394,7 +396,7 @@ fi
 
 echo "== B10 R-96 exact titles on the milestone's unmodified runs (start_point_check.load_run) =="
 MSD=${T5_MS_DIR:-$SCR/t5_ms_S20}
-$PY $P5/t5/r96_check.py $MSD/runs/unmod_NQ60_s0.json $MSD/runs/unmod_ES5_s0.json --contract apex/validation/stress/contracts/apex.json \
+$PY $P5/t5/r96_check.py $MSD/runs/unmod_NQ60_s0.json $MSD/runs/unmod_ES5_s0.json --data $DATA/NQ_1h.csv.gz $DATA/ES_5m.csv.gz --contract apex/validation/stress/contracts/apex.json \
   --spc apex/APEX_TESTS/phase6/tools --json $OUT/S20_r96.json || rc=1
 
 echo "S20 BEHAVIOURAL (S20a + S20b): $([ $rc -eq 0 ] && echo PASS || echo FAIL)"
