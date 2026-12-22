@@ -282,6 +282,8 @@ If something differs, first check that the chart history starts on the same date
 - The Draw Score can also differ for up to 500 bars when one chart knows an older level.
 - The 80% range is learned from this chart's own history too, so it can differ as well.
 
+**Missing data clears old levels.** Sometimes a chart misses more than 4 hours that it should have, for example after a data problem or a full-day holiday. APEX cannot know if price took a level in that time. So it drops the old levels and starts with fresh ones. The target can change or be missing for a while.
+
 **It needs some bars first.** On a new symbol with little history, the Draw Score and other numbers are missing at first.
 
 **It only sees prices, times and volume.** It sees no order book, no order flow, no open interest and no news. Volume is used only for optional extra information, never to pick the target.
