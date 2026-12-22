@@ -202,6 +202,10 @@ def arch_strings(path=ARCH_PATH):
         "nonstd_label": grab(_row(txt, "R-111"), r'grey label at the last close, "([^"]+)"'),
         "nonstd_words": grab(_row(txt, "R-111"), r'chart-type words become "([^"]+)"'),
         "r7": grab(_row(txt, "R-112"), r'history-start cell adds "([^"]+)"'),
+        "bias_tip": grab(_row(txt, "R-145"), r'zone label\'s tooltip adds "([^"]+)"'),
+        "history": grab(_row(txt, "R-69"), r'Detailed panel shows once: "History starts [^\[]*\[L1\]\. ([^"]+)"'),
+        "range_limits": grab(txt, r"at n_eff 25 only ĉ ≤ (0\.\d+) or ≥ 0\.\d+ is distinguishable from 0\.80"),
+        "range_limits_hi": grab(txt, r"at n_eff 25 only ĉ ≤ 0\.\d+ or ≥ (0\.\d+) is distinguishable from 0\.80"),
         "vol_tip": grab(_row(txt, "R-114"), r'volume-context tooltip\*\*, verbatim: "([^"]+)"'),
     }
     # R-147's outcome line, by the hold's cause code (dolWhy 2 reached, 5 replaced, 3 removed, 4 left the band)
@@ -412,7 +416,10 @@ class Run:
     def key(self, s, i):
         p = "up_key" if s == 1 else "dn_key"
         self.need(p)
-        return None if self.tgt(s, i) is None else self.v(p, i)
+        k, none = self.v(p, i), self.tgt(s, i) is None
+        if (k is None) != none:  # half an identity must not read as "no target" or as "the same target"
+            raise MissingField(f"{self.title(p)} and {self.title('tgt_up' if s == 1 else 'tgt_dn')} disagree on bar {i}: one is na")
+        return k
 
     # the shown target dolLv (R-142: not always T of its side)
     def side(self, i):
@@ -578,6 +585,15 @@ def atr100_of(candles):
     return out
 
 
+UNDECIDED_3_4 = "the previous target left the near set beyond 6.6 ATR: removed (3) and left the band (4) cannot be told apart"
+
+
+def cause_3_4_clause(cl, info):
+    """Adds the NOT RUN clause of the changes whose cause 3 or 4 the export cannot decide (the S20 T5 probe alone)."""
+    if info["cause_3_4_undecided"]:
+        cl["cause_3_or_4"] = clause([], 0, nr=f"{info['cause_3_4_undecided']} changes: {UNDECIDED_3_4} (h Pv live: S17 hold probe)")
+
+
 class HoldView:
     """The columns replay (i) reads ("h …", dol_hold_eval.py Run) of one result. source "S17": the hold probe's own
     plots. source "S20": rebuilt from the S20 T5 probe's fields and the scenario's candles; it lacks the flag events
@@ -683,8 +699,7 @@ class HoldView:
                 far = dpv is None or dhe.gt(dpv, dhe.RETAIN_HI)
                 C["h Pv live"][i] = 1 if far else 0
                 if far:
-                    self.undecided.setdefault(i, "the previous target left the near set beyond 6.6 ATR: removed (3) and "
-                                                 "left the band (4) cannot be told apart from the export")
+                    self.undecided.setdefault(i, UNDECIDED_3_4)
         return C
 
 
@@ -704,6 +719,15 @@ def hold_replay(r, n_hold):
     """Replay (i) of dol_hold_eval.py on this run. Returns (bad, flag_bad, info): the disagreements of the hold's state and
     of the recomputed pPriors, those of the flag events and the raw class 9 flag (None when they are not exported)."""
     dhe, H = hold_eval(), hold_view(r)
+    # dol_hold_eval.py skips the pPrior check where d is na and reads an na cell as NONE: those inputs must be there
+    for i in r.engine_bars():
+        C, held = H.c, [p for p in ("h T", "h Tu", "h Td", "h cP", "h cM") if H.key(p, i) is not None]
+        lost = [p + " dAtr" for p in held if C[p + " dAtr"][i] is None]
+        if held:
+            lost += [t for t in ("h cell", "h H") if C[t][i] is None] + \
+                    (["h lvr"] if C["h cell"][i] == dhe.CELL_RES and C["h lvr"][i] is None else [])
+        if lost:
+            raise MissingField(f"replay input na on engine bar {i}: {', '.join(lost)}")
     try:
         R = dhe.replay(H.run, n_hold, max_report=10 ** 9)
     except dhe.ValidatedCell as ex:
@@ -719,13 +743,16 @@ def hold_replay(r, n_hold):
             if st_:
                 und = H.undecided.get(b)
                 if und and set(st_) == {"dolWhy"} and {int(x or 0) for x in st_["dolWhy"]} == {3, 4}:
-                    open_.append(b)
+                    pass                         # counted below with every other undecided change
                 else:
                     bad.append({"bar": b, "what": what, "expected, exported": str(st_), **({"undecided": und} if und else {})})
         else:
             bad.append({"bar": b, "what": what, "detail": str(detail), "exported": str(val)})
+    E = r.engine_bars()
+    open_ = [E[k] for k, _, _, w in shown_changes(r) if w in (3, 4) and H.undecided.get(E[k]) == UNDECIDED_3_4] \
+        if H.source == "S20" else []
     info = {"source": H.source, "engine_bars": R["engine_bars"], "changes": R["changes"], "causes": R["why"],
-            "flagged_T_bars": R["flagged_T_bars"], "cause_3_4_undecided_bars": open_[:20], "n_hold": n_hold}
+            "flagged_T_bars": R["flagged_T_bars"], "cause_3_4_undecided": len(open_), "cause_3_4_undecided_bars": open_[:20], "n_hold": n_hold}
     return bad, flag_bad if H.source == "S17" else None, info
 
 
@@ -811,7 +838,7 @@ def class14_triggers(r):
     for k, i in enumerate(E):
         code = r.v("dq", i)
         if code is None:
-            continue
+            raise MissingField(f"{r.title('dq')} is na on engine bar {i}")
         for j in (1, 2, 3, 4):
             a = C["OK"] if prev is None else dq_slot(prev, j)
             b = dq_slot(code, j)
@@ -836,13 +863,18 @@ def class_triggers(r, c):
         for k, i in enumerate(E):
             for s in ("up", "dn"):
                 if r.v(f"sel_dest_{s}", i) == dest and (c != 10 or r.v(f"sel_ranked_{s}", i) == 1):
-                    out.setdefault(k, []).append((s,) + tuple(r.v(f"sel_{f}_{s}", i) for f in ("kind", "tk", "ft")))
+                    key = tuple(r.v(f"sel_{f}_{s}", i) for f in ("kind", "tk", "ft"))
+                    if None in key:
+                        raise MissingField(f"class {c}: the selected event's key is na on bar {i} (R1 needs it)")
+                    out.setdefault(k, []).append((s,) + key)
         return out
     if c == 15:
         r.need("ifvg_up", "ifvg_dn", "ifvg_ft_up", "ifvg_ft_dn")
         for k, i in enumerate(E):
             for s in ("up", "dn"):
                 if r.v(f"ifvg_{s}", i) == 1:
+                    if r.v(f"ifvg_ft_{s}", i) is None:
+                        raise MissingField(f"class 15: the iFVG's formation time is na on bar {i} (R1 needs it)")
                     out.setdefault(k, []).append((s, r.v(f"ifvg_ft_{s}", i)))
         return out
     raise MissingField(f"class {c}: its trigger (the user's event list) is not exported")
@@ -853,6 +885,7 @@ def class_events(r, c):
     the alertcondition() records of its R-139 title. Raises MissingField when neither is there."""
     E = r.engine_bars()
     if r.title("alert_mask"):
+        mask_known(r, "alert_mask")
         bars = {i for i in range(r.n) if c in r.classes(i)}
     else:
         ac = r.ac_bars()
@@ -863,16 +896,25 @@ def class_events(r, c):
     return {pos[i] for i in bars if i in pos}, sorted(i for i in bars if i not in pos)
 
 
+def mask_known(r, role):
+    """A mask that is na on an engine bar says nothing about that bar: NOT RUN, never "no event"."""
+    na_ = [i for i in r.engine_bars() if r.v(role, i) is None]
+    if na_:
+        raise MissingField(f"{r.title(role)} is na on {len(na_)} engine bars (first: bar {na_[0]})")
+
+
 def held_events(r, c):
     """Engine indices with class c's bit in the held mask, or None when it is not exported."""
     if r.missing("held_mask"):
         return None
+    mask_known(r, "held_mask")
     return {k for k, i in enumerate(r.engine_bars()) if c in r.classes(i, "held_mask")}
 
 
 def class_clause(r, c, extra=(), note=None):
     """Placement of a class 9-12, 14 or 15 (DEV-58 VP-R6, DEV-73): it fires exactly on its triggers that R1 and R2 let
-    through (recomputed), and where the held mask is exported every held trigger is flagged and nothing else is."""
+    through (recomputed), every held trigger is flagged in the held mask and nothing else is. Without the mask the clause
+    is NOT RUN when R1 or R2 holds an event back."""
     trig = class_triggers(r, c)
     ev, stray = class_events(r, c)
     held = held_events(r, c)
@@ -885,8 +927,10 @@ def class_clause(r, c, extra=(), note=None):
     if held is not None:
         bad += [{"bar": E[k], "why": "held flag that R1 and R2 do not explain"} for k in sorted(held - hexp)]
         bad += [{"bar": E[k], "why": "event held back and not flagged held"} for k in sorted(hexp - held)]
-    return clause(bad, len(E), note=note, triggers=len(trig), fired=len(ev), held=len(hexp),
-                  held_mask="exported" if held is not None else "not exported: the held set is recomputed only")
+    # DEV-58: a trigger without its event must be flagged held; without the mask that cannot be seen
+    nr = f"{len(hexp)} held-back events must carry their held flag; " + r.why_missing("held_mask") if held is None and hexp else None
+    return clause(bad, len(E), note=note, nr=nr, triggers=len(trig), fired=len(ev), held=len(hexp),
+                  held_mask="exported" if held is not None else "not exported: no event was held back" if not hexp else "not exported")
 
 
 def run_clause(fn, *a, **kw):
@@ -928,6 +972,8 @@ def x_band(r, ctx):
     for k, i in enumerate(E):
         for s, dp in ((1, "dist_up"), (-1, "dist_dn")):
             if r.tgt(s, i) is None:
+                if r.v("up_key" if s == 1 else "dn_key", i) is not None:
+                    viol.append({"bar": i, "side": s, "why": "the side has a target (its key is exported) but the Target plot is na"})
                 continue
             checked += 1
             d = r.v(dp, i)
@@ -937,7 +983,7 @@ def x_band(r, ctx):
                 continue
             elif not (-EPS <= d <= 6.6 + EPS and k > 0):
                 viol.append({"bar": i, "side": s, "d": d})
-            elif r.missing("up_key" if s == 1 else "dn_key"):
+            elif None in [r.v("up_key" if s == 1 else "dn_key", x) for x in (E[k - 1], i) if x == i or r.tgt(s, x) is not None]:
                 unkeyed += 1
             elif r.key(s, E[k - 1]) == r.key(s, i):
                 retained += 1     # DEV-51: an incumbent R-16 retains (d in [0, 6.6]) is reported, not a violation
@@ -945,7 +991,7 @@ def x_band(r, ctx):
                 viol.append({"bar": i, "side": s, "d": d})
     cl = {"band": clause(viol, checked, retained_incumbents=retained,
                          nr=f"{unkeyed} targets in [0, 0.25) or (6, 6.6] ATR need their identity to be read as incumbents; "
-                            + (r.why_missing("up_key", "dn_key") or "") if unkeyed else None)}
+                            + (r.why_missing("up_key", "dn_key") or "the key is na there") if unkeyed else None)}
     cl["no_target_label"] = run_clause(end_label_clause, r)
     return combine(cl)
 
@@ -1768,8 +1814,18 @@ def x_dol_outcome(r):
             continue
         elif len(got) != 1 or not (re.match(rx[want], got[0]) or (part and txt.endswith(got[0]))):
             bad.append({"bar": E[k], "dolWhy": want, "lines": got, "want": arch_strings()["outcome"][want]})
-    return clause(bad, len(texts) - bool(cut), label_texts=len(texts),
-                  nr="the end label is cut at 80 characters by the runner and has no HTX dump" if cut and len(texts) == 1 else None)
+    # the line is judged only where a label text was captured within 3 engine bars of a change, and class 9's line on the
+    # bar of a reach: a run whose captured texts miss all of them has not shown that the line is ever drawn
+    full = {k for k in texts if not (cut and k == e)}
+    ends = [(k, w) for j, (k, old, _, w) in enumerate(ch) if old is not None]
+    nr = None
+    if cut and len(texts) == 1:
+        nr = "the end label is cut at 80 characters by the runner and has no HTX dump"
+    elif any(w == 2 for _, w in ends) and not any(k in full for k, w in ends if w == 2):
+        nr = "no label text captured on a bar where the shown target was reached (the S17 text probe dumps every bar)"
+    elif ends and not any(k in full for k, _ in ends):
+        nr = "no label text captured on a bar where the shown target changed (the S17 text probe dumps every bar)"
+    return clause(bad, len(texts) - bool(cut), label_texts=len(texts), nr=nr)
 
 
 def x_dol(r, ctx):
@@ -1781,6 +1837,7 @@ def x_dol(r, ctx):
     try:
         bad, fl, info = hold_replay(r, ctx.n_hold)
         cl["hold_replay"] = clause(bad, info["engine_bars"], replay=info)
+        cause_3_4_clause(cl, info)
         cl["hold_flag_events"] = clause([], 0, nr="dolHit events and the raw class 9 flag not exported (h hit kind / keyTk / "
                                         "formT, h c9raw: S17 hold probe)") if fl is None else clause(fl, info["engine_bars"])
     except MissingField as ex:
@@ -1882,7 +1939,9 @@ def x_hold(r, ctx):
             run = run + 1 if x is True and not (k in ended and ended[k][2] == 5) else 0
             if run > N - 1:
                 bad.append({"bar": E[k], "bars_behind": run, "allowed": N - 1})
-        cl["bars_behind"] = clause(bad, len(E), n_hold=N)
+        dark = [E[k] for k, x in enumerate(lead) if x == "?" and k not in ended]
+        cl["bars_behind"] = clause(bad, len(E), n_hold=N, nr=f"the shown target's own pPrior is na on {len(dark)} engine bars "
+                                   f"(first: bar {dark[0]})" if dark else None)
         # a target reached while shown (cause 2, or R-144's trade-through read from price) never starts a hold and never
         # counts as a rival or candidate again
         dead, bad, n = {}, [], 0
@@ -1901,6 +1960,7 @@ def x_hold(r, ctx):
                     bad.append({"bar": i, "as": nm, "side": s_, "key": str(key), "reached_on_bar": dead[(s_, key)]})
         cl["reached_never_again"] = clause(bad, n, nr=no_trig, note=None if n else "no target reached while shown on this run")
         rb, _, info = hold_replay(r, N)
+        cause_3_4_clause(cl, info)
         cl["reads_only_its_inputs"] = clause(rb, info["engine_bars"], replay=info, note="DEV-73: replay equality over d, pPrior, "
                                              "live state and dolHit alone, so no DS, K4, HTF, structure or trend value is read")
     except MissingField as ex:
@@ -1934,13 +1994,15 @@ def x_chal(r, ctx):
     r.need("tgt_up", "tgt_dn", "cand_key_up", "cand_key_dn", "cand_p_up", "cand_p_dn", "p_up", "p_dn", "why_up", "why_dn", "up_key",
            "dn_key")
     E = r.engine_bars()
-    bad, n = [], 0
+    bad, n, lost = [], 0, []
     for s, sd in ((1, "up"), (-1, "dn")):
         streak, cur = 0, None
         for k in range(1, len(E)):
             p, i = E[k - 1], E[k]
             Tp, Ti = r.key(s, p), r.key(s, i)
             c, why = r.v(f"cand_key_{sd}", i), r.v(f"why_{sd}", i)
+            if Ti != Tp and why is None:                          # a takeover (6) cannot be told from a death (2-5)
+                lost.append(f"{r.title('why_' + sd)} is na on bar {i}, where T of side {s} changed")
             if Tp is not None and Ti != Tp and why == 6:          # within-side takeover
                 n += 1
                 st_t = streak + 1 if cur == c else 1
@@ -1952,6 +2014,8 @@ def x_chal(r, ctx):
                 streak, cur = 0, None
                 continue
             pc, pT = r.v(f"cand_p_{sd}", i), r.v(f"p_{sd}", i)
+            if c is not None and Tp is not None and c != Tp and (pc is None or pT is None):
+                lost.append(f"the pPrior of side {s}'s challenger or target is na on bar {i}")
             if c is not None and Tp is not None and c != Tp and pc is not None and pT is not None and pc > pT + 1e-6:
                 streak = streak + 1 if cur == c else 1
                 cur = c
@@ -1961,7 +2025,8 @@ def x_chal(r, ctx):
                     streak, cur = 0, None
             else:
                 streak, cur = 0, None
-    return combine({"n_ch": clause(bad, n, note=f"mode {ctx.mode}, N_CH = {n_ch}")})
+    return combine({"n_ch": clause(bad, n, note=f"mode {ctx.mode}, N_CH = {n_ch}",
+                                   nr=f"{lost[0]} ({len(lost)} such bars)" if lost else None)})
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -2042,7 +2107,7 @@ def h3_line3(r, lab, e):
     return clause(bad, 1, nr="label text cut at 80 characters by the runner" if lab["cut"] else None)
 
 
-def h3_tooltip(r, lab, e):
+def h3_tooltip(r, lab, e, n_hold=None):
     """The target tooltip: R-107, R-108, R-94, R-109 (absent while DS warms up), R-144 (zones only), R-147's hold sentence."""
     A, tip, bad = arch_strings(), lab["tooltip"], []
     for k in ("tested", "not_signal_tooltip", "r94", "ds_sentence", "zone", "hold_tip", "ds_warm"):
@@ -2075,9 +2140,14 @@ def h3_tooltip(r, lab, e):
         open_.append(r.why_missing("hstart", "horizon"))
     else:
         got = [int(x) for x in m.groups()]
-        want = [e - int(r.v("hstart", e)), int(r.v("horizon", e)), None]
-        if got[:2] != want[:2]:
-            bad.append({"why": "R-147's hold sentence: bars shown, H", "got": got[:2], "want": want[:2]})
+        if None in (r.v("hstart", e), r.v("horizon", e)):
+            raise MissingField(f"hStartB or H is na on bar {e}")
+        want = [e - int(r.v("hstart", e)), int(r.v("horizon", e)), n_hold]
+        if n_hold is None:
+            open_.append("N_hold not known (mode)")
+            want[2] = got[2]
+        if got != want:
+            bad.append({"why": "R-147's hold sentence: bars shown, H, N_hold", "got": got, "want": want})
     return clause(bad, 1, nr="; ".join(open_) or None)
 
 
@@ -2183,7 +2253,7 @@ def vp_h3(r, ctx):
                 [] if last == A["not_signal_line"] else [{"label": lab["text"][-80:]}], 1, look=lab["look"])
             cl["label_line2"] = run_clause(h3_line2, r, lab, e)
             cl["label_line3"] = run_clause(h3_line3, r, lab, e)
-            cl["tooltip"] = run_clause(h3_tooltip, r, lab, e) if lab["tooltip"] else clause(
+            cl["tooltip"] = run_clause(h3_tooltip, r, lab, e, ctx.n_hold) if lab["tooltip"] else clause(
                 [], 0, nr="no DOL label tooltip captured (run_stress.mjs keeps none and there is no HTP dump)")
     except MissingField as ex:
         for k in label_clauses:
@@ -2197,7 +2267,9 @@ def vp_h3(r, ctx):
         cl["cone_tooltip"] = clause([], 0, nr="ARCH anchors §9.2 / R-110 not found")
     elif r.missing("cone_status"):
         cl["cone_tooltip"] = clause([], 0, nr=r.why_missing("cone_status"))
-    elif e is None or not r.v("cone_status", e):
+    elif e is not None and r.v("cone_status", e) is None:
+        cl["cone_tooltip"] = clause([], 0, nr=f"{r.title('cone_status')} is na on the last engine bar")
+    elif e is None or r.v("cone_status", e) == 0:
         cl["cone_tooltip"] = clause([], 0, na="no range at the end of the run")
     else:
         ct = [t for w, t in S if w == "label.tooltip" and (A["cone_92"] in t or A["cone_tip"] in t)]
@@ -2221,13 +2293,64 @@ def vp_h3(r, ctx):
     # (h) R-112's history-start sentence, on the Detailed layers
     if ctx.variant.upper() != "V-MAXOBJ":
         cl["r7_sentence"] = clause([], 0, na="read on V-MAXOBJ (DEV-59 (h))")
+        cl["history_cell"] = clause([], 0, na="read on V-MAXOBJ (DEV-57 (a))")
+        cl["range_check_tooltip"] = clause([], 0, na="read on V-MAXOBJ (DEV-57 (b))")
     else:
         cl["r7_sentence"] = run_clause(h3_r7, r, S, e)
+        cl["history_cell"] = run_clause(h3_history, S)
+        cl["range_check_tooltip"] = run_clause(h3_range, S)
+    cl["bias_sentence"] = run_clause(h3_bias, r, S)
     # DEV-59's conditional texts: with no subject on the run they are named apart, not judged
-    none = {k: cl.pop(k)["reason"] for k in ("cone_tooltip", "nonstandard_words", "volume_tooltip", "r7_sentence")
+    none = {k: cl.pop(k)["reason"] for k in ("cone_tooltip", "nonstandard_words", "volume_tooltip", "r7_sentence", "history_cell",
+                                                 "range_check_tooltip", "bias_sentence")
             if cl[k]["status"] == NA}
-    return combine(cl, no_subject=none, external=["DEV-59 (e), (g): the user's phone and Heikin-Ashi checks", "DEV-59 (j): the header words (source "
-                                 "lint; this tool never reads the .pine)"])
+    return combine(cl, no_subject=none, external=["DEV-59 (e), (g): the user's phone and Heikin-Ashi checks", "DEV-59 (j): the header words, and "
+                                 "R-147's mode tooltip, an input's text (source lint; this tool never reads the .pine)"])
+
+
+def table_strings(S):
+    T = [t for w, t in S if w.startswith("table.")]
+    if not T:
+        raise MissingField("no table cell text captured (run_stress.mjs keeps only a count)")
+    return T
+
+
+def h3_history(S):
+    """DEV-57 (a): the Detailed history-start cell carries R-69's Detailed sentence and R-94's sentence verbatim."""
+    A = arch_strings()
+    if not (A["history"] and A["r94"]):
+        raise MissingField("ARCH anchor R-69 or R-94 not found")
+    T = [t for t in table_strings(S) if re.search(r"History starts .+? \[L1\]\. ", t)]
+    return clause([{"want": A[k][:60]} for k in ("history", "r94") if not any(A[k] in t for t in T)], 2)
+
+
+def h3_range(S):
+    """DEV-57 (b): the range check's tooltip states §9.3's detection limits in decimals. ARCH gives the numbers, no
+    verbatim sentence, so the numbers are what is checked."""
+    A = arch_strings()
+    lim = (A["range_limits"], A["range_limits_hi"])
+    if None in lim:
+        raise MissingField("ARCH §9.3's detection limits not found")
+    T = table_strings(S)
+    if not any(t.startswith("range check") for t in T):
+        return clause([{"why": "no range check cell on V-MAXOBJ"}], 1)
+    return clause([] if any(all(x in t for x in lim) and "0.80" in t for t in T) else [{"want": lim}], 1,
+                  note="the two limits and 0.80 in one text; ARCH has no verbatim sentence")
+
+
+def h3_bias(r, S):
+    """R-145: the Classic label's tooltip adds the bias sentence, verbatim, while at least 2 of the bias table's 3 rows oppose the
+    target. The rows are not exported, so its presence is NOT RUN on a Classic label; its words are checked wherever it stands."""
+    A = arch_strings()
+    if not A["bias_tip"]:
+        raise MissingField("ARCH anchor R-145 not found")
+    hit = [(w, t) for w, t in S if A["bias_tip"][:27] in t]
+    looks = {look for _, look, _ in r.dol_labels()}
+    bad = [{"where": w, "text": t[-120:]} for w, t in hit if A["bias_tip"] not in t]
+    if looks == {"clean"}:
+        bad += [{"where": w, "why": "the sentence is the Classic tooltip's (R-145)"} for w, t in hit if w == "label.tooltip"]
+    return clause(bad, len(hit), nr="whether 2 of the 3 bias rows oppose the target is not exported" if "classic" in looks else None,
+                  note="no Classic label on this run")
 
 
 def h3_r7(r, S, e):
@@ -2344,7 +2467,10 @@ def ident(r, s, i):
     if r.tgt(s, i) is None:
         return None
     p = "up_" if s == 1 else "dn_"
-    return tuple(r.v(p + x, i) for x in ("kind", "formT"))
+    k = tuple(r.v(p + x, i) for x in ("kind", "formT"))
+    if None in k:
+        raise MissingField(f"the target's kind or formT is na on bar {i} of {r.id}")
+    return k
 
 
 def trio_compare(runs, exact):
@@ -2460,13 +2586,15 @@ def check_status(cid, scen, tag, verdicts, summaries, runlevel):
             st = (summ.get("C8_scale") or {}).get("status", NOTRUN)
             return {"n/a": NA, "info": PASS}.get(st, st), "run-level"
         sts = []
+        there = {sid_short(x) for x, chk in summ.get("results", {}).items() if name in chk}
+        gone = sorted(set(scen) - there)
         for sid, chk in summ.get("results", {}).items():
             if scen and sid_short(sid) not in scen:
                 continue
             st = (chk.get(name) or {}).get("status", NOTRUN)
             sts.append({"n/a": NA, "info": PASS}.get(st, st))
         note = f"{name}" + (f" (sub-clause {m.group(2)} read from the main check)" if m.group(2) else "")
-        return _agg(sts), note
+        return _agg(sts + [NOTRUN] * bool(gone)), note + (f"; no result for {', '.join(gone)}" if gone else "")
     if cid in RUNLEVEL:
         v = (runlevel.get(tag) or {}).get(cid)
         return (v or {}).get("status", NOTRUN), "run-level"
@@ -2476,7 +2604,9 @@ def check_status(cid, scen, tag, verdicts, summaries, runlevel):
         return NOTRUN, "external check (verdict from another tool)" if not base.startswith(("X-", "VP-H", "VP-R6")) \
             else f"no check_apex verdicts for tag {tag}"
     sts = [v[base]["status"] for sid, v in vt.items() if base in v and (not scen or sid_short(sid) in scen)]
-    return _agg(sts), ""
+    # a listed scenario without a verdict is NOT RUN: it keeps the check from passing on the others alone
+    gone = sorted(set(scen) - {sid_short(sid) for sid, v in vt.items() if base in v})
+    return _agg(sts + [NOTRUN] * bool(gone)), f"no verdict for {', '.join(gone)}" if gone else ""
 
 
 def redteam_rows(rmap, tags, verdicts, summaries, runlevel):

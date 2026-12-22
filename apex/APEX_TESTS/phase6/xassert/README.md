@@ -25,7 +25,7 @@ $P -I apex/APEX_TESTS/phase6/check_apex.py --tag apex_py [--brief] [--json OUT]
    [--variant V-ALERTS|V-FAST|...] [--mode FAST|BALANCED] [--class8 on|off] [--provisional on|off] [--classes 8,9,...]
    [--titlemap MAP.json]        # extra/alias titles per role (merged before the defaults)
    [--redteam --variant-tag V-ALERTS=TAG --variant-tag V-FAST=TAG ...]
-$P -I apex/APEX_TESTS/phase6/xassert/tests/test_check_apex.py     # 157 tests
+$P -I apex/APEX_TESTS/phase6/xassert/tests/test_check_apex.py     # 171 tests
 ```
 
 The exit code is 1 when any verdict is FAIL, else 0.
@@ -37,14 +37,16 @@ The exit code is 1 when any verdict is FAIL, else 0.
 - **PARTIAL**: no clause failed, at least one passed, and at least one is NOT RUN or NOT APPLICABLE.
 - **NOT RUN**: an input is missing: an exported field, the candles, an untruncated text, an ARCH anchor or another run
   (for example `--pair-tag`). The reason names the field and the title it is read under. A missing field is never a
-  pass and never NOT APPLICABLE. A violation found while another input is missing is still a FAIL.
+  pass and never NOT APPLICABLE. A title that is exported but na on a bar where the clause needs it (a target's key, a
+  mask, a replay input, a cause code) counts as missing too. A violation found while another input is missing is still a FAIL.
 - **NOT APPLICABLE**: nothing on this run is subject to the clause, or the assertion does not read this scenario or variant.
 - **NOT BUILT** (no parity tool), **OUT OF SCOPE** (X-RARE, X-PERM, X-SCEN, X-CONF, X-REGIME and X-NEUTRAL; DEV-56).
 
 Only PASS counts as a pass.
 
 Red-team rows are PASS, FAIL, INCOMPLETE or NOT RUN. A row is PASS only when every non-struck check passes on every
-listed scenario and the row has no external part. Rows 57 and 60 are NOT RUN by design.
+listed scenario and the row has no external part. A listed scenario without a verdict (or without a `summary.json`
+entry, for the C-ids) counts as NOT RUN and is named in the row, so a partial run gives INCOMPLETE. Rows 57 and 60 are NOT RUN by design.
 
 ## Inputs: roles and the title map
 
@@ -65,19 +67,22 @@ supplies it. These are the lifecycle events and keys (X-LIFE, X-EVT), the insert
 the invariant hits (X-EVT), GAP and HOLE (X-GAP), the session flags (X-DST D1) and the HTF rows (X-HTFQ, `htf_rows`).
 
 The hold replay reads the `h …` columns when all are there. Otherwise it rebuilds them from the `t5 …` fields, the near
-sets and the candles. In that second form the dolHit events are NOT RUN, and a bar where "removed" (3) and "left the
-band" (4) cannot be told apart is listed under `cause_3_4_undecided_bars`, not judged.
+sets and the candles. In that second form the dolHit events are NOT RUN. Where "removed" (3) and "left the band" (4)
+cannot be told apart, the clause `cause_3_or_4` of X-DOL and X-HOLD is NOT RUN and `cause_3_4_undecided_bars` lists the
+bars, so the T5 probe alone gives PARTIAL on a run that has such a change.
 
 ## What X-DOL, X-HOLD and VP-R6 class 9 check
 
 - **X-DOL** (DEV-73 to DEV-76): the replay equals the exported hold on every engine bar (`hold_replay`, `hold_flag_events`);
   "DOL side" is the shown target's side; the label and line at the end are the shown target; class 8 and class 9 sit
-  on the replayed bars; the outcome line shows for three engine bars after a change.
+  on the replayed bars; the outcome line shows for three engine bars after a change (NOT RUN when no captured text falls on a change, or on a
+  reach when there was one).
 - **X-HOLD** (DEV-73, DEV-74): every change has a cause 1-5 that fits it, and cause 2 sits exactly on R-144's one-tick
   trade-through bars; a replacement comes on the last of N_hold bars of a 0.20 lead; no two replacements in N_hold bars;
   at most N_hold − 1 bars behind; a reached target never returns; nothing but the hold's own inputs explains it.
 - **Class 9** (X-DOL, X-ALERT, VP-R6): the first one-tick trade-through of the shown target's near price since the previous
-  engine bar, zones included, once per object, under DEV-58's scope rules. A held-back event must carry its held flag.
+  engine bar, zones included, once per object, under DEV-58's scope rules. A held-back event must carry its held flag; when events
+  were held back and `s16 alHeld` is not exported, the clause is NOT RUN (classes 9-12 and 15).
 
 ## Files
 
@@ -89,7 +94,8 @@ band" (4) cannot be told apart is listed under `cause_3_4_undecided_bars`, not j
 ## Checked on real script output (synthetic scenarios S06 and S11, PineTS)
 
 The release candidate with the S20, S16 and S17 hold probes appended, default inputs:
-X-HOLD, X-ALERT, VP-R6, X-CHAL, X-WHY and X-BAND PASS on both; the replay has 0 disagreements on S06 (1,487 engine bars,
+X-HOLD, X-ALERT, VP-R6, X-CHAL, X-WHY and X-BAND PASS on both (with the T5 probe alone X-HOLD, X-ALERT and VP-R6 are
+PARTIAL); the replay has 0 disagreements on S06 (1,487 engine bars,
 320 changes) and S11 (1,413 engine bars, 393 changes), with the `h …` columns and from the `t5 …` fields alone. The same
 script with `N_HOLD = N_CH + 1` planted fails X-DOL (`hold_replay`, 116 bars) and X-HOLD (`replaced_after_n_hold`, 91 of
 91) on S06; with a touch counted as reached (`>=`) it fails X-DOL, X-HOLD, X-ALERT and VP-R6 class 9 on 4 bars. These runs check the checker; they are not a Phase 6 result.
@@ -107,8 +113,12 @@ assertions are NOT RUN; that says nothing about the current build.
 3. **Texts on SUT-P.** `run_stress.mjs` cuts label text at 80 characters and keeps no tooltips. The visible start is still
    compared, so a wrong start fails. The rest is NOT RUN unless the S17 text probe's dumps are there. SUT-R results
    (`implementation: python`) are judged in full.
-4. **VP-H3** does not cover the user's phone and Heikin-Ashi checks (DEV-59 (e), (g)) or the header words (DEV-59 (j)). They
-   are listed under `external`. The conditional texts with no subject on a run are listed under `no_subject`.
+4. **VP-H3** does not cover the user's phone and Heikin-Ashi checks (DEV-59 (e), (g)) or the header words (DEV-59 (j)). These
+   and R-147's mode tooltip are listed under `external`. The Detailed history-start cell and the range check's tooltip
+   (DEV-57) are read on V-MAXOBJ and are NOT RUN until a runner captures table cells; `run_stress.mjs` keeps only their
+   count. For the range check ARCH §9.3 fixes the numbers, not a sentence, so only the numbers are checked. R-145's bias
+   sentence is checked word for word where it stands; whether it should stand there is NOT RUN on a Classic label (the
+   bias rows are not exported). The conditional texts with no subject on a run are listed under `no_subject`.
 5. **Class 8** is judged for messages with class 8 on (`--class8 on` or V-ALERTS); on default runs 0 class 8 messages are
    asserted (DEV-71). Its flag and alertcondition() are not gated, so VP-R6 judges their placement on every run.
 6. **Class 13** needs an event list on the run. Without one, any class 13 alert is a FAIL; with one it is NOT RUN here.

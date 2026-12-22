@@ -57,8 +57,9 @@ def mk_res(n, plots=None, alerts=(), draw=None, sid="S06_fixture", tick=0.25, im
     p = dict(plots or {})
     p.setdefault("engine", 1)
     if "dol_side" in p:
-        p.setdefault("up_key", 440)
-        p.setdefault("dn_key", 360)
+        # a side without a target exports neither its price nor its key
+        p.setdefault("up_key", [None if x is None else 440 for x in series(n, p.get("tgt_up"))])
+        p.setdefault("dn_key", [None if x is None else 360 for x in series(n, p.get("tgt_dn"))])
         sd = series(n, p["dol_side"])
         up, dn = series(n, p.get("tgt_up")), series(n, p.get("tgt_dn"))
         pick = lambda a, b: [x if q == 1 else y if q == -1 else None for q, x, y in zip(sd, series(n, a), series(n, b))]
@@ -126,6 +127,10 @@ def run_w(source="S20", drop=(), edit=None, **kw):
 
 def clauses(v, status):
     return sorted(k for k, c in v["clauses"].items() if c["status"] == status)
+
+
+OPEN_S20 = ("cause_3_or_4",)              # what the S20 T5 probe alone cannot decide on a clean world
+NO_HELD = [f"late_events_{c}" for c in (10, 11, 12, 15, 9)]
 
 
 def open_clauses(v):
@@ -206,7 +211,7 @@ class TestMissingFieldsNotRun(unittest.TestCase):
                 "X-ALERT": ("t5 T hid", "s16 selTo up", "s16 selFt dn", "s16 ifvgFt up"),
                 "VP-R6": ("t5 T hid", "s16 selTo dn", "s16 selRanked up", "s16 ifvg dn", "t5 dolP1")}
         for k, ts in read.items():
-            self.assertEqual(open_clauses(ca.check_scenario(run_w("S17" if k == "X-DOL" else "S20"), VALERTS)[k]), [], k)
+            self.assertEqual(open_clauses(ca.check_scenario(run_w("S17" if k in ("X-DOL", "X-HOLD") else "S20", dumps=True), VALERTS)[k]), [], k)
             for t in ts:
                 # an identity is read from hid or from its triple: both go; "s16 engine" stands in for "t5 engine"
                 more = (t[:-3] + "kind",) if t.endswith(" hid") else ("s16 engine",) if t == "t5 engine" else ()
@@ -725,8 +730,11 @@ class TestXAlert(unittest.TestCase):
 
     def test_both_masks_absent_reads_alertconditions(self):
         v = ca.x_alert(run_w(drop=("s16 alMask", "s16 alHeld")), VALERTS)
-        self.assertEqual(open_clauses(v), [], v.get("reason"))
-        self.assertIn("recomputed only", v["clauses"]["late_events_9"]["held_mask"])
+        self.assertEqual(clauses(v, FAIL), [])
+        # the fired events are judged from the records, but the held flag DEV-58 asks for is not on the run
+        self.assertEqual(open_clauses(v), sorted(NO_HELD), v.get("reason"))
+        self.assertIn("s16 alHeld", v["clauses"]["late_events_9"]["reason"] if "reason" in v["clauses"]["late_events_9"]
+                      else json.dumps(v["clauses"]["late_events_9"]))
         # SUT-R with neither the mask nor any record: nothing says whether a class fired
 
         def none(res):
@@ -837,7 +845,8 @@ class TestXDol(unittest.TestCase):
             self.assertEqual(v["clauses"]["hold_replay"]["replay"]["source"], "S17")
             # the S20 T5 probe alone: the same replay from the near sets, the keys and the candles; no flag events
             v = ca.x_dol(run_w("S20", dumps=True, **kw), ctx)
-            self.assertEqual(clauses(v, NOTRUN), ["hold_flag_events"])
+            left = v["clauses"]["hold_replay"]["replay"]["cause_3_4_undecided"]
+            self.assertEqual(clauses(v, NOTRUN), ["cause_3_or_4"] * bool(left) + ["hold_flag_events"])
             self.assertEqual(clauses(v, FAIL), [])
             self.assertEqual(v["clauses"]["hold_replay"]["replay"]["source"], "S20")
 
@@ -894,6 +903,12 @@ class TestXDol(unittest.TestCase):
         v = ca.x_dol(run_w("S20", edit=edit), VALERTS)
         self.assertNotEqual(st(v, "hold_replay"), FAIL)
         self.assertTrue(v["clauses"]["hold_replay"]["replay"]["cause_3_4_undecided_bars"])
+        # it is NOT RUN whichever of the two codes the engine wrote, so a wrong one can never sit under a PASS
+        self.assertEqual(st(v, "cause_3_or_4"), NOTRUN)
+        self.assertEqual(st(ca.x_hold(run_w("S20", edit=edit), VALERTS), "cause_3_or_4"), NOTRUN)
+        self.assertEqual(st(ca.x_dol(run_w("S20"), VALERTS), "cause_3_or_4"), NOTRUN)
+        v = ca.x_dol(run_w("S17", edit=edit), VALERTS)         # h Pv live decides it
+        self.assertNotIn("cause_3_or_4", v["clauses"])
 
     def test_planted_dol_side(self):
         def edit(res):
@@ -964,6 +979,14 @@ class TestXDol(unittest.TestCase):
         r.candles = r.candles[: i + 1]
         self.assertEqual(st(ca.x_dol(r, VALERTS), "outcome_line"), NOTRUN)
 
+    def test_outcome_line_never_captured_is_not_run(self):
+        # only the end label is there, bars after the last change: nothing shows that the line is ever drawn
+        w = world()
+        ends = [x[0] for x in w["log"] if x[1] is not x[2] and x[2] is not None]
+        self.assertGreater(w["log"][-1][0] - ends[-1], 0)
+        self.assertEqual(st(ca.x_dol(run_w("S20"), VALERTS), "outcome_line"), NOTRUN)
+        self.assertEqual(st(ca.x_dol(run_w("S20", dumps=True), VALERTS), "outcome_line"), PASS)
+
     def test_planted_outcome_line_kept_too_long(self):
         def edit(res):                      # the S17 text probe's dumps: the line stays on a 4th engine bar
             w = world()
@@ -981,8 +1004,8 @@ class TestXHold(unittest.TestCase):
         for kw, ctx in (({}, DEFAULT), ({"n_hold": 1}, ca.Ctx(variant="V-FAST")), ({"seed": 9}, DEFAULT), ({"skip": (140, 141, 260)}, DEFAULT)):
             for src in ("S20", "S17"):
                 v = ca.x_hold(run_w(src, **kw), ctx)
-                self.assertEqual(st(v), PASS, (kw, src, v.get("reason")))
-                self.assertEqual(len(v["clauses"]), 6)
+                self.assertEqual([c for c in open_clauses(v) if src == "S17" or c not in OPEN_S20], [], (kw, src, v.get("reason")))
+                self.assertEqual(len([c for c in v["clauses"] if c not in OPEN_S20]), 6)
         self.assertGreater(v["clauses"]["replaced_after_n_hold"]["checked"], 5)
         self.assertGreater(v["clauses"]["reached_never_again"]["checked"], 5)
 
@@ -1104,6 +1127,14 @@ class TestVPH3(unittest.TestCase):
         for a, b in ((A["tested"], A["tested_old"]), (A["r94"], ""), ("\nNot a trade signal.", "\nnot a trade signal"), (A["not_signal_tooltip"], A["not_signal_tooltip"] + "\nx"),
                      ("at or above", "above"), ("disappears or", "disappears, or"), (" bars) [L1]. Chances", "0 bars) [L1]. Chances"), ("next 20 bars", "next 60 bars")):
             self.check("tooltip", on_label(lambda t: t.replace(a, b, 1) if a in t else self.fail(a), "tooltip"))
+
+    def test_planted_n_hold_in_the_tooltip(self):
+        # R-147's sentence names N_hold: 2 BALANCED, 1 FAST
+        n = re.compile(r"nearer for \d+ bars? in a row")
+        tip = h3_run().dol_labels()[0][2]["tooltip"]
+        self.assertRegex(tip, n)
+        self.check("tooltip", on_label(lambda t: re.sub(n, "nearer for 7 bars in a row", t), "tooltip"))
+        self.check("tooltip", None, ctx=ca.Ctx(variant="V-ALERTS", mode="FAST"))
 
     def test_zone_sentence_only_on_zones(self):
         kinds = {}
@@ -1267,6 +1298,37 @@ class TestVPH3(unittest.TestCase):
         self.check("r7_sentence", None, mo, NOTRUN)
 
 
+    def test_detailed_cells(self):
+        mo = ca.Ctx(variant="V-MAXOBJ")
+        hist = f"History starts 2024-01-02 01:00 NY [L1]. {A['history']}\n{A['r94']}"
+        rng = f"At n_eff 25 only a share at or below {A['range_limits']} or at or above {A['range_limits_hi']} is distinguishable from 0.80."
+
+        def edit(*cells):
+            def f(res):
+                res["full"]["drawings"]["tables"] = [{"cells": [{"text": x, "tooltip": y} for x, y in cells]}]
+            return f
+        good = (("History starts 2024-01-02 01:00 NY [L1]", hist), ("range check: calibrating [L1]", rng))
+        for k in ("history_cell", "range_check_tooltip"):
+            self.check(k, None, want=NA)
+            self.check(k, None, ctx=mo, want=NOTRUN)
+            self.check(k, edit(*good), ctx=mo, want=PASS)
+        for bad in (hist.replace(A["r94"], ""), hist.replace("an older untraded", "another"), "x"):
+            self.check("history_cell", edit((good[0][0], bad), good[1]), ctx=mo)
+        for bad in (rng.replace(A["range_limits"], "0.700"), rng.replace(A["range_limits_hi"], "0.90"), "x"):
+            self.check("range_check_tooltip", edit(good[0], (good[1][0], bad)), ctx=mo)
+
+    def test_bias_sentence(self):
+        add = lambda x: on_label(lambda t: t + "\n" + x, "tooltip")
+
+        def classic(res):
+            lab = res["full"]["drawings"]["labels"][0]
+            lab["text"] = "Target: " + lab["text"][6:]
+        self.check("bias_sentence", None, want=NA)
+        self.check("bias_sentence", add(A["bias_tip"]))                      # R-145: the Classic label only
+        self.check("bias_sentence", classic, want=NOTRUN)                     # its trigger is not exported
+        self.check("bias_sentence", lambda r: (classic(r), add(A["bias_tip"].replace("reliably ", ""))(r)))
+
+
 class TestVPR6(unittest.TestCase):
     def test_clean(self):
         for kw, ctx in (({}, VALERTS), ({}, DEFAULT), ({"n_hold": 1}, FAST)):       # the flags are not gated by the toggles
@@ -1423,6 +1485,80 @@ class TestXScale(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+def na(*titles, when=None):
+    """An edit that blanks titles: on every bar, or on the bars where when(plots, bar) holds."""
+    def edit(res):
+        P = res["full"]["plots"]
+        for t in titles:
+            P[t] = [None if when is None or when(P, i) else x for i, x in enumerate(P[t])]
+    return edit
+
+
+class TestPresentButNa(unittest.TestCase):
+    """A title that is on the run but na says as little as a missing one: never a PASS of the clause that reads it."""
+
+    def never_pass(self, fn, edit, clause, src="S17", ctx=VALERTS, **kw):
+        clean = fn(run_w(src, **kw), ctx)
+        self.assertNotIn(st(clean, clause), (FAIL, NOTRUN), clause)
+        v = fn(run_w(src, edit=edit, **kw), ctx)
+        self.assertNotEqual(st(v), PASS, clause)
+        self.assertEqual(st(v, clause) if "clauses" in v and clause in v["clauses"] else st(v), NOTRUN, (clause, v.get("reason")))
+
+    def test_held_mask_na(self):
+        self.never_pass(ca.vp_r6, na("s16 alHeld"), "class9", ctx=DEFAULT)
+        self.never_pass(ca.vp_r6, na("s16 alHeld", when=lambda P, i: i == 200), "class10", ctx=DEFAULT)
+        self.never_pass(ca.vp_r6, na("s16 alMask", when=lambda P, i: i == 200), "class9", ctx=DEFAULT)
+
+    def test_held_mask_missing(self):
+        v = ca.vp_r6(run_w(drop=("s16 alHeld",)), DEFAULT)
+        self.assertEqual(clauses(v, FAIL), [])
+        for c in (9, 10, 11, 12, 15):
+            self.assertEqual(st(v, f"class{c}"), NOTRUN, c)
+
+    def test_event_key_na(self):
+        for t, c in (("s16 selKind up", 10), ("s16 selTk dn", 10), ("s16 selFt up", 11), ("s16 ifvgFt up", 15)):
+            self.never_pass(ca.vp_r6, na(t), f"class{c}", ctx=DEFAULT)
+
+    def test_target_identity_na(self):
+        for u, t in (("Tu", "Target ▲ price [L1]"), ("Td", "Target ▼ price [L1]")):
+            for fn in (ca.x_chal, ca.x_why, ca.x_band):
+                self.assertEqual(clauses(fn(run_w("S20"), VALERTS), FAIL), [])
+                for x in (f"t5 {u} hid", t):
+                    v = ca.check_scenario(run_w("S20", edit=na(x)), VALERTS)[{"x_chal": "X-CHAL", "x_why": "X-WHY", "x_band": "X-BAND"}[fn.__name__]]
+                    self.assertNotEqual(st(v), PASS, (x, fn.__name__))
+        # the key says a target is there: a Target plot without it is a wrong export, not "no target"
+        self.assertEqual(st(ca.x_band(run_w("S20", edit=na("Target ▲ price [L1]")), VALERTS), "band"), FAIL)
+
+    def test_why_na(self):
+        for t in ("t5 whyUp", "t5 whyDn"):
+            self.assertNotEqual(st(ca.x_chal(run_w("S20", edit=na(t)), VALERTS)), PASS, t)
+
+    def test_replay_inputs_na(self):
+        for src, ts in (("S17", ("h T dAtr", "h Tu dAtr", "h cM dAtr", "h cell")), ("S20", ("t5 T dAtr", "t5 cP dAtr", "t5 flags"))):
+            for t in ts:
+                self.never_pass(ca.x_dol, na(t), "hold_replay", src)
+                self.never_pass(ca.x_hold, na(t), "reads_only_its_inputs", src)
+
+        # the RESEARCH cell's prior needs lvr; the NONE cell's does not
+        def research(res):
+            P = res["full"]["plots"]
+            P["h cell"] = [None if x is None else ca.hold_eval().CELL_RES for x in P["h cell"]]
+            P["h lvr"] = [None] * len(P["h cell"])
+        self.never_pass(ca.x_dol, research, "hold_replay")
+
+    def test_shown_prior_na(self):
+        self.never_pass(ca.x_hold, na("h T pPrior", "t5 T pPrior"), "bars_behind")
+
+    def test_dq_code_na(self):
+        # one na bar: a data-quality transition there would go unseen
+        self.never_pass(ca.x_alert, na("t5 dqCode", when=lambda P, i: i == 200), "class14_transitions")
+
+    def test_cone_status_na(self):
+        v = ca.vp_h3(h3_run(na("t5 m20 st")), VALERTS)
+        self.assertEqual(st(v, "cone_tooltip"), NOTRUN)
+        self.assertNotIn("cone_tooltip", v["no_subject"])
+
+
 class TestRedteam(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1466,10 +1602,14 @@ class TestRedteam(unittest.TestCase):
         self.assertNotIn("midpoint", T_["47"]["expectation"])
         self.assertIn("smaller raw d", T_["31"]["expectation"])
 
+    def full(self, t, ids):
+        """Every listed scenario of test t with PASS for the given assertions."""
+        return {s_ + "_x": {k: {"status": PASS} for k in ids} for s_ in self.m["tests"][str(t)]["scenarios"]}
+
     def test_dev73_rows_follow_x_hold(self):
-        ok = {k: {"status": PASS} for k in ("X-WHY", "X-DOL", "X-HOLD", "X-PAR", "X-ALERT")}
+        ok = ("X-WHY", "X-DOL", "X-HOLD", "X-PAR", "X-ALERT")
         for t, sid in ((36, "S11_x"), (47, "S50_x"), (48, "S50_x")):
-            verd = {"tA": {sid: copy.deepcopy(ok)}}
+            verd = {"tA": self.full(t, ok)}
             rows = {r["test"]: r for r in ca.redteam_rows(self.m, {"default": "tA"}, verd, {}, {})}
             self.assertEqual(rows[t]["result"], PASS, t)
             verd["tA"][sid]["X-HOLD"] = {"status": FAIL}
@@ -1478,6 +1618,28 @@ class TestRedteam(unittest.TestCase):
             verd["tA"][sid]["X-HOLD"] = {"status": NOTRUN}
             rows = {r["test"]: r for r in ca.redteam_rows(self.m, {"default": "tA"}, verd, {}, {})}
             self.assertEqual(rows[t]["result"], ca.INCOMPLETE, t)
+
+    def test_a_listed_scenario_without_a_result_is_not_a_pass(self):
+        # VP §4.3-§4.8: a test is its listed scenarios; the ones that ran cannot speak for one that did not
+        ok = ("X-WHY", "X-DOL", "X-HOLD", "X-PAR", "X-ALERT", "X-LIFE")
+        tag = {"default": "tA"}
+        for t in (42, 47, 48):
+            whole = self.full(t, ok)
+            summ = {"tA": {"results": {s_: {"C3_alerts": {"status": "PASS"}} for s_ in whole}}}
+            row = lambda v, z: {r["test"]: r for r in ca.redteam_rows(self.m, tag, {"tA": v}, z, {})}[t]
+            self.assertEqual(row(whole, summ)["result"], PASS, t)
+            self.assertGreater(len(whole), 1)
+            for gone in whole:
+                r = row({k: v for k, v in whole.items() if k != gone}, summ)
+                self.assertEqual(r["result"], ca.INCOMPLETE, (t, gone))
+                self.assertIn(gone[:-2], json.dumps(r), (t, gone))
+        whole = self.full(34, ("X-PATH",))                  # the same for the C-ids of check_stress.py: C4b, C5 on three
+        names = [ca.C_NAMES[c] for c in ("C4", "C5")]
+        summ = {"tA": {"results": {k: {x: {"status": "PASS"} for x in names} for k in whole}}}
+        row = lambda: {r["test"]: r for r in ca.redteam_rows(self.m, tag, {"tA": whole}, summ, {})}[34]
+        self.assertEqual(row()["result"], PASS)
+        del summ["tA"]["results"]["S10_x"]
+        self.assertEqual(row()["result"], ca.INCOMPLETE)
 
     def test_rows(self):
         verd = {"tA": {"S11_x": {"X-WHY": {"status": PASS}, "X-DOL": {"status": PASS}, "X-HOLD": {"status": PASS},
@@ -1489,6 +1651,9 @@ class TestRedteam(unittest.TestCase):
         self.assertEqual(rows[26]["result"], PASS)       # X-LIFE on S11 only
         self.assertEqual(rows[57]["result"], NOTRUN)
         self.assertEqual(rows[60]["result"], NOTRUN)
+        self.assertEqual(rows[46]["result"], ca.INCOMPLETE)   # X-PATH on S06 only: S11 has no verdict
+        verd["tA"]["S11_x"]["X-PATH"] = {"status": PASS}
+        rows = {r["test"]: r for r in ca.redteam_rows(self.m, {"default": "tA"}, verd, {}, {})}
         self.assertEqual(rows[46]["result"], PASS)       # X-PATH on S06, S11 (X-REGIME struck)
         verd["tA"]["S11_x"]["X-DOL"] = {"status": PARTIAL}
         rows = {r["test"]: r for r in ca.redteam_rows(self.m, {"default": "tA"}, verd, {}, {})}
@@ -1496,7 +1661,7 @@ class TestRedteam(unittest.TestCase):
         summ = {"tA": {"results": {"S11_x": {"C3_alerts": {"status": "PASS"}}}}}
         verd["tA"]["S11_x"]["X-DOL"] = {"status": PASS}
         rows = {r["test"]: r for r in ca.redteam_rows(self.m, {"default": "tA"}, verd, summ, {})}
-        self.assertEqual(rows[42]["result"], PASS)      # X-WHY, X-LIFE, X-DOL on S11, S50 (S50 absent)
+        self.assertEqual(rows[42]["result"], ca.INCOMPLETE)   # X-WHY, X-LIFE, X-DOL on S11, S50 (S50 absent)
         self.assertEqual(rows[43]["result"], ca.INCOMPLETE)   # V-FAST tag not given -> NOT RUN check, others pass
         self.assertEqual(rows[12]["result"], NOTRUN)    # no C1/C2 summary for S28 etc., X-PAR absent
 
@@ -1548,8 +1713,9 @@ class TestTitlemapAndCli(unittest.TestCase):
         v = o["verdicts"][tag]["S11_fixture"]
         self.assertEqual(v["X-GAP"]["status"], NOTRUN)      # no probe exports GAP(t)
         self.assertIn("gap", v["X-GAP"]["reason"])
-        for k in ("X-WHY", "X-ALERT", "X-HOLD", "VP-R6"):
+        for k in ("X-WHY", "X-ALERT", "VP-R6"):
             self.assertEqual(v[k]["status"], PASS, k)
+        self.assertEqual(open_clauses(v["X-HOLD"]), list(OPEN_S20))
         self.assertIn(v["X-DOL"]["status"], (PARTIAL,))     # the flag events need the S17 hold probe
         self.assertEqual(len(o["redteam"]), 60)
         self.assertIn("red-team tests 1-60", buf.getvalue())
