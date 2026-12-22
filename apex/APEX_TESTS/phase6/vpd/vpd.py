@@ -339,9 +339,11 @@ TARGET_FIELDS = ("tgtUp", "tgtDn", "dsUp", "dsDn", "dUp", "dDn")
 
 
 def target_obs(run: Run) -> Dict[str, np.ndarray]:
-    """Bar-level leading targets of both sides (VP-D1; §3.7 O1): on every engine bar, each side whose displayed
-    target exists gives one observation (t, side, level, d, DS, p_prior, p_disp, reach, k4On), with the O1 label
-    (strict trade-through within H; censored at the end of the data)."""
+    """Bar-level leading targets of both sides (VP-D1; §3.7 O1): on every engine bar, each side whose leading target
+    T+ / T- exists (the plots "Target ▲/▼ price") gives one observation (t, side, level, d, DS, p_prior, p_disp, reach,
+    k4On), with the O1 label (strict trade-through within H; censored at the end of the data). This is NOT the one
+    shown target dolLv: ARCH R-142's hold decides dolLv, and R-142 / R-146 leave T+ / T-, their Draw Scores, reaches
+    and O1's population per side, so no family here reads the shown side or any hold field. RT-21 scores dolLv."""
     eng = run.engine_mask()
     hi, lo = run.ohlc["high"], run.ohlc["low"]
     cols: Dict[str, List[np.ndarray]] = {k: [] for k in ("t", "side", "lev", "d", "ds", "pp", "pd", "rch", "k4", "pc")}
@@ -1934,7 +1936,7 @@ def section37(runs: List[Run], origins: Dict[str, Dict[str, np.ndarray]], B: int
             continue
         o = target_obs(run)
         ok = np.isfinite(o["y"])
-        row: Dict[str, Any] = {"dataset": run.name, "H": run.H, "outcome": "O1 (displayed target traded through "
+        row: Dict[str, Any] = {"dataset": run.name, "H": run.H, "outcome": "O1 (leading target T of each side traded through "
                                "within H, strict)", "overlap_note": "overlapping windows: n_eff ~ n/H (VP §5 item 4)"}
         for key, lab in (("pp", "K3 p_prior"), ("pd", "p_disp (OE50 output, all bars)")):
             m = ok & np.isfinite(o[key])
@@ -2006,7 +2008,7 @@ def _prior_arm(run: Run) -> Optional[str]:
 def ablation(runs: List[Run], B: int, seed: int) -> List[Dict[str, Any]]:
     """§3.7 ablation: OE50 on vs off (levelLearner = Off) and the prior with vs without the RESEARCH cell
     (m17_prior_cell = none), on runs of the same window (symbol, tf, H, n, firstTime). Delta = O1 log loss of p_disp
-    in arm A minus arm B, on the (bar, side) pairs whose displayed target is the same price in both arms; interval
+    in arm A minus arm B, on the (bar, side) pairs whose leading target T is the same price in both arms; interval
     per VP §5 item 4. Arms: levelLearner from meta.inputs; the prior arm from meta (scenario m17_prior_cell) when
     recorded, else 'arch' when the run shows RESEARCH-cell bars (priorCell == 1), else unknown."""
     groups: Dict[Tuple, List[Run]] = {}
@@ -2588,7 +2590,7 @@ def synthetic_vpdx(d: Dict[str, Any], mu: np.ndarray, md: np.ndarray, pu: np.nda
                    terc: np.ndarray, disp_shift: float = 0.0, sess_defects: bool = False,
                    r7_bar: Optional[int] = None) -> Dict[str, Any]:
     """The vpd export (ref/sutr_vpdx.py layout) of a synthetic_dump stream, with known answers:
-    - probes: one per side per engine bar t in [13, n - H), the displayed targets (d = m - 0.5, P = C_t +- d) with
+    - probes: one per side per engine bar t in [13, n - H), the leading targets (d = m - 0.5, P = C_t +- d) with
       p_prior = the exact coin-walk reach probability (calibrated on walk 'coin'), p_disp = p_prior + disp_shift, y
       the strict trade-through on bars t+1..t+H; every 97th probe is a HOLE discard and every 89th a late one;
     - life: the SYN_LIFE episodes (L6 / L7 starts, L8 k = 1/2, L9 + L10 / L11, HOLE), plus 5 zone-kind pool rows

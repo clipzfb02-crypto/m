@@ -415,6 +415,47 @@ class TestP6F1(unittest.TestCase):
         self.assertTrue(f1["status"].startswith(V.NC), f1["status"])
 
 
+class TestShownTargetHold(unittest.TestCase):
+    """ARCH R-142 / R-146: the hold decides the one shown target; T+ / T-, their Draw Scores, reaches and O1's
+    population stay per side. So no vpd family may read the shown side or a hold field."""
+
+    #: the shown target's record fields: SUT-R's names, and the shared titles of S20_t5_probe.pine (R-148)
+    SHOWN = ("dolSide", "dolPx", "classicSide", "czCh", "class9", "dsShown", "czSide", "hCh", "dolWhy", "dolP1",
+             "dolTPrice", "hStartB", "t5 czSide", "t5 hCh", "t5 dolWhy", "t5 dolP1", "t5 T price", "t5 T pPrior",
+             "t5 T dAtr", "t5 cP pPrior", "t5 cM pPrior", "t5 hStartB")
+
+    def test_results_do_not_depend_on_the_shown_target(self):
+        def one(shown):
+            d = V.synthetic_dump(1500, 20, 1, "coin", vpdx=True)
+            n = len(d["records"]["engine"])
+            d["records"].update({f: shown(i, n) for i, f in enumerate(self.SHOWN)})
+            r = run(d)
+            read = set()
+            get = r.f
+            r.f = lambda name: (read.add(name), get(name))[1]
+            return V.analyse([r], B=20, seed=7, n_sim=5, slope_boot=0), read
+        rng = np.random.default_rng(2)
+        a, read = one(lambda i, n: [0] * n)
+        b, _ = one(lambda i, n: rng.integers(-1, 6, n).tolist())
+        self.assertIn("tgtUp", read)                                     # the read log works
+        self.assertFalse(read & set(self.SHOWN), read & set(self.SHOWN))
+        self.assertEqual(json.dumps(a, sort_keys=True, default=str), json.dumps(b, sort_keys=True, default=str))
+
+    def test_target_obs_scores_both_sides(self):
+        """A bar on which the shown target is neither T+ nor T- still gives the two per-side observations."""
+        n, H = 40, 5
+        rec = {"engine": [1] * n, "tgtUp": [103.0] * n, "tgtDn": [97.0] * n, "dUp": [3.0] * n, "dDn": [3.0] * n,
+               "dsUp": [60.0] * n, "dsDn": [40.0] * n, "dolSide": [1] * n, "t5 T price": [105.0] * n}
+        hi = [100.0] * n
+        hi[20] = 104.0                                                    # through T+ (103), not through dolLv (105)
+        o = {"time": [1767571200000 + i * 3600000 for i in range(n)], "open": [100.0] * n, "high": hi,
+             "low": [100.0] * n, "close": [100.0] * n}
+        t = V.target_obs(run({"records": rec, "meta": {"symbol": "X", "tf": "60", "H": H, "n": n}, "ohlc": o}))
+        self.assertEqual((int((t["side"] == 1).sum()), int((t["side"] == -1).sum())), (n, n))
+        up = t["y"][t["side"] == 1]
+        self.assertEqual(np.flatnonzero(up == 1).tolist(), [15, 16, 17, 18, 19])
+
+
 class TestMissingAndAblation(unittest.TestCase):
 
     def test_missing_fields_not_computable(self):

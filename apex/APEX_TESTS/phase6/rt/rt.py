@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """rt.py: the Phase 6 research-test runner (readiness gap G10; VALIDATION_PLAN §3.6 RT rows, DEV-11, DEV-67,
-DEV-68, DEV-70).
+DEV-68, DEV-70, DEV-73, DEV-74).
 
     python -I rt.py --series PATH,SYMBOL,TF[,DS] [--series ...] [--manifest FILE.json] [--data-lab]
+                    [--dumps SUTR_RUN[,DS] ...]
                     [--fresh SYMBOL/TF=DATE[:reason]] [--only RT-1,RT-13,...] [--step N] [--out FILE.json]
                     [--dry-run]
 
-Every row of §3.6 is in the report: the rows rt builds (RT-1..RT-7, RT-12..RT-15) run on the series given; the
-others carry their plan status (DEFERRED, NOT RUN offline, covered by §4, or NOT BUILT here with the reason).
+Every row of §3.6 is in the report: the rows rt builds (RT-1..RT-7, RT-12..RT-15) run on the series given; RT-21 and
+RT-22 run on the SUT-R runs given with --dumps (run_plain.py --dump files or --stream-dir directories); the others
+carry their plan status (DEFERRED, NOT RUN offline, covered by §4, or NOT BUILT here with the reason).
 
 Data touch (VP §2.2, DATA_TOUCH.md): a path inside apex/validation/data/ is refused (exit 4) unless --data-lab is
-given, and --dry-run never reads a file at all (it runs the plumbing on three synthetic random walks). Research rows
-are non-blocking: rt never reports FAIL to the runner.
+given, and --dry-run never reads a file at all (it runs the plumbing on synthetic random walks). A SUT-R run inside that
+folder is always refused (vpd.load_run). Research rows are non-blocking: rt never reports FAIL to the runner.
 
 Exit codes (runner plug-in contract, runner/suite.json): 0 = every RT-1..RT-7 row ran (family "RT-1..7" PASS in
 the sense "complete"); 3 = NOT RUN (no input, a dry run, or some RT-1..7 row could not run); 2 = usage error;
@@ -41,12 +43,13 @@ import pandas as pd  # noqa: E402
 import rtcore as R  # noqa: E402
 import rt_cal  # noqa: E402
 import rt_clock  # noqa: E402
+import rt_dol  # noqa: E402
 import rt_liq  # noqa: E402
 import rt_struct  # noqa: E402
 import rt_sweep  # noqa: E402
 import rt_vol  # noqa: E402
 
-RT_VERSION = "1.0.0"
+RT_VERSION = "1.1.0"
 VP_PATH = os.path.join(R.ROOT, "apex", "APEX_KNOWLEDGE_BASE", "33_VALIDATION", "VALIDATION_PLAN.md")
 PREREG = os.path.join(R.P6, "prereg.sha256")
 FAMILY = "RT-1..7"
@@ -66,6 +69,11 @@ BUILT = {
     "RT-13": (lambda ss, a: rt_liq.rt13(ss, step=a.step)),
     "RT-14": (lambda ss, a: rt_liq.rt14(ss, step=a.step)),
     "RT-15": (lambda ss, a: rt_sweep.rt15(ss, step=a.step)),
+}
+# rows that read SUT-R runs (--dumps) instead of OHLC series; report only, never part of the family
+BUILT_DUMPS = {
+    "RT-21": (lambda ds, a: rt_dol.rt21(ds)),
+    "RT-22": (lambda ds, a: rt_dol.rt22(ds)),
 }
 NOT_HERE = {
     "RT-8": ("E3 R10.2 #2 CME 1h lvr weight", "DEFERRED",
@@ -88,7 +96,7 @@ NOT_HERE = {
     "RT-20": ("VX-08-4b VWAP band coverage on ES (DEV-68, CR-1)", "NOT BUILT",
               "volume row of CR-1, outside G10."),
 }
-ORDER = ["RT-%d" % i for i in range(1, 21)]
+ORDER = ["RT-%d" % i for i in range(1, 23)]
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -111,7 +119,7 @@ def vp_head_sha() -> dict:
         return {"vp_head482_sha256": None, "error": str(e)}
 
 
-def header(argv: List[str], series: List[R.Series], dry: bool) -> dict:
+def header(argv: List[str], series: List[R.Series], dry: bool, dumps: Optional[list] = None) -> dict:
     import scipy
     scripts = sorted(f for f in os.listdir(HERE) if f.endswith(".py"))
     return {"utc": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -119,7 +127,10 @@ def header(argv: List[str], series: List[R.Series], dry: bool) -> dict:
             "versions": {"rt": RT_VERSION, "rtcore": R.RTCORE_VERSION, "python": platform.python_version(),
                          "numpy": np.__version__, "pandas": pd.__version__, "scipy": scipy.__version__},
             "scripts_sha256": {f: _sha256(os.path.join(HERE, f)) for f in scripts},
-            "vp": vp_head_sha(), "series": [s.describe() for s in series]}
+            "vp": vp_head_sha(), "series": [s.describe() for s in series],
+            "sutr_runs": [{**d.id(), "ds": d.ds, "path": d.run.path,
+                           "first": R._iso(int(d.run.time[0])) if d.run.n else None,
+                           "last": R._iso(int(d.run.time[-1])) if d.run.n else None} for d in (dumps or [])]}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -174,6 +185,24 @@ def mark_fresh(s: R.Series, ms: int, reason: str) -> None:
     s.fresh_from, s.fresh_reason = ms, reason
 
 
+def load_dump_specs(args) -> List[tuple]:
+    """(path, DS) of every SUT-R run: --dumps, $APEX_RT_DUMPS (os.pathsep between entries) and the manifest's
+    "dumps": [{"path", "ds"}]."""
+    out = []
+    env = os.environ.get("APEX_RT_DUMPS") or ""
+    for v in list(args.dumps or []) + [x for x in env.split(os.pathsep) if x]:
+        path, _, ds = v.rpartition(",") if re.search(r",[A-Za-z0-9_-]*$", v) else (v, "", "")
+        out.append((path.strip(), ds.strip()))
+    man = args.manifest or os.environ.get("APEX_RT_MANIFEST")
+    if man:
+        with open(man) as f:
+            m = json.load(f)
+        base = os.path.dirname(os.path.abspath(man))
+        for e in m.get("dumps", []):
+            out.append((e["path"] if os.path.isabs(e["path"]) else os.path.join(base, e["path"]), e.get("ds", "")))
+    return out
+
+
 def load_specs(args) -> List[dict]:
     specs = [parse_series_arg(v) for v in (args.series or [])]
     man = args.manifest or os.environ.get("APEX_RT_MANIFEST")
@@ -198,6 +227,7 @@ def run(args, argv: List[str]) -> int:
             return EXIT_USAGE
     try:
         specs = [] if args.dry_run else load_specs(args)
+        dspecs = [] if args.dry_run else load_dump_specs(args)
         fresh = [parse_fresh_arg(v) for v in (args.fresh or [])]
     except (ValueError, OSError, KeyError) as e:
         print(f"rt: {e}", file=sys.stderr)
@@ -205,6 +235,8 @@ def run(args, argv: List[str]) -> int:
     series: List[R.Series] = []
     if args.dry_run:
         series = synthetic_series()
+        dumps = [rt_dol.DolRun(rt_dol.toy_run(seed=k), "SYNTHETIC") for k in (1, 2)]
+        rt_dol.VPDM._unique_names([d.run for d in dumps])
     else:
         for sp in specs:
             try:
@@ -223,18 +255,31 @@ def run(args, argv: List[str]) -> int:
                 return EXIT_USAGE
             for s in hit:
                 mark_fresh(s, ms, reason)
-    rep = {"header": header(argv, series, args.dry_run), "rows": {}}
+        try:
+            for p, _ in dspecs:
+                R.guard_path(p, False)                               # dumps never live in the data lab
+            dumps = [rt_dol.DolRun(rt_dol.VPDM.load_run(p), ds) for p, ds in dspecs]
+        except R.DataTouchError as e:
+            print(f"rt: {e}", file=sys.stderr)
+            return EXIT_REFUSED
+        except (rt_dol.VPDM.InputError, OSError, ValueError, KeyError) as e:
+            print(f"rt: --dumps: {e}", file=sys.stderr)
+            return EXIT_USAGE
+        rt_dol.VPDM._unique_names([d.run for d in dumps])
+    rep = {"header": header(argv, series, args.dry_run, dumps), "rows": {}}
     for rid in ORDER:
         if only and rid not in only:
             rep["rows"][rid] = {"id": rid, "status": "SKIPPED (--only)"}
             continue
-        if rid in BUILT:
-            if not series:
-                rep["rows"][rid] = {"id": rid, "status": "NOT RUN", "reason": "no series given"}
+        if rid in BUILT or rid in BUILT_DUMPS:
+            fn, given = (BUILT[rid], series) if rid in BUILT else (BUILT_DUMPS[rid], dumps)
+            if not given:
+                rep["rows"][rid] = {"id": rid, "status": "NOT RUN", "reason": "no series given" if rid in BUILT else
+                                    "no SUT-R run given (--dumps, $APEX_RT_DUMPS or the manifest's \"dumps\")"}
                 continue
             t0 = time.time()
             try:
-                res = BUILT[rid](series, args)
+                res = fn(given, args)
             except Exception as e:                                   # a row error never hides the others
                 res = {"id": rid, "status": "ERROR", "reason": f"{type(e).__name__}: {e}",
                        "traceback": traceback.format_exc()}
@@ -294,11 +339,17 @@ def markdown(rep: dict) -> str:
     for s in h["series"]:
         L.append(f"| {s['symbol']} {s['tf']} {s['ds']} | {s['bars']} | {s['first']} | {s['last']} | "
                  f"{s['fresh_from'] or '—'} | `{(s['sha256'] or '—')[:12]}` |")
+    if h["sutr_runs"]:
+        L += ["", "## SUT-R runs (RT-21, RT-22)", "", "| run | ds | tf | H | mode | bars | first | last | sha256 |",
+              "|---|---|---|---|---|---|---|---|---|"]
+        L += [f"| {s['run']} | {s['ds'] or '—'} | {s['tf']} | {s['H']} | {s['mode']} | {s['bars']} | {s['first']} | "
+              f"{s['last']} | `{(s['sha256'] or '—')[:12]}` |" for s in h["sutr_runs"]]
     L += ["", "## Rows (VP §3.6)", "", "| row | status | reason | decision |", "|---|---|---|---|"]
     for rid in ORDER:
         r = rep["rows"][rid]
         L.append(f"| {rid} | {r.get('status')} | {r.get('reason', '')} | {_short(r.get('decision', ''))} |"
                  .replace("\n", " "))
+    L += rt_dol.markdown(rep["rows"])
     L += ["", f"Families: `{json.dumps(rep['families'])}`. {rep['family_note']}", "",
           "Script SHA-256:", ""]
     L += [f"- `{k}` `{v}`" for k, v in h["scripts_sha256"].items()]
@@ -312,6 +363,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--series", action="append", help="PATH,SYMBOL,TF[,DS] (repeatable)")
     ap.add_argument("--manifest", help='JSON {"series": [{"path","symbol","tf","ds","fresh_from","fresh_reason"}]}; '
                                        "also read from $APEX_RT_MANIFEST")
+    ap.add_argument("--dumps", action="append", help="SUT-R run for RT-21/RT-22: PATH[,DS], a run_plain.py --dump file "
+                                                     "or --stream-dir directory (repeatable); also $APEX_RT_DUMPS")
     ap.add_argument("--data-lab", action="store_true", help="allow paths inside apex/validation/data (Phase 6 run)")
     ap.add_argument("--fresh", action="append", help="SYMBOL/TF=DATE[:reason] marks a FRESH window (repeatable)")
     ap.add_argument("--only", help="comma list of rows, e.g. RT-1,RT-13")

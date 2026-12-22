@@ -132,7 +132,7 @@ Where the plan does not define a choice, the most literal reading was used. No p
 
 1. **DS decile.** q = min(10, ⌊DS/10⌋ + 1) from the DS value (DS is the 0-100 percentile score), not from the
    within-dataset rank of DS.
-2. **VP-D1 observations.** Every engine bar gives one observation per side whose displayed target exists, labelled
+2. **VP-D1 observations.** Every engine bar gives one observation per side whose leading target T₊ / T₋ exists, labelled
    with O1 (strict trade-through within H). A window cut by the end of the data is censored whether or not it
    hit in its observed part (keeping only cut windows that hit would select on the outcome). The pooled slope is OLS of the decile
    rates r_q on q = 1..10.
@@ -175,7 +175,7 @@ Where the plan does not define a choice, the most literal reading was used. No p
     the same states = (E[changes] + 1)/(changes + 1).
 15. **VP-D9.** The share is taken over engine bars at bar_index ≥ 513.
 16. **VP-D10.** "Typical history never leaves WARMUP" means more than half of the TF's runs never leave it.
-17. **Ablation.** Pairs are runs of the same window. Δ is taken over (bar, side) pairs whose displayed target is
+17. **Ablation.** Pairs are runs of the same window. Δ is taken over (bar, side) pairs whose leading target T is
     the same price in both arms, because a different selection is not a like-for-like comparison.
 18. **Duplicate windows.** An arm with levelLearner = Off or prior none feeds only the ablation. Of several default
     runs of one window, only the first counts in the families.
@@ -226,10 +226,19 @@ Readings for the families that read the SUT-R vpd export (2026-12-18):
     any member is not fully REPORTED, and PASS otherwise. S3.7-FORECAST, which has no pass rule, is PASS when every
     §3.7 item (O1, O5, O6 coverage, V-12 LR tests, CRPS, path, ablation) is reported, and NOT RUN (partial)
     otherwise; the ablation needs a second-arm dump of the same window.
+30. **The shown target and the per-side targets (ARCH R-142, R-146; DEV-73, DEV-74).** The hold of R-142 decides the
+    one DOL target the chart shows (dolLv). It leaves T₊ and T₋, their distances, Draw Scores, reaches and O1's
+    population unchanged and per side. vpd scores T₊ and T₋ (plots "Target ▲/▼ price") and never the shown target, so
+    no family changes with the hold. Audit 2026-12-22: no family read "DOL side" or a hold field before the hold
+    either; only the word "displayed target" was wrong and is now "leading target". Two consequences for the wording:
+    - VP-D1 ranks T of each side. The Draw Score on the label of a held target uses the same ring but that target's
+      own prior (R-146); vpd does not score it.
+    - The K4 reach row covers T of each side on k4On bars. The chart prints K4 only while the shown target is that T.
+    The shown target's own reach, changes and causes are RT-21 (`phase6/rt/rt_dol.py`).
 
 ## Verification record (synthetic only)
 
-- `tests/test_vpd.py` (46 tests, OK, about 70 s) covers:
+- `tests/test_vpd.py` (48 tests, OK, about 70 s) covers:
   - Hazen and anchors against `phase5/ref/ref_s11_cone`
   - the FFT Newey-West against apexstats
   - Kupiec and Christoffersen by hand
@@ -246,6 +255,8 @@ Readings for the families that read the SUT-R vpd export (2026-12-18):
   - D11 rows after the cut
   - P6-F1: on a Gaussian walk with ring-derived bands, the cross-check holds, clause 2 holds and ĉ_interp is
     within 0.025 of 0.8c/(c+1); on a drift walk, clause 2 fails and the route is "anchors only"
+  - no family reads the shown side or a hold field (R-142): the full result is identical when they change, and an
+    observation exists for T₊ and T₋ whatever is shown
   - VP-D5 switch rate and ratio on known blocks; VP-D9 and VP-D10 event indices
   - NOT COMPUTABLE for deleted fields and for stream dirs
   - the ablation sign
