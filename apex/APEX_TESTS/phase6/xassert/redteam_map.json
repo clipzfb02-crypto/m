@@ -1,6 +1,6 @@
 {
  "meta": {
-  "source": "VALIDATION_PLAN §4.3-§4.8 (tests 1-60) as amended by DEV-17..28, DEV-41..45, DEV-56 (re-pointed rows, struck clauses), DEV-57, DEV-58, DEV-71",
+  "source": "VALIDATION_PLAN §4.3-§4.8 (tests 1-60) as amended by DEV-17..28, DEV-41..45, DEV-56 (re-pointed rows, struck clauses), DEV-57, DEV-58, DEV-71, DEV-73, DEV-74, DEV-75, DEV-76 (the R-142 hold, X-HOLD and the R-144 one-tick reach rule)",
   "vp_head482_sha256": "95f9b2dae7d58277199ae9505d7bfd342f89f5418bb3aeb363fe23cd2b3a47f3",
   "e13_checks": {
    "C1": "C1_run",
@@ -833,7 +833,7 @@
     "S44"
    ],
    "status": "RUN",
-   "expectation": "equal priors → no leading side; the shown DOL keeps its side while its T exists (R-19)",
+   "expectation": "equal priors → no leading side; a held target stays shown, and a new hold with no leading side takes the T with the smaller raw d (R-142)",
    "checks": [
     {
      "id": "C3c"
@@ -843,6 +843,9 @@
     },
     {
      "id": "X-DOL"
+    },
+    {
+     "id": "X-HOLD"
     }
    ],
    "external": [],
@@ -850,7 +853,9 @@
     "equal priors → no leading side (N10)"
    ],
    "devs": [
-    "DEV-56"
+    "DEV-56",
+    "DEV-73",
+    "DEV-74"
    ]
   },
   "32": {
@@ -933,13 +938,16 @@
     "S08"
    ],
    "status": "RUN",
-   "expectation": "no storms: \"DOL side\" changes only through R-19's hold",
+   "expectation": "no storms: \"DOL side\" changes only with a change of the shown target under R-142 (X-HOLD)",
    "checks": [
     {
      "id": "C3c"
     },
     {
      "id": "X-DOL"
+    },
+    {
+     "id": "X-HOLD"
     },
     {
      "id": "X-ALERT"
@@ -956,7 +964,9 @@
     "X-NEUTRAL"
    ],
    "devs": [
-    "DEV-56"
+    "DEV-56",
+    "DEV-73",
+    "DEV-74"
    ]
   },
   "36": {
@@ -965,13 +975,16 @@
     "S11"
    ],
    "status": "RUN",
-   "expectation": "the shown target ends at its terminal event with its cause code; the other side takes over through R-19's hold",
+   "expectation": "the shown target ends at its terminal event with its cause code; a new hold starts on T of `leadSide` (R-142)",
    "checks": [
     {
      "id": "X-WHY"
     },
     {
      "id": "X-DOL"
+    },
+    {
+     "id": "X-HOLD"
     },
     {
      "id": "X-PAR"
@@ -989,7 +1002,11 @@
    ],
    "devs": [
     "DEV-17",
-    "DEV-56"
+    "DEV-56",
+    "DEV-73",
+    "DEV-74",
+    "DEV-75",
+    "DEV-76"
    ]
   },
   "37": {
@@ -1302,10 +1319,13 @@
     "S50"
    ],
    "status": "RUN",
-   "expectation": "class 9 and \"Reached ✓ [L1]\" on the bar where the shown target is reached: a point level's one-tick trade-through, or a zone filled to its midpoint. A partial fill moves the zone's near boundary and is not reached. No time exit (DEV-57)",
+   "expectation": "class 9 and the outcome line \"previous: … reached ✓ [L1]\" (R-147) on the bar of the first one-tick trade-through of the shown target's near price, zones included, and never again for that object (R-144). No time exit",
    "checks": [
     {
      "id": "X-DOL"
+    },
+    {
+     "id": "X-HOLD"
     },
     {
      "id": "X-ALERT"
@@ -1323,7 +1343,11 @@
    ],
    "devs": [
     "DEV-56",
-    "DEV-57"
+    "DEV-57",
+    "DEV-73",
+    "DEV-74",
+    "DEV-75",
+    "DEV-76"
    ]
   },
   "48": {
@@ -1333,10 +1357,13 @@
     "S50"
    ],
    "status": "RUN",
-   "expectation": "a live in-band target stays shown with no time expiry (E6 B.6)",
+   "expectation": "a live in-band target stays shown with no time expiry (E6 B.6; R-142 has no expiry)",
    "checks": [
     {
      "id": "X-DOL"
+    },
+    {
+     "id": "X-HOLD"
     },
     {
      "id": "X-WHY"
@@ -1353,7 +1380,9 @@
     "X-SCEN"
    ],
    "devs": [
-    "DEV-56"
+    "DEV-56",
+    "DEV-73",
+    "DEV-74"
    ]
   },
   "49": {

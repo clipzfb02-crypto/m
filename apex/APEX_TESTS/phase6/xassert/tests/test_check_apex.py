@@ -1,7 +1,9 @@
 """Positive controls for apex/APEX_TESTS/phase6/check_apex.py (VALIDATION_PLAN §4.2 X-assertions, §7).
 
-For every assertion: at least one clean fixture that must PASS and at least one planted violation that must FAIL.
-Plus the frozen-plan hash guard, the ARCH strings read at run time, the red-team map and a CLI smoke.
+For every assertion: at least one clean fixture that must PASS, at least one planted violation that must FAIL, and a
+missing field that must give NOT RUN. The hold (X-DOL, X-HOLD), the alert classes and the label texts run on the synthetic
+world of hold_fixture.py. Plus the frozen-plan hash guard, the title map against the probes, the ARCH strings read at run
+time, the red-team map and a CLI smoke.
 
 Run:  python -I apex/APEX_TESTS/phase6/xassert/tests/test_check_apex.py      (stdlib unittest only)
 """
@@ -12,6 +14,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -20,10 +23,17 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 P6 = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, P6)
+sys.path.insert(0, HERE)
 import check_apex as ca  # noqa: E402
+import hold_fixture as hf  # noqa: E402
 
 PASS, FAIL, PARTIAL, NA, NOTRUN, NOTBUILT, OOS = ca.PASS, ca.FAIL, ca.PARTIAL, ca.NA, ca.NOTRUN, ca.NOTBUILT, ca.OOS
 TM = ca.DEFAULT_TITLEMAP
+# the default map with a fixture title for every role no probe exports yet (what --titlemap would supply)
+TMX = copy.deepcopy(TM)
+for _k, _v in TMX["plots"].items():
+    if not _v:
+        _v.append("fixture " + _k)
 A = ca.arch_strings()
 UTC = dt.timezone.utc
 T0 = int(dt.datetime(2024, 1, 2, 1, tzinfo=UTC).timestamp() * 1000)
@@ -34,7 +44,7 @@ VP_HASH = "95f9b2dae7d58277199ae9505d7bfd342f89f5418bb3aeb363fe23cd2b3a47f3"
 
 
 def title(role):
-    return TM["plots"][role][0]
+    return TMX["plots"][role][0]
 
 
 def series(n, v):
@@ -42,9 +52,19 @@ def series(n, v):
 
 
 def mk_res(n, plots=None, alerts=(), draw=None, sid="S06_fixture", tick=0.25, impl="python", times=None):
-    pl = {}
-    for k, v in (plots or {}).items():
-        pl[title(k) if k in TM["plots"] else k] = series(n, v)
+    """A result JSON from {role or title: value or series}. Unless given: every bar is an engine bar, and with "dol_side"
+    the shown target's fields follow it (T of its side: key 440 above, 360 below)."""
+    p = dict(plots or {})
+    p.setdefault("engine", 1)
+    if "dol_side" in p:
+        p.setdefault("up_key", 440)
+        p.setdefault("dn_key", 360)
+        sd = series(n, p["dol_side"])
+        up, dn = series(n, p.get("tgt_up")), series(n, p.get("tgt_dn"))
+        pick = lambda a, b: [x if q == 1 else y if q == -1 else None for q, x, y in zip(sd, series(n, a), series(n, b))]
+        for k, v in (("sh_side", sd), ("sh_price", pick(up, dn)), ("sh_key", pick(p["up_key"], p["dn_key"]))):
+            p.setdefault(k, v)
+    pl = {title(k) if k in TMX["plots"] else k: series(n, v) for k, v in p.items()}
     return {"id": sid, "mintick": tick, "implementation": impl,
             "full": {"ok": True, "times": times or [T0 + HOUR * i for i in range(n)], "plots": pl,
                      "alerts": [dict(a) for a in alerts], "drawings": copy.deepcopy(draw or {})}}
@@ -53,7 +73,7 @@ def mk_res(n, plots=None, alerts=(), draw=None, sid="S06_fixture", tick=0.25, im
 def mk(n, plots=None, alerts=(), draw=None, candles=None, sid="S06_fixture", tick=0.25, impl="python", times=None,
        sc=None, tm=None):
     res = mk_res(n, plots, alerts, draw, sid, tick, impl, times)
-    return ca.Run(res, tm or TM, sc or {"id": sid}, candles)
+    return ca.Run(res, tm or TMX, sc or {"id": sid}, candles)
 
 
 def candles(n, px=100.0, vol=1000.0, **over):
@@ -70,10 +90,6 @@ def up_label(*lines, tooltip=None):
     return d
 
 
-def dn_label(*lines):
-    return {"text": "\n".join((A["label_dn"] + " PDL 90.00",) + lines)}
-
-
 def bits(*cls):
     return sum(1 << (c - 8) for c in cls)          # ARCH §20.2 R-129: bit (class - 8)
 
@@ -84,25 +100,142 @@ def st(v, clause=None):
 
 DEFAULT = ca.Ctx()
 VALERTS = ca.Ctx(variant="V-ALERTS")
+FAST = ca.Ctx(variant="V-FAST", class8=True)
+_W = {}
+
+
+def world(**kw):
+    """hold_fixture.world, cached: the clean worlds are read many times."""
+    k = json.dumps(kw, sort_keys=True, default=str)
+    if k not in _W:
+        _W[k] = hf.world(**kw)
+    return _W[k]
+
+
+def run_w(source="S20", drop=(), edit=None, **kw):
+    """A world as a Run: drop = titles removed, edit(result) = a planted change of the exported result."""
+    keep = {k: kw.pop(k) for k in ("s16", "impl", "dumps", "sid") if k in kw}
+    w = world(**kw)
+    res = hf.result(w, source=source, **keep)
+    for t in drop:
+        res["full"]["plots"].pop(t, None)
+    if edit:
+        edit(res)
+    return ca.Run(res, None, {"id": res["id"]}, w["candles"])
+
+
+def clauses(v, status):
+    return sorted(k for k, c in v["clauses"].items() if c["status"] == status)
+
+
+def open_clauses(v):
+    """Clauses that did not pass, but for the provisional prefix of a run that sent no provisional alert."""
+    return sorted(k for k, c in v["clauses"].items() if c["status"] != PASS and (k, c["status"]) != ("provisional_prefix", NA))
 
 
 # ---------------------------------------------------------------------------------------------------------------
-class TestMaskContract(unittest.TestCase):
-    def test_r129_bits_and_legacy_record_field(self):
-        # ARCH §20.2 R-129: "s16 alMask"/"s16 alHeld" use bit (class - 8); SUT-R's "_p alert mask" uses bit (class - 1)
-        r = mk(2, {"s16 alMask": [2, 0], "_p alert mask": [1 << 8, 0]})
-        self.assertEqual(r.title("alert_mask"), "s16 alMask")
-        self.assertEqual(r.classes(0), {9})
-        r2 = mk(2, {"_p alert mask": [1 << 8, 0]})
-        self.assertEqual(r2.classes(0), {9})
-        r3 = mk(2, {"s16 alHeld": [1 << 6, 0]})
-        self.assertEqual(r3.classes(0, "held_mask"), {14})
+class TestTitles(unittest.TestCase):
+    """Every default title is exported by apex.json or a probe; the checker has no names of its own."""
 
-    def test_engine_bars_fallback_needs_atr(self):
-        r = mk(5, {"confirmed": 1, "atr": [None, None, 1.0, 1.0, 1.0]})
-        self.assertEqual(r.engine_bars(), [2, 3, 4])
-        r2 = mk(5, {"engine": [0, 1, 0, 1, 1], "atr": [None] * 5})
-        self.assertEqual(r2.engine_bars(), [1, 3, 4])
+    def exported(self):
+        P5 = os.path.join(P6, "..", "phase5", "probes")
+        out = set()
+        with open(os.path.join(ca.STRESS, "contracts", "apex.json"), encoding="utf-8") as f:
+            c = json.load(f)
+        out |= set(re.findall(r'"((?:t5 |DOL side|Target|Dist|Draw Score|Reach|Range|Vol perc|K4 gate)[^"]*)"',
+                              json.dumps(c, ensure_ascii=False)))
+        for f in ("S20_t5_probe", "S16_alert_probe", "S17_hold_probe", "S17_text_probe"):
+            with open(os.path.join(P5, f + ".pine"), encoding="utf-8") as fh:
+                out |= set(re.findall(r'^\s*plot\(.*?"((?:t5|s16|h|t) [^"]+|atr14|engine)"', fh.read(), re.M))
+        return out
+
+    def test_default_titles_exist(self):
+        ex = self.exported()
+        self.assertGreater(len(ex), 200)
+        for role, ts in TM["plots"].items():
+            for t in ts:
+                self.assertNotIn("_p ", t)
+                self.assertTrue(t in ex or t in ("atr14", "engine"), f"{role}: {t!r} is exported by no contract or probe")
+        for t in TM["size_titles"] + ca.T_NEED:
+            self.assertIn(t, ex, t)
+        for t in ca.H_NEED:
+            self.assertIn(t, ex, t)
+
+    def test_retired_names_are_not_read(self):
+        r = ca.Run(mk_res(3, {"_p alert mask": 256, "_p shown side": 1, "K4 gate on": 1}), None)
+        for role in ("alert_mask", "sh_side", "k4on"):
+            self.assertIsNone(r.title(role), role)
+
+    def test_r129_bits(self):
+        # ARCH §20.2 R-129: "s16 alMask" / "s16 alHeld" use bit (class - 8)
+        r = mk(2, {"s16 alMask": [2, 0], "s16 alHeld": [1 << 6, 0]})
+        self.assertEqual(r.classes(0), {9})
+        self.assertEqual(r.classes(0, "held_mask"), {14})
+
+    def test_engine_bars_need_the_flag(self):
+        self.assertEqual(mk(5, {"engine": [0, 1, 0, 1, 1]}).engine_bars(), [1, 3, 4])
+        r = mk(5, {"atr": [None, None, 1.0, 1.0, 1.0]})
+        del r.plots[title("engine")]
+        self.assertRaises(ca.MissingField, r.engine_bars)
+
+
+class TestMissingFieldsNotRun(unittest.TestCase):
+    """An assertion whose field is missing is NOT RUN, never a pass (nor NOT APPLICABLE)."""
+
+    def test_no_field_at_all(self):
+        # the sessions, the merge pools and the volume control are read on their own scenarios only
+        for sid, skip in (("S06_fixture", {"X-VOLINV", "X-DST"}), ("S30_fixture", {"X-VOLINV"}), ("S42_fixture", {"X-VOLINV", "X-DST"}),
+                          ("S15_fixture", {"X-DST"}), ("S50_fixture", {"X-VOLINV", "X-DST"})):
+            res = {"id": sid, "mintick": 0.25, "implementation": "pinets", "full": {"ok": True, "times": [T0 + HOUR * i for i in range(20)],
+                   "plots": {}, "alerts": [], "drawings": {"labels": [], "lines": [], "boxes": [], "polylines": []}}}
+            v = ca.check_scenario(ca.Run(res, None, {"id": sid}, candles(20)), DEFAULT)
+            for k, x in v.items():
+                if x["status"] in (OOS, NOTBUILT) or k in skip:
+                    continue
+                self.assertNotEqual(x["status"], FAIL, (sid, k, x))
+                self.assertNotEqual(x["status"], PASS, (sid, k, x))
+                if k not in ("X-LIFE",):
+                    self.assertIn(x["status"], (NOTRUN, PARTIAL), (sid, k, x))
+
+    def test_dropping_one_field_never_passes(self):
+        read = {"X-DOL": ("t5 T hid", "t5 dolP1", "t5 dolWhy", "t5 czSide", "t5 T price", "t5 hStartB", "DOL side −1/0/+1 [K2·L4]", "t5 nkU3",
+                          "t5 rivP", "t5 engine"),
+                "X-HOLD": ("t5 T hid", "t5 dolWhy", "t5 cP pPrior", "t5 rivSide", "t5 hStartB", "t5 dolP1", "t5 engine"),
+                "X-CHAL": ("t5 kCUp", "t5 pCDn", "t5 whyUp", "t5 Tu hid", "t5 pDn"),
+                "X-WHY": ("t5 whyUp", "t5 whyDn", "t5 Td hid", "Target ▲ price [L1]"),
+                "X-ALERT": ("t5 T hid", "s16 selTo up", "s16 selFt dn", "s16 ifvgFt up"),
+                "VP-R6": ("t5 T hid", "s16 selTo dn", "s16 selRanked up", "s16 ifvg dn", "t5 dolP1")}
+        for k, ts in read.items():
+            self.assertEqual(open_clauses(ca.check_scenario(run_w("S17" if k == "X-DOL" else "S20"), VALERTS)[k]), [], k)
+            for t in ts:
+                # an identity is read from hid or from its triple: both go; "s16 engine" stands in for "t5 engine"
+                more = (t[:-3] + "kind",) if t.endswith(" hid") else ("s16 engine",) if t == "t5 engine" else ()
+                r = run_w("S20", drop=(t,) + more)
+                v = ca.check_scenario(r, VALERTS)[k]
+                self.assertIn(v["status"], (NOTRUN, PARTIAL), (k, t, v["status"]))
+                self.assertTrue("clauses" not in v or clauses(v, NOTRUN), (k, t))
+                self.assertTrue(any(x in json.dumps(v, ensure_ascii=False) for x in (t,) + more), (k, t))
+
+    def test_missing_candles(self):
+        r = run_w("S20")
+        r.candles = None
+        v = ca.check_scenario(r, VALERTS)
+        for k in ("X-DOL", "X-HOLD", "VP-R6", "X-ALERT"):
+            self.assertIn(v[k]["status"], (NOTRUN, PARTIAL), k)
+        self.assertEqual(v["X-GAP"]["status"], NOTRUN)
+
+    def test_sut_r_hold_pending_is_named(self):
+        r = run_w("S20", drop=("t5 T hid", "t5 dolWhy", "t5 dolP1", "t5 czSide", "t5 T kind"))
+        self.assertIn("SUT-R hold pending", json.dumps(ca.x_dol(r, DEFAULT)))
+
+    def test_violation_wins_over_a_missing_input(self):
+        self.assertEqual(ca.clause([{"x": 1}], 1, nr="a field")["status"], FAIL)
+        self.assertEqual(ca.clause([], 5, nr="a field")["status"], NOTRUN)
+        self.assertEqual(ca.combine({"a": ca.clause([], 1), "b": ca.clause([], 0, nr="z")})["status"], PARTIAL)
+        v = ca.combine({"a": ca.clause([], 1), "b": ca.clause([], 0, na="no subject")})
+        self.assertEqual(v["status"], PARTIAL)
+        self.assertIn("b: NOT APPLICABLE", v["reason"])
+        self.assertEqual(ca.combine({"b": ca.clause([], 0, na="no subject")})["status"], NA)
 
 
 class TestFrozenPlanAndArch(unittest.TestCase):
@@ -113,13 +246,19 @@ class TestFrozenPlanAndArch(unittest.TestCase):
 
     def test_arch_strings_all_found(self):
         for k in ("tested", "tested_old", "not_signal_tooltip", "not_signal_line", "r94", "ds_sentence", "ds_old",
-                  "no_target", "reached", "ds_warm", "label_up", "label_dn"):
+                  "no_target", "reached_old", "ds_warm", "label_up", "label_dn", "label_classic", "colour_old", "zone_old", "zone",
+                  "line2", "line2_classic", "line3_other", "hold_tip", "cone_tip", "cone_92", "nonstd_label", "nonstd_words", "r7",
+                  "vol_tip"):
             self.assertTrue(A[k], f"ARCH anchor {k} not found")
         self.assertEqual(set(A["caps"]), {"lines", "boxes", "labels", "polylines"})
         for slot in ("chart type", "volatility", "events", "volume", "feed"):
             self.assertTrue(A["dq_words"][slot], f"ARCH words for {slot} not found")
         self.assertEqual([w[0] for w in A["sessions"]], ["Asia", "London", "NY AM", "NY PM"])
         self.assertIn("<n>", A["ds_sentence"])
+        self.assertEqual(sorted(k for k, x in A["outcome"].items() if x), [2, 3, 4, 5])
+        self.assertEqual(A["outcome_reasons"], ["data gap", "too many levels nearby", "no longer valid"])
+        # R-139 against the texts typed out in hold_fixture.py
+        self.assertEqual(A["alertconditions"], hf.COND)
 
     def test_words_regex(self):
         import re
@@ -133,18 +272,16 @@ class TestHelpers(unittest.TestCase):
         code = 3 * 4 + 1 * 4 ** 3
         self.assertEqual([ca.dq_slot(code, j) for j in range(6)], [0, 3, 0, 1, 0, 0])
 
-    def test_placement(self):
-        self.assertEqual(ca.placement({1, 5}, {1, 2, 3}, {3, 9}), ([5], [2], [9]))
+    def test_scope_rules(self):
+        # R1: the same key not within 10 engine bars; R2: at most 3 of any 5 engine bars; the late one is held, not deferred
+        self.assertEqual(ca.scope_rules({0: ["a"], 10: ["a"], 11: ["a"]}), ({0, 11}, {10}))
+        self.assertEqual(ca.scope_rules({k: [k] for k in range(6)}), ({0, 1, 2, 5}, {3, 4}))
+        # two events on one bar: one repeats its key, the class still fires and the bar is flagged held
+        self.assertEqual(ca.scope_rules({0: ["a"], 3: ["a", "b"]}), ({0, 3}, {3}))
 
-    def test_replay_hold(self):
-        lead = [1, 1, -1, -1, -1, 0, 0]
-        self.assertEqual(ca.replay_hold(lead, [1] * 7, [1] * 7), [1, 1, 1, -1, -1, -1, -1])
-        # shown side loses its T: the other leading side takes over at once
-        self.assertEqual(ca.replay_hold([1, -1], [1, 0], [1, 1]), [1, -1])
-        # no leading side: keep the shown side while its T exists, drop it when T goes
-        self.assertEqual(ca.replay_hold([1, 0, 0], [1, 1, 0], [0, 0, 0]), [1, 1, 0])
-        # a bar with no leading side breaks the takeover count
-        self.assertEqual(ca.replay_hold([1, -1, 0, -1, -1], [1] * 5, [1] * 5), [1, 1, 1, 1, -1])
+    def test_hid_key(self):
+        self.assertEqual(ca.hid_key(49901469587050), (0, 77971, 29587050))
+        self.assertRaises(ca.MissingField, ca.hid_key, 2 ** 53)
 
     def test_replay_class8_dedupe_and_storm(self):
         A_, B_ = (1, ("a",)), (1, ("b",))
@@ -177,7 +314,7 @@ class TestXBand(unittest.TestCase):
         self.assertEqual(st(ca.x_band(self.base(dist_up=[2.0] * 6 + [7.0] + [2.0] * 3), DEFAULT)), FAIL)
 
     def test_planted_new_target_beyond_6(self):
-        r = self.base(tgt_up=[110.0] * 5 + [111.0] * 5, dist_up=[2.0] * 5 + [6.3] * 5)
+        r = self.base(tgt_up=[110.0] * 5 + [111.0] * 5, up_key=[440] * 5 + [444] * 5, dist_up=[2.0] * 5 + [6.3] * 5)
         self.assertEqual(st(ca.x_band(r, DEFAULT), "band"), FAIL)
 
     def test_planted_grey_label_while_shown(self):
@@ -256,9 +393,10 @@ class TestXMerge(unittest.TestCase):
 
 
 class TestXLife(unittest.TestCase):
-    def pair(self, other_life):
-        r = mk(6, {"life_up": [0, 4, 0, 7, 0, 0], "life_dn": 0, "tgt_up": 110.0, "tgt_dn": 90.0})
-        o = mk(6, {"life_up": other_life, "life_dn": 0, "tgt_up": 110.0, "tgt_dn": 90.0})
+    def pair(self, other_life, key=440):
+        p = {"life_dn": 0, "life_key_up": key, "life_key_dn": None}
+        r = mk(6, dict(p, life_up=[0, 4, 0, 7, 0, 0]))
+        o = mk(6, dict(p, life_up=other_life, life_key_up=440))
         return r, ca.Ctx(lookup=lambda kind, sid: o if kind == "pair" else None)
 
     def test_clean(self):
@@ -268,6 +406,8 @@ class TestXLife(unittest.TestCase):
     def test_planted_divergent_sequence(self):
         r, ctx = self.pair([0, 4, 0, 0, 7, 0])
         self.assertEqual(st(ca.x_life(r, ctx)), FAIL)
+        r, ctx = self.pair([0, 4, 0, 7, 0, 0], key=441)
+        self.assertEqual(st(ca.x_life(r, ctx)), FAIL)
 
     def test_needs_pair_and_scenario(self):
         r, _ = self.pair([0] * 6)
@@ -276,7 +416,8 @@ class TestXLife(unittest.TestCase):
 
 
 class TestXLearn(unittest.TestCase):
-    ROLES = ("tgt_up", "tgt_dn", "ds_up", "ds_dn", "dol_side", "rank_up", "rank_dn", "appr_up", "appr_dn", "up_key", "dn_key")
+    ROLES = ("tgt_up", "tgt_dn", "ds_up", "ds_dn", "dol_side", "up_key", "dn_key", "sh_key", "sh_price", "dolwhy", "hch",
+             "cand_key_up", "cand_key_dn", "p_up", "p_dn", "flags")
 
     def pair(self, **diff):
         p = {k: 1.0 for k in self.ROLES}
@@ -290,6 +431,8 @@ class TestXLearn(unittest.TestCase):
 
     def test_planted_learner_changes_ds(self):
         r, ctx = self.pair(ds_up=[1.0, 1.0, 2.0, 1.0, 1.0])
+        self.assertEqual(st(ca.x_learn(r, ctx)), FAIL)
+        r, ctx = self.pair(sh_key=[1.0, 1.0, 1.0, 2.0, 1.0])          # the shown target changes, its side does not
         self.assertEqual(st(ca.x_learn(r, ctx)), FAIL)
 
     def test_not_run_without_learn_tag(self):
@@ -315,6 +458,17 @@ class TestXVolinv(unittest.TestCase):
     def test_planted_price_output_changes(self):
         r, ctx = self.pair(ctrl_tgt=[110.0, 110.0, 110.0, 111.0, 110.0, 110.0])
         self.assertEqual(st(ca.x_volinv(r, ctx), "price_only_equal"), FAIL)
+
+    def test_planted_other_quality_slot_changes(self):
+        r, ctx = self.pair(dq=256 + 64)
+        self.assertEqual(st(ca.x_volinv(r, ctx), "dq_other_slots_equal"), FAIL)
+        # a data-quality word under another title is compared the same way: its volume digit alone may differ
+        for w, want in ((256, PASS), (256 + 4, FAIL)):
+            r, ctx = self.pair()
+            r.plots["s16 dqCode"] = [w] * r.n
+            ctx.lookup("control", "x").plots["s16 dqCode"] = [0] * r.n
+            v = ca.x_volinv(r, ctx)
+            self.assertEqual((st(v, "price_only_equal"), st(v, "dq_other_slots_equal")), (PASS, want))
 
     def test_planted_volume_readout_without_reason(self):
         r, ctx = self.pair(text="Volume 0")
@@ -391,8 +545,8 @@ class TestXGap(unittest.TestCase):
 class TestXHtfq(unittest.TestCase):
     def run_(self, q, tf="60"):
         tm = copy.deepcopy(TM)
-        tm["htf_rows"] = [{"tf_minutes": 60, "q": "_p htf q 60"}]
-        return mk(5, {"_p htf q 60": q}, sc={"id": "S12_fixture", "tf": tf}, sid="S12_fixture", tm=tm)
+        tm["htf_rows"] = [{"tf_minutes": 60, "q": "fixture htf q 60"}]
+        return mk(5, {"fixture htf q 60": q}, sc={"id": "S12_fixture", "tf": tf}, sid="S12_fixture", tm=tm)
 
     def test_clean(self):
         self.assertEqual(st(ca.x_htfq(self.run_(0.0), DEFAULT)), PASS)
@@ -431,7 +585,8 @@ class TestXDst(unittest.TestCase):
 
     def run_(self, sess=None, dnew=None):
         n = len(self.times)
-        return mk(n, {"sess": sess or self.sess, "dnew": dnew or self.dnew, "wnew": self.wnew}, sid="S30_fixture",
+        mask = [d + 2 * w + 4 for d, w in zip(dnew or self.dnew, self.wnew)]      # newM and the other bits are not read
+        return mk(n, {"sess": sess or self.sess, "newmask": mask}, sid="S30_fixture",
                   times=self.times)
 
     def test_clean(self):
@@ -462,47 +617,42 @@ class TestXDst(unittest.TestCase):
 
 
 class TestXPath(unittest.TestCase):
-    def run_(self, end=105.0, q10=95.0, status=None, ne=None, sc=None, H=None):
-        n = 4
+    def run_(self, end=105.0, q10=95.0, q10H=-10.0, status=None, raw=None, cap=0):
+        n, H = 4, 20
         c = candles(n)
         c[3]["close"] = 105.0
-        p = {"q10": q10, "q90": 115.0, "q50": 105.0, "cone_status": status or [3, 2, 0, 1],
-             "n_eff": ne or [30, 15, 5, 5], "n_eff_pooled": [30, 15, 5, 12]}
-        if H is not None:
-            p["horizon"] = H
-        return mk(n, p, candles=c, sc=sc, draw={"polylines": [{"role": "path", "points": [{"price": 100.0}, {"price": end}]}]})
+        p = {"q10": q10, "q90": 115.0, "q50": 0.5, "q10H": q10H, "q90H": 10.0, "horizon": H, "terc": [0, 1, 2, 0],
+             "cone_status": status or [3, 2, 0, 1], "cone_raw": raw or status or [3, 2, 0, 1], "cone_code": 1000 * cap,
+             "nh0": [30 * H, 0, 1 * H, 5 * H], "nh1": [0, 15 * H, 1 * H, 5 * H], "nh2": [0, 0, 5 * H, 2 * H]}
+        return mk(n, p, candles=c, draw={"polylines": [{"role": "path", "points": [{"price": 100.0}, {"price": end}]}]})
 
     def test_clean(self):
-        self.assertEqual(st(ca.x_path(self.run_(), DEFAULT)), PASS)
+        v = ca.x_path(self.run_(), DEFAULT)
+        self.assertEqual(st(v), PASS, v.get("reason"))
 
     def test_planted_path_end(self):
         self.assertEqual(st(ca.x_path(self.run_(end=104.0), DEFAULT), "path_end"), FAIL)
 
     def test_planted_quantile_order(self):
         self.assertEqual(st(ca.x_path(self.run_(q10=120.0), DEFAULT), "quantile_order"), FAIL)
-
-    def test_q50h_against_probe_quantiles(self):
-        # verifier fix: q50 is the probe's q50H (a move at H), so with q10H/q90H exported it is ordered against them,
-        # never against the plotted price range
-        r = self.run_()
-        r.plots[title("q10H")], r.plots[title("q90H")] = [10.0] * 4, [30.0] * 4
-        r.plots[title("q50")] = [20.0] * 4
-        self.assertEqual(st(ca.x_path(r, DEFAULT), "quantile_order"), PASS)
-        r.plots[title("q50")] = [20.0, 20.0, 31.0, 20.0]
-        self.assertEqual(st(ca.x_path(r, DEFAULT), "quantile_order"), FAIL)
+        self.assertEqual(st(ca.x_path(self.run_(q10H=[-10.0, -10.0, 0.75, -10.0]), DEFAULT), "quantile_order"), FAIL)
 
     def test_planted_status(self):
         self.assertEqual(st(ca.x_path(self.run_(status=[3, 2, 3, 1]), DEFAULT), "cone_status"), FAIL)
 
-    def test_cap_reported_not_violation(self):
-        v = ca.x_path(self.run_(status=[2, 2, 0, 1], sc={"id": "S06_fixture", "tf": "15"}, H=30), DEFAULT)
+    def test_cap(self):
+        v = ca.x_path(self.run_(status=[2, 2, 0, 1], raw=[3, 2, 0, 1], cap=1), DEFAULT)
         self.assertEqual(st(v, "cone_status"), PASS)
         self.assertEqual(v["clauses"]["cone_status"]["capped_reported"], 1)
+        # a capped status without a cap, and a cap that is not applied
+        self.assertEqual(st(ca.x_path(self.run_(status=[2, 2, 0, 1], raw=[3, 2, 0, 1]), DEFAULT), "cone_status"), FAIL)
+        self.assertEqual(st(ca.x_path(self.run_(cap=2), DEFAULT), "cone_status"), FAIL)
 
 
 class TestXWhy(unittest.TestCase):
     def run_(self, why):
-        return mk(10, {"tgt_up": [110.0] * 5 + [115.0] * 5, "tgt_dn": None, "why_up": why, "why_dn": 0})
+        return mk(10, {"tgt_up": [110.0] * 5 + [115.0] * 5, "tgt_dn": None, "up_key": [440] * 5 + [460] * 5, "dn_key": None,
+                       "why_up": why, "why_dn": 0})
 
     def test_clean(self):
         self.assertEqual(st(ca.x_why(self.run_([0] * 5 + [2] + [0] * 4), DEFAULT)), PASS)
@@ -519,10 +669,14 @@ class TestXCaps(unittest.TestCase):
         draw = {"lines": [{"y1": 110.0 if drawn else 50.0, "y2": 110.0 if drawn else 50.0}] * 3,
                 "boxes": [{"top": 1.0, "bottom": 0.0}], "labels": [{"text": "x"}] * labels,
                 "polylines": [{"points": []}] * polylines}
-        return mk(5, {"dol_side": 1, "tgt_up": 110.0, "tgt_dn": None, "_p n pools": size}, draw=draw)
+        return mk(5, {"dol_side": 1, "tgt_up": 110.0, "tgt_dn": None, "t5 nPool": size, "t5 ringN": 5, "t5 rN": 5}, draw=draw)
 
     def test_clean(self):
-        self.assertEqual(st(ca.x_caps(self.run_(), DEFAULT)), PASS)
+        v = ca.x_caps(self.run_(), DEFAULT)
+        self.assertEqual(clauses(v, PASS), ["arrays", "live_target_drawn", "object_counts"])
+        # the script's other collections have no exported size: that part of the clause is NOT RUN, so X-CAPS is not a PASS
+        self.assertEqual(clauses(v, NOTRUN), ["arrays_not_exported"])
+        self.assertEqual(st(v), PARTIAL)
 
     def test_planted_labels_over_arch_worst_case(self):
         self.assertEqual(st(ca.x_caps(self.run_(labels=A["caps"]["labels"] + 1), DEFAULT), "object_counts"), FAIL)
@@ -538,137 +692,331 @@ class TestXCaps(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-def alert_run(mask=None, alerts=None, held=None, dq=None, extra=None, n=12):
-    p = {"dol_side": 1, "tgt_up": [110.0] * 6 + [115.0] * 6, "tgt_dn": None,
-         "tt_dest_up": [0] * 6 + [7] + [0] * 5, "tt_dest_dn": 0,
-         "alert_mask": mask or [0] * 6 + [bits(9)] + [0] * 5,
-         "dq": dq or [0] * 8 + [64] * 4}
-    if held is not None:
-        p["held_mask"] = held
-    p.update(extra or {})
-    al = alerts if alerts is not None else [{"type": "alert", "bar": 6, "message": f"DOL target reached ▲ 110.00 · {LINE}"}]
-    return mk(n, p, alerts=al)
+def shift_bit(res, cl, to_held=False, bar=None, by=1):
+    """Moves one event of class cl by `by` bars in the fired mask and the alertcondition records (or into the held mask)."""
+    P = res["full"]["plots"]
+    m = P["s16 alMask"]
+    b = 1 << (cl - 8)
+    i = bar if bar is not None else next(k for k, x in enumerate(m) if x and x & b and not (m[k + by] or 0) & b)
+    m[i] -= b
+    a = next(x for x in res["full"]["alerts"] if x["type"] == "alertcondition" and x["bar"] == i and x["title"] == hf.COND[cl][0])
+    if to_held:
+        P["s16 alHeld"][i] = (P["s16 alHeld"][i] or 0) | b
+        res["full"]["alerts"].remove(a)
+    else:
+        m[i + by] = (m[i + by] or 0) + b
+        a["bar"] = i + by
+    return i
+
+
+def add_alert(res, msg, bar=None):
+    al = res["full"]["alerts"]
+    bar = bar if bar is not None else next(a["bar"] for a in al if a["type"] == "alert")
+    al.append({"type": "alert", "bar": bar, "message": msg})
 
 
 class TestXAlert(unittest.TestCase):
-    def test_clean_default(self):
-        v = ca.x_alert(alert_run(), DEFAULT)
-        self.assertEqual(st(v), PASS, v.get("reason"))
+    def test_clean(self):
+        for ctx, kw in ((DEFAULT, {"class8_on": False}), (VALERTS, {}), (FAST, {"n_hold": 1}), (VALERTS, {"skip": (150, 151, 152, 200)})):
+            v = ca.x_alert(run_w(**kw), ctx)
+            self.assertEqual(open_clauses(v), [], v.get("reason"))
+            if ctx is DEFAULT:
+                self.assertEqual(st(v), PASS, v.get("reason"))
+
+    def test_both_masks_absent_reads_alertconditions(self):
+        v = ca.x_alert(run_w(drop=("s16 alMask", "s16 alHeld")), VALERTS)
+        self.assertEqual(open_clauses(v), [], v.get("reason"))
+        self.assertIn("recomputed only", v["clauses"]["late_events_9"]["held_mask"])
+        # SUT-R with neither the mask nor any record: nothing says whether a class fired
+
+        def none(res):
+            res["full"]["alerts"] = []
+        v = ca.x_alert(run_w(drop=("s16 alMask", "s16 alHeld"), edit=none), VALERTS)
+        self.assertEqual(st(v, "dedupe_10"), NOTRUN)
 
     def test_planted_two_bundles(self):
-        al = [{"type": "alert", "bar": 6, "message": f"a · {LINE}"}, {"type": "alert", "bar": 6, "message": f"b · {LINE}"}]
-        self.assertEqual(st(ca.x_alert(alert_run(alerts=al), DEFAULT), "one_bundle_per_bar"), FAIL)
+        r = run_w(edit=lambda x: add_alert(x, "b · " + LINE))
+        self.assertEqual(st(ca.x_alert(r, VALERTS), "one_bundle_per_bar"), FAIL)
 
-    def test_planted_late_class9(self):
-        m = [0] * 7 + [bits(9)] + [0] * 4
-        self.assertEqual(st(ca.x_alert(alert_run(mask=m), DEFAULT), "late_events"), FAIL)
+    def test_planted_late_event_per_class(self):
+        for c in (9, 10, 11, 12, 15):
+            v = ca.x_alert(run_w(edit=lambda x: shift_bit(x, c)), VALERTS)
+            self.assertEqual(st(v, f"late_events_{c}"), FAIL, c)
 
-    def test_held_class9_counted_not_sent(self):
-        held = [0] * 6 + [bits(9)] + [0] * 5
-        self.assertEqual(st(ca.x_alert(alert_run(mask=[0] * 12, alerts=[], held=held), DEFAULT), "late_events"), PASS)
-        spur = [0] * 3 + [bits(9)] + [0] * 2 + [bits(9)] + [0] * 5
-        self.assertEqual(st(ca.x_alert(alert_run(mask=[0] * 12, alerts=[], held=spur), DEFAULT), "late_events"), FAIL)
+    def test_planted_event_flagged_held_without_a_rule(self):
+        for c in (9, 10, 15):
+            v = ca.x_alert(run_w(edit=lambda x: shift_bit(x, c, to_held=True)), VALERTS)
+            self.assertEqual(st(v, f"late_events_{c}"), FAIL, c)
+
+    def test_planted_held_event_not_flagged(self):
+        def edit(res):
+            h = res["full"]["plots"]["s16 alHeld"]
+            i = next(k for k, x in enumerate(h) if x and x & 4)
+            h[i] -= 4
+        self.assertEqual(st(ca.x_alert(run_w(edit=edit), VALERTS), "late_events_10"), FAIL)
 
     def test_planted_storm(self):
-        m = [0] * 6 + [bits(9)] * 4 + [0] * 2
-        self.assertEqual(st(ca.x_alert(alert_run(mask=m), DEFAULT), "no_4_of_5"), FAIL)
+        def edit(res):
+            for i in range(200, 204):
+                res["full"]["plots"]["s16 alMask"][i] |= 1 << 7
+        self.assertEqual(st(ca.x_alert(run_w(edit=edit), VALERTS), "no_4_of_5"), FAIL)
+
+    def test_planted_mask_without_alertcondition(self):
+        def edit(res):
+            al = res["full"]["alerts"]
+            al.remove(next(a for a in al if a.get("title") == hf.COND[11][0]))
+        self.assertEqual(st(ca.x_alert(run_w(edit=edit), VALERTS), "alertcondition_matches_mask"), FAIL)
+
+    def test_planted_dedupe(self):
+        def edit(res):                      # the held repeats of class 10 are sent after all
+            P = res["full"]["plots"]
+            for i, h in enumerate(P["s16 alHeld"]):
+                if h and h & 4:
+                    P["s16 alMask"][i] |= 4
+        self.assertEqual(st(ca.x_alert(run_w(edit=edit), VALERTS), "dedupe_10"), FAIL)
 
     def test_planted_class8_message_on_default(self):
-        al = [{"type": "alert", "bar": 6, "message": f"New target ▲ 115.00 · {LINE}"}]
-        self.assertEqual(st(ca.x_alert(alert_run(alerts=al), DEFAULT), "class8_off_default"), FAIL)
-
-    def test_planted_class8_flag_on_default(self):
-        m = [0] * 6 + [bits(8, 9)] + [0] * 5
-        self.assertEqual(st(ca.x_alert(alert_run(mask=m), DEFAULT), "class8_off_default"), FAIL)
+        self.assertEqual(st(ca.x_alert(run_w(), DEFAULT), "class8_off_default"), FAIL)
+        # DEV-71 is about messages: the class 8 flag and its alertcondition() are not gated by the toggle
+        v = ca.x_alert(run_w(class8_on=False), DEFAULT)
+        self.assertEqual(st(v, "class8_off_default"), PASS)
 
     def test_planted_second_alert_mentioning_provisional(self):
         # only a message that starts with the prefix is the separate provisional alert(); another one still counts
-        al = [{"type": "alert", "bar": 6, "message": f"DOL target reached ▲ 110.00 · {LINE}"},
-              {"type": "alert", "bar": 6, "message": f"sweep ▲ · live · provisional · {LINE}"}]
-        self.assertEqual(st(ca.x_alert(alert_run(alerts=al), VALERTS), "one_bundle_per_bar"), FAIL)
-        al[1]["message"] = "PROVISIONAL APEX DOL ▲ target traded through · live · provisional [L1] · " + LINE
-        self.assertEqual(st(ca.x_alert(alert_run(alerts=al), VALERTS), "one_bundle_per_bar"), PASS)
+        r = run_w(edit=lambda x: add_alert(x, "sweep ▲ · live · provisional · " + LINE))
+        self.assertEqual(st(ca.x_alert(r, VALERTS), "one_bundle_per_bar"), FAIL)
+        self.assertEqual(st(ca.x_alert(r, VALERTS), "provisional_prefix"), FAIL)
+        r = run_w(edit=lambda x: add_alert(x, "PROVISIONAL APEX DOL ▲ target traded through · live · provisional [L1] · " + LINE))
+        v = ca.x_alert(r, VALERTS)
+        self.assertEqual((st(v, "one_bundle_per_bar"), st(v, "provisional_prefix")), (PASS, PASS))
+        self.assertEqual(st(ca.x_alert(r, DEFAULT), "provisional_opt_in"), FAIL)
 
-    def test_planted_provisional_on_default(self):
-        al = [{"type": "alert", "bar": 6, "message": f"DOL target reached ▲ 110.00 · {LINE}"},
-              {"type": "alert", "bar": 9, "message": "PROVISIONAL sweep ▲ · live · provisional"}]
-        self.assertEqual(st(ca.x_alert(alert_run(alerts=al), DEFAULT), "provisional_opt_in"), FAIL)
-        self.assertEqual(st(ca.x_alert(alert_run(alerts=al), VALERTS), "provisional_prefix"), PASS)
+    def test_class14(self):
+        def move(res):
+            shift_bit(res, 14, by=5)
+        self.assertEqual(st(ca.x_alert(run_w(edit=move), VALERTS), "class14_transitions"), FAIL)
 
-    def test_planted_class14_without_transition(self):
-        m = [0] * 3 + [bits(14)] + [0] * 2 + [bits(9)] + [0] * 5
-        self.assertEqual(st(ca.x_alert(alert_run(mask=m), VALERTS), "class14_transitions"), FAIL)
+        def recover(res):                   # events OK from bar 150, DEGRADED again from bar 160: a second transition
+            for i in range(150, 160):
+                res["full"]["plots"]["t5 dqCode"][i] = 0
+        self.assertEqual(st(ca.x_alert(run_w(edit=recover), VALERTS), "class14_transitions"), FAIL)
 
-    def test_class14_on_transition(self):
-        m = [0] * 6 + [bits(9)] + [0] + [bits(14)] + [0] * 3
-        self.assertEqual(st(ca.x_alert(alert_run(mask=m), VALERTS), "class14_transitions"), PASS)
+    def test_class13(self):
+        def fire(res):
+            res["full"]["plots"]["s16 alMask"][200] |= 1 << 5
+        self.assertEqual(st(ca.x_alert(run_w(edit=fire), VALERTS), "late_events_13"), FAIL)   # no event list on the run
 
-    def test_planted_dedupe(self):
-        m = [0, 0, bits(10), 0, 0, bits(10)] + [bits(9)] + [0] * 5
-        r = alert_run(mask=m, extra={"alert_key": 77})
-        self.assertEqual(st(ca.x_alert(r, VALERTS), "dedupe_10"), FAIL)
-        ok = alert_run(mask=m, extra={"alert_key": [77] * 3 + [78] * 9})
-        self.assertEqual(st(ca.x_alert(ok, VALERTS), "dedupe_10"), PASS)
+        def with_list(res):
+            fire(res)
+            res["full"]["plots"]["t5 dqCode"] = [0 if x is not None else None for x in res["full"]["plots"]["t5 dqCode"]]
+        v = ca.x_alert(run_w(edit=with_list), VALERTS)
+        self.assertEqual((st(v, "late_events_13"), st(v, "dedupe_10")), (NOTRUN, NOTRUN))
 
-    def test_class8_key_on_valerts(self):
-        m = [bits(8)] + [0] * 5 + [bits(8, 9)] + [0] * 5
-        good = alert_run(mask=m, extra={"up_key": [440] * 6 + [460] * 6, "ann8_side": 1, "ann8_key": [440] * 6 + [460] * 6})
-        self.assertEqual(st(ca.x_alert(good, VALERTS), "class8_key"), PASS)
-        bad = alert_run(mask=m, extra={"up_key": [440] * 6 + [460] * 6, "ann8_side": 1, "ann8_key": 440})
-        self.assertEqual(st(ca.x_alert(bad, VALERTS), "class8_key"), FAIL)
+    def test_class8_key(self):
+        def edit(res):
+            a = res["full"]["plots"]["s16 ann8 keyTk"]
+            i = next(k for k, x in enumerate(a) if x is not None)
+            a[i] += 1
+        self.assertEqual(st(ca.x_alert(run_w(edit=edit), VALERTS), "class8_key"), FAIL)
 
 
-def dol_run(side=None, mask=None, tt=None, up=None, ctx_labels=None, n=15):
-    side = side or [1] * 11 + [-1] * 4
-    p = {"lead": [1] * 10 + [-1] * 5, "dol_side": side, "tgt_up": up or [110.0] * 6 + [115.0] * 9, "tgt_dn": 90.0,
-         "up_key": [440] * 6 + [460] * 9, "dn_key": 360, "tt_dest_up": tt or [0] * 6 + [7] + [0] * 8, "tt_dest_dn": 0,
-         "alert_mask": mask or [bits(8)] + [0] * 5 + [bits(8, 9)] + [0] * 4 + [bits(8)] + [0] * 3}
-    labels = ctx_labels or [dn_label(LINE)]
-    return mk(n, p, draw={"labels": labels, "lines": [{"y1": 90.0, "y2": 90.0}]})
+# R-142 / R-144 defects built into the world, and the X-DOL / X-HOLD clauses that must fail
+HOLD_PLANTS = {
+    "n_hold_plus_1": ("replaced_after_n_hold", "bars_behind"), "n_hold_minus_1": ("replaced_after_n_hold", "no_two_replacements"),
+    "delta_015": ("replaced_after_n_hold",), "count_reset_on_new_rival": ("bars_behind",), "zone_at_midpoint": ("causes",),
+    "equality_hit": ("causes",), "no_dolhit": ("reached_never_again",), "band_6": (), "time_exit": (), "reads_trend": (),
+    "why_missing": ("causes",)}
+TIE = {"path": [(80000, 80001, 79999, 80000)] * 130, "objs": [(100, 1, 0, 80020, 10), (100, -1, 0, 79980, 10)]}
 
 
 class TestXDol(unittest.TestCase):
-    def test_clean_valerts(self):
-        v = ca.x_dol(dol_run(), VALERTS)
+    def test_clean(self):
+        for kw, ctx in (({}, VALERTS), ({"n_hold": 1}, FAST), ({"skip": (140, 141, 260)}, VALERTS), ({"seed": 11}, VALERTS), (TIE, VALERTS)):
+            v = ca.x_dol(run_w("S17", dumps=True, **kw), ctx)
+            self.assertEqual(st(v), PASS, v.get("reason"))
+            self.assertEqual(v["clauses"]["hold_replay"]["replay"]["source"], "S17")
+            # the S20 T5 probe alone: the same replay from the near sets, the keys and the candles; no flag events
+            v = ca.x_dol(run_w("S20", dumps=True, **kw), ctx)
+            self.assertEqual(clauses(v, NOTRUN), ["hold_flag_events"])
+            self.assertEqual(clauses(v, FAIL), [])
+            self.assertEqual(v["clauses"]["hold_replay"]["replay"]["source"], "S20")
+
+    def test_the_fixture_is_not_trivial(self):
+        v = ca.x_dol(run_w("S17"), VALERTS)["clauses"]
+        why = v["hold_replay"]["replay"]["causes"]
+        self.assertTrue(all(why.get(w, 0) > 0 for w in (1, 2, 4, 5)), why)
+        self.assertGreater(v["hold_replay"]["replay"]["flagged_T_bars"], 10)
+        self.assertGreater(v["class9_placement"]["triggers"], 20)
+        w = world()
+        self.assertTrue(any(cur is not None and cur.zone for _, cur, _, _ in w["log"]))
+        # R-142: the shown target is not always T of its side
+        P = w["plots"]
+        off = [i for i in range(w["n"]) if P["t5 T hid"][i] not in (None, P["t5 Tu hid"][i], P["t5 Td hid"][i])]
+        self.assertGreater(len(off), 5)
+
+    def test_planted_hold_defects(self):
+        for p in HOLD_PLANTS:
+            for src in ("S20", "S17"):
+                v = ca.x_dol(run_w(src, plant=p), VALERTS)
+                self.assertEqual(st(v, "hold_replay"), FAIL, (p, src))
+
+    def test_test31_equal_priors(self):
+        # red-team test 31: equal priors start the nearer target, equal distances the upper one
+        r = run_w("S20", **TIE)
+        self.assertEqual({r.side(i) for i in r.engine_bars()}, {1})
+        v = ca.x_dol(run_w("S20", plant="start_not_nearest", **TIE), VALERTS)
+        self.assertEqual(st(v, "hold_replay"), FAIL)
+
+    def test_planted_wrong_mode(self):
+        self.assertEqual(st(ca.x_dol(run_w("S20", n_hold=1), VALERTS), "hold_replay"), FAIL)
+        self.assertEqual(st(ca.x_dol(run_w("S20"), FAST), "hold_replay"), FAIL)
+
+    def test_planted_flag_events(self):
+        def edit(res):
+            c = res["full"]["plots"]["h c9raw"]
+            c[c.index(1)] = 0
+        self.assertEqual(st(ca.x_dol(run_w("S17", edit=edit), VALERTS), "hold_flag_events"), FAIL)
+
+    def test_planted_hch(self):
+        def edit(res):
+            c = res["full"]["plots"]["t5 hCh"]
+            c[c.index(1)] = 0
+        self.assertEqual(st(ca.x_dol(run_w("S20", edit=edit), VALERTS), "hold_replay"), FAIL)
+
+    def test_undecided_removal_is_reported_not_failed(self):
+        # beyond 6.6 ATR the S20 near set cannot tell "removed" (3) from "left the band" (4)
+        def edit(res):
+            P = res["full"]["plots"]
+            i = next(k for k in range(1, len(P["t5 dolWhy"])) if P["t5 dolWhy"][k] == 4 and P["t5 dolWhy"][k - 1] != 4)
+            while i < len(P["t5 dolWhy"]) and P["t5 dolWhy"][i] == 4:
+                P["t5 dolWhy"][i] = 3
+                i += 1
+        v = ca.x_dol(run_w("S20", edit=edit), VALERTS)
+        self.assertNotEqual(st(v, "hold_replay"), FAIL)
+        self.assertTrue(v["clauses"]["hold_replay"]["replay"]["cause_3_4_undecided_bars"])
+
+    def test_planted_dol_side(self):
+        def edit(res):
+            P = res["full"]["plots"]["DOL side −1/0/+1 [K2·L4]"]
+            P[200] = -P[200]
+        self.assertEqual(st(ca.x_dol(run_w("S20", edit=edit), VALERTS), "dol_side"), FAIL)
+
+    def test_planted_drawn_dol(self):
+        def moved(res):
+            for l in res["full"]["drawings"]["lines"]:
+                l["y1"] = l["y2"] = l["y1"] + 5
+            for b in res["full"]["drawings"]["boxes"]:
+                b["top"], b["bottom"] = b["top"] + 50, b["bottom"] + 50
+        self.assertEqual(st(ca.x_dol(run_w("S20", edit=moved), VALERTS), "drawn_dol"), FAIL)
+
+        def grey(res):
+            res["full"]["drawings"]["labels"] = [{"text": A["no_target"]}]
+        self.assertEqual(st(ca.x_dol(run_w("S20", edit=grey), VALERTS), "drawn_dol"), FAIL)
+
+        def two(res):
+            res["full"]["drawings"]["labels"] *= 2
+        self.assertEqual(st(ca.x_dol(run_w("S20", edit=two), VALERTS), "drawn_dol"), FAIL)
+
+    def test_no_target_at_the_end(self):
+        r = run_w("S20", levels=False, n=140)
+        v = ca.x_dol(r, VALERTS)
+        self.assertEqual(clauses(v, FAIL), [])
+        self.assertEqual(st(v, "drawn_dol"), PASS)
+        self.assertEqual(st(ca.x_hold(r, VALERTS), "causes"), NA)
+
+    def test_class8(self):
+        self.assertEqual(st(ca.x_dol(run_w("S20", class8_on=False), DEFAULT), "class8_placement"), NA)
+        for held in (False, True):
+            v = ca.x_dol(run_w("S20", edit=lambda x: shift_bit(x, 8, to_held=held)), VALERTS)
+            self.assertEqual(st(v, "class8_placement"), FAIL)
+
+    def test_planted_class9(self):
+        for p in ("class9_at_zone_midpoint", "class9_twice", "class9_next_bar", "zone_at_midpoint", "equality_hit"):
+            for drop in ((), ("s16 alMask", "s16 alHeld")):         # from the mask, and from the alertcondition() records
+                v = ca.x_dol(run_w("S20", plant=p, drop=drop), VALERTS)
+                self.assertEqual(st(v, "class9_placement"), FAIL, (p, drop))
+
+    def test_planted_outcome_line(self):
+        def end(txt):
+            def edit(res):
+                res["full"]["drawings"]["labels"][0]["text"] = txt
+            return edit
+        w = world()
+        i, cur, prev, why = next(x for x in w["log"][5:] if x[1] is not x[2] and x[3] == 2 and x[1] is not None)
+        cut = {k: v[: i + 1] for k, v in w["plots"].items()}
+
+        def upto(txt):                      # the same world ending on the bar of the change
+            def edit(res):
+                F = res["full"]
+                F["plots"], F["times"] = copy.deepcopy(cut), F["times"][: i + 1]
+                F["alerts"] = [a for a in F["alerts"] if a["bar"] <= i]
+                F["drawings"]["labels"] = [{"text": txt}]
+            return edit
+        good = w["dumps"][i]
+        self.assertIn("reached ✓ [L1]", good)
+        for txt, want in ((good, PASS), (good.replace("reached ✓", "Reached ✓"), FAIL), (good.replace("reached ✓", "dropped (no longer valid)"), FAIL),
+                          (re.sub("previous: .*\n", "", good), FAIL)):
+            r = run_w("S20", edit=upto(txt))
+            r.candles = r.candles[: i + 1]
+            self.assertEqual(st(ca.x_dol(r, VALERTS), "outcome_line"), want, txt)
+        # a label cut at 80 characters by run_stress.mjs is NOT RUN
+        r = run_w("S20", impl="pinets", edit=upto(good[:80]))
+        r.candles = r.candles[: i + 1]
+        self.assertEqual(st(ca.x_dol(r, VALERTS), "outcome_line"), NOTRUN)
+
+    def test_planted_outcome_line_kept_too_long(self):
+        def edit(res):                      # the S17 text probe's dumps: the line stays on a 4th engine bar
+            w = world()
+            i = next(x[0] for x in w["log"] if x[1] is not x[2] and x[2] is not None and all(
+                y[1] is x[1] for y in w["log"] if x[0] < y[0] <= x[0] + 4))
+            line = next(q for q in w["dumps"][i].split("\n") if q.startswith("previous:"))
+            a = next(a for a in res["full"]["alerts"] if a["message"].startswith(f"HTX|{i + 3}|"))
+            a["message"] = a["message"].replace("\nnot a trade", f"\n{line}\nnot a trade")
+        self.assertEqual(st(ca.x_dol(run_w("S20", dumps=True), VALERTS), "outcome_line"), PASS)
+        self.assertEqual(st(ca.x_dol(run_w("S20", dumps=True, edit=edit), VALERTS), "outcome_line"), FAIL)
+
+
+class TestXHold(unittest.TestCase):
+    def test_clean(self):
+        for kw, ctx in (({}, DEFAULT), ({"n_hold": 1}, ca.Ctx(variant="V-FAST")), ({"seed": 9}, DEFAULT), ({"skip": (140, 141, 260)}, DEFAULT)):
+            for src in ("S20", "S17"):
+                v = ca.x_hold(run_w(src, **kw), ctx)
+                self.assertEqual(st(v), PASS, (kw, src, v.get("reason")))
+                self.assertEqual(len(v["clauses"]), 6)
+        self.assertGreater(v["clauses"]["replaced_after_n_hold"]["checked"], 5)
+        self.assertGreater(v["clauses"]["reached_never_again"]["checked"], 5)
+
+    def test_from_the_hold_probe_alone(self):
+        t5 = [t for t in world()["plots"] if t.startswith("t5 ") and t != "t5 engine"]
+        v = ca.x_hold(run_w("S17", drop=t5 + ["t5 engine"]), DEFAULT)
+        self.assertEqual(clauses(v, FAIL), [])
         self.assertEqual(st(v), PASS, v.get("reason"))
 
-    def test_default_reads_class8_off(self):
-        v = ca.x_dol(dol_run(), DEFAULT)
-        self.assertEqual(st(v, "class8_placement"), NA)
-        self.assertIn("DEV-71", v["clauses"]["class8_placement"]["reason"])
+    def test_planted_defects(self):
+        for p, want in HOLD_PLANTS.items():
+            v = ca.x_hold(run_w("S20", plant=p), DEFAULT)
+            self.assertEqual(st(v), FAIL, p)
+            self.assertIn("reads_only_its_inputs", clauses(v, FAIL), p)
+            for k in want:
+                self.assertIn(k, clauses(v, FAIL), p)
 
-    def test_planted_early_side_switch(self):
-        v = ca.x_dol(dol_run(side=[1] * 10 + [-1] * 5), VALERTS)
-        self.assertEqual(st(v, "side_hold"), FAIL)
+    def test_planted_unexplained_change(self):
+        def edit(res):
+            w = res["full"]["plots"]["t5 dolWhy"]
+            for i, x in enumerate(w):
+                if x == 5:
+                    w[i] = 0
+        self.assertEqual(st(ca.x_hold(run_w("S20", edit=edit), DEFAULT), "causes"), FAIL)
 
-    def test_planted_extra_class8(self):
-        m = [bits(8)] + [0] * 5 + [bits(8, 9), bits(8)] + [0] * 3 + [bits(8)] + [0] * 3
-        self.assertEqual(st(ca.x_dol(dol_run(mask=m), VALERTS), "class8_placement"), FAIL)
+    def test_planted_cause_code_drifts(self):
+        def edit(res):
+            w = res["full"]["plots"]["t5 dolWhy"]
+            i = next(k for k in range(150, 400) if w[k] == w[k - 1] == 2 and res["full"]["plots"]["t5 T hid"][k] == res["full"]["plots"]["t5 T hid"][k - 1])
+            w[i] = 3
+        self.assertEqual(st(ca.x_hold(run_w("S20", edit=edit), DEFAULT), "causes"), FAIL)
 
-    def test_planted_class9_on_z4_crop(self):
-        v = ca.x_dol(dol_run(tt=[0] * 6 + [11] + [0] * 8), VALERTS)
-        self.assertEqual(st(v, "class9_placement"), FAIL)
-        self.assertIn("Z4", json.dumps(v["clauses"]["class9_placement"]["examples"]))
-
-    def test_planted_second_class9_same_target(self):
-        m = [bits(8)] + [0] * 5 + [bits(9), bits(9)] + [0] * 3 + [bits(8)] + [0] * 3
-        r = dol_run(mask=m, tt=[0] * 6 + [7, 7] + [0] * 7, up=[110.0] * 7 + [115.0] * 8)
-        r.plots[title("up_key")] = [440] * 7 + [460] * 8
-        v = ca.x_dol(r, VALERTS)
-        self.assertEqual(st(v, "class9_placement"), FAIL)
-
-    def test_reached_label_near_the_end(self):
-        tt = [0] * 14 + [7]
-        m = [bits(8)] + [0] * 5 + [bits(8)] + [0] * 4 + [bits(8)] + [0] * 2 + [bits(9)]
-        side = [1] * 15
-        up = [110.0] * 6 + [115.0] * 9
-        lab_ok = [up_label(A["reached"], LINE)]
-        r = dol_run(side=side, mask=m, tt=tt, up=up, ctx_labels=lab_ok)
-        r.plots[title("lead")] = [1] * 15
-        r.draw["lines"] = [{"y1": 115.0, "y2": 115.0}]
-        self.assertEqual(st(ca.x_dol(r, DEFAULT), "reached_label"), PASS)
-        r.draw["labels"] = [up_label(LINE)]
-        self.assertEqual(st(ca.x_dol(r, DEFAULT), "reached_label"), FAIL)
+    def test_unknown_mode(self):
+        self.assertEqual(st(ca.x_hold(run_w("S20"), ca.Ctx(mode="CUSTOM"))), NOTRUN)
 
 
 class TestXChal(unittest.TestCase):
@@ -702,119 +1050,262 @@ class TestXChal(unittest.TestCase):
         self.assertEqual(st(ca.x_chal(r, ca.Ctx(variant="V-FAST"))), FAIL)
 
 
-class TestVPH3(unittest.TestCase):
-    def tip(self, n=72, tested=None):
-        return " ".join([tested or A["tested"], A["not_signal_tooltip"], A["r94"], A["ds_sentence"].replace("<n>", str(n))])
+def h3_run(edit=None, **kw):
+    kw.setdefault("source", "S20")
+    return run_w(edit=edit, **kw)
 
-    def run_(self, label=None, msg=None, dq=None, ds=72.0, impl="python", side=1, tgt=110.0, extra_labels=()):
-        n = 10
-        lab = label if label is not None else up_label("Draw Score 72", LINE, tooltip=self.tip())
-        m = msg if msg is not None else f"DOL target reached ▲ 110.00 · {LINE} · ◐ event risk unknown [L1]"
-        return mk(n, {"dol_side": side, "tgt_up": tgt, "tgt_dn": None, "ds_up": ds, "ds_dn": None,
-                      "dq": dq or [0] * 6 + [64] * 4},
-                  alerts=[{"type": "alert", "bar": 6, "message": m}], impl=impl,
-                  draw={"labels": ([lab] if lab else []) + list(extra_labels), "lines": [{"y1": 110.0, "y2": 110.0}]})
+
+def on_label(f, key="text"):
+    def edit(res):
+        lab = res["full"]["drawings"]["labels"][0]
+        lab[key] = f(lab[key])
+    return edit
+
+
+def on_alert(f):
+    def edit(res):
+        a = next(a for a in res["full"]["alerts"] if a["type"] == "alert")
+        a["message"] = f(a["message"])
+    return edit
+
+
+SUF = " · ◐ event risk unknown [L1]"
+
+
+class TestVPH3(unittest.TestCase):
+    def check(self, clause, edit, ctx=VALERTS, want=FAIL, **kw):
+        v = ca.vp_h3(h3_run(edit, **kw), ctx)
+        if want == NA:
+            self.assertIn(clause, v["no_subject"])
+        else:
+            self.assertEqual(st(v, clause), want, (clause, v["clauses"].get(clause)))
 
     def test_clean(self):
-        v = ca.vp_h3(self.run_(), DEFAULT)
-        self.assertEqual(st(v), PASS, v.get("reason"))
+        for kw in ({}, {"seed": 9}, {"seed": 10}):
+            v = ca.vp_h3(h3_run(**kw), VALERTS)
+            self.assertEqual(st(v), PASS, v.get("reason"))
+            for k in ("tooltip", "label_line2", "label_line3", "label_last_line", "alert_suffix", "alertcondition_texts",
+                      "alerts_not_a_trade_signal"):
+                self.assertEqual(st(v, k), PASS, k)
+        self.assertTrue(v["external"])
 
-    def test_planted_old_tested_sentence(self):
-        v = ca.vp_h3(self.run_(label=up_label("Draw Score 72", LINE, tooltip=self.tip(tested=A["tested_old"]))), DEFAULT)
-        self.assertEqual(st(v, "absent:tested_old"), FAIL)
-        self.assertEqual(st(v, "tooltip"), FAIL)
+    def test_replaced_sentences(self):
+        for k in ("tested_old", "ds_old", "zone_old", "colour_old"):
+            self.check(f"absent:{k}", on_label(lambda t: A[k] + "\n" + t, "tooltip"))
+        self.check("absent:reached_old", on_label(lambda t: t.replace("\nnot a", "\nReached ✓ [L1]\nnot a")))
+        # without tooltips the scan cannot see where the sentences stood
 
-    def test_planted_alert_without_line(self):
-        v = ca.vp_h3(self.run_(msg="DOL target reached ▲ 110.00 · ◐ event risk unknown [L1]"), DEFAULT)
-        self.assertEqual(st(v, "alerts_not_a_trade_signal"), FAIL)
+        def no_tip(res):
+            res["full"]["drawings"]["labels"][0].pop("tooltip")
+        self.check("absent:tested_old", no_tip, want=NOTRUN)
+        self.check("tooltip", no_tip, want=NOTRUN)
 
-    def test_planted_wrong_suffix(self):
-        v = ca.vp_h3(self.run_(msg=f"DOL target reached ▲ 110.00 · {LINE} · ◐ volume unavailable [L1]"), DEFAULT)
-        self.assertEqual(st(v, "alert_suffix"), FAIL)
+    def test_planted_tooltip_sentences(self):
+        for a, b in ((A["tested"], A["tested_old"]), (A["r94"], ""), ("\nNot a trade signal.", "\nnot a trade signal"), (A["not_signal_tooltip"], A["not_signal_tooltip"] + "\nx"),
+                     ("at or above", "above"), ("disappears or", "disappears, or"), (" bars) [L1]. Chances", "0 bars) [L1]. Chances"), ("next 20 bars", "next 60 bars")):
+            self.check("tooltip", on_label(lambda t: t.replace(a, b, 1) if a in t else self.fail(a), "tooltip"))
+
+    def test_zone_sentence_only_on_zones(self):
+        kinds = {}
+        for sd in range(6, 30):
+            e = world(seed=sd)["log"][-1][1]
+            if e is not None:
+                kinds.setdefault(e.zone, sd)
+        self.assertEqual(set(kinds), {True, False})
+        self.check("tooltip", None, seed=kinds[True], want=PASS)
+        self.check("tooltip", on_label(lambda t: t.replace("\n" + A["zone"], ""), "tooltip"), seed=kinds[True])
+        self.check("tooltip", on_label(lambda t: t.replace("\nNot a", "\n" + A["zone"] + "\nNot a"), "tooltip"), seed=kinds[False])
+
+    def test_planted_draw_score_while_warming(self):
+        def warm(keep):
+            def edit(res):
+                P = res["full"]["plots"]
+                for t in ("Draw Score ▲ [K2·L4]", "Draw Score ▼ [K2·L4]"):
+                    P[t] = [None] * len(P[t])
+                lab = res["full"]["drawings"]["labels"][0]
+                lab["text"] = re.sub(r"Draw Score \d+/100.*", "DS — (rank warms up)", lab["text"])
+                if not keep:
+                    lab["tooltip"] = re.sub(r"\nDraw Score \d+: .*", "", lab["tooltip"])
+            return edit
+        self.check("tooltip", warm(False), want=PASS)
+        self.check("label_line2", warm(False), want=PASS)
+        self.check("tooltip", warm(True))
+        self.check("label_line2", lambda res: (warm(False)(res), on_label(lambda t: t.replace("DS —", "Draw Score —"))(res)))
+
+    def test_planted_line2(self):
+        self.check("label_line2", on_label(lambda t: t.replace(", not a chance", "")))
+        self.check("label_line2", on_label(lambda t: re.sub(r"Draw Score (\d+)", lambda m: f"Draw Score {int(m.group(1)) + 1}", t)))
+        self.check("label_line2", on_label(lambda t: re.sub(r"\n(\d+\.\d) ATR", lambda m: f"\n{float(m.group(1)) + 0.2:.1f} ATR", t)))
+        # cut by run_stress.mjs: the visible start is still compared; intact it is NOT RUN, wrong it fails
+        self.check("label_line2", on_label(lambda t: t[:80]), impl="pinets", want=NOTRUN)
+        self.check("label_line2", on_label(lambda t: t.replace("ATR away", "ATR off")[:80]), impl="pinets")
+
+    def test_draw_score_of_the_shown_target(self):
+        # R-146: where the shown target is not T of its side the per-side plot is not its Draw Score
+        def other(res):
+            P = res["full"]["plots"]
+            s_ = P["t5 czSide"][-1]
+            P["t5 Tu hid" if s_ == 1 else "t5 Td hid"][-1] += 16 * ca.HID_MUL
+        self.check("label_line2", other, want=NOTRUN)
+        self.check("label_line2", other, source="S17", want=PASS)        # "t dsDol" exported
+
+    def test_line3(self):
+        pot, other = "PoT(20) 41% ±6 [K4·L4]", A["line3_other"]
+
+        def edit(reach, line, moved=False):
+            def f(res):
+                P = res["full"]["plots"]
+                s_ = P["t5 czSide"][-1]
+                P["Reach ▲ H [K4·L4, na until calibrated]" if s_ == 1 else "Reach ▼ H [K4·L4, na until calibrated]"][-1] = reach
+                if moved:
+                    P["t5 Tu hid" if s_ == 1 else "t5 Td hid"][-1] += 16 * ca.HID_MUL
+                if line:
+                    lab = res["full"]["drawings"]["labels"][0]
+                    x = lab["text"].split("\n")
+                    lab["text"] = "\n".join(x[:2] + [line] + x[2:])
+            return f
+        for reach, line, moved, want in ((0.41, pot, False, PASS), (0.41, None, False, FAIL), (None, pot, False, FAIL), (0.41, other, True, PASS),
+                                         (0.41, pot, True, FAIL), (0.41, None, True, FAIL), (0.41, other, False, FAIL)):
+            self.check("label_line3", edit(reach, line, moved), want=want)
+
+    def test_last_line_both_looks(self):
+        self.check("label_last_line", on_label(lambda t: t.replace("\nnot a trade signal", "")))
+        self.check("label_last_line", on_label(lambda t: t + "\nx"))
+
+        def classic(res):
+            lab = res["full"]["drawings"]["labels"][0]
+            x = lab["text"].split("\n")
+            ds = re.search(r"Draw Score (\d+)", x[1]).group(1)
+            lab["text"] = "\n".join(["Target: " + x[0][6:], f"Draw Score {ds}/100 (nearness, not a chance) [K2·L4]"] + x[2:])
+        mo = ca.Ctx(variant="V-MAXOBJ")
+        for k in ("label_last_line", "label_line2", "tooltip"):
+            self.check(k, classic, ctx=mo, want=PASS)
+        self.check("label_last_line", lambda r: (classic(r), on_label(lambda t: t.replace("\nnot a trade signal", ""))(r)), ctx=mo)
+        self.check("label_line2", lambda r: (classic(r), on_label(lambda t: t.replace("nearness, ", ""))(r)), ctx=mo)
+        self.check("label_last_line", on_label(lambda t: t[:80]), impl="pinets", want=NOTRUN)
+
+    def test_grey_label(self):
+        g = {"levels": False, "n": 140}
+        v = ca.vp_h3(h3_run(**g), VALERTS)
+        self.assertEqual(st(v, "grey_label_no_line"), PASS)
+        self.check("grey_label_no_line", on_label(lambda t: t + "\n" + LINE), **g)
+
+    def test_alert_lines(self):
+        self.check("alerts_not_a_trade_signal", on_alert(lambda m: m.replace(" · " + LINE, "")))
+        self.check("alerts_not_a_trade_signal", on_alert(lambda m: m + "\nx" + SUF))
+        self.check("alert_suffix", on_alert(lambda m: m.replace("event risk unknown", "volume unavailable")))
+        self.check("alert_suffix", on_alert(lambda m: f"a · {LINE}\n" + m))                       # R-123: every line
+        self.check("alert_suffix", on_alert(lambda m: m.replace(SUF, " · " + A["dq_words"]["feed"][0] + SUF)))
+        # R-138: the provisional sweep carries no suffix
+        self.check("alert_suffix", lambda r: add_alert(r, "PROVISIONAL APEX DOL ▲ target traded through · " + LINE), want=PASS)
 
     def test_suffix_worst_subsystem_ties(self):
-        dq = [0] * 6 + [64 + 256] * 4        # events and volume DEGRADED: DEGRADED ties take the highest j (volume)
-        ok = self.run_(dq=dq, msg=f"r · {LINE} · ◐ volume unavailable [L1]")
-        self.assertEqual(st(ca.vp_h3(ok, DEFAULT), "alert_suffix"), PASS)
-        bad = self.run_(dq=dq, msg=f"r · {LINE} · ◐ event risk unknown [L1]")
-        self.assertEqual(st(ca.vp_h3(bad, DEFAULT), "alert_suffix"), FAIL)
-        dq2 = [0] * 6 + [2 * 16 + 3 * 4] * 4  # chart type BLOCKED beats volatility WARMING
-        ok2 = self.run_(dq=dq2, msg=f"r · {LINE} · {A['dq_words']['chart type'][0]}")
-        self.assertEqual(st(ca.vp_h3(ok2, DEFAULT), "alert_suffix"), PASS)
+        def edit(dq, words):
+            def f(res):
+                P = res["full"]["plots"]
+                P["t5 dqCode"] = [dq if x is not None else None for x in P["t5 dqCode"]]
+                for a in res["full"]["alerts"]:
+                    if a["type"] == "alert":
+                        a["message"] = a["message"].replace("◐ event risk unknown [L1]", words)
+            return f
+        vol, ev = "◐ volume unavailable [L1]", "◐ event risk unknown [L1]"
+        self.check("alert_suffix", edit(64 + 256, vol), want=PASS)       # DEGRADED ties take the highest j (volume)
+        self.check("alert_suffix", edit(64 + 256, ev))
+        self.check("alert_suffix", edit(2 * 16 + 3 * 4, A["dq_words"]["chart type"][0]), want=PASS)   # BLOCKED beats WARMING
+        self.check("alert_suffix", edit(0, ev))                          # nothing to report: no suffix
 
-    def test_planted_label_last_line(self):
-        v = ca.vp_h3(self.run_(label=up_label(LINE, "Draw Score 72", tooltip=self.tip())), DEFAULT)
-        self.assertEqual(st(v, "label_last_line"), FAIL)
+    def test_alertcondition_texts(self):
+        def edit(res):
+            a = next(a for a in res["full"]["alerts"] if a["type"] == "alertcondition")
+            a["message"] = a["message"].replace("not a trade signal", "")
+        self.check("alertcondition_texts", edit)
 
-    def test_truncated_label_not_judged(self):
-        lab = {"text": (A["label_up"] + " " + "x" * 80)[:80]}
-        v = ca.vp_h3(self.run_(label=lab, impl="pinets"), DEFAULT)
-        self.assertEqual(st(v, "label_last_line"), NA)
+        def old_title(res):
+            next(a for a in res["full"]["alerts"] if a["type"] == "alertcondition")["title"] = "DOL target reached"
+        self.check("alertcondition_texts", old_title)
 
-    def test_planted_ds_sentence_while_warming(self):
-        lab = up_label(A["ds_warm"], LINE, tooltip=self.tip())
-        self.assertEqual(st(ca.vp_h3(self.run_(label=lab, ds=None), DEFAULT), "tooltip"), FAIL)
-        lab2 = up_label(A["ds_warm"], LINE, tooltip=" ".join([A["tested"], A["not_signal_tooltip"], A["r94"]]))
-        self.assertEqual(st(ca.vp_h3(self.run_(label=lab2, ds=None), DEFAULT), "tooltip"), PASS)
+    def test_cone_tooltip(self):
+        good = A["cone_92"] + ": x\n" + A["cone_tip"]
 
-    def test_planted_grey_label_with_line(self):
-        grey = {"text": A["no_target"] + "\n" + LINE}
-        v = ca.vp_h3(self.run_(label=False, side=0, tgt=None, extra_labels=[grey]), DEFAULT)
-        self.assertEqual(st(v, "grey_label_no_line"), FAIL)
+        def edit(t):
+            def f(res):
+                P = res["full"]["plots"]
+                P["t5 m20 st"][-1] = 2
+                if t:
+                    res["full"]["drawings"]["labels"].append({"text": "end", "tooltip": t})
+            return f
+        self.check("cone_tooltip", None, want=NA)
+        self.check("cone_tooltip", edit(good), want=PASS)
+        self.check("cone_tooltip", edit(A["cone_92"]))
+        self.check("cone_tooltip", edit(A["cone_tip"] + "\n" + A["cone_92"]))
+        self.check("cone_tooltip", edit(None), want=NOTRUN)
 
-    def test_planted_feed_words(self):
-        v = ca.vp_h3(self.run_(msg=f"r · {LINE} · {A['dq_words']['feed'][0]} · ◐ event risk unknown [L1]"), DEFAULT)
-        self.assertEqual(st(v, "alert_suffix"), FAIL)
+    def test_nonstandard_and_volume_words(self):
+        def add(t, tip=None):
+            return lambda res: res["full"]["drawings"]["labels"].append({"text": t, **({"tooltip": tip} if tip else {})})
+        self.check("nonstandard_words", add(A["nonstd_label"]), want=PASS)
+        self.check("nonstandard_words", add("● non-standard chart: no DOL"))
+        self.check("volume_tooltip", add("x", A["vol_tip"]), want=PASS)
+        self.check("volume_tooltip", add("x", A["vol_tip"].replace("60 minutes", "30 minutes")))
 
-    def test_suffix_on_every_line(self):
-        # R-123: every line of the bundle ends with the worst words; lines are joined with a newline
-        ok = f"a · {LINE} · ◐ event risk unknown [L1]\nb · {LINE} · ◐ event risk unknown [L1]"
-        self.assertEqual(st(ca.vp_h3(self.run_(msg=ok), DEFAULT), "alert_suffix"), PASS)
-        bad = f"a · {LINE}\nb · {LINE} · ◐ event risk unknown [L1]"
-        self.assertEqual(st(ca.vp_h3(self.run_(msg=bad), DEFAULT), "alert_suffix"), FAIL)
+    def test_r7_sentence(self):
+        mo = ca.Ctx(variant="V-MAXOBJ")
 
-    def test_provisional_has_no_suffix(self):
-        # R-138: the provisional sweep carries no data-quality suffix, so it is not read by clause (d)
-        msg = "PROVISIONAL APEX DOL ▲ target traded through · bar not closed · live · provisional [L1] · " + LINE
-        self.assertNotEqual(st(ca.vp_h3(self.run_(msg=msg), DEFAULT), "alert_suffix"), FAIL)
+        def edit(from_, k, cell):
+            def f(res):
+                n = len(res["full"]["times"])
+                res["full"]["plots"].update({"t5 r7From": [from_] * n, "t5 r7k": [k] * n})
+                res["full"]["drawings"]["tables"] = [{"cells": [{"text": cell}]}]
+            return f
+        s_ = "history starts · " + A["r7"].replace("<date>", "2024-01-05")
+        late = T0 + 50 * HOUR
+        self.check("r7_sentence", None, want=NA)
+        self.check("r7_sentence", edit(late, 2, s_), mo, PASS)
+        self.check("r7_sentence", edit(late, 2, "history starts"), mo)
+        self.check("r7_sentence", edit(hf.T0, 2, s_), mo)
+        self.check("r7_sentence", edit(late, 1, s_), mo)
+        self.check("r7_sentence", None, mo, NOTRUN)
 
 
 class TestVPR6(unittest.TestCase):
-    def run_(self, ranked=1, mask_extra=None, held=None):
-        r = dol_run()
-        n = r.n
-        sel_up = [0] * n
-        sel_up[3], sel_up[8] = 8, 10
-        sel_dn = [0] * n
-        sel_dn[4] = 9
-        r.plots[title("sel_dest_up")], r.plots[title("sel_dest_dn")] = sel_up, sel_dn
-        r.plots[title("sel_ranked_up")] = [ranked] * n
-        r.plots[title("sel_ranked_dn")] = [1] * n
-        m = list(r.plots[title("alert_mask")])
-        for i, c in (mask_extra if mask_extra is not None else [(3, 10), (4, 11), (8, 12)]):
-            m[i] |= 1 << (c - 8)
-        r.plots[title("alert_mask")] = m
-        if held is not None:
-            r.plots[title("held_mask")] = held
-        return r
-
     def test_clean(self):
-        v = ca.vp_r6(self.run_(), VALERTS)
-        self.assertEqual(st(v), PASS, v.get("reason"))
+        for kw, ctx in (({}, VALERTS), ({}, DEFAULT), ({"n_hold": 1}, FAST)):       # the flags are not gated by the toggles
+            v = ca.vp_r6(run_w(**kw), ctx)
+            self.assertEqual(st(v), PASS, v.get("reason"))
+            self.assertEqual(len(v["clauses"]), 6)
+            self.assertGreater(min(c.get("triggers", 99) for c in v["clauses"].values()), 10)
+
+    def test_planted_class9_rule(self):
+        for p in ("class9_at_zone_midpoint", "class9_twice", "class9_next_bar", "zone_at_midpoint", "equality_hit"):
+            self.assertEqual(st(ca.vp_r6(run_w(plant=p), DEFAULT), "class9"), FAIL, p)
+
+    def test_class9_held_by_r2(self):
+        # four targets reached on four engine bars in a row: the fourth class 9 is held back and flagged, never sent late
+        up = [(80000 + 12 * max(0, i - 104), 80012 + 12 * max(0, i - 104), 79999 + 12 * max(0, i - 104), 80011 + 12 * max(0, i - 104))
+              for i in range(125)]
+        objs = [(100, 1, 0, 80020 + 12 * k, 10) for k in range(8)]
+        r = run_w(path=up, objs=objs)
+        v = ca.vp_r6(r, DEFAULT)
+        self.assertEqual(st(v, "class9"), PASS)
+        self.assertGreater(v["clauses"]["class9"]["held"], 0)
+
+        def unflag(res):
+            P = res["full"]["plots"]
+            P["s16 alHeld"] = [None if x is None else x & ~2 for x in P["s16 alHeld"]]
+        self.assertEqual(st(ca.vp_r6(run_w(path=up, objs=objs, edit=unflag), DEFAULT), "class9"), FAIL)
 
     def test_planted_unranked_sweep_alerted(self):
-        self.assertEqual(st(ca.vp_r6(self.run_(ranked=0), VALERTS), "class10"), FAIL)
+        def edit(res):
+            P = res["full"]["plots"]
+            i = next(k for k, x in enumerate(P["s16 alMask"]) if x and x & 4 and sum((P["s16 selTo " + u][k] or 0) == 8 for u in ("up", "dn")) == 1)
+            P["s16 selRanked up"][i] = P["s16 selRanked dn"][i] = 0
+        self.assertEqual(st(ca.vp_r6(run_w(edit=edit), DEFAULT), "class10"), FAIL)
 
-    def test_planted_missing_reclaim(self):
-        self.assertEqual(st(ca.vp_r6(self.run_(mask_extra=[(3, 10), (8, 12)]), VALERTS), "class11"), FAIL)
-        held = [0] * 15
-        held[4] = bits(11)
-        self.assertEqual(st(ca.vp_r6(self.run_(mask_extra=[(3, 10), (8, 12)], held=held), VALERTS), "class11"), PASS)
-
-    def test_default_variant_reads_class9_only(self):
-        v = ca.vp_r6(self.run_(mask_extra=[]), DEFAULT)
-        self.assertEqual(st(v, "class9"), PASS)
-        self.assertEqual(st(v, "class10"), NA)
+    def test_planted_missing_and_misplaced(self):
+        for c in (8, 10, 11, 12, 15):
+            for held in (False, True):
+                v = ca.vp_r6(run_w(edit=lambda x: shift_bit(x, c, to_held=held)), DEFAULT)
+                self.assertEqual(st(v, f"class{c}"), FAIL, (c, held))
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -841,10 +1332,31 @@ class TestXPar(unittest.TestCase):
         self.assertEqual(st(ca.x_par(r, ca.Ctx(lookup=lambda k, s: diff))), FAIL)
         self.assertEqual(st(ca.x_par(r, DEFAULT)), NOTRUN)
 
+    def test_the_built_parity_tool_is_found(self):
+        # parity.py stands without an __init__.py: X-PAR runs it, never "not built"
+        self.assertTrue(os.path.isfile(os.path.join(ca.PARITY_DIR, "parity.py")))
+        a, b, c = (run_w(impl=x) for x in ("pinets", "python", "python"))
+        self.assertEqual(st(ca.x_par(a, DEFAULT)), NOTRUN)
+        self.assertEqual(st(ca.x_par(b, ca.Ctx(lookup=lambda k, s: c))), NOTRUN)                 # two SUT-R results
+        # one probe's columns only: whatever is equal, the contract is not covered, so never a PASS
+
+        def moved(res):                     # one alert a bar late on SUT-R
+            al = next(a for a in res["full"]["alerts"] if a["type"] == "alert")
+            al["bar"] += 1
+        v = ca.x_par(a, ca.Ctx(lookup=lambda k, s: b))
+        self.assertEqual(st(v), PARTIAL)
+        w = ca.x_par(a, ca.Ctx(lookup=lambda k, s: run_w(impl="python", edit=moved)))
+        self.assertEqual(st(w), FAIL)
+        self.assertEqual((v["alerts"], w["alerts"]), (PASS, FAIL))
+
+    def test_row_aggregation(self):
+        self.assertEqual(ca._agg([NOTBUILT, NA]), NOTRUN)
+        self.assertEqual(ca._agg([PASS, NA]), PARTIAL)
+
 
 class TestScenarioDriver(unittest.TestCase):
     def test_all_ids_and_out_of_scope(self):
-        v = ca.check_scenario(alert_run(), DEFAULT)
+        v = ca.check_scenario(run_w(), DEFAULT)
         for name, _ in ca.SCENARIO_ASSERTIONS:
             self.assertIn(name, v)
         for k in ("X-RARE", "X-PERM", "X-SCEN", "X-CONF", "X-REGIME", "X-NEUTRAL"):
@@ -854,7 +1366,7 @@ class TestScenarioDriver(unittest.TestCase):
             self.assertIn(x["status"], (PASS, FAIL, PARTIAL, NA, NOTRUN, NOTBUILT, OOS), k)
 
     def test_failed_run_is_not_run(self):
-        r = alert_run()
+        r = run_w()
         r.ok = False
         self.assertTrue(all(x["status"] == NOTRUN for x in ca.check_scenario(r, DEFAULT).values()))
 
@@ -862,7 +1374,7 @@ class TestScenarioDriver(unittest.TestCase):
         saved = ca.SCENARIO_ASSERTIONS
         try:
             ca.SCENARIO_ASSERTIONS = [("X-BOOM", lambda r, c: 1 / 0)] + [x for x in saved if x[0] in ca.VPC5]
-            v = ca.check_scenario(alert_run(), DEFAULT)
+            v = ca.check_scenario(run_w(), DEFAULT)
             self.assertEqual(v["X-BOOM"]["status"], FAIL)
             self.assertIn("checker error", v["X-BOOM"]["reason"])
         finally:
@@ -873,7 +1385,7 @@ class TestXScale(unittest.TestCase):
     def runs(self, ds_c=None, form_c=None, n=100):
         out = {}
         for sid, ds, form in (("S33_a", None, None), ("S34_b", None, None), ("S35_c", ds_c, form_c)):
-            p = {"tgt_up": 110.0, "tgt_dn": None, "up_kind": 3, "up_formT": form or 1000.0, "ds_up": ds or 50.0,
+            p = {"tgt_up": 110.0, "tgt_dn": None, "up_kind": 3, "up_formT": form or 1000.0, "dn_kind": None, "dn_formT": None, "ds_up": ds or 50.0,
                  "ds_dn": None, "dist_up": 2.0, "dist_dn": None, "dol_side": 1}
             out[sid] = mk(n, p, sid=sid)
         return out
@@ -883,29 +1395,31 @@ class TestXScale(unittest.TestCase):
 
     def test_clean_tick_trio(self):
         r = self.runs()
-        v = ca.x_scale(r, self.man(r), ca.Ctx(), TM)
+        v = ca.x_scale(r, self.man(r), ca.Ctx(), TMX)
         self.assertEqual(st(v, "tick_trio"), PASS)
         self.assertEqual(st(v, "exact_trio"), NOTRUN)
 
     def test_planted_identity_break(self):
         r = self.runs(form_c=[1000.0] * 97 + [2000.0] * 3)
-        self.assertEqual(st(ca.x_scale(r, self.man(r), ca.Ctx(), TM), "tick_trio"), FAIL)
+        self.assertEqual(st(ca.x_scale(r, self.man(r), ca.Ctx(), TMX), "tick_trio"), FAIL)
 
     def test_tick_trio_ds_within_one(self):
         r = self.runs(ds_c=51.0)
-        self.assertEqual(st(ca.x_scale(r, self.man(r), ca.Ctx(), TM), "tick_trio"), PASS)
+        self.assertEqual(st(ca.x_scale(r, self.man(r), ca.Ctx(), TMX), "tick_trio"), PASS)
 
     def test_exact_trio(self):
         d = tempfile.mkdtemp()
         for name, ds in (("X33e_exact_fx", 50.0), ("X34e_exact_nq", 50.0), ("X35e_exact_btc", 50.0)):
             with open(os.path.join(d, name + ".json"), "w") as f:
-                json.dump(mk_res(20, {"tgt_up": 110.0, "up_kind": 3, "up_formT": 1.0, "ds_up": ds, "dol_side": 1}), f)
+                json.dump(mk_res(20, {"tgt_up": 110.0, "tgt_dn": None, "up_kind": 3, "up_formT": 1.0, "dn_kind": None,
+                                      "dn_formT": None, "ds_up": ds, "ds_dn": None, "dol_side": 1}), f)
         ctx = ca.Ctx(exact_trio=d)
-        self.assertEqual(st(ca.x_scale({}, {"scenarios": []}, ctx, TM), "exact_trio"), PASS)
+        self.assertEqual(st(ca.x_scale({}, {"scenarios": []}, ctx, TMX), "exact_trio"), PASS)
         with open(os.path.join(d, "X35e_exact_btc.json"), "w") as f:
-            json.dump(mk_res(20, {"tgt_up": 110.0, "up_kind": 3, "up_formT": 1.0, "ds_up": [50.0] * 19 + [51.0],
+            json.dump(mk_res(20, {"tgt_up": 110.0, "tgt_dn": None, "up_kind": 3, "up_formT": 1.0, "dn_kind": None,
+                                  "dn_formT": None, "ds_dn": None, "ds_up": [50.0] * 19 + [51.0],
                                   "dol_side": 1}), f)
-        self.assertEqual(st(ca.x_scale({}, {"scenarios": []}, ctx, TM), "exact_trio"), FAIL)
+        self.assertEqual(st(ca.x_scale({}, {"scenarios": []}, ctx, TMX), "exact_trio"), FAIL)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -935,16 +1449,39 @@ class TestRedteam(unittest.TestCase):
     def test_dev56_rows_repointed(self):
         T_ = self.m["tests"]
         self.assertEqual([c["id"] for c in T_["5"]["checks"] if not c.get("struck")], ["C2c", "C3c", "C4d", "C5", "X-PATH"])
-        self.assertEqual([c["id"] for c in T_["36"]["checks"] if not c.get("struck")], ["X-WHY", "X-DOL", "X-PAR"])
+        self.assertEqual([c["id"] for c in T_["36"]["checks"] if not c.get("struck")], ["X-WHY", "X-DOL", "X-HOLD", "X-PAR"])
         self.assertIn({"id": "X-CHAL", "variant": "V-FAST"}, T_["43"]["checks"])
-        self.assertEqual([c["id"] for c in T_["47"]["checks"] if not c.get("struck")], ["X-DOL", "X-ALERT"])
+        self.assertEqual([c["id"] for c in T_["47"]["checks"] if not c.get("struck")], ["X-DOL", "X-HOLD", "X-ALERT"])
         self.assertIn("S43b", T_["41"]["scenarios"])
         for k in ("5", "22", "31", "35", "36", "38", "39", "41", "42", "43", "47", "48", "49", "51", "55"):
             self.assertIn("DEV-56", T_[k]["devs"], k)
 
+    def test_dev73_rows(self):
+        T_ = self.m["tests"]
+        for k in ("31", "35", "36", "47", "48"):
+            self.assertIn("X-HOLD", [c["id"] for c in T_[k]["checks"] if not c.get("struck")], k)
+            self.assertTrue({"DEV-73", "DEV-74"} <= set(T_[k]["devs"]), k)
+            self.assertNotIn("R-19", T_[k]["expectation"], k)
+        self.assertIn("previous: … reached ✓ [L1]", T_["47"]["expectation"])
+        self.assertNotIn("midpoint", T_["47"]["expectation"])
+        self.assertIn("smaller raw d", T_["31"]["expectation"])
+
+    def test_dev73_rows_follow_x_hold(self):
+        ok = {k: {"status": PASS} for k in ("X-WHY", "X-DOL", "X-HOLD", "X-PAR", "X-ALERT")}
+        for t, sid in ((36, "S11_x"), (47, "S50_x"), (48, "S50_x")):
+            verd = {"tA": {sid: copy.deepcopy(ok)}}
+            rows = {r["test"]: r for r in ca.redteam_rows(self.m, {"default": "tA"}, verd, {}, {})}
+            self.assertEqual(rows[t]["result"], PASS, t)
+            verd["tA"][sid]["X-HOLD"] = {"status": FAIL}
+            rows = {r["test"]: r for r in ca.redteam_rows(self.m, {"default": "tA"}, verd, {}, {})}
+            self.assertEqual(rows[t]["result"], FAIL, t)
+            verd["tA"][sid]["X-HOLD"] = {"status": NOTRUN}
+            rows = {r["test"]: r for r in ca.redteam_rows(self.m, {"default": "tA"}, verd, {}, {})}
+            self.assertEqual(rows[t]["result"], ca.INCOMPLETE, t)
+
     def test_rows(self):
-        verd = {"tA": {"S11_x": {"X-WHY": {"status": PASS}, "X-DOL": {"status": PASS}, "X-PAR": {"status": PASS},
-                                 "X-LIFE": {"status": PASS}},
+        verd = {"tA": {"S11_x": {"X-WHY": {"status": PASS}, "X-DOL": {"status": PASS}, "X-HOLD": {"status": PASS},
+                                 "X-PAR": {"status": PASS}, "X-LIFE": {"status": PASS}},
                        "S06_x": {"X-PATH": {"status": PASS}, "X-LIFE": {"status": FAIL}}}}
         rows = {r["test"]: r for r in ca.redteam_rows(self.m, {"default": "tA"}, verd, {}, {})}
         self.assertEqual(rows[36]["result"], PASS)
@@ -989,18 +1526,17 @@ class TestTitlemapAndCli(unittest.TestCase):
         d = tempfile.mkdtemp()
         tag = "fx"
         os.makedirs(os.path.join(d, "results", tag))
-        res = mk_res(12, {"dol_side": 1, "tgt_up": [110.0] * 6 + [115.0] * 6, "tgt_dn": None,
-                          "tt_dest_up": [0] * 6 + [7] + [0] * 5, "tt_dest_dn": 0,
-                          "alert_mask": [0] * 6 + [bits(9)] + [0] * 5, "dq": [0] * 8 + [64] * 4},
-                     alerts=[{"type": "alert", "bar": 6, "message": f"DOL target reached ▲ 110.00 · {LINE}"}],
-                     sid="S11_fixture")
+        w = world(class8_on=False)
+        res = hf.result(w, source="S20")
+        with open(os.path.join(d, "S11.json"), "w") as f:
+            json.dump(w["candles"], f)
         with open(os.path.join(d, "results", tag, "S11_fixture.json"), "w") as f:
             json.dump(res, f)
         with open(os.path.join(d, "results", tag, "summary.json"), "w") as f:
             json.dump({"results": {"S11_fixture": {"C3_alerts": {"status": "PASS"}}}}, f)
         man = os.path.join(d, "manifest.json")
         with open(man, "w") as f:
-            json.dump({"scenarios": [{"id": "S11_fixture"}]}, f)
+            json.dump({"scenarios": [{"id": "S11_fixture", "files": {"json": "S11.json"}}]}, f)
         out = os.path.join(d, "out.json")
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -1010,8 +1546,11 @@ class TestTitlemapAndCli(unittest.TestCase):
         with open(out) as f:
             o = json.load(f)
         v = o["verdicts"][tag]["S11_fixture"]
-        self.assertEqual(v["X-WHY"]["status"], NA)          # no why roles exported in this fixture
-        self.assertEqual(v["X-ALERT"]["status"], PASS)
+        self.assertEqual(v["X-GAP"]["status"], NOTRUN)      # no probe exports GAP(t)
+        self.assertIn("gap", v["X-GAP"]["reason"])
+        for k in ("X-WHY", "X-ALERT", "X-HOLD", "VP-R6"):
+            self.assertEqual(v[k]["status"], PASS, k)
+        self.assertIn(v["X-DOL"]["status"], (PARTIAL,))     # the flag events need the S17 hold probe
         self.assertEqual(len(o["redteam"]), 60)
         self.assertIn("red-team tests 1-60", buf.getvalue())
 
