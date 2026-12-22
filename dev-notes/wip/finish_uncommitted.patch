@@ -23,40 +23,37 @@ index 4037c58..55f0aaa 100644
  **What the user is told:**
  - The target tooltip shows when the level formed and its age in bars.
 diff --git a/apex/APEX_TESTS/phase5/COMPILE_FEEDBACK.md b/apex/APEX_TESTS/phase5/COMPILE_FEEDBACK.md
-index d7b96c9..d587bbb 100644
+index d7b96c9..16b9a88 100644
 --- a/apex/APEX_TESTS/phase5/COMPILE_FEEDBACK.md
 +++ b/apex/APEX_TESTS/phase5/COMPILE_FEEDBACK.md
-@@ -27,3 +27,24 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
+@@ -27,3 +27,21 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
  ## Compile checkpoint 2 (S16, commit 8f09bad)
  
  - 2026-12-18 ~20:45 UTC: the user compiled the S16 file on fbcharts (Pine Script): **"No errors"**. Checkpoint 2 CLOSED.
 +
 +## Checkpoint 3 (after S20, the release candidate; file sha256 6cf2af8f…, 7,583 lines)
 +
-+- Requested from the user 2026-12-20 (S20b step writer). The file is `apex/APEX_ULTIMATE.pine` at the S20b commit (the same as `apex/APEX_TESTS/phase5/snapshots/S20.pine` once the S20b gate is recorded). This checkpoint is required before Phase 6 claims anything about TradingView (BUILD_PLAN S20 "Acceptance").
-+- New since checkpoint 2 (S16): the hold on the shown target (S17), the Clean "DOL only" default and the Classic / Detailed views (S17, S18), the Debug view (S19), and the S20 hardening (R-81 ladder, R-82 rows, R-97 equal-level window, R-112 lower-timeframe history, the release header, every input hidden from the status line, test hooks removed). No PARITY or test plot is left: 14 data-window plots and 8 `alertcondition`s.
-+- **What to do, in order (plain checklist; tick each and report what you see):**
-+  1. **Compile.** Paste the file into the Pine Editor, save, add it to a chart. Report every red error and every yellow warning, with its line number. Say "no errors" if there are none. One error to watch for: "Script has too many local variables". The offline size estimate counts 1,018 declarations at the top level of the file (the limit is 1,000 per scope, and the compiler adds hidden ones), against 984 in the S16 file that compiled at checkpoint 2 (RC_RESULTS.md "Size report"). The estimate cannot be checked offline, so only this compile can tell. If the error appears, report it as it is; the fix is in the code, not in your settings.
-+  2. **Default chart.** On a 1h chart of a CME future (for example NQ1! or ES1!) with default settings, the chart should show only the DOL target: one line or box and one label (or the "no target" label). No table, no other levels. Report anything else you see.
-+  3. **Phone width.** Take a screenshot of the default chart at phone width (or shrink the window). The label's last line should read "not a trade signal".
-+  4. **Bar Replay.** Start Bar Replay about 200 bars back and step forward to the end. Compare the target and label with a fresh load of the chart. Report any bar where they differ.
-+  5. **One live alert.** Create one alert from the indicator (for example "APEX DOL new target"). When it fires, compare its message with the chart after a reload. Report any difference.
-+  6. **Profiler.** On a 1m chart with about 20,000 bars, open the Pine Profiler and report the total time and the three slowest lines.
-+  7. **First bar and reload.** Hover the target and note the "formed" time and, if shown, the sentence about the chart's first bar. Reload the chart later (another day is best): a target that formed before the first bar may change; that is expected (ARCH §20.2 R-69). Report what changed.
-+  8. **Heikin-Ashi.** Switch the chart to Heikin-Ashi. The target should give way to "● non-standard chart: DOL off; use standard candles or bars [L1]". Switch back to candles: the target returns.
-+  9. **r7From (R-112).** On a 1h chart, set Display = Detailed and read the line about where session highs and lows start. Do it with Opening Range Off and with OR15, and again after a reload a day later. Report the dates shown.
-+  10. **EXE row.** On a 1h chart with the Day Trading style, turn the Bias table on and report what the EXE row shows (the build shows "N/A" when the execution timeframe is at or below the chart's).
-+  11. **array.median (R-121, report only).** Optional: a one-line script `plot(array.median(array.from(1.0, na, 3.0)))` on any chart. PineTS gives 2. Report TradingView's value. APEX does not depend on it.
-+  12. **f_window (CW10003-style warnings).** In step 1, say whether any warning mentions `f_window` or reading `high[k]` / `low[k]` inside a conditional call. S20a moved those reads out of the conditional call, so none is expected.
-+  13. **R-115 sentence.** On a continuous futures chart (for example NQ1!), hover the target: the tooltip should carry the line that starts "Continuous futures: use the chart's back-adjustment setting." PineTS cannot show it (it has no current-contract field), so only TradingView can confirm it. Say whether it is there.
-+  14. **Licence.** The file has no licence line yet (STEP_LOG S0 D2). Tell us which licence you want, if any (for example "Mozilla Public License 2.0", or "none, private use").
++- Requested from the user 2026-12-20 (S20b step writer). The file is `apex/APEX_ULTIMATE.pine` at the S20b commit (the same as `apex/APEX_TESTS/phase5/snapshots/S20.pine` once the S20b gate is recorded). Phase 6 claims nothing about TradingView until this checkpoint is done (BUILD_PLAN S20 "Acceptance").
++- New since checkpoint 2 (S16): the hold on the shown target (S17), the Clean "DOL only" default with the Classic and Detailed views (S17, S18), the Debug view (S19), and the S20 hardening (the new header, every input hidden from the status line, the test hooks removed). 14 data-window plots and 8 `alertcondition`s; no test plot is left.
++- **Checklist (do them in order; report what you see, with line numbers for any message):**
++  1. **Compile.** Paste the file into the Pine Editor, save and add it to a chart. Report every red error and yellow warning, or "no errors". Watch for "too many local variables": the offline count is 1,018 top-level declarations against a limit of 1,000 (the S16 file, 984, compiled). Only this compile can tell. If it appears, report it; the fix is in the code.
++  2. **Default chart.** 1h chart of NQ1! or ES1!, default settings: you should see only the DOL target (one line or box) and its label. Nothing else.
++  3. **Phone width.** Shrink the window to phone width: the label's last line reads "not a trade signal".
++  4. **Bar Replay.** Replay from about 200 bars back to the end. Compare the target and label with a fresh load. Report any bar where they differ.
++  5. **One live alert.** Create the alert "APEX DOL new target". When it fires, compare its text with the chart after a reload.
++  6. **Profiler.** 1m chart with about 20,000 bars: open the Pine Profiler and report the total time and the three slowest lines.
++  7. **Reload.** Hover the target and note its "formed" time. Reload later (next day is best). A target that formed before the chart's first bar may change; that is expected (R-69). Report what changed.
++  8. **Heikin-Ashi.** Switch to Heikin-Ashi: the target gives way to "● non-standard chart: DOL off; use standard candles or bars [L1]". Switch back: it returns.
++  9. **Session history (R-112).** 1h chart, Display = Detailed: read the line about where session highs and lows start, with Opening Range Off and OR15, and again a day later.
++  10. **Short ones (optional):** the EXE row of the Bias table on a 1h chart with Day Trading (expected "N/A"); whether any warning names `f_window` or `high[k]` / `low[k]` (none expected); on NQ1! whether the tooltip has the line "Continuous futures: use the chart's back-adjustment setting." (R-115); the value of `plot(array.median(array.from(1.0, na, 3.0)))` on any chart (PineTS gives 2; APEX does not depend on it).
++  11. **Licence.** The file has no licence (STEP_LOG S0 D2). Tell us which one you want, if any.
 +- No report yet.
 diff --git a/apex/APEX_TESTS/phase5/RC_RESULTS.md b/apex/APEX_TESTS/phase5/RC_RESULTS.md
 new file mode 100644
-index 0000000..b2f2d9c
+index 0000000..f48aba7
 --- /dev/null
 +++ b/apex/APEX_TESTS/phase5/RC_RESULTS.md
-@@ -0,0 +1,332 @@
+@@ -0,0 +1,346 @@
 +# APEX release candidate: offline harness results (S20b)
 +
 +The pre-registered harness tests T1-T10 (`research/OFFLINE_TOOLCHAIN.md` §7.1) run on the release candidate
@@ -120,7 +117,7 @@ index 0000000..b2f2d9c
 +| T7 live approximation | 0 confirmed mismatches; alerts on unconfirmed ticks only if declared | **PASS** (approximated, offline) on NQ 1h synthetic ticks and ES 1h real 5m sub-bars |
 +| T8 reference parity per module | exact for int/bool, ≤ 1e-9 for floats, ≥ 2 datasets | **PASS as cited per step** (S3-S12); not re-run here. B9 proves the shipped plots unchanged since S20a |
 +| T9 data perturbation | 0 runtime errors; no NaN in signal plots; the volume notice; drawings within budget | **PASS**, 8 of 8 runs |
-+| T10 objects and cost proxy | objects within budget at the end of every run; ms/bar within 2× of the previous commit, back to back | ⟨T10_VERDICT⟩ |
++| T10 objects and cost proxy | objects within budget at the end of every run; ms/bar within 2× of the previous commit, back to back | **PASS** on NQ 1h and ES 5m (ratios 1.03 and 1.07; objects within budget at the end of every run) |
 +
 +## T1 · Static gate
 +
@@ -325,11 +322,25 @@ index 0000000..b2f2d9c
 +
 +## T10 · Objects and cost proxy
 +
-+⟨T10_SECTION⟩
++Command: `rc_report.py --b9` on B9's four runs (`behavioural/S20.sh`), made back to back on this machine with
++`run_pinets.mjs --drawings` on the whole files. The previous commit is the S20a file (`ed596a7`, sha256 `a018b714…`).
++
++| Dataset | Bars | S20a ms/bar | RC ms/bar | Ratio RC / S20a (need ≤ 2) | Drawings at the end, S20a / RC | Result |
++|---|---|---|---|---|---|---|
++| NQ 1h (whole file) | 6,271 | 22.98 | 23.58 | 1.03 | labels 1, boxes 1 / labels 1, boxes 1 | PASS |
++| ES 5m (whole file) | 16,786 | 24.76 | 26.49 | 1.07 | labels 1, boxes 1 / labels 1, boxes 1 | PASS |
++
++`rc_report.py`: "T10: PASS". The drawings at the end are within the ARCH §16.3 budget in every run listed in this file
++(T2 and T9 tables above).
++
++Caveats:
++- PineTS ms/bar is a regression proxy for "no large cost added since the previous commit". It is not a TradingView
++  figure. The Profiler run is on checkpoint 3's checklist.
++- Not measured: the pool sizes on every bar through a debug plot. Only the objects at the end of each run are counted.
 +
 +## S17's synthetic gate table (BUILD_PLAN S20, rulings 2026-12-18)
 +
-+This table repeats S17b's gate (`checks/dol_hold_eval.py` on the synthetic generator; STEP_LOG S17b and its review,
++This table repeats S17b's gate (`tools/dol_hold_eval.py` on the synthetic walks of `APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/checks/r142_dol_hold_sim.py`; STEP_LOG S17b and its review,
 +B10). It compares the S16 file with the release candidate's DOL hold, which S20b left unchanged.
 +
 +| Measure | S16 file | Release candidate |
@@ -369,9 +380,9 @@ index 0000000..b2f2d9c
 +
 +## Release blockers and release wording
 +
-+- **R-110's three disclosures:** `behavioural/S20.sh` B1 scans the release candidate's string literals. ⟨B1_R110⟩
++- **R-110's three disclosures:** `behavioural/S20.sh` B1 scans the release candidate's string literals. On the release candidate every check passes: the "formed <date>" text on the 3 alert lines that name a level (S16), the first-bar sentence in the target tooltip (S17) and the Detailed history-start sentence (S18).
 +- **DEV-61 release-wording check:** B1 scans the header comment block for a K4 "%" figure and for "calibrated
-+  probabilit". ⟨B1_DEV61⟩ The USER_GUIDE and the release notes do not exist yet (Phase 7 repeats the scan).
++  probabilit". On the release candidate's 69 header lines it finds neither. The USER_GUIDE and the release notes do not exist yet (Phase 7 repeats the scan).
 +- **R-106:** no BUY/SELL text. The header states "No BUY/SELL signals", and every alert message says "not a trade
 +  signal".
 +
