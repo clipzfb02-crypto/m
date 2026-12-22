@@ -371,6 +371,7 @@ Read this first if you are a new session picking up the work. Everything needed 
       - 2026-12-20 ~06:20 UTC: S17b review pass_with_fixes, fixes committed (d737c35), gate passed; S20b writer running.
       - 2026-12-20 ~12:00 UTC: S17b DONE (4f69c33 + review d737c35). S20b writer stopped mid-work: subagents refused ("can't use your Claude subscription" — weekly limit/billing). Uncommitted S20b work (9 modified + 5 new apex paths) backed up to dev-notes/wip/finish_uncommitted.patch and left in the tree; resume wf_4c9632cb-df7 when subagents work again.
       - 2026-12-22 ~00:15 UTC: S20b stopped again on 12-20 (weekly limit) and the container restarted; edits intact, backup patch refreshed; user said continue, resuming wf_4c9632cb-df7.
+      - 2026-12-22 ~06:20: S20b WRITTEN (commit 9174f6f): writer reports step_gate.sh 20 PASS (M20 class NOT RUN on 3 NQ 1h pairs, DEV-56; T8 cited, not re-run). Independent reviewer running in wf_4c9632cb-df7 with uncommitted apex edits. Next: send file for compile checkpoint 3, then Phase 6.
       - USER PREFERENCE (2026-12-17 ~19:10, standing): "max effort ... not consume so much tokens ... same effort". This means:
         - Keep the build's own brief→writer→reviewer(→fixer) chain, and keep a verify+fix pass only for substantive or blocking work.
         - NO extra re-verification rounds for minor findings; let the next step's brief/review catch them.
