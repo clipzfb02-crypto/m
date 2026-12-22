@@ -23,7 +23,7 @@ import re
 BEGIN = "<!-- p6_run: generated region, begin (rewritten by every full run) -->"
 END = "<!-- p6_run: generated region, end -->"
 FIELDS = ("Root cause", "Fix", "Re-run", "Remaining limitation")
-CLASSES = re.compile(r"^(SUT-P defect|SUT-R defect|PineTS divergence R-(?:[1-9]|1[0-3])\b|architecture ambiguity)", re.I)
+CLASSES = re.compile(r"^(SUT-P defect|SUT-R defect|PineTS divergence R-(?:[1-9]|1[0-5])\b|architecture ambiguity)", re.I)
 SUTS = (("SUT-P", "apex"), ("SUT-R", "apex_py"))
 
 

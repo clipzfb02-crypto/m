@@ -251,7 +251,7 @@ class TestFrozenPlanAndArch(unittest.TestCase):
 
     def test_arch_strings_all_found(self):
         for k in ("tested", "tested_old", "not_signal_tooltip", "not_signal_line", "r94", "ds_sentence", "ds_old",
-                  "no_target", "reached_old", "ds_warm", "label_up", "label_dn", "label_classic", "colour_old", "zone_old", "zone",
+                  "no_target", "reached_old", "ds_warm", "ds_warm_classic", "label_up", "label_dn", "label_classic", "colour_old", "zone_old", "zone",
                   "line2", "line2_classic", "line3_other", "hold_tip", "cone_tip", "cone_92", "nonstd_label", "nonstd_words", "r7",
                   "vol_tip"):
             self.assertTrue(A[k], f"ARCH anchor {k} not found")
@@ -1226,6 +1226,22 @@ class TestVPH3(unittest.TestCase):
         self.check("label_last_line", lambda r: (classic(r), on_label(lambda t: t.replace("\nnot a trade signal", ""))(r)), ctx=mo)
         self.check("label_line2", lambda r: (classic(r), on_label(lambda t: t.replace("nearness, ", ""))(r)), ctx=mo)
         self.check("label_last_line", on_label(lambda t: t[:80]), impl="pinets", want=NOTRUN)
+
+    def test_classic_warm_up_words(self):
+        """ARCH R-156 (e): Clean "DS — (rank warms up)", Classic "Draw Score — (rank warms up)"."""
+        def warm(words):
+            def edit(res):
+                for t in ("Draw Score ▲ [K2·L4]", "Draw Score ▼ [K2·L4]"):
+                    res["full"]["plots"][t] = [None] * len(res["full"]["plots"][t])
+                lab = res["full"]["drawings"]["labels"][0]
+                x = lab["text"].split("\n")
+                lab["text"] = "\n".join(["Target: " + x[0][6:], words] + x[2:])
+            return edit
+        mo = ca.Ctx(variant="V-MAXOBJ")
+        self.assertNotEqual(A["ds_warm"], A["ds_warm_classic"])
+        self.check("label_line2", warm(A["ds_warm_classic"]), ctx=mo, want=PASS)
+        for x in (A["ds_warm"], "Draw Score 0/100 (nearness, not a chance) [K2·L4]", "Draw Score — (warming up)"):
+            self.check("label_line2", warm(x), ctx=mo)
 
     def test_grey_label(self):
         g = {"levels": False, "n": 140}

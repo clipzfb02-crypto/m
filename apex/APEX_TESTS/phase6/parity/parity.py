@@ -649,7 +649,7 @@ def only_c(counts: Dict[str, int]) -> bool:
 # 5. Series
 # =====================================================================================================================
 def compare_series(P: Side, R: Side, tmap: dict, pairs: List[Tuple[int, int, int]], *, raw: Optional[Side] = None,
-                   res: Optional[Residuals] = None) -> List[dict]:
+                   res: Optional[Residuals] = None, r15=None) -> List[dict]:
     res = res or Residuals()
     rows = []
     for entry in tmap["series"]:
@@ -658,7 +658,7 @@ def compare_series(P: Side, R: Side, tmap: dict, pairs: List[Tuple[int, int, int
                          "r": entry.get("r"), "status": "out-of-scope", "verdict": OOS, "scope": entry["scope"]})
             continue
         for row, tf in expand(entry, tmap.get("unpack", {})):
-            rows.append(_series_row(P, R, row, tf, pairs, raw, res, tmap))
+            rows.append(_series_row(P, R, row, tf, pairs, raw, res, tmap, r15))
     return rows
 
 
@@ -683,7 +683,39 @@ def pv_live(P: Side, pv: list, rv: list, pairs) -> Tuple[list, int]:
     return out, k
 
 
-def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], res: Residuals, tmap: dict) -> dict:
+ETA_SIDE = {"etaStarUp": ("t5 dUp", "dUp"), "etaStarDn": ("t5 dDn", "dDn")}
+
+
+def r15_setup(P: Side, R: Side, candles: Optional[list]):
+    """DEV-88, the mechanical test of register R-15 on eta*. Returns f(field, i, j, pv, rv) -> bool, or None when a part is
+    missing. True only when SUT-R's value is the plain formula at its own distance and SUT-P's value is the same formula
+    through PineTS's storage (tools/pinets_store.py) at SUT-P's own distance, each under §1.2's tolerance. The prior cell
+    is read from SUT-R's side alone, so nothing is fitted to SUT-P."""
+    for q in (os.path.join(HERE, "..", "tools"), os.path.join(HERE, "..", "..", "phase5", "ref")):
+        if os.path.normpath(q) not in sys.path:
+            sys.path.insert(0, os.path.normpath(q))
+    import numpy as np
+    import pinets_store as ps
+    import ref_s10_prior as s10
+    h, lv, skip = nv(R.meta.get("H")), R.rec("lvr"), int(P.meta.get("skip") or 0)
+    if P.kind not in ("pinets", "stress:pinets") or str(P.meta.get("pinets")) not in ps.VERSIONS or not h or lv is None or not candles:
+        return None
+    if len(candles) != P.n + skip or R.n != P.n:
+        return None
+    lvs = ps.lvr_series(*([c[k] for c in candles] for k in ("high", "low", "close")), skip)
+
+    def test(field: str, i: int, j: int, pv: Any, rv: Any) -> bool:
+        dp, dr = P.plot(ETA_SIDE[field][0]), R.rec(ETA_SIDE[field][1])
+        if dp is None or dr is None or any(nv(x) is None for x in (dp[i], dr[j], pv, rv)) or not same("float", dp[i], dr[j]):
+            return False
+        x, l = nv(lv[j]), lvs[i + skip]
+        plain = lambda r: float(s10.f_eta(np.array([float(dr[j])]), float(x) if r else 0.0, r, int(h))[0])      # noqa: E731
+        cell = [r for r in (True, False) if not (r and (x is None or math.isnan(l))) and same("float", plain(r), rv)]
+        return len(cell) == 1 and same("float", ps.eta_star(float(dp[i]), l if cell[0] else 0.0, cell[0], int(h), s10), pv)
+    return test
+
+
+def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], res: Residuals, tmap: dict, r15=None) -> dict:
     out = {"id": e["id"], "module": e["module"], "kind": e["kind"], "p": e.get("p"), "r": e.get("r"),
            "p_fixed": bool(e.get("p_fixed", False)), "vp_c3": bool(e.get("vp_c3", False))}
     if e.get("overlay"):
@@ -721,6 +753,8 @@ def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], 
     sample = []
     for b, i, j in diffs:
         c = C9 if (rawv is not None and same(kind, pv[i], rawv[j])) else (res.cls(e["id"], b) or "unclassified")
+        if c == "unclassified" and r15 and e["r"] in ETA_SIDE and r15(e["r"], i, j, pv[i], rv[j]):
+            c = "c:R-15"
         counts[c] += 1
         if len(sample) < SAMPLE:
             sample.append([b, jsonable(pv[i]), jsonable(rv[j]), c])
@@ -1129,7 +1163,7 @@ def verdict_of(parts: Iterable[str]) -> str:
 
 def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, raw_fn=None, res: Optional[Residuals] = None,
                  warmup: int = 0, label: str = "", dataset: Optional[str] = None, dry: bool = False,
-                 contract: Optional[dict] = None, title_check: bool = True) -> dict:
+                 contract: Optional[dict] = None, title_check: bool = True, candles: Optional[list] = None) -> dict:
     """Compare two runs. `raw` (or `raw_fn()`, called only when residuals exist) is SUT-R re-run with RAW_COMPARE.
     `contract` (contracts/apex.json) adds the title check: every contract title must be in the map and in the run.
     `title_check` False (the CLI's --contract none) says that the check was left out on request: never PASS."""
@@ -1139,7 +1173,8 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
         raise ParityError(f"the runs start at different bars of the file (skip {skips[0]} vs {skips[1]}): not one input "
                           "(set \"skip\" in the scenario and give the whole file as --candles)")
     pairs = align(P, R, warmup)
-    rows = compare_series(P, R, tmap, pairs, res=res)
+    r15 = r15_setup(P, R, candles) if candles else None
+    rows = compare_series(P, R, tmap, pairs, res=res, r15=r15)
     ov = tmap.get("overlay") or {}
     alerts = compare_alerts(P, R, pairs, res=res) if ov.get("alerts", True) else {"status": "skipped by overlay", "verdict": NOT_RUN}
     draw = compare_drawings(P, R, tmap, res=res) if ov.get("drawings", True) else {"status": "skipped by overlay", "verdict": NOT_RUN}
@@ -1148,7 +1183,7 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
     if residual and raw is None and raw_fn is not None:
         raw = raw_fn()
     if residual and raw is not None:                    # the DEV-51 class (c) re-run: re-compare with RAW_COMPARE
-        rows = compare_series(P, R, tmap, pairs, raw=raw, res=res)
+        rows = compare_series(P, R, tmap, pairs, raw=raw, res=res, r15=r15)
         if alerts.get("status") == "compared":
             alerts = compare_alerts(P, R, pairs, raw=raw, res=res)
         if draw.get("status") == "compared":
@@ -1451,7 +1486,7 @@ def cmd_stress(a: argparse.Namespace) -> int:
                     rep_notes.append(f"SUT-R result file unreadable: {e}")
             warm = a.warmup if a.warmup is not None else _contract_warmup(P)
             rep = compare_runs(P, R, tmap, raw_fn=lambda c=candles, s=sc: sutr_side(c, s, raw=True), res=res, warmup=warm,
-                               label=f"{tp} vs SUT-R / {sid}", dry=a.dry_run, contract=contract, title_check=a.contract != "none")
+                               label=f"{tp} vs SUT-R / {sid}", dry=a.dry_run, contract=contract, title_check=a.contract != "none", candles=candles)
             rep["notes"] = rep_notes
             reports.append(rep)
             sp, sr = os.path.join(a.results, tp, "summary.json"), os.path.join(a.results, tr, "summary.json")
@@ -1550,7 +1585,7 @@ def cmd_compare(a: argparse.Namespace) -> int:
     raw = load_side(a.r_raw, "SUT-R RAW_COMPARE") if a.r_raw else None
     raw_fn = (lambda: sutr_side(candles, sc, raw=True)) if (raw is None and candles is not None) else None
     rep = compare_runs(P, R, tmap, raw=raw, raw_fn=raw_fn, res=res, warmup=a.warmup or 0, label=a.label or "compare",
-                       dataset=a.dataset, dry=a.dry_run, contract=_contract(a), title_check=a.contract != "none")
+                       dataset=a.dataset, dry=a.dry_run, contract=_contract(a), title_check=a.contract != "none", candles=candles)
     fam = {"X-PAR": rep["x_par"], "VP-R7": rep["vp_r7"].get("verdict", NOT_RUN)}
     if a.out:
         write_out(a.out, {"schema": SCHEMA, "families": fam, "runs": [rep]}, md_report([rep], fam))

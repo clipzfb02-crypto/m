@@ -58,9 +58,10 @@ OOS = "OUT OF SCOPE (DEV-56)"
 DRY = "DRY RUN"
 PASS_K4 = "PASS (K4 NOT RUN)"
 PASS_AMENDED = "PASS (amended rule only)"       # DEV-66 / DEV-72: counts for VP-R3, never for AC-5 without the user
-PASSING = (PASS, PASS_K4, PASS_AMENDED)
+PASS_R14 = "PASS under R-14"                    # DEV-86: satisfies X-PAR (and VP-C4, which reads it), always under this label
+PASSING = (PASS, PASS_K4, PASS_AMENDED, PASS_R14)
 EXIT_OK, EXIT_NOT_PASSED, EXIT_USAGE, EXIT_ABORT, EXIT_DRY, EXIT_BUSY, EXIT_SIGNAL = 0, 1, 2, 3, 4, 5, 130
-STATUS_ORDER = [FAIL, ERROR, NOT_BUILT, NOT_RUN, USER, PASS_AMENDED, PASS_K4, PASS, DONE]
+STATUS_ORDER = [FAIL, ERROR, NOT_BUILT, NOT_RUN, USER, PASS_AMENDED, PASS_R14, PASS_K4, PASS, DONE]
 
 
 class Abort(Exception):
@@ -842,7 +843,7 @@ def split_tasks(ctx, p, entry):
     js = os.path.join(out, "parity.json")
     tasks.append(Task(id="plugin/parity", families=p["families"], stage=6, real=True, plugin=p, cwd=ROOT, soft_after=soft, outputs=[js],
                       cmd=[ctx.py, "-I", steps, "parity-merge", "--tool", entry, "--manifest", ctx.paths["MANIFEST"], "--out", js] + parts + skipped,
-                      eval={"kind": "plugin", "json": js}))
+                      eval={"kind": "plugin", "json": js, "r14_families": ["X-PAR", "VP-C4"]}))
     return tasks
 
 
@@ -2184,8 +2185,19 @@ def ev_plugin(ctx, t, rc, log):
         x = rows.get(row) or {}
         st = {"RUN": PASS, "NOT RUN": NOT_RUN, "ERROR": ERROR}.get(x.get("status"), NOT_RUN)
         fam[f] = {"status": st, "reason": "reported; report-only, no pass rule" if st == PASS else (x.get("reason") or f"row {row} not in the report")}
-    base = {0: PASS, 1: FAIL, 3: NOT_RUN}.get(rc, ERROR)
-    return base, f"plug-in rc {rc}", {"families": fam}
+    base, why = {0: PASS, 1: FAIL, 3: NOT_RUN}.get(rc, ERROR), f"plug-in rc {rc}"
+    ok14 = set(t.eval.get("r14_families") or []) if rc == 3 else set()
+    if ok14 and any(fam.get(f) == PASS_R14 for f in ok14):
+        # DEV-86: exit 3 also means this label. It counts only with both counts of the alert comparison beside it.
+        al = [r.get("alerts") or {} for r in load_json(p).get("runs") or []]
+        n = [sum(int(x.get(k) or 0) for x in al) for k in ("n_common", "n_equal_r14")]
+        if n[1] > 0:
+            note = f"alerts equal as printed: {n[0]}, equal under R-14: {n[1]}"
+            why += "; " + note
+            fam = {f: ({"status": PASS_R14, "reason": note} if x == PASS_R14 and f in ok14 else x) for f, x in fam.items()}
+            if all((x.get("status") if isinstance(x, dict) else x) in (PASS, PASS_R14) for x in fam.values()):
+                base = PASS_R14
+    return base, why, {"families": fam}
 
 
 def _combine(sts):
@@ -2461,8 +2473,13 @@ def family_rows(ctx, results):
             if r.get("id", "").startswith("plugin/") and f in fst and r["status"] not in (DRY, ERROR, NOT_BUILT):
                 x = fst[f]
                 st = x.get("status") if isinstance(x, dict) else x
-                st = st if st in (PASS, FAIL, NOT_RUN, NOT_BUILT, ERROR) else NOT_RUN
-                st = NOT_RUN if st == PASS and r.get("dev62") else st
+                if st == "REPORTED":                      # DEV-87: a row that can fail this family and never pass it
+                    continue
+                r14 = st == PASS_R14 and isinstance(x, dict) and x.get("reason")      # only as ev_plugin admits it
+                st = st if st in (PASS, FAIL, NOT_RUN, NOT_BUILT, ERROR) or r14 else NOT_RUN
+                st = NOT_RUN if st in (PASS, PASS_R14) and r.get("dev62") else st
+            elif st == PASS_R14:                          # the label without its counts
+                st = NOT_RUN
             by_fam.setdefault(f, []).append((r["id"], st, r))
     rows = []
     for fam in ctx.suite["families"]:
@@ -2496,6 +2513,7 @@ def family_rows(ctx, results):
                     agg, why = DRY, "dry statuses: " + ", ".join(f"{k} {v}" for k, v in sorted(pl.items()))
             else:
                 why = ", ".join(f"{s} {n}" for s, n in sorted({s: sum(1 for _, x, _ in tests if x == s) for _, s, _ in tests}.items()))
+                why += "".join(f"; {r['details']['families'][fid]['reason']}" for _, x, r in tests if x == PASS_R14)
             status = agg
         elif scope == "USER":
             status, why = "USER (NOT RUN here)", "TradingView only; no in-platform access (VP §6.3)"
@@ -2523,16 +2541,18 @@ def ac_rows(ctx, fam_rows):
             st, why = "NOT PASSED (DRY RUN)", ctx.suite["dry_run"]["label"]
         else:
             ok_nr = set(a.get("not_run_ok") or [])
-            bad = {f: s for f, s in sts.items() if s != PASS and f not in ok_nr}
+            bad = {f: s for f, s in sts.items() if s not in (PASS, PASS_R14) and f not in ok_nr}
+            r14 = [f for f, s in sts.items() if s == PASS_R14]
             listed = [f for f in ok_nr if sts.get(f) != PASS]
             if any(s in (FAIL, PASS_AMENDED) for s in bad.values()):      # DEV-72: AC-5 = FAIL until the user accepts
                 st = FAIL
             elif bad:
                 st = "NOT PASSED"
             else:
-                st = PASS
+                st = PASS_R14 if r14 else PASS
             why = "; ".join(f"{f}: {s}" for f, s in bad.items()) or ("all source families PASS" + (f"; listed NOT RUN: {', '.join(listed)}" if listed else ""))
-            if a["id"] != "PRE" and not pre_ok and st == PASS:
+            why += "".join(f"; {f}: {PASS_R14}, {next(r['why'] for r in fam_rows if r['family'] == f)}" for f in r14)
+            if a["id"] != "PRE" and not pre_ok and st in (PASS, PASS_R14):
                 st, why = "NOT PASSED", "VP-0 pre-flight not passed: no other test is read (§3.0)"
             elif a["id"] != "PRE" and not pre_ok:
                 why = "VP-0 pre-flight not passed (§3.0); " + why
@@ -2544,7 +2564,7 @@ def ac_rows(ctx, fam_rows):
 def exit_code(ctx, acs):
     if ctx.dry:
         return EXIT_DRY
-    return EXIT_OK if all(r["status"] == PASS for r in acs if r["blocking"]) else EXIT_NOT_PASSED
+    return EXIT_OK if all(r["status"] in (PASS, PASS_R14) for r in acs if r["blocking"]) else EXIT_NOT_PASSED
 
 
 # ---------------------------------------------------------------------------------------------------------- report

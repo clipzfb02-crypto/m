@@ -14,9 +14,9 @@ SCHEMA = "p6-shard/1"
 SHARED = re.compile(r"^(R-151/hooked-copy|X-HOLD/walks|VP-0[a-e]/.*|sim/P6-P1/(occupancy|truth)|VP-R4/dev62/ES_1h|VP-R3/DEV-66/blind/build"
                     r"|VP-R3/PC-HOLD1/(build|clean-run/NQ_1h/.*|run/NQ_1h/.*|clean-check/NQ_1h|check/NQ_1h))$")
 # started once, by merge.py: each reads the results of several machines
-JOINT = re.compile(r"^(sim/P6-P1/run|plugin/sim|VP-R4/ES_1h-live|VP-R4/ES_1h-ticks-from-ES_5m|plugin/check_apex/[^/]+|plugin/parity)$")
+JOINT = re.compile(r"^(sim/P6-P1/run|plugin/sim|VP-R4/ES_1h-live|VP-R4/ES_1h-ticks-from-ES_5m|plugin/check_apex/[^/]+|plugin/parity|plugin/parity-datasets)$")
 # the outputs of these tasks stay on the machine that made them
-RAW = re.compile(r"^(stress/[PR]/[^/]+/run(/|$)|VP-R3/(P|R)/run/|VP-R3/PC-HOLD1/(clean-)?run/|VP-R3/DEV-66/blind/run/|dumps/|X-HOLD/(run/|walks$))")
+RAW = re.compile(r"^(stress/[PR]/[^/]+/run(/|$)|VP-R3/(P|R)/run/|VP-R3/PC-HOLD1/(clean-)?run/|VP-R3/DEV-66/blind/run/|dumps/|VP-C3/P/run/|X-HOLD/(run/|walks$))")
 VOLATILE = re.compile(rb'"(ms|secs|seconds|started|finished|started_utc|finished_utc|elapsed_s|written_utc)":\s*("[^"]*"|[-0-9.e+]+)')
 
 

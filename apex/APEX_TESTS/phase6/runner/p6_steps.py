@@ -326,11 +326,11 @@ def cmd_parity_merge(argv):
     bar = M.verdict_of(xs) if xs else M.NOT_RUN
     got = {r["run"].rsplit("/", 1)[-1].strip() for r in runs if r.get("run")}
     missing = sorted({s["id"] for s in _json(a.manifest)["scenarios"]} - got)
-    vpc4 = M.FAIL if same and not all(same.values()) else (M.INCOMPLETE if bar == M.PASS and (len(same) < len(runs) or missing) else bar)
+    vpc4 = M.FAIL if same and not all(same.values()) else (M.INCOMPLETE if bar in (M.PASS, M.P14) and (len(same) < len(runs) or missing) else bar)
     r7 = [r["vp_r7"].get("verdict", M.NOT_RUN) for r in runs if r.get("vp_r7")]
     fam = {"X-PAR": bar, "VP-C4": vpc4, "VP-R7": M.verdict_of(r7) if r7 else M.NOT_RUN, "VP-C3": M.NOT_RUN}
     if lost:                                                       # a tag without a comparison is never part of a PASS
-        fam = {k: (M.INCOMPLETE if v == M.PASS else v) for k, v in fam.items()}
+        fam = {k: (M.INCOMPLETE if v in (M.PASS, M.P14) else v) for k, v in fam.items()}
         notes += [f"{t}: not compared ({why})" for t, _, why in lost]
     if missing:
         notes.append(f"{len(missing)} manifest scenario(s) not compared: {', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}")
@@ -339,7 +339,61 @@ def cmd_parity_merge(argv):
     return M.exit_code(fam)
 
 
-CMDS = {"apex-part": cmd_apex_part, "apex-merge": cmd_apex_merge, "parity-merge": cmd_parity_merge, "cuts": cmd_cuts, "hook": cmd_hook, "blind": cmd_blind, "sim-verdict": cmd_sim_verdict}
+def cmd_parity_data(argv):
+    """DEV-87: SUT-R in process on one dataset window, compared by parity.py with the SUT-P run of the same window."""
+    ap = argparse.ArgumentParser(prog="p6_steps.py parity-data")
+    for k in ("--tool", "--data", "--dataset", "--tf", "--symbol", "--p", "--out"):
+        ap.add_argument(k, required=True)
+    ap.add_argument("--last", type=int, default=None)
+    ap.add_argument("--lower", action="append", default=[], help="TF=data-lab name")
+    a = ap.parse_args(argv)
+    M = _module(a.tool)
+    sys.path[:0] = [os.path.join(os.path.dirname(HERE), x) for x in ("ref", "ref/tests")]
+    import run_plain  # noqa: E402  (the loader of every other SUT-R data run)
+    rows = run_plain.load(a.data, last=a.last).to_dict("records")
+    sc = {"symbol": a.symbol, "tf": a.tf}
+    if a.lower:
+        sc["lower"] = [dict(zip(("tf", "data"), x.split("=", 1))) for x in a.lower]
+    tmp = [a.out + ".candles", a.out + ".scenario"]
+    for q, d in zip(tmp, (rows, sc)):
+        _write(q, json.dumps(d))
+    try:
+        return M.main(["compare", "--p", a.p, "--candles", tmp[0], "--scenario", tmp[1], "--dataset", a.dataset, "--label", a.dataset, "--warmup", "513", "--out", a.out])
+    finally:
+        for q in tmp:
+            os.remove(q)
+
+
+def cmd_parity_datasets(argv):
+    """DEV-87: VP-C3 by parity.py's own rule over the dataset reports; VP-R7 over these and the stress reports: any FAIL
+    fails, and each --r7 dataset must PASS with its 275 D checks. X-PAR: a difference on a dataset fails it; its pass is
+    never read from here, because dataset runs export no drawings."""
+    ap = argparse.ArgumentParser(prog="p6_steps.py parity-datasets")
+    for k in ("--tool", "--stress", "--out"):
+        ap.add_argument(k, required=True)
+    ap.add_argument("--report", action="append", default=[])
+    ap.add_argument("--r7", action="append", default=[])
+    a = ap.parse_args(argv)
+    M = _module(a.tool)
+    lost = [os.path.basename(p) for p in a.report + [a.stress] if not os.path.isfile(p)]
+    reps = [r for p in a.report if os.path.isfile(p) for r in _json(p)["runs"]]
+    stress = _json(a.stress)["runs"] if os.path.isfile(a.stress) else []
+    v3 = M.vpc3(reps)
+    r7 = {r["dataset"]: r["vp_r7"].get("verdict", M.NOT_RUN) for r in reps}
+    short = [r["vp_r7"].get("verdict") for r in stress if r.get("vp_r7")]
+    bar = M.FAIL if M.FAIL in list(r7.values()) + short else M.PASS if a.r7 and all(r7.get(d) == M.PASS for d in a.r7) else M.INCOMPLETE
+    fam = {"VP-C3": v3["verdict"], "VP-R7": bar}
+    if lost:
+        fam = {k: (M.INCOMPLETE if v in (M.PASS, M.P14) else v) for k, v in fam.items()}
+    bad = sorted(r["dataset"] for r in reps if r["x_par"] == M.FAIL)
+    fam["X-PAR"] = {"status": M.FAIL if bad else "REPORTED", "reason": f"differences on {', '.join(bad)}" if bad else "no drawings on dataset runs: never a pass"}
+    xs = {r["dataset"]: {"x_par": r["x_par"], "alerts": {k: r["alerts"].get(k) for k in ("verdict", "n_common", "n_equal_r14")}} for r in reps}
+    _write(a.out, json.dumps({"families": fam, "vp_r7": r7, "x_par": xs, "missing": lost, "vpc3": v3}, indent=1))
+    print(json.dumps({"families": fam, "missing": lost, "modules": v3["modules"]}, ensure_ascii=False))
+    return 1 if bad or M.FAIL in fam.values() else 3 if lost or any(fam[k] != M.PASS for k in ("VP-C3", "VP-R7")) else 0
+
+
+CMDS = {"parity-data": cmd_parity_data, "parity-datasets": cmd_parity_datasets, "apex-part": cmd_apex_part, "apex-merge": cmd_apex_merge, "parity-merge": cmd_parity_merge, "cuts": cmd_cuts, "hook": cmd_hook, "blind": cmd_blind, "sim-verdict": cmd_sim_verdict}
 
 
 def main(argv=None):

@@ -2047,3 +2047,37 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Disclosure by the author of the controls:** the permitted plan and ARCH text quotes the rule clauses and the existing PC-* controls.
 - **Time:** 2026-12-22.
 - **Results seen:** none. The evaluator has not been run on these controls. Its first evaluation of them is in the real run.
+
+### DEV-86 · Follow-up to DEV-83: "PASS under R-14" for alert texts (§1.2 alerts; X-PAR; VP-C4; AC-3)
+
+- **Old:** DEV-83 lets a residuals entry name R-14 for any series, alert texts included. The runner reads every exit 3 of `parity.py` as NOT RUN.
+- **New:**
+  - For alert texts R-14 is no longer named in a residuals entry (`parity.py` refuses one). `parity.py` applies the PineTS 0.13.1 `format.mintick` rule to SUT-R's price fields only, where both ticks are known and equal, the price is on the tick grid and no two grid prices print alike. Every other character must match. Both counts (equal as printed, equal under R-14) are reported, and the verdict is "PASS under R-14", never PASS.
+  - **Ruling:** because that mapping loses no information, "PASS under R-14" satisfies the alert part of X-PAR. It is always shown under its own label and with both counts, and never as a plain PASS.
+  - The runner follows the ruling: X-PAR, and VP-C4, whose parity part is X-PAR's, keep the label, and an acceptance row that rests on it reads "PASS under R-14" too. A label without its counts, and every other exit 3, reads NOT RUN as before. A scenario or tag that was not compared leaves VP-C4 INCOMPLETE under this label as it does under PASS.
+- **Reason:** PineTS prints fewer decimals than TradingView at a tick of 0.25, so no alert with such a price could match as printed.
+- **Why it is not weaker:** the rule is one-to-one on the tick grid, so two different prices never become equal, and a wrong price, word or order still FAILS. A hand-written entry can no longer excuse an alert line.
+- **Time:** 2026-12-22, before the real run.
+- **Results seen:** no Phase 6 result; synthetic runs only.
+
+### DEV-87 · VP-C3 and VP-R7 are made on the four datasets (§3.1 VP-C3; §3.2 VP-R7; AC-3; AC-4)
+
+- **Old:** VP-C3 names NQ 1h, ES 5m, GC 1h and BTC 1h, and VP-R7 asks for 275 daily checks per dataset. The runner made neither comparison, so both could only read NOT RUN.
+- **New:**
+  - `parity.py compare` runs on each of the four datasets, from bar 513, with SUT-R made in the same process on the same bars. ES 5m, NQ 1h and BTC 1h use the SUT-P runs that VP-R3 already makes. BTC 1h is its last 20,000 bars (DEV-54). GC 1h is a new SUT-P run.
+  - VP-C3 is decided by the tool's own rule: two datasets per output, all four for M17.
+  - VP-R7 needs a PASS with at least 275 daily checks on NQ 1h and on BTC 1h. ES 5m and GC 1h hold about 62 and 47 daily periods, so they can never reach 275. A mismatch on any dataset or stress run FAILS VP-R7.
+  - X-PAR FAILS when any of the four comparisons does. It never passes because of them, since these runs export no drawings.
+- **Reason:** a missing part of the run, found while the label of DEV-86 was wired.
+- **Why it is not weaker:** the rows add comparisons that were missing. The two VP-R7 datasets were chosen by the number of daily periods in the files, not by a result.
+- **Time:** 2026-12-22, before the real run.
+- **Results seen:** no Phase 6 result. One synthetic 900-bar run: every series with a name on both sides agrees.
+
+### DEV-88 · R-15 on η* is tested by the tool (follow-up to DEV-83)
+
+- **Old:** DEV-83: a residual becomes class (c) R-15 only by a residuals entry that names the series and bars, for a value that reproduces with the storage rule.
+- **New:** for the four η* series `parity.py` makes that test itself on every differing bar and names R-15 only when all of this holds, each at §1.2's tolerance: both distances are equal, SUT-R's η* is the plain formula at its own distance, and SUT-P's η* is the same formula through PineTS's storage (`tools/pinets_store.py`, DEV-80). The prior cell is read from SUT-R's side alone. The count of R-15 bars stays in the report. Every other series still needs an entry.
+- **Reason:** nearly every long run has such bars, and an entry can be written only after the run, when the raw records are on another machine.
+- **Why it is not weaker:** the condition is DEV-83's own, now computed instead of claimed. A relative error of 3e-9 in η*, a wrong SUT-R value and another PineTS version all still FAIL (`parity/tests/test_parity_r15.py`).
+- **Time:** 2026-12-22, before the real run.
+- **Results seen:** no Phase 6 result. One synthetic 900-bar run: three bars, all reproduced.

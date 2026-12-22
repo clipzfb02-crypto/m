@@ -357,7 +357,7 @@ class TestDev2(TmpMixin, unittest.TestCase):
             self.assertIn(ctx.vars["HOOKED"], ts[x].cmd, x)
             self.assertTrue(any("S20_t5_probe" in str(c) for c in ts[x].cmd) or "--contract" in ts[x].cmd, x)
         hooked = {t.id for t in ts.values() if t.cmd and ctx.vars["HOOKED"] in t.cmd and t.id != "R-151/hooked-copy"}
-        self.assertTrue(all(h.startswith(("VP-R3/", "stress/P/")) for h in hooked), hooked)
+        self.assertTrue(all(h.startswith(("VP-R3/", "VP-C3/P/run/", "stress/P/")) for h in hooked), hooked)
         for h in hooked:
             self.assertIn("R-151/hooked-copy", ts[h].deps, h)
 
@@ -527,6 +527,86 @@ class TestPlanAndContract(TmpMixin, unittest.TestCase):
         man2 = json.loads(read(man))
         dump(man, {"scenarios": man2["scenarios"] + [{"id": "S2"}]})
         self.assertNotEqual(go()["VP-C4"], "PASS")
+
+    def test_parity_merge_under_r14(self):
+        """The label obeys every rule a PASS obeys: a scenario or a tag that is not compared leaves INCOMPLETE."""
+        p14, tool = "PASS under R-14", os.path.join(R.ROOT, "apex/APEX_TESTS/phase6/parity/parity.py")
+        man, out = os.path.join(self.tmp, "m.json"), os.path.join(self.tmp, "o.json")
+        part = dump(os.path.join(self.tmp, "p.json"), {"runs": [{"run": "t/S1", "x_par": p14, "vp_r7": {}}], "verdicts_identical": {"S1": True}, "notes": []})
+
+        def go(ids, *x):
+            dump(man, {"scenarios": [{"id": i} for i in ids]})
+            r = subprocess.run([sys.executable, "-I", STEPS, "parity-merge", "--tool", tool, "--manifest", man, "--out", out, "--part", part, *x], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 3, r.stderr)
+            f = json.loads(read(out))["families"]
+            return f["X-PAR"], f["VP-C4"]
+        self.assertEqual(go(["S1"]), (p14, p14))
+        self.assertEqual(go(["S1", "S2"]), (p14, "INCOMPLETE"))
+        self.assertEqual(go(["S1"], "--not-run", "V=why"), ("INCOMPLETE", "INCOMPLETE"))
+
+    def test_the_r14_label_counts_and_keeps_its_name(self):
+        """DEV-86: only parity's label with both counts passes; every other exit 3 reads NOT RUN as before."""
+        ctx = ctx_for(self.tmp, pine=S11)
+        p14, js = R.PASS_R14, os.path.join(self.tmp, "x.json")
+
+        def row(fam, runs, rc=3, r14=("X-PAR", "VP-C4")):
+            ev = {"json": dump(js, {"families": fam, "runs": runs})}
+            t = task("plugin/parity", family=["VP-C4", "X-PAR"], eval=dict(ev, r14_families=list(r14)) if r14 else ev)
+            st, why, det = R.ev_plugin(ctx, t, rc, None)
+            fr = {f["family"]: f for f in R.family_rows(ctx, {"p": {"id": "plugin/parity", "families": t.families, "status": st, "step": False, "mode": "run", "details": det}})}
+            return st, why, fr["X-PAR"], fr["VP-C4"]
+        al = [{"alerts": {"n_common": 7, "n_equal_r14": 2}}, {"alerts": {"n_common": 1, "n_equal_r14": 1}}]
+        st, why, x, c = row({"X-PAR": p14, "VP-C4": p14}, al)
+        self.assertEqual((st, x["status"], c["status"]), (p14, p14, p14))
+        for text in (why, x["why"]):
+            self.assertIn("equal as printed: 8, equal under R-14: 3", text)
+        st, _, x, c = row({"X-PAR": p14, "VP-C4": "INCOMPLETE"}, al)
+        self.assertEqual((st, x["status"], c["status"]), (R.NOT_RUN, p14, R.NOT_RUN))
+        self.assertEqual([y["status"] for y in row({"X-PAR": R.FAIL, "VP-C4": p14}, al, rc=1)[2:]], [R.FAIL, R.NOT_RUN])
+        for case in ((dict.fromkeys(("X-PAR", "VP-C4"), p14), []), (dict.fromkeys(("X-PAR", "VP-C4"), "INCOMPLETE"), al), ({}, al),
+                     (dict.fromkeys(("X-PAR", "VP-C4"), p14), al, 3, None), (dict.fromkeys(("X-PAR", "VP-C4"), "PASS under R-15"), al)):
+            st, _, x, c = row(*case)
+            self.assertEqual((st, x["status"], c["status"]), (R.NOT_RUN,) * 3, case)
+        self.assertEqual(R._agg([R.PASS, p14]), p14)
+        self.assertEqual(R._agg([R.NOT_RUN, p14]), R.NOT_RUN)
+        fams = [{"family": f["id"], "status": R.PASS, "why": "w"} for f in ctx.suite["families"]]
+        for f in fams:
+            if f["family"] == "X-PAR":
+                f.update(status=p14, why="counts 8 and 3")
+        ac = {a["ac"]: a for a in R.ac_rows(ctx, fams)}["AC-3"]
+        self.assertEqual(ac["status"], p14)
+        self.assertIn("counts 8 and 3", ac["why"])
+
+    def test_dataset_parity_roll_up(self):
+        """DEV-87: VP-C3 and VP-R7 from the dataset runs. Drawings are not exported there, so X-PAR can fail but never pass."""
+        tool, out = os.path.join(R.ROOT, "apex/APEX_TESTS/phase6/parity/parity.py"), os.path.join(self.tmp, "o.json")
+        ds = ("NQ_1h", "ES_5m", "GC_1h", "BTC_1h")
+
+        def go(r7, m17=None, xpar=None, stress="INCOMPLETE", drop=()):
+            for d in ds:
+                f = os.path.join(self.tmp, d + ".json")
+                dump(f, {"runs": [{"dataset": d, "x_par": (xpar or {}).get(d, "INCOMPLETE"), "vp_r7": {"verdict": r7.get(d, "INCOMPLETE")}, "alerts": {},
+                                   "series": [{"id": "a", "module": "M17", "vp_c3": True, "verdict": (m17 or {}).get(d, "PASS")}]}]})
+                if d in drop:
+                    os.remove(f)
+            s = dump(os.path.join(self.tmp, "s.json"), {"runs": [{"vp_r7": {"verdict": stress}}]})
+            r = subprocess.run([sys.executable, "-I", STEPS, "parity-datasets", "--tool", tool, "--stress", s, "--r7", "NQ_1h", "--r7", "BTC_1h", "--out", out]
+                               + [y for d in ds for y in ("--report", os.path.join(self.tmp, d + ".json"))], capture_output=True, text=True)
+            f = json.loads(read(out))["families"]
+            return r.returncode, f["VP-C3"], f["VP-R7"], f["X-PAR"]["status"]
+        ok = {"NQ_1h": "PASS", "BTC_1h": "PASS"}
+        self.assertEqual(go(ok), (0, "PASS", "PASS", "REPORTED"))
+        self.assertEqual(go({"NQ_1h": "PASS"})[:3], (3, "PASS", "INCOMPLETE"))
+        self.assertEqual(go(dict(ok, GC_1h="FAIL"))[:3], (1, "PASS", "FAIL"))
+        self.assertEqual(go(ok, stress="FAIL")[2], "FAIL")
+        self.assertEqual(go(ok, m17={"GC_1h": "FAIL"})[:2], (1, "FAIL"))
+        self.assertEqual(go(ok, m17={"GC_1h": "NOT RUN"})[:2], (3, "NOT RUN"))
+        self.assertEqual(go(ok, xpar={"ES_5m": "FAIL"}), (1, "PASS", "PASS", "FAIL"))
+        self.assertNotIn("PASS", go(ok, drop=("ES_5m",)))
+        det = {"families": {"X-PAR": {"status": "REPORTED"}, "VP-C3": "PASS", "VP-R7": "PASS"}}
+        rows = {"d": {"id": "plugin/parity-datasets", "families": ["VP-C3", "VP-R7", "X-PAR"], "status": R.PASS, "step": False, "mode": "run", "details": det}}
+        fr = {f["family"]: f["status"] for f in R.family_rows(ctx_for(self.tmp, pine=S11), rows)}
+        self.assertEqual((fr["VP-C3"], fr["X-PAR"]), (R.PASS, R.NOT_BUILT))            # it adds nothing to X-PAR
 
 
 class TestDryPlan(TmpMixin, unittest.TestCase):

@@ -245,9 +245,10 @@ In a, b and c every compared hold field agrees on every bar of both windows. Cla
   INCOMPLETE while any manifest scenario was not compared or a run lacks the
   check_stress verdict comparison. Label text is compared on its first 80
   characters only (run_stress.mjs export limit; stated in each report).
-- **VP-C3 and VP-R7 are not run.** They need the finished Pine on the real
-  datasets; stress scenarios are too short for 275 D checks. No real-data run
-  was made here (the task allowed synthetic data only).
+- **VP-C3 and VP-R7** are made in the real run on the four datasets (DEV-87, `p6_steps.py parity-data` and `parity-datasets`).
+  No real-data run was made here. They cannot PASS yet: no SUT-P plot carries the R1-R6 reads of VP-R7, and 39 VP-C3 outputs
+  have no SUT-P title or no SUT-R field.
+- **R-15 on η\*** is tested by the tool on each differing bar (`r15_setup`, DEV-88). Every other named residual needs an entry.
 - The S11 overlay is a dry-run aid, not a contract; it is not used for any
   Phase 6 verdict.
 - Drawing matching is greedy within tolerance; two objects of one role that

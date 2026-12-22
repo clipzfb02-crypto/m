@@ -164,7 +164,7 @@ def _row(txt, rid):
 
 
 def arch_strings(path=ARCH_PATH):
-    """The strings and numbers the assertions read from ARCH §20.2 (R-106…R-114, R-139, R-144…R-147) and §17. A missing anchor gives None,
+    """The strings and numbers the assertions read from ARCH §20.2 (R-106…R-114, R-139, R-144…R-147, R-156) and §17. A missing anchor gives None,
     and the clause that needs it reports NOT RUN (fail closed), never a pass."""
     if path in _ARCH_CACHE:
         return _ARCH_CACHE[path]
@@ -189,7 +189,8 @@ def arch_strings(path=ARCH_PATH):
         "label_up": grab(r106, r'line 1: "(DOL ▲) <name>"'),
         "label_dn": grab(r106, r'or "(DOL ▼) <name>"'),
         "label_classic": grab(txt, r'"(Target:) <type>"'),
-        # R-109's words while DS warms up are Clean's; the Classic label's words are typed in no ruling
+        # R-109's words while DS warms up are Clean's; R-156 (e) rules the Classic label's
+        "ds_warm_classic": grab(_row(txt, "R-156"), r'Classic: "(Draw Score — \(rank warms up\))"'),
         "colour_old": grab(r106, r'sentence "(colour = live qualified state, not a predicted direction)"'),
         "zone_old": grab(r106, r'"(A zone counts as reached when price fills it to its midpoint[^"]*)"'),
         "zone": grab(_row(txt, "R-144"), r'zone tooltip sentence becomes "([^"]+)"'),
@@ -1326,7 +1327,7 @@ def x_warm(r, ctx):
     else:
         want = next((w for w in A["dq_words"]["volatility"] if "513" in w), None)
         lab = r.end_label() if r.side(e) else None
-        if not want or not A["ds_warm"]:
+        if not want or not A["ds_warm"] or not A["ds_warm_classic"]:
             cl["warming_label_line"] = clause([], 0, nr="ARCH warming words not found")
         elif lab is None:
             cl["warming_label_line"] = clause([], 0, na="no DOL target label at the end; R-106 item 5 puts the line on it")
@@ -1335,8 +1336,9 @@ def x_warm(r, ctx):
         else:
             txt = lab["text"]
             bad = [] if re.search(words_regex(want), txt) else [{"label": txt[:100], "want": want}]
-            if A["ds_warm"] not in txt:
-                bad.append({"label": txt[:100], "want": A["ds_warm"]})
+            words = A["ds_warm_classic"] if lab["look"] == "classic" else A["ds_warm"]
+            if words not in txt:
+                bad.append({"label": txt[:100], "want": words})
             cl["warming_label_line"] = clause(bad, 1)
     return combine(cl)
 
@@ -2073,13 +2075,13 @@ def template(t, **kw):
 def h3_line2(r, lab, e):
     """R-146: line 2 is the ruled text with the shown target's d and Draw Score (Classic: the Draw Score text)."""
     A = arch_strings()
-    if not (A["line2"] and A["line2_classic"] and A["ds_warm"]):
+    if not (A["line2"] and A["line2_classic"] and A["ds_warm"] and A["ds_warm_classic"]):
         return clause([], 0, nr="ARCH anchor for R-146's line 2 or R-109's warm-up words not found")
     ds = shown_ds(r, e)
     lines = lab["text"].split("\n")
     got = lines[1] if len(lines) > 1 else ""
     if lab["look"] == "classic":
-        want = A["line2_classic"].replace("<n>", str(int(round(ds)))) if ds is not None else A["ds_warm"]
+        want = A["line2_classic"].replace("<n>", str(int(round(ds)))) if ds is not None else A["ds_warm_classic"]
         full = [want, want + " [K2·L4]"]
     else:
         r.need("sh_d")

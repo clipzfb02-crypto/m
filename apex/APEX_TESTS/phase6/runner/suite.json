@@ -3930,6 +3930,319 @@
    "dry": "plumb"
   },
   {
+   "id": "VP-C3/P/run/{ds}",
+   "family": "VP-C3",
+   "stage": 5,
+   "step": true,
+   "matrix": {
+    "ds": [
+     "GC_1h"
+    ]
+   },
+   "after": [
+    "R-151/hooked-copy"
+   ],
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{HOOKED}",
+    "--append",
+    "{PROBE}",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "{ds_lower}",
+    "--skip",
+    "0",
+    "--out",
+    "{OUTD}/start/C3_{ds}_s0.json",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "requires": [
+    "{PROBE}"
+   ],
+   "outputs": [
+    "{OUTD}/start/C3_{ds}_s0.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/start/C3_{ds}_s0.json",
+    "bars": "{ds_bars}"
+   },
+   "cost": {
+    "rate": "pinets_probe",
+    "bars": "{ds_bars}",
+    "span": "{ds_bars}"
+   },
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "VP-C3/data/compare/NQ_1h",
+   "family": "VP-C3",
+   "stage": 6,
+   "step": true,
+   "after": [
+    "VP-R3/PC-HOLD1/clean-run/NQ_1h/0"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{STEPS}",
+    "parity-data",
+    "--tool",
+    "{P6}/parity/parity.py",
+    "--data",
+    "NQ_1h",
+    "--dataset",
+    "NQ_1h",
+    "--tf",
+    "60",
+    "--symbol",
+    "NQ",
+    "--lower",
+    "5=NQ_5m",
+    "--p",
+    "{OUTD}/start/PC_clean_NQ_1h_s0.json",
+    "--out",
+    "{OUTD}/plugins/parts/parity_data_NQ_1h.json"
+   ],
+   "outputs": [
+    "{OUTD}/plugins/parts/parity_data_NQ_1h.json"
+   ],
+   "eval": {
+    "kind": "part_json",
+    "json": "{OUTD}/plugins/parts/parity_data_NQ_1h.json"
+   },
+   "data": [
+    "{DATA}/NQ_1h.csv.gz",
+    "{DATA}/NQ_5m.csv.gz"
+   ],
+   "key_extra": [
+    "{P6}/parity/*.json",
+    "{P6}/parity/parity.py",
+    "{REF}/*.py",
+    "{REF}/tests/run_plain.py",
+    "{CONTRACT_P}"
+   ],
+   "ram_gb": 5.0,
+   "timeout_s": 86400,
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "VP-C3/data/compare/ES_5m",
+   "family": "VP-C3",
+   "stage": 6,
+   "step": true,
+   "after": [
+    "VP-R3/P/run/ES_5m/0"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{STEPS}",
+    "parity-data",
+    "--tool",
+    "{P6}/parity/parity.py",
+    "--data",
+    "ES_5m",
+    "--dataset",
+    "ES_5m",
+    "--tf",
+    "5",
+    "--symbol",
+    "ES",
+    "--p",
+    "{OUTD}/start/P_ES_5m_s0.json",
+    "--out",
+    "{OUTD}/plugins/parts/parity_data_ES_5m.json"
+   ],
+   "outputs": [
+    "{OUTD}/plugins/parts/parity_data_ES_5m.json"
+   ],
+   "eval": {
+    "kind": "part_json",
+    "json": "{OUTD}/plugins/parts/parity_data_ES_5m.json"
+   },
+   "data": [
+    "{DATA}/ES_5m.csv.gz"
+   ],
+   "key_extra": [
+    "{P6}/parity/*.json",
+    "{P6}/parity/parity.py",
+    "{REF}/*.py",
+    "{REF}/tests/run_plain.py",
+    "{CONTRACT_P}"
+   ],
+   "ram_gb": 5.0,
+   "timeout_s": 86400,
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "VP-C3/data/compare/GC_1h",
+   "family": "VP-C3",
+   "stage": 6,
+   "step": true,
+   "after": [
+    "VP-C3/P/run/GC_1h"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{STEPS}",
+    "parity-data",
+    "--tool",
+    "{P6}/parity/parity.py",
+    "--data",
+    "GC_1h",
+    "--dataset",
+    "GC_1h",
+    "--tf",
+    "60",
+    "--symbol",
+    "GC",
+    "--lower",
+    "5=GC_5m",
+    "--p",
+    "{OUTD}/start/C3_GC_1h_s0.json",
+    "--out",
+    "{OUTD}/plugins/parts/parity_data_GC_1h.json"
+   ],
+   "outputs": [
+    "{OUTD}/plugins/parts/parity_data_GC_1h.json"
+   ],
+   "eval": {
+    "kind": "part_json",
+    "json": "{OUTD}/plugins/parts/parity_data_GC_1h.json"
+   },
+   "data": [
+    "{DATA}/GC_1h.csv.gz",
+    "{DATA}/GC_5m.csv.gz"
+   ],
+   "key_extra": [
+    "{P6}/parity/*.json",
+    "{P6}/parity/parity.py",
+    "{REF}/*.py",
+    "{REF}/tests/run_plain.py",
+    "{CONTRACT_P}"
+   ],
+   "ram_gb": 5.0,
+   "timeout_s": 86400,
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "VP-C3/data/compare/BTC_1h",
+   "family": "VP-C3",
+   "stage": 6,
+   "step": true,
+   "after": [
+    "VP-R3/P/run/BTC_1h_last20000/0"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{STEPS}",
+    "parity-data",
+    "--tool",
+    "{P6}/parity/parity.py",
+    "--data",
+    "BTC_1h",
+    "--last",
+    "20000",
+    "--dataset",
+    "BTC_1h",
+    "--tf",
+    "60",
+    "--symbol",
+    "BTC",
+    "--lower",
+    "15=BTC_15m",
+    "--p",
+    "{OUTD}/start/P_BTC_1h_last20000_s0.json",
+    "--out",
+    "{OUTD}/plugins/parts/parity_data_BTC_1h.json"
+   ],
+   "outputs": [
+    "{OUTD}/plugins/parts/parity_data_BTC_1h.json"
+   ],
+   "eval": {
+    "kind": "part_json",
+    "json": "{OUTD}/plugins/parts/parity_data_BTC_1h.json"
+   },
+   "data": [
+    "{DATA}/BTC_1h.csv.gz",
+    "{DATA}/BTC_15m.csv.gz"
+   ],
+   "key_extra": [
+    "{P6}/parity/*.json",
+    "{P6}/parity/parity.py",
+    "{REF}/*.py",
+    "{REF}/tests/run_plain.py",
+    "{CONTRACT_P}"
+   ],
+   "ram_gb": 5.0,
+   "timeout_s": 86400,
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "plugin/parity-datasets",
+   "families": [
+    "VP-C3",
+    "VP-R7",
+    "X-PAR"
+   ],
+   "stage": 6,
+   "soft_after": [
+    "plugin/parity",
+    "VP-C3/data/compare/NQ_1h",
+    "VP-C3/data/compare/ES_5m",
+    "VP-C3/data/compare/GC_1h",
+    "VP-C3/data/compare/BTC_1h"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{STEPS}",
+    "parity-datasets",
+    "--tool",
+    "{P6}/parity/parity.py",
+    "--stress",
+    "{OUTD}/plugins/parity.json",
+    "--r7",
+    "NQ_1h",
+    "--r7",
+    "BTC_1h",
+    "--report",
+    "{OUTD}/plugins/parts/parity_data_NQ_1h.json",
+    "--report",
+    "{OUTD}/plugins/parts/parity_data_ES_5m.json",
+    "--report",
+    "{OUTD}/plugins/parts/parity_data_GC_1h.json",
+    "--report",
+    "{OUTD}/plugins/parts/parity_data_BTC_1h.json",
+    "--out",
+    "{OUTD}/plugins/parity_datasets.json"
+   ],
+   "outputs": [
+    "{OUTD}/plugins/parity_datasets.json"
+   ],
+   "eval": {
+    "kind": "plugin",
+    "json": "{OUTD}/plugins/parity_datasets.json"
+   },
+   "real": true,
+   "dry": "print"
+  },
+  {
    "id": "X-HOLD/walks",
    "family": "X-HOLD",
    "stage": 6,
@@ -4389,13 +4702,11 @@
     "{P6}/parity/parity.py"
    ],
    "families": [
-    "VP-C3",
     "VP-C4",
-    "VP-R7",
     "X-PAR"
    ],
    "split": "parity",
-   "note": "run once per pair of result folders, then merged with its own rule (p6_steps.py parity-merge)"
+   "note": "run once per pair of result folders, then merged with its own rule (p6_steps.py parity-merge); VP-C3 and VP-R7 come from plugin/parity-datasets (DEV-87)"
   },
   {
    "id": "sim",
