@@ -53,7 +53,9 @@ READINGS (ARCH silent or ambiguous; also in notes/sessions_htf.md)
         breaks (sutr_foundation.template_of, the HOLE rule of R-25: the same ref_s6 break calendar and trading_time
         arithmetic); no template and CRYPTO: calendar time. Holidays stay unpredicted (R-60). m13_ageCal{k} keeps
         the calendar age (a diagnostic series).
-        s_k is reported whenever the row is requested (it is 0 for a discarded row and before t1 exists).
+        s_k = 0 whenever q_k = 0, whatever the cause: discarded, missing, na, warming or stale (§20.2 R-161 (b)).
+        That 0 is no state: readers take s_k with q_k. The held request values (m13_sw/in/warm{k}, m13_hp*{k}; R-157)
+        keep the row's value.
   AI-H4 HTF FVG (MATH F-11 on the HTF bars; REG IMB-01; DOL T10): bullish at HTF bar c iff lo_c > hi_{c-2} and
         lo_c - hi_{c-2} >= 0.15 * A_c with A = ta.atr(14) of the HTF series; bearish mirrored; comparisons with
         Pine's nine-digit rounding. Zone bounds [hi_{c-2}, lo_c] (bull), formT = the middle candle's open (DOL §3.2),
@@ -356,7 +358,7 @@ def series_m13(ctx: RunContext) -> Dict[str, np.ndarray]:
                 cols["t1"] = t1
                 cols["new"] = s4.new_period(t1, "docs").astype(np.float64)
                 cols["q"] = (why == 0).astype(np.float64)
-                cols["s"] = _pick(tup["s"], d, ok, 0.0)
+                cols["s"] = np.where(why == 0, _pick(tup["s"], d, ok, 0.0), 0.0)      # R-161 (b)
                 cols["qWhy"] = why
                 cols["sw"], cols["in"] = _pick(tup["sw"], d, ok), _pick(tup["in"], d, ok)
                 cols["warm"] = warm.astype(np.float64)

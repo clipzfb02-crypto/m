@@ -1144,7 +1144,8 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
     of the formation window (R-11, DOL §3.3: pivots at confT, HTF FVGs at confT, windows at their end); the display
     anchor (same print) is still found from formT (verifier fix).
   - R-L12 HOLE inside an arrival window: not inserted, no dead key (ARCH §6.2 vs DOL AI-19 on the segment-break owner);
-    the whole formation window is scanned, no 300-bar cap (R-3; verifier fix).
+    the whole formation window is scanned, no 300-bar cap (R-3; verifier fix). Times are compared: a HOLE bar that
+    opens after the window's first instant T0 blocks, also when it is the first bar in the window (R-161 (a)).
   - R-L13 re-entry into a full pool: strictly nearer than the farthest non-incumbent, which is trimmed; park re-entry
     every bar (no cadence given).
   - R-L14 ejected HTF zones: event 13, then imPark with st 3 (ARCH "13 or parked" vs DOL "imPark holds 3-6, 11");
@@ -1377,7 +1378,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | R-L9 styles | R-11 | adopted |
 | R-L10 same print | R-11 | adopted |
 | R-L11 anchor scan | R-11 | adopted (≤ 300 bars; `tfOpenBar` display only; HTF FVGs from `confT`) |
-| R-L12 HOLE in an arrival window | R-3 | adopted (not inserted, no dead key) |
+| R-L12 HOLE in an arrival window | R-3, R-161 (a) | **change** (applied 2026-12-22): the test compares times (HOLE bar's open > T0), no longer the bars after the first one in the window; not inserted, no dead key |
 | R-L13 re-entry into a full pool | R-4 | adopted (strictly nearer than the farthest non-incumbent) |
 | R-L14 ejected HTF zones | R-6 | adopted (event 13, then park) |
 | R-L15 "farthest" ties | R-4 | adopted (larger key goes) |
@@ -1569,7 +1570,7 @@ row bar's open, not formT + tfSec (wrong on M rows); and later-start runs that k
 | A-16 (`engineStart`) | R-78 | optional (Phase B only); **applied** (`afterStart`) |
 | A-18, A-19, A-33, A-35; the R-1 arrival after skipped bars | R-79 | **change**: FIX span on the R-56 window; arrival = its own high and low; **applied** |
 | A-20…A-29 (structure) | R-80 | adopted |
-| A-30, A-31, A-34 (ladder, s_k, missing TF) | R-81 | adopted |
+| A-30, A-31, A-34 (ladder, s_k, missing TF) | R-81, R-161 (b) | adopted; s_k = 0 whenever q_k = 0 (**change**, applied 2026-12-22) |
 | A-32 (HTF age) | R-82 | **change**: age net of the template's breaks; **applied** |
 | A-36, A-37, A-39 (ltfTf, breaks) | R-83 | **change**: grid 15 with OR15 / 30 / 60; **applied** |
 | A-38, AI-K27 (RC_FRESH at the day roll) | R-84 | **change**: tdIdx(confT − 1 ms); **applied** |

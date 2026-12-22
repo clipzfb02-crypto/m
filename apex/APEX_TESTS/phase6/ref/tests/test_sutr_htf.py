@@ -225,7 +225,7 @@ class TestStale(unittest.TestCase):
     """AI-H3 stale rule (R-54 HTF_AGE = 2.0) across a data hole (gaps/holes edge case)."""
 
     def test_hole_makes_the_row_stale(self):
-        hb = np.array([10, 11, 12, 20, 12, 11, 10, 9, 8, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17], float)
+        hb = np.array([10, 11, 12, 20, 12, 11, 10, 9, 8, 7, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39], float)
         df = htf_fixture(hb, hb - 5)
         keep = np.ones(len(df), bool)
         keep[64:68] = False              # HTF bar 16 missing: a 4h hole
@@ -238,6 +238,26 @@ class TestStale(unittest.TestCase):
         self.assertEqual(int(S["m13_t1H"][j]), T0 + 60 * HOUR)
         # age 8h is not > 2 * 4h (not stale); 9h .. 11h is stale
         self.assertEqual([outs[j + m].qWhyH for m in range(4)], [0, 4, 4, 4])
+        # ARCH §20.2 R-161 (b): no state while stale, the state again when the row is valid (j + 4: HTF bar 17 is
+        # read); the held values of R-157 keep the state throughout
+        held = [int(S["m13_swH"][i]) or int(S["m13_inH"][i]) for i in range(j, j + 8)]
+        self.assertTrue(all(held), held)
+        self.assertEqual([o.qH for o in outs[j:j + 8]], [1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0])
+        self.assertEqual([o.sH for o in outs[j:j + 8]], held[:1] + [0] * 3 + held[4:])
+
+    def test_no_state_while_warming_or_discarded(self):
+        # R-161 (b): the close breaks the only pivot (high 20, HTF bar 3) on HTF bar 10, so the internal machine has a
+        # state before the first pivot low (HTF bar 9, confirmed on 12) makes the row warm
+        hb = np.array([10, 11, 12, 20, 12, 11, 10, 9, 8, 7, 30, 31, 32, 33, 34, 35], float)
+        S, outs, _ = run_steps(ctx_of(htf_fixture(hb, hb - 5), "BTC", "60", CUSTOM_240))
+        held = [int(S["m13_swH"][i] or S["m13_inH"][i] or 0) for i in range(44, 56)]
+        self.assertEqual(held, [1] * 12)
+        self.assertEqual([o.qWhyH for o in outs[44:56]], [3] * 8 + [0] * 4)
+        self.assertEqual([o.sH for o in outs[44:56]], [0] * 8 + [1] * 4)
+        self.assertTrue(all((o.qWhyE, o.sE) == (1, 0) for o in outs))        # EXE 30 on 1h: discarded
+        self.assertTrue(all(o.sH == 0 and o.sS == 0 for o in outs[:4]))      # na
+        for k in "HSE":
+            self.assertTrue(np.all(S["m13_s" + k][S["m13_q" + k] == 0] == 0))
 
 
 class TestTradingAge(unittest.TestCase):
@@ -399,7 +419,7 @@ class TestRowStateP3(unittest.TestCase):
         self.assertEqual(H.STATE_SWING_P, 3)
 
     def test_real_data_matches_s3_or_i3(self):
-        # NQ 1h, 2,000 bars, D and 240 rows: s_k == (S(3) if S(3) != 0 else I(3)) of HTF bar i - 1, built here from
+        # NQ 1h, 2,000 bars, D and 240 rows: the state is (S(3) if S(3) != 0 else I(3)) of HTF bar i - 1, built here from
         # the HTF bars the request model sees (ref_s4 HtfProvider, find_sec_context_idx)
         import ref_s5_structure as s5
         df = rc.load(("NQ", "1h"), bars=2000)
@@ -414,7 +434,11 @@ class TestRowStateP3(unittest.TestCase):
             s3 = np.where(ss != 0, ss, si)
             d = s4.find_sec_context_idx(ctx.time, ctx.closeTime, hb.open_time, hb.close_time) - 1
             want = np.where(d >= 0, s3[np.maximum(d, 0)], 0).astype(float)
-            np.testing.assert_array_equal(np.asarray(S[f"m13_s{k}"], float), want, err_msg=row)
+            # R-161 (b): s_k is that state while q_k = 1 and 0 otherwise; the held machines (R-157) give it on every bar
+            sw, si_ = np.nan_to_num(S[f"m13_sw{k}"]), np.nan_to_num(S[f"m13_in{k}"])
+            np.testing.assert_array_equal(np.where(sw != 0, sw, si_), want, err_msg=row)
+            np.testing.assert_array_equal(np.asarray(S[f"m13_s{k}"], float), np.where(S[f"m13_q{k}"] == 1, want, 0.0),
+                                          err_msg=row)
 
 
 class TestCrossCheckS4(unittest.TestCase):

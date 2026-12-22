@@ -47,7 +47,7 @@ READINGS (also in notes/sessions_htf.md)
         with none, a straddled instance is APPROX (E8 B.2 item 3, BUILD_PLAN S6 rollback). Only the last 100,000
         intrabars exist (R-112): a straddled chart bar without intrabars counts by its open with its own high and
         low, and its instance is APPROX, also when other bars of the instance are covered (F-23, R-30: exactness is
-        per bar). A straddled bar that kept only part of its intrabars reads the ones it has (ARCH does not say).
+        per bar). A straddled bar that kept only part of its intrabars reads the ones it has, as exact (R-160).
   AI-M4 brkK / brkType hold the first three breaks of the horizon in time order (ARCH §11.2 "<= 3 terms", the
         nearest breaks carry the largest survival N(k)); brkN in M12OutX counts all. k counts trading time from the
         entry bar's open = the decision bar's time_close (R-27); the BALANCED entry t + 2 is M22's shift.

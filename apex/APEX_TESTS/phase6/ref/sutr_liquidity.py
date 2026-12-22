@@ -111,10 +111,12 @@ R-L11 Anchor scan (v2 f_anchorScan, "<= 300 bars"; ARCH §20.2 R-11): bars max(b
       else barAt(formT). barAt = first chart bar with time >= T (f_barAtTime) by bisection on `time`; the tfOpenBar map
       of M04State is not needed for that and stays empty. HTF FVGs scan from the zone's confT (the HTF third candle
       close): the middle HTF candle spans the gap by construction.
-R-L12 HOLE (ARCH §6.2 "any -> 13: segment break (M01 HOLE inside the level's window)"): an arrival whose window
-      (formation bar, t] contains a HOLE bar is not inserted (status unknown; no dead key; listed in holeSkipped)
-      [HOLE_BLOCKS_ARRIVAL = True]; the whole window is tested, with no 300-bar cap (ARCH §20.2 R-3; verifier fix).
-      Chart FVG window = (t-2, t].
+R-L12 HOLE (ARCH §20.2 R-3, R-161 (a)): an arrival is not inserted (status unknown; no dead key; listed in
+      holeSkipped) iff a HOLE bar with open time > T0 exists at or before the confirmation bar t
+      [HOLE_BLOCKS_ARRIVAL = True]. T0 = the first instant of the formation window: formT for every point level and
+      HTF FVG (DOL §3.2, R-93), the open of the first candle (bar t - 2) for a chart FVG. Times are compared, never
+      bar counts: a HOLE bar that is the first bar existing in the window blocks when it opens after T0; one that
+      opens at or before T0 has its gap before the window and blocks nothing. No 300-bar cap.
 R-L13 Re-entry with a full pool (DOL §3.4 "enters only if it is nearer than the farthest pool member (which is then
       trimmed)"): when len(lqPool) >= 40 the entry enters only if strictly nearer than the farthest non-incumbent
       member, which is trimmed at once (state 14). Applied to park re-entry too (same no-churn purpose). Park re-entry
@@ -446,15 +448,15 @@ def _traded(side: int, price: float, high: float, low: float, mode: str = COMPAR
     return _cmp(high, ">", price, mode) if side > 0 else _cmp(low, "<", price, mode)
 
 
-def _hole_in(ctx: RunContext, b0: int, t: int) -> bool:
-    """A HOLE bar in (b0, t] (R-L12; ARCH §20.2 R-3: the whole formation window, no 300-bar cap: that cap belongs
-    to the anchor scan's trade-through test only)."""
+def _hole_in(ctx: RunContext, win_t: int, t: int) -> bool:
+    """A HOLE bar j <= t with time[j] > win_t, win_t = T0, the first instant of the formation window (R-L12; ARCH
+    §20.2 R-161 (a), R-3: the whole window; the 300-bar cap belongs to the anchor scan's trade-through test only)."""
     if not HOLE_BLOCKS_ARRIVAL:
         return False
     hb = ctx.series.get("holeBar")
     if hb is None:
         return False
-    for j in range(max(b0 + 1, 0), t + 1):
+    for j in range(bisect.bisect_right(ctx.time, win_t), t + 1):
         v = hb[j]
         if not isna(v) and bool(v):
             return True
@@ -914,15 +916,16 @@ class _Bar04:
         return liq
 
     # -- arrivals ----------------------------------------------------------------------------------------------------
-    def arrival_ok(self, key: Key, side: int, price: float, b0: int, anchor_t: Optional[int],
+    def arrival_ok(self, key: Key, side: int, price: float, win_t: int, anchor_t: Optional[int],
                    print_t: Optional[int] = None) -> Tuple[bool, int]:
-        """Dead key, HOLE, strict trade-through on the arrival bar and (anchored objects) the anchor scan.
+        """Dead key, HOLE after win_t (R-L12), strict trade-through on the arrival bar and (anchored objects) the
+        anchor scan.
         A trade-through rejects the arrival and pushes its key to the dead-keys ring (DOL §3.3; X-ARRIVE)."""
         out = self.out
         if key in _dead(self.es):
             out.deadSkipped.append(key)
             return False, -1
-        if _hole_in(self.ctx, b0, self.t):
+        if _hole_in(self.ctx, win_t, self.t):
             out.holeSkipped.append(key)
             return False, -1
         pb = -1
@@ -941,10 +944,10 @@ class _Bar04:
         return True, pb
 
     def chart_point(self, kind: int, side: int, src: int, price: float, form_t: int, anchor_bar: int,
-                    win_start: int, win_end: int, b0: int, count_eq: bool, w_t0: Optional[int] = None,
+                    win_start: int, win_end: int, count_eq: bool, w_t0: Optional[int] = None,
                     w_t1: Optional[int] = None, w_s: Optional[int] = None) -> None:
         key = (kind, key_tk(price, self.mt), form_t)
-        ok, _ = self.arrival_ok(key, side, price, b0, None)
+        ok, _ = self.arrival_ok(key, side, price, form_t, None)
         if not ok:
             return
         self.insert_point(kind=kind, side=side, src=src, tf_sec=self.ctx.tfSec, price=price, form_t=form_t,
@@ -953,9 +956,9 @@ class _Bar04:
 
     def zone_arrival(self, liq: Liq, anchored: bool) -> Optional[Liq]:
         key = liq.key()
-        b0 = liq.confBar - 2 if not _is_htf_zone(self.ctx, liq) else min(_bar_at_time(self.ctx, liq.formT), self.t)
+        t0 = int(liq.formT) if _is_htf_zone(self.ctx, liq) else int(self.ctx.time[max(liq.confBar - 2, 0)])
         anchor_t = getattr(liq, "anchorT", liq.formT) if anchored else None
-        ok, _ = self.arrival_ok(key, liq.side, liq.price, b0, anchor_t)
+        ok, _ = self.arrival_ok(key, liq.side, liq.price, t0, anchor_t)
         if not ok:
             return None
         if key in self.keys_live():
@@ -975,16 +978,15 @@ class _Bar04:
                  rc_extra: int = 0, scan_t: Optional[int] = None, w_t1: Optional[int] = None) -> bool:
         """f_pushExt (DOL §3.4): a registry entry pushed when untraded (arrival guard + anchor scan). The scan starts
         at the end of the formation window, scan_t (pivots: the confirming HTF bar's close; window levels: the
-        window end = win_end); the HOLE test covers the whole window from form_t (ARCH §20.2 R-3, R-11). The entry's
+        window end = win_end); the HOLE test covers the whole window from form_t (ARCH §20.2 R-3, R-161). The entry's
         R-93 window is [form_t, w_t1) (w_t1 None: win_end)."""
         S, out = self.S, self.out
         ktk = key_tk(price, self.mt)
         key = (kind, ktk, form_t)
         if _find(S.lqReg, key) is not None:
             return False
-        b0 = min(_bar_at_time(self.ctx, form_t), self.t)
         a_t = win_end if scan_t is None or isna(scan_t) else int(scan_t)
-        ok, pb = self.arrival_ok(key, side, price, b0, a_t, form_t)
+        ok, pb = self.arrival_ok(key, side, price, form_t, a_t, form_t)
         if not ok:
             return False
         S.lqReg.append(ExtX(kind=kind, src=src, side=side, price=price, tfSec=tf_sec, formT=form_t,
@@ -1064,7 +1066,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             ab = int(pv.pivotBar)
             ws = int(pv.formT)
             r67_ws = int(ctx.time[ab - SWING_P]) if ab >= SWING_P else None   # R-93: open of chart bar i - 5
-            b.chart_point(kind, int(pv.side), SRC_SWING, float(pv.price), ws, ab, ws, ws + ctx.tfMs, ab,
+            b.chart_point(kind, int(pv.side), SRC_SWING, float(pv.price), ws, ab, ws, ws + ctx.tfMs,
                           sw["eqRegions"] and SRC_SWING in CHART_EQ_SOURCES, w_s=r67_ws)
 
     # (2) range edges at the freeze bar
@@ -1079,7 +1081,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                         side < 0 and _cmp(float(ctx.low[j]), "==", px, cm)):
                     pb = j
                     break
-            b.chart_point(kind, side, SRC_RANGE, px, ft, pb, ft, bar.timeClose, b0,
+            b.chart_point(kind, side, SRC_RANGE, px, ft, pb, ft, bar.timeClose,
                           sw["eqRegions"] and SRC_RANGE in CHART_EQ_SOURCES, w_t0=ft, w_t1=bar.timeClose, w_s=ft)
 
     # (3) chart FVG

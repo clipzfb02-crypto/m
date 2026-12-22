@@ -21,6 +21,7 @@ for p in (REF, HERE):
 import numpy as np  # noqa: E402
 
 import sutr_engine as E  # noqa: E402
+import sutr_foundation as F  # noqa: E402
 import sutr_liquidity as L  # noqa: E402
 import sutr_types as T  # noqa: E402
 
@@ -546,8 +547,8 @@ class TestM04Registry(unittest.TestCase):
 
     def test_hole_anywhere_in_a_long_window_blocks_the_push(self):
         # ARCH §20.2 R-3: a HOLE inside the formation window (first window bar -> t), however far back, blocks the
-        # arrival with no dead key; the 300-bar cap is the anchor scan's only. A HOLE on the first window bar is the
-        # gap before the window.
+        # arrival with no dead key; the 300-bar cap is the anchor scan's only. A HOLE bar opening at the window's
+        # start has its gap before the window (R-161 (a); TestHoleWindow).
         lv = [T.SessionLevel(src=T.SRC_PW, high=130.0, low=70.0, startT=tm(0), endT=tm(450), exact=True,
                              tfSec=604800)]
         r = Rig(n=460, hole=[i == 100 for i in range(460)])
@@ -639,6 +640,99 @@ class TestM04Registry(unittest.TestCase):
         reg = r.es.m04.lqReg
         self.assertEqual(len(reg), 60)
         self.assertNotIn(222.0, [e.price for e in reg])
+
+
+class TestHoleWindow(unittest.TestCase):
+    """ARCH §20.2 R-161 (a): a level is not inserted iff a HOLE bar opening after T0 exists at or before the
+    confirmation bar. Bar G is the HOLE bar (M01's own flag): it opens 10 h after the close of bar G - 1."""
+
+    G = 21
+    ALL = {"sources": {k: True for k in ("pd", "pw", "pm", "sessions", "or", "stfSwings", "htfSwings", "chartSwings",
+                                         "rangeEdges", "chartFvg", "htfFvg")}}
+    PERIOD = {"pd": "D", "pw": "W", "pm": "M"}
+    LEVEL = {"asia": T.SRC_ASIA, "london": T.SRC_LDN, "nyam": T.SRC_NYAM, "nypm": T.SRC_NYPM, "or": T.SRC_OR}
+    WINDOWED = tuple(PERIOD) + tuple(LEVEL) + ("STF", "HTF", "htfFvg")      # T0 need not be a chart bar's open
+
+    def rig(self, n=40):
+        r = Rig(n=n, inputs=self.ALL)
+        tt = [tm(i) + (10 * H1 if i >= self.G else 0) for i in range(n)]
+        ctx = E.build_context([{"open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1.0,
+                                "openTime": x, "closeTime": x + H1} for x in tt], {"symbol": "BTC", "tf": "60"}, True,
+                              self.ALL)
+        ctx.series["atr14"] = np.full(n, 10.0)
+        ctx.series["holeBar"] = F.hole_flags(ctx.time, ctx.closeTime, None)
+        self.assertEqual(list(np.flatnonzero(ctx.series["holeBar"])), [self.G])
+        r.ctx = ctx
+        return r
+
+    def arrive(self, kind, t0, t, n=40):
+        """One arrival of `kind` with window start t0, confirmed on bar t: True when inserted (or registered)."""
+        r = self.rig(n)
+        end = int(r.ctx.time[t])
+        kw = {}
+        if kind in self.PERIOD:
+            f = self.PERIOD[kind]
+            kw["m13"] = T.M13Out(**{"new" + f: True, kind + "Valid": True, kind + "H": 130.0, kind + "L": 70.0,
+                                    kind + "T": t0})
+        elif kind in self.LEVEL:
+            kw["levels"] = [T.SessionLevel(src=self.LEVEL[kind], high=130.0, low=70.0, startT=t0, endT=end, exact=True,
+                                           tfSec=3600)]
+        elif kind in ("STF", "HTF"):
+            kw["m13"] = T.M13Out(pivots=[T.PivotEvent(p=3, side=s, price=x, formT=t0, confT=end, pivotBar=-1,
+                                                      tfSec=14400, row=kind) for s, x in ((1, 130.0), (-1, 70.0))])
+        elif kind == "htfFvg":
+            z = zone_liq(r.ctx, T.KD_FVG_DN, 131.0, 130.0, t, htf=True)
+            z.formT, z.anchorT = t0, end
+            kw["m07"] = L.M07OutX(toInsertHtf=[z])
+        elif kind == "swing":
+            b = list(r.ctx.time).index(t0)
+            kw["pivots"] = [pv(s, x, b, t, form_t=t0) for s, x in ((1, 130.0), (-1, 70.0))]
+        elif kind == "nr7":
+            kw["freeze"] = (130.0, 70.0, t0)
+        else:                                                    # chart FVG: t0 = the first candle's open
+            b = list(r.ctx.time).index(t0)
+            self.assertEqual(b, t - 2)
+            z = zone_liq(r.ctx, T.KD_FVG_DN, 131.0, 130.0, t)
+            z.formT = int(r.ctx.time[t - 1])                     # the key's time is the middle candle, not T0
+            kw["m07"] = L.M07OutX(toInsert=[z])
+        o = r.step(t, **kw).m04
+        self.assertEqual(list(r.es.m06.deadKeys), [])            # never a dead key
+        want = 1 if kind in ("htfFvg", "chartFvg") else 2
+        held = {x.key() for x in list(r.pool) + list(r.es.m04.lqReg) + list(r.es.m04.imPark)}
+        self.assertIn((len(held), len(o.holeSkipped)), ((want, 0), (0, want)), kind)
+        return bool(held)
+
+    def test_hole_ends_inside_the_window_and_is_its_first_bar(self):
+        g = tm(self.G) + 10 * H1
+        for kind in self.WINDOWED:
+            for back in (1, 2 * H1, 10 * H1 - 1):                # T0 inside the hole: no bar exists before the HOLE bar
+                self.assertFalse(self.arrive(kind, g - back, self.G + 12), (kind, back))
+            self.assertFalse(self.arrive(kind, g - 1, self.G), kind)         # the HOLE bar is the confirmation bar
+
+    def test_hole_bar_opening_at_the_window_start_or_before_it(self):
+        g = tm(self.G) + 10 * H1
+        for kind in self.WINDOWED + ("swing", "nr7"):
+            self.assertTrue(self.arrive(kind, g, self.G + 12), kind)
+            self.assertTrue(self.arrive(kind, g + H1, self.G + 12), kind)
+        self.assertTrue(self.arrive("chartFvg", g, self.G + 2))
+        self.assertTrue(self.arrive("chartFvg", g + H1, self.G + 3))
+
+    def test_hole_later_in_the_window(self):
+        for kind in self.WINDOWED + ("swing", "nr7"):
+            for b in (self.G - 1, self.G - 9):
+                self.assertFalse(self.arrive(kind, tm(b), self.G + 5), (kind, b))
+            self.assertTrue(self.arrive(kind, tm(2), self.G - 1), kind)      # the hole comes after the confirmation
+        for t in (self.G, self.G + 1):                           # the third and the middle candle
+            self.assertFalse(self.arrive("chartFvg", tm(t - 2), t))
+        self.assertTrue(self.arrive("chartFvg", tm(self.G - 3), self.G - 1))
+
+    def test_hole_older_than_300_bars(self):
+        g = tm(self.G) + 10 * H1
+        for kind in self.WINDOWED + ("swing", "nr7"):            # a chart FVG spans three bars
+            self.assertFalse(self.arrive(kind, tm(self.G - 1), self.G + 400, 440), kind)
+            self.assertTrue(self.arrive(kind, g, self.G + 400, 440), kind)
+            if kind in self.WINDOWED:
+                self.assertFalse(self.arrive(kind, g - H1, self.G + 400, 440), kind)
 
 
 class TestM04Resource(unittest.TestCase):
