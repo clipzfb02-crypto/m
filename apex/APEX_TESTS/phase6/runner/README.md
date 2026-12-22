@@ -9,8 +9,10 @@ and the plug-ins). None of those tools was changed, and no threshold was changed
 ```
 PY=/path/to/apexvenv/bin/python          # Python 3.11+ (stdlib only for the runner itself)
 $PY -I apex/APEX_TESTS/phase6/runner/p6_run.py --pine apex/APEX_ULTIMATE.pine --out apex/APEX_TESTS/phase6/out
-    [--dry-run] [--only VP-C1,VP-R1,...] [--jobs N] [--resume] [--list] [--suite FILE]
-$PY -I apex/APEX_TESTS/phase6/runner/tests/test_runner.py        # acceptance tests (about 5 s, no PineTS, no real data)
+    [--dry-run] [--only VP-C1,VP-R1,...] [--jobs N] [--resume] [--runid NAME] [--suite FILE]
+    [--mem-limit-gb N] [--mem-wait-min N] [--list | --plan]
+$PY -I apex/APEX_TESTS/phase6/runner/tests/test_runner.py          # acceptance tests (no PineTS, no real data)
+$PY -I apex/APEX_TESTS/phase6/runner/tests/test_guard_resume.py    # guard, resume, DEV-2, reports, plan (stub commands)
 ```
 
 Output goes to `<out>/runner/<UTC stamp>-<pine sha[:12]>-<dry|full>/`. `phase6/out/` is git-ignored. The run
@@ -19,7 +21,10 @@ directory holds:
 - `RESULTS.json` and `RESULTS.md`;
 - `logs/<task>.log`, with one log per command;
 - `stress_results/`, `contracts/` and `manifests/`, which hold the per-run copies;
-- `data/`, the last-N windows;
+- `data/`, the last-N windows (`.csv.gz`);
+- `hooked.pine` and `hooked.json`, the test-time copy with the T5 hooks (R-151);
+- `cuts/`, `repaint/`, `start/`, `xhold/`, `dumps/` and `sim/`, the inputs and reports of those tests;
+- `REDTEAM_60.md` and `FAILURES.md`. A complete full run also publishes both to `phase6/`;
 - `plugins/`;
 - `cache.json`.
 
@@ -30,10 +35,11 @@ directory holds:
 | 0 header | The VP `head -n 482` sha256 must match `suite.json` `vp.sha256`, or the run aborts with exit 3, writes `ABORT.txt` and writes no RESULTS. The header records the git SHA and any dirty recorded files, plus the SHA-256 of the .pine and of every harness file (suite `harness_files`, including the runner and suite.json). It also records the SHA-256 of every data file a command actually read, the node, PineTS and Python versions, and the packages. It then checks `missing_timeframes` / `unknown_tickers` across all report metas (DEV-62) and the gated build, i.e. the .pine sha256 in STEP_LOG.md (DEV-62). | VP §3.0, DEV-62 |
 | 1 VP-0 | VP-0a covers prereg.sha256 (first token = the VP hash). VP-0b covers DATA_TOUCH.md. VP-0c runs the repaint self-test with `--with-live` on NQ 1h, GC 1h, ES 5m and BTC 1h; the pass rule is 12/12 checks. VP-0d runs selftest.py (13 DETECTED, the clean controls C1, C2 and C4-C8, the C8 trio and SELFTEST PASS) plus the DEV-36 R10 controls: leakD caught by C6 and C7, lastDep and rtCount by C6, evUnconf by C7b, cleanD clean, and devD not caught by C7 under devsig. VP-0e runs the math reference test plus every SUT-R `ref/tests/test_*.py`. | VP §3.0, DEV-36 |
 | 2 static | VP-C1 covers validate.cjs (0 errors, 0 APX1/3/6/7), `pine_parse.sh` (call only) and `lint_apex.sh` with every lint blocking. VP-R5, VP-H1, VP-H4 and VP-H5 read the same lint log. AC-8 checks the budgets: 22 plot counts = 14 plots + 8 alertcondition (the runner checks 14 plot-family calls, 8 alertcondition and declared ≤ 64), probe ≤ 42, request.security ≤ 8 and tuple elements ≤ 60. The last two come from the lint log. | VP §3.1, §6.1 AC-8 |
-| 3 repaint | VP-R1/R2 run prefix `--alerts`, 6 cuts over the last 500 bars on NQ 1h, ES 5m, GC 1h and BTC 1h. VP-R4 runs `--live-bars 24 --ticks 3` on ES 1h, plus `--ticks-from ES_5@5`. | VP §3.2 |
+| 3 repaint | VP-R1/R2 run prefix `--alerts` with the 6 DEV-2 cuts (see "The DEV-2 cut rule") on NQ 1h, ES 5m, GC 1h and the last 20,000 bars of BTC 1h (VP §1: SUT-P windows are at most 20,000 bars). VP-R4 runs `--live-bars 24 --ticks 3` on ES 1h, plus `--ticks-from ES_5m@5`. `R-151/hooked-copy` makes the copy that only the probed runs read. | VP §3.2, DEV-2, R-151 |
 | 4 stress | run_stress.mjs (SUT-P) and ref/run_stress_sutr.py (SUT-R) on the default set and on V-FAST, V-H120, V-H20, V-H5, V-ALERTS (classes 8-15, DEV-71), V-MAXOBJ, V-LEARN, V-EVENTS (DEV-40 list) and the tick trio. Then check_stress.py runs on both tags. The derived rows are S4.1 C1-C5, RT60 (C1-C5 and C8 trio), VP-R1 C6, VP-R4 C7 and VP-C4 verdict identity. | VP §4.1, DEV-56/57/71 |
-| 5 start point | P6-S1 pairs per DEV-54/55/56. SUT-P skips 0/250/1000/1009 on ES 5m, NQL 1h and the last 20,000 bars of BTC 1h. SUT-R uses skips 5000/5003 on ES 5m and NQL 1h, and 5000/5003/20000 on BTC 1h from 2017, where the K4 identity must pass. Each pair is checked by start_point_check.py with H 60 and W_cal 10000; the prior is static (ES 5m research, others none). The R-120 EURUSD replay precondition is DEV-65 / G11. | VP §3.2 VP-R3, DEV-54/55/65 |
-| 6 plug-ins | check_apex (G2), parity (G3), sim (G7), vpd (G8), vpc2 (G9) and rt (G10). An absent entry file gives NOT BUILT for each of its families. | P6_READINESS §3 |
+| 5 start point | P6-S1 pairs per DEV-54/55/56. SUT-P skips 0/250/1000/1009 on ES 5m, NQL 1h and the last 20,000 bars of BTC 1h. SUT-R uses skips 5000/5003 on ES 5m and NQL 1h, and 5000/5003/20000 on BTC 1h from 2017, where the K4 identity must pass. The planted control PC-HOLD1 runs first on NQ 1h (0 against 1,009). If the checker does not detect it, no SUT-P pair is read (DEV-73/74). It runs on ES 5m too. Each pair is checked by start_point_check.py with H 60 and W_cal 10000; the prior is static (ES 5m research, others none). The R-120 EURUSD replay precondition is DEV-65 / G11. | VP §3.2 VP-R3, DEV-54/55/65 |
+| 5 dumps | One SUT-R record dump per dataset and horizon (suite `dumps`) for vpd.py and rt.py. | VP §3.6 |
+| 6 plug-ins | X-HOLD (4 synthetic walks, both modes, dol_hold_eval.py `replay` and `causes`, plus the X-HOLD key of check_apex), the simulator's decisive P6-P1 run, check_apex (G2), parity (G3), sim (G7), vpd (G8), vpc2 (G9) and rt (G10, with the report-only rows RT-21 and RT-22). An absent entry file gives NOT BUILT for each of its families. The last rows write REDTEAM_60.md, FAILURES.md and RESULTS. | P6_READINESS §3, DEV-73 to 76, VP §4.9, §7 |
 
 ## Statuses and the roll-up
 
@@ -63,7 +69,66 @@ Exit codes:
 - 1: at least one blocking AC did not pass;
 - 2: usage error;
 - 3: header abort;
-- 4: dry run finished (never 0).
+- 4: dry run finished (never 0);
+- 5: another runner, or a process that one left behind, works in the same output root; nothing was started;
+- 130: stopped by a signal; continue with `--resume --runid`.
+
+## The DEV-2 cut rule (VP-R1, inherited by VP-R2)
+
+For each dataset, in this order:
+
+1. `ref_s4_htf_levels.py` lists the 240, D and W buckets on every chart bar.
+2. `p6_steps.py cuts` calls `probes/s4_cuts.py --pick`: 6 cuts in the last 500 bars, each strictly inside a bucket of
+   240, D and W, never on a boundary. It checks them again and writes the list.
+3. `VP-R1/<ds>` runs the shipped file on these cuts.
+4. `controls/htf_leak.pine` runs on the same cuts. It asks for the 240, D and W high and low with lookahead and no
+   shift (the leak), and again with `[1]` (the clean twin).
+5. `VP-R1/dev2-htf-cuts/<ds>` passes only if at least 2 cuts are verified, the leak differs for each of 240, D and W at
+   every cut, the clean twin never differs, and the build ran exactly these cuts.
+
+## Which file is tested (R-151)
+
+The shipped `.pine` is the file under test everywhere except where the S20 probe is needed. `p6_steps.py hook` calls
+`phase5/t5/t5_hooks.py` on it and proves that the copy only adds lines. The probe
+(`phase5/probes/S20_t5_probe.pine`) is appended to that copy only, for the stress suite and P6-S1. The header records
+both SHA-256 values. `apex.json` is the contract. If its probe path finds no file, the runner uses the registered probe of
+the same file name and says so in a note.
+
+## Memory guard (`p6_guard.py`)
+
+- Each task declares a RAM need: `ram_gb`, or base + MB per bar from recorded peaks (0.5 GB + 0.65 MB for PineTS, 0.4 GB +
+  0.015 MB for SUT-R). Node gets a heap limit that fits inside it.
+- A task starts only if the declared needs of all running tasks stay at or under the limit (default MemTotal - 1.5 GB)
+  and MemAvailable covers what is still to be used. So it also sees memory that other programs hold.
+- At most one task of 6 GB or more runs at a time. Two whole ES 5m runs never overlap, whatever the limit is.
+- A need above the limit is NOT RUN. So is a task that waits longer than `--mem-wait-min` (120) for memory that other
+  programs hold. Neither is a pass.
+- A task blocked for 10 minutes gets the next free memory: no new task of 1 GB or more starts before it.
+- Children run in their own process group and are the kernel's first choice if memory runs out. The peak RSS of each task
+  is recorded next to its declared need.
+- Below 2 GB of free disk nothing new starts (NOT RUN). Result files of the stress suite are packed after their last reader.
+- check_apex.py and parity.py hold every result file in memory. The runner starts them once per result folder (check_apex
+  also once per scenario; the trio S33-S35 stays together) and merges the parts with the tools' own roll-up functions.
+
+## Full-run plan (`--plan`)
+
+`--plan` adds up recorded timings only (`timings.json`, each entry with its source). A process with no record counts
+as "unknown" and adds nothing. For the release candidate at `--jobs 4` with a 14.2 GB limit:
+
+| Stage | Work | Processes | Known work (sum over processes) | Heavy runs (one at a time) | Largest declared RAM | Unknown |
+|---|---|---|---|---|---|---|
+| 0 | header | 0 | none | 0 | 0.0 GB | 0 of 0 |
+| 1 | VP-0 pre-flight | 34 | 3 min to 5 min | 0 | 3.0 GB | 20 of 34 |
+| 2 | static gates | 5 | 1 s | 0 | 0.6 GB | 3 of 5 |
+| 3 | repaint (VP-R1, R2, R4) | 19 | 37.3 h to 39.0 h | 2: 1.5 h to 2.9 h | 13.2 GB | 13 of 19 |
+| 4 | stress suite, both SUTs | 474 | 15.5 h to 26.5 h | 24: 2.4 h to 3.9 h | 13.2 GB | 41 of 474 |
+| 5 | start-point parity (P6-S1) and SUT-R record dumps | 94 | 5.3 h to 9.9 h | 17: 3.2 h to 5.6 h | 13.2 GB | 20 of 94 |
+| 6 | assertions, parity, simulation, statistics, outputs | 60 | 64.5 h to 64.6 h | 8: 30 min to 35 min | 8.1 GB | 50 of 60 |
+
+Simulated wall time, known work only: 83.2 h to 91.1 h. The unknown processes come on top.
+Without the background tasks (VP-R4/ES_1h-live, VP-R4/ES_1h-ticks-from-ES_5m, sim/P6-P1/run): 10.8 h to 18.7 h.
+
+No recorded time (unknown): R-151/hooked-copy, VP-0d/r10-check, VP-0d/r10-devsig-check, VP-0d/r10-devsig-run, VP-0d/r10-run, VP-0d/selftest, VP-0e/sutr x15, VP-C1/pine-parse, VP-R1/dev2 x12, VP-R3/P x9, VP-R3/PC-HOLD1 x4, VP-R3/R x7, VP-R5/control-validate, VP-R5/positive-control, X-HOLD/causes x8, X-HOLD/replay x8, X-HOLD/walks, plugin/check_apex x20, plugin/parity x9, plugin/rt, plugin/sim, plugin/vpd, sim/P6-P1, stress/P/V-ALERTS x4, stress/P/V-EVENTS, stress/P/V-FAST x4, stress/P/V-H120 x4, stress/P/V-H20 x4, stress/P/V-H5 x4, stress/P/V-LEARN x4, stress/P/V-MAXOBJ x4, stress/P/default x4, stress/R/V-EVENTS, stress/R/V-FAST, stress/R/V-H120, stress/R/V-H20, stress/R/V-H5, stress/R/V-LEARN, stress/R/V-MAXOBJ, stress/R/default.
 
 ## Dry run (`--dry-run`)
 
@@ -99,13 +164,20 @@ No pre-registered statistic is computed on real data (VP §2.2):
   dependencies (e.g. VP-C1 lint and validate under `--only VP-R5`, without pine_parse): a subset is never a pass.
 - Each task's cache key is a SHA-256 over:
   - the task id, command and cwd;
-  - the .pine, every harness file and every input file;
+  - every input file the command names (the .pine, probe, contract, data) and the declared further inputs;
   - every code file (`.py .mjs .cjs .js .pine .sh`) in the cwd and in the directory, and its parent, of each file the
     command names, so a changed imported module (e.g. `ref/sutr_*.py` under `ref/tests/test_*.py`) re-runs the task;
-  - the evidence hashes of its dependencies.
-- `--resume` reuses the latest run directory for the same .pine and mode. It skips a task only when that key and the
-  SHA-256 of its recorded evidence still match.
-- Editing p6_run.py or suite.json invalidates every key, because both are harness files.
+  - the keys and output hashes of its dependencies;
+  - the node, PineTS and Python versions.
+- `--resume` continues the latest run directory for the same .pine and mode, or the one named by `--runid`. It reuses a
+  finished command only when that key and the SHA-256 of its files still match. Its evaluator runs again on the stored files.
+- The cache is written and synced after each finished command, so a container stop loses only the commands that were
+  running. An ERROR is never stored.
+- The key covers what a command reads and nothing else. Editing p6_run.py or suite.json does not throw away finished
+  runs unless a command line changes. Editing the .pine, a probe, a contract, a tool or an imported module does.
+- The simulator run (P6-P1) also resumes inside the task, from its own `streams.jsonl`. Every other task starts again from
+  the beginning, including the two VP-R4 live runs.
+- One runner per output root (`.lock`). If a killed runner left child processes, the next start names them and stops.
 
 ## Plug-in contract
 
@@ -117,7 +189,7 @@ A plug-in entry (`suite.json` `plugins[].entry`) is a Python file run as `$PY -I
 - in a dry run it receives its `dry_args` (default `--dry-run`) and must then stay off the real data lab;
 - rc 2 in a dry run is read as "no dry mode" (DRY RUN, printed).
 
-check_apex.py (G2, built in parallel by another task) has its own reader (`eval: check_apex`). Its verdicts
+check_apex.py (G2) has its own reader (`eval: check_apex`). Its verdicts
 {tag: {scenario: {check: status}}}, run-level verdicts and red-team rows are mapped to families with `family_keys`:
 
 | check_apex keys | family |
@@ -125,6 +197,7 @@ check_apex.py (G2, built in parallel by another task) has its own reader (`eval:
 | VP-C5 | VP-C5 |
 | VP-R6, VP-H2, VP-H3 | the family of the same name |
 | X-* | S4.2-X |
+| X-HOLD | X-HOLD |
 | X-CAPS | AC-8 budgets |
 | redteam | RT60 |
 
@@ -132,9 +205,11 @@ How verdicts roll up:
 
 - PARTIAL, INCOMPLETE and NOT APPLICABLE alone are not passes;
 - OUT OF SCOPE is dropped;
-- check_apex rc 1 forces FAIL.
+- check_apex rc 1 forces FAIL;
+- X-LEARN compares the default run with the V-LEARN run. On the other variants the merge reads it as NOT APPLICABLE;
+- a tag that was not compared keeps parity from PASS.
 
-## Runs on record (2026-12-18, `phase6/out/runner/`, git-ignored)
+## Earlier runs on record (2026-12-18, S11, before the release-candidate changes)
 
 | run | what | wall | exit |
 |---|---|---|---|
@@ -155,43 +230,22 @@ GC 1h, ES 5m and BTC 1h, VP-0a/0b PASS (VP-0a/missing-timeframes is NOT RUN, bec
 and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at that step), and 28 families
 "NOT RUN (not selected by --only)".
 
-## Honest limitations (as built, 2026-12-17; updated 2026-12-18)
+## Honest limitations (updated 2026-12-22)
 
-1. **Absent inputs, so these rows are NOT BUILT.**
-   - `contracts/apex.json` (G12): the SUT-P stress stage, which in a full run is NOT BUILT.
-   - `probes/apex_probe.pine` (G12): the probe budget and the SUT-P P6-S1 checks.
-   - The DOL classes in start_point_check (G6).
-   - The R-120 evaluator and its EURUSD replay (G11, DEV-65).
-   - REDTEAM_60.md / FAILURES.md: the Phase 6 and Phase 7 writers.
-   - The plug-ins sim, vpd, vpc2 and rt (G7-G10).
-
-   The dry run uses the stress `contracts/apex_TEMPLATE.json` only as plumbing. `contracts/apex_py.json` (G4) landed in
-   commit 8c53596, so a full run now runs the SUT-R stress stage, the SUT-R P6-S1 pairs and their checks.
+1. **Absent inputs.** The R-120 evaluator and its EURUSD replay (G11, DEV-65) are read by file pattern; without them the
+   row is NOT RUN. Rows that need the hold rule in the SUT-R twin read "SUT-R hold pending" (DEV-73) until the twin has it.
 2. **`pine_parse.sh` is NOT RUN.** It needs `dev-notes/venv/bin/python` (pynescript), which is absent in this checkout.
    The runner checks for it first, because the script would otherwise create `dev-notes/runs/parse.*`.
-3. **Variant input titles are provisional.** The V-ALERTS and V-MAXOBJ titles ("Alert class N: …" and the layer
-   toggles) follow ARCH §17.5 / R-106 and are not yet in any snapshot.
-   - On a .pine that lacks a title, the variant is NOT RUN and the reason names the title.
-   - SUT-R V-ALERTS is NOT RUN, because SUT-R alert toggles are a dict keyed by int class and cannot be set from
-     JSON.
-   - R7 lower-timeframe grid: TBD (R-83/R-112).
-4. **Plug-in CLIs are assumed for the unbuilt plug-ins.** check_apex.py (G2, commit 9cffd59) and parity/parity.py
-   (G3, commit 29cbe7b) are committed, and their argparse was re-checked on 2026-12-18 against the suite entries:
-   check_apex `--tag --results --manifest --redteam --json [--only]`, and parity `--results --manifest --out
-   [--dry-run]` (stress mode, exit 0/1/3, `{"families": ...}` JSON), which matches the generic contract. The sim,
-   vpd, vpc2 and rt entries assume the generic contract above, so their builders must match it or update the suite
-   entry. On 2026-12-18 an uncommitted `sim/p6p1_sim.py` (G7, in progress) has a subcommand CLI (`run|w4|report
-   --out ...`) and none of the suite's sim entry names, so P6-P1 stays NOT BUILT until G7 lands and the `sim` suite
-   entry is pointed at it.
+3. **SUT-R V-ALERTS is NOT RUN**, because the SUT-R alert switches are a dict keyed by class number and cannot be set
+   from JSON.
+4. **Memory of the largest runs is a declared value.** The 20,000-bar BTC 1h run with the probe declares 13.2 GB. No such
+   run has been recorded. It needs the machine to itself.
 5. **Reporting additions not implemented.** The DEV-63, DEV-64 and DEV-66 additions are not done (per-run confidence
    intervals, flake re-run, the extra per-family fields). The header carries the DEV-62 fields only.
 6. **Shared output folder.** selftest.py (VP-0d) and the R10 controls write into `apex/validation/stress/out/results/`,
    because their CLIs fix that path. All other stress output goes to the run directory.
-7. **The S11 dry run is not a Phase 6 result.** S11 (sha256 3f8d214d…) is the S11 gated build in STEP_LOG, so
-   VP-0a/gated-build passes. It predates the R-106 restructure (S16-S20), however. On S11, AC-8 static budgets fail
-   (45 plot calls, 3 alertcondition), lint L-WORDS (2) and L-TAG (9) fail, and the SUT-P start-pair check is NOT BUILT
-   (no P6-S1 record fields without the probe). The stress C2/C3 fails come from the plumbing contract template. These
-   are expected at that step.
+7. **VP-R4 runs the full history on every tick** (about 97 and 313 full runs of 6,270 bars). A container stop loses the whole
+   task. They start only after every run of 1 GB or more has started.
 8. **The AC-8 static count is a source scan.** It counts plot-family calls, fill, hline and alertcondition with
    comments and strings stripped. It is not a compiler count. The exact compile-time 64-plot budget needs
    TradingView (USER).
@@ -203,14 +257,23 @@ and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at t
      (L-LBI, L-TIME, L-REQ; APX3, APX6, APX7). A finding counts for a name on a line that assigns it, or on the
      `if` line whose body does. VP-R5/validate-apx also fails while any APX5 note is not explained, by line number,
      in `phase6/FAILURES.md` (DEV-5). On S11 that is 2 notes (lines 1508, 2672) and no FAILURES.md, so VP-R5 FAILs.
-   - VP-R1 is NOT BUILT (row `VP-R1/dev2-htf-cuts`) until the DEV-2 cut rule is wired in: `--cuts` with at least 2
-     cuts strictly inside a 240, D and W bucket, and a per-HTF planted leak control that FAILs on the same cuts. The
-     runner still passes `--ncuts 6 --cut-span 500`. `phase5/probes/s4_cuts.py --pick` is the Phase 5 cut chooser.
+10. **RT60 cannot PASS from the runner alone.** 17 of the 60 tests name evidence outside check_apex.py
+    (`xassert/redteam_map.json`, `external`), and tests 57 and 60 are NOT RUN by design. The exact X-SCALE trio
+    (`--exact-trio`) is not run here.
+11. **BTC 5m record dumps are not in the suite**, because the memory need of their readers was not measured. RT-7 and
+    RT-14 need D11 data and are NOT RUN.
+12. **The W4 follow-up** of P6-P1 (run only if the falsifier fires) is a manual command; see `sim/README.md`.
 
 ## Files
 
 - `p6_run.py`: the runner (stdlib only).
-- `suite.json`: the registry; see `schema`, `families`, `acs`, `tests`, `stress`, `plugins`, `dry_run` and `datasets`.
+- `p6_guard.py`: the memory guard, child processes and run lock.
+- `p6_steps.py`: the DEV-2 cuts, the hooked copy, the simulator verdict and the merge of split tools.
+- `p6_plan.py` and `timings.json`: the wall-time plan and its recorded timings.
+- `p6_reports.py`: REDTEAM_60.md and FAILURES.md. Text outside the marked region of FAILURES.md is kept.
+- `controls/htf_leak.pine`: the planted DEV-2 leak control.
+- `suite.json`: the registry; see `schema`, `families`, `acs`, `tests`, `stress`, `plugins`, `dumps`, `dry_run` and `datasets`.
+- `tests/test_guard_resume.py`: stub tests of the guard, resume after a kill, DEV-2, the hold rows, reports and plan.
 - `tests/test_runner.py`: the acceptance tests:
   - registry coverage, including the DEV-56 out-of-scope list typed independently;
   - OOS, USER and NOT RUN never PASS;

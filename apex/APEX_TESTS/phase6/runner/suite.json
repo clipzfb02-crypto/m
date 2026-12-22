@@ -24,7 +24,30 @@
   "apex_math_reference.py": "apex/APEX_TESTS/math/apex_math_reference.py",
   "manifest.json": "apex/validation/stress/out/manifest.json",
   "p6_run.py": "apex/APEX_TESTS/phase6/runner/p6_run.py",
-  "suite.json": "apex/APEX_TESTS/phase6/runner/suite.json"
+  "suite.json": "apex/APEX_TESTS/phase6/runner/suite.json",
+  "apex.json": "apex/validation/stress/contracts/apex.json",
+  "apex_py.json": "apex/validation/stress/contracts/apex_py.json",
+  "S20_t5_probe.pine": "apex/APEX_TESTS/phase5/probes/S20_t5_probe.pine",
+  "t5_hooks.py": "apex/APEX_TESTS/phase5/t5/t5_hooks.py",
+  "mk_controls.py": "apex/APEX_TESTS/phase5/t5/mk_controls.py",
+  "s4_cuts.py": "apex/APEX_TESTS/phase5/probes/s4_cuts.py",
+  "ref_s4_htf_levels.py": "apex/APEX_TESTS/phase5/ref/ref_s4_htf_levels.py",
+  "S17_hold_probe.pine": "apex/APEX_TESTS/phase5/probes/S17_hold_probe.pine",
+  "dol_hold_eval.py": "apex/APEX_TESTS/phase5/tools/dol_hold_eval.py",
+  "r142_dol_hold_sim.py": "apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/checks/r142_dol_hold_sim.py",
+  "check_apex.py": "apex/APEX_TESTS/phase6/check_apex.py",
+  "redteam_map.json": "apex/APEX_TESTS/phase6/xassert/redteam_map.json",
+  "parity.py": "apex/APEX_TESTS/phase6/parity/parity.py",
+  "vpc2.py": "apex/APEX_TESTS/phase6/vpc2/vpc2.py",
+  "vpd.py": "apex/APEX_TESTS/phase6/vpd/vpd.py",
+  "rt.py": "apex/APEX_TESTS/phase6/rt/rt.py",
+  "p6p1_sim.py": "apex/APEX_TESTS/phase6/sim/p6p1_sim.py",
+  "p6_guard.py": "apex/APEX_TESTS/phase6/runner/p6_guard.py",
+  "p6_steps.py": "apex/APEX_TESTS/phase6/runner/p6_steps.py",
+  "p6_plan.py": "apex/APEX_TESTS/phase6/runner/p6_plan.py",
+  "p6_reports.py": "apex/APEX_TESTS/phase6/runner/p6_reports.py",
+  "timings.json": "apex/APEX_TESTS/phase6/runner/timings.json",
+  "htf_leak.pine": "apex/APEX_TESTS/phase6/runner/controls/htf_leak.pine"
  },
  "paths": {
   "PINE_DIR": "apex/validation/pine",
@@ -38,49 +61,75 @@
   "CONTRACT_P": "apex/validation/stress/contracts/apex.json",
   "CONTRACT_R": "apex/validation/stress/contracts/apex_py.json",
   "CONTRACT_TEMPLATE": "apex/validation/stress/contracts/apex_TEMPLATE.json",
-  "PROBE": "apex/validation/stress/probes/apex_probe.pine",
+  "PROBE": "apex/APEX_TESTS/phase5/probes/S20_t5_probe.pine",
   "STEP_LOG": "apex/APEX_TESTS/phase5/STEP_LOG.md",
   "DATA_TOUCH": "apex/APEX_TESTS/phase6/DATA_TOUCH.md",
-  "PARSE_VENV_PY": "dev-notes/venv/bin/python"
+  "PARSE_VENV_PY": "dev-notes/venv/bin/python",
+  "P5": "apex/APEX_TESTS/phase5",
+  "STEPS": "apex/APEX_TESTS/phase6/runner/p6_steps.py",
+  "RCTL": "apex/APEX_TESTS/phase6/runner/controls",
+  "HOLD_SIM": "apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/checks/r142_dol_hold_sim.py"
  },
  "datasets": {
   "NQ_1h": {
    "file": "NQ_1h.csv.gz",
    "tf": "60",
    "symbol": "NQ",
-   "vp": "§2.1 D1"
+   "vp": "§2.1 D1",
+   "bars": 6271,
+   "lower": [
+    "NQ_5m.csv.gz@5"
+   ]
   },
   "GC_1h": {
    "file": "GC_1h.csv.gz",
    "tf": "60",
    "symbol": "GC",
-   "vp": "§2.1"
+   "vp": "§2.1",
+   "bars": 1087,
+   "lower": [
+    "GC_5m.csv.gz@5"
+   ]
   },
   "ES_5m": {
    "file": "ES_5m.csv.gz",
    "tf": "5",
    "symbol": "ES",
    "prior": "research",
-   "vp": "§2.1 D2"
+   "vp": "§2.1 D2",
+   "bars": 16786,
+   "lower": []
   },
   "BTC_1h": {
    "file": "BTC_1h.csv.gz",
    "tf": "60",
    "symbol": "BTC",
-   "vp": "§2.1 D4"
+   "vp": "§2.1 D4",
+   "bars": 130206,
+   "lower": [
+    "BTC_15m.csv.gz@15"
+   ]
   },
   "ES_1h": {
    "file": "ES_1h.csv.gz",
    "tf": "60",
    "symbol": "ES",
-   "vp": "§3.2 VP-R4"
+   "vp": "§3.2 VP-R4",
+   "bars": 6270,
+   "lower": [
+    "ES_5m.csv.gz@5"
+   ]
   },
   "NQL_1h": {
    "file": "NQL_1h.csv.gz",
    "tf": "60",
    "symbol": "NQ",
    "prior": "none",
-   "vp": "§2.1 D3"
+   "vp": "§2.1 D3",
+   "bars": 17488,
+   "lower": [
+    "NQL_5m.csv.gz@5"
+   ]
   },
   "BTC_1h_last20000": {
    "file": "BTC_1h.csv.gz",
@@ -88,10 +137,14 @@
    "symbol": "BTC",
    "last": 20000,
    "prior": "none",
-   "vp": "DEV-54 SUT-P BTC 1h last 20,000 bars"
+   "vp": "DEV-54 SUT-P BTC 1h last 20,000 bars",
+   "bars": 130206,
+   "lower": [
+    "BTC_15m.csv.gz@15"
+   ]
   }
  },
- "lower_tf_note": "DEV-62: a run whose meta lists a missing timeframe is NOT RUN. The R7 lower-timeframe file per chart (ARCH §16.1, R-83, R-112) is fixed at S20; add it as 'lower': ['FILE@TF'] on the dataset then. Until then the meta check decides.",
+ "lower_tf_note": "DEV-62: a run whose meta lists a missing timeframe is NOT RUN. 'lower' is the R7 session reader's file for each chart (ARCH §16.1, R-83, R-112); [] = the chart needs none. 'bars' is the row count of the file (checked against each run's meta).",
  "dry_run": {
   "label": "DRY RUN, not a Phase 6 result",
   "synthetic_stress": [
@@ -191,17 +244,16 @@
     "id": "V-ALERTS",
     "tag": "v_alerts",
     "vp": "§4.1 as DEV-56 (classes 8-15 ON, provisional alert ON); DEV-71",
-    "titles_provisional": "ARCH §17.5 R-106 group 9 wording; the exact Pine titles are fixed at S16-S20",
     "pine": {
-     "Alert class 8: new DOL target": true,
-     "Alert class 9: DOL reached": true,
-     "Alert class 10: sweep": true,
-     "Alert class 11: reclaim": true,
-     "Alert class 12: accepted": true,
-     "Alert class 13: event ahead": true,
-     "Alert class 14: data quality": true,
-     "Alert class 15: new iFVG": true,
-     "Provisional sweep tag and alert": true
+     "New DOL target": true,
+     "DOL target reached": true,
+     "Liquidity sweep": true,
+     "Reclaim": true,
+     "Accepted beyond": true,
+     "Tier-A event ahead": true,
+     "Data quality warning": true,
+     "New iFVG": true,
+     "Provisional Sweep Tag and Alert": true
     },
     "sutr": null,
     "sutr_not_run": "SUT-R reads alert toggles keyed by class number (Inputs.alerts); a manifest JSON override carries string keys and would switch every class off silently. G5 (R-106 M24) must accept title keys first."
@@ -210,7 +262,6 @@
     "id": "V-MAXOBJ",
     "tag": "v_maxobj",
     "vp": "§4.1; DEV-56",
-    "titles_provisional": "ARCH §17.5 R-106 groups 2 and 8 wording; the exact Pine titles are fixed at S16-S20",
     "pine": {
      "Display": "Debug",
      "Look": "Classic DOL look",
@@ -221,10 +272,10 @@
      "Session levels": true,
      "HTF levels": true,
      "Structure labels": true,
-     "Liquidity map": true,
-     "Imbalance boxes": true,
+     "Liquidity map (candidate pool)": true,
+     "Imbalance boxes (FVG / OB / iFVG)": true,
      "Ghosts": true,
-     "Info table": true,
+     "Information table": true,
      "Volume context": true
     },
     "sutr": {
@@ -419,7 +470,7 @@
   },
   {
    "id": "VP-R3",
-   "title": "start-point parity = P6-S1",
+   "title": "start-point parity = P6-S1; the planted control PC-HOLD1 runs first and must be detected",
    "vp": "§3.2, §3.4",
    "dev": [
     "DEV-3",
@@ -433,7 +484,9 @@
     "DEV-63",
     "DEV-64",
     "DEV-65",
-    "DEV-66"
+    "DEV-66",
+    "DEV-73",
+    "DEV-74"
    ],
    "scope": "IN",
    "stage": 5,
@@ -557,7 +610,7 @@
   },
   {
    "id": "AC-8-BUDGETS",
-   "title": "budgets: 22 declared plot counts (14 plots + 8 alertcondition), probe <= 42, request.security <= 8, tuple elements <= 60, X-CAPS",
+   "title": "budgets: 22 declared plot counts (14 plots + 8 alertcondition), request.security <= 8, tuple elements <= 60, X-CAPS; the probe bound of 42 holds only for a probe compiled on TradingView",
    "vp": "§6.1 AC-8",
    "dev": [
     "DEV-56",
@@ -664,6 +717,28 @@
    "ac": []
   },
   {
+   "id": "RT-21",
+   "title": "DOL-H: the hold rule against the per-bar rule (report-only, non-blocking)",
+   "vp": "§3.6",
+   "dev": [
+    "DEV-75"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": []
+  },
+  {
+   "id": "RT-22",
+   "title": "DOL-HTF: reach when the bias rows oppose the shown target, 5m (report-only, non-blocking)",
+   "vp": "§3.6",
+   "dev": [
+    "DEV-76"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": []
+  },
+  {
    "id": "S4.1-RUNS",
    "title": "default run + V-FAST, V-H120, V-H20, V-H5, V-ALERTS (8-15), V-MAXOBJ, V-LEARN, V-EVENTS, tick trio",
    "vp": "§4.1",
@@ -687,6 +762,19 @@
     "DEV-56",
     "DEV-57",
     "DEV-58"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-7"
+   ]
+  },
+  {
+   "id": "X-HOLD",
+   "title": "the DOL hold rule of R-142: every change of the shown target has cause 1-5 (cause 5 on the last of N_hold bars, prior at least 0.20 above) + the hold replay on synthetic walks, both modes",
+   "vp": "§4.2",
+   "dev": [
+    "DEV-73"
    ],
    "scope": "IN",
    "stage": 6,
@@ -1140,6 +1228,7 @@
     "RT60",
     "S4.1-RUNS",
     "S4.2-X",
+    "X-HOLD",
     "RT60-57,60"
    ],
    "not_run_ok": [
@@ -1322,7 +1411,8 @@
     "{PLUMB_SYM}",
     "--out",
     "{OUTD}/vp0c/{ds}.json"
-   ]
+   ],
+   "ram_gb": 3.0
   },
   {
    "id": "VP-0d/selftest",
@@ -1340,7 +1430,14 @@
    },
    "real": true,
    "dry": "print",
-   "note": "selftest.py reads the whole suite (real segments S41, S47 included) and writes stress/out/results/selftest_*; no option narrows it."
+   "note": "selftest.py reads the whole suite (real segments S41, S47 included) and writes stress/out/results/selftest_*; no option narrows it.",
+   "ram_gb": 3.0,
+   "key_extra": [
+    "{STRESS}/controls/*",
+    "{STRESS}/contracts/*",
+    "{MANIFEST}"
+   ],
+   "timeout_s": 43200
   },
   {
    "id": "VP-0d/r10-run",
@@ -1379,6 +1476,11 @@
     "--only",
     "S01",
     "--quiet"
+   ],
+   "ram_gb": 3.0,
+   "key_extra": [
+    "{STRESS}/contracts/r10_planted*.json",
+    "{MANIFEST}"
    ]
   },
   {
@@ -1438,6 +1540,13 @@
     "{RESULTS}",
     "--only",
     "S01"
+   ],
+   "outputs": [
+    "{RESULTS}/p6_r10/summary.json"
+   ],
+   "key_extra": [
+    "{STRESS}/contracts/r10_planted*.json",
+    "{MANIFEST}"
    ]
   },
   {
@@ -1462,7 +1571,12 @@
    ],
    "cwd": "{STRESS}",
    "real": true,
-   "dry": "print"
+   "dry": "print",
+   "ram_gb": 3.0,
+   "key_extra": [
+    "{STRESS}/contracts/r10_planted*.json",
+    "{MANIFEST}"
+   ]
   },
   {
    "id": "VP-0d/r10-devsig-check",
@@ -1493,7 +1607,14 @@
    },
    "real": true,
    "dry": "print",
-   "note": "DEV-36: devD is expected NOT to be caught by C7; the result records C7's scope limit."
+   "note": "DEV-36: devD is expected NOT to be caught by C7; the result records C7's scope limit.",
+   "outputs": [
+    "{RESULTS}/p6_r10_devsig/summary.json"
+   ],
+   "key_extra": [
+    "{STRESS}/contracts/r10_planted*.json",
+    "{MANIFEST}"
+   ]
   },
   {
    "id": "VP-0e/math-reference",
@@ -1597,7 +1718,11 @@
     ],
     "rc0": true
    },
-   "dry": "run"
+   "dry": "run",
+   "key_extra": [
+    "{P5}/tools/*.py",
+    "{P5}/lints/*"
+   ]
   },
   {
    "id": "VP-R5/lints",
@@ -1755,21 +1880,155 @@
    "requires": [
     "{PROBE}"
    ],
-   "gap": "G12 (PHASE 6: probes/apex_probe.pine at S16b/S20)",
+   "gap": "R-151 (the S20 probe)",
    "budgets": {
     "max_plot_counts": 42
    },
    "dry": "run"
   },
   {
-   "id": "VP-R1/dev2-htf-cuts",
+   "id": "R-151/hooked-copy",
+   "families": [
+    "S4.1-RUNS",
+    "VP-R3"
+   ],
+   "stage": 3,
+   "step": true,
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{STEPS}",
+    "hook",
+    "--base",
+    "{PINE}",
+    "--out",
+    "{HOOKED}",
+    "--json",
+    "{OUTD}/hooked.json"
+   ],
+   "cwd": "{ROOT}",
+   "key_extra": [
+    "{P5}/t5/t5_hooks.py"
+   ],
+   "outputs": [
+    "{HOOKED}",
+    "{OUTD}/hooked.json"
+   ],
+   "eval": {
+    "kind": "hook",
+    "report": "{OUTD}/hooked.json"
+   },
+   "dry": "run",
+   "note": "R-151: the T5 hooks are a test-time patch of a scratch copy. Only the runs with the S20 probe read it; every other check reads the shipped file."
+  },
+  {
+   "id": "VP-R1/dev2/ref/{ds}",
    "family": "VP-R1",
    "stage": 3,
-   "preset": [
-    "NOT BUILT",
-    "DEV-2: the cuts must be passed with --cuts so that >= 2 fall strictly inside a bucket of every requested HTF (240, D, W; from the request's own time[1]), and a planted per-HTF leak control run on the same cuts must FAIL for each HTF. The runner passes --ncuts 6 --cut-span 500 (evenly spread, bucket position not checked) and runs no per-HTF leak control; apex/APEX_TESTS/phase5/probes/s4_cuts.py (--pick) is the Phase 5 cut chooser to wire in. Fail-closed: VP-R1 is never PASS until this is built."
+   "step": true,
+   "matrix": {
+    "ds": [
+     "NQ_1h",
+     "ES_5m",
+     "GC_1h",
+     "BTC_1h_last20000"
+    ]
+   },
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{P5}/ref/ref_s4_htf_levels.py",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "--out",
+    "{OUTD}/cuts/{ds}.ref.csv.gz",
+    "--quiet"
    ],
-   "gap": "G1 follow-up (VP DEV-2 cut placement and per-HTF leak control)"
+   "cwd": "{ROOT}",
+   "outputs": [
+    "{OUTD}/cuts/{ds}.ref.csv.gz"
+   ],
+   "real": true,
+   "dry": "plumb_first",
+   "dry_cmd": [
+    "{PY}",
+    "-I",
+    "{P5}/ref/ref_s4_htf_levels.py",
+    "--data",
+    "{PLUMB_GZ}",
+    "--tf",
+    "{PLUMB_TF}",
+    "--symbol",
+    "{PLUMB_SYM}",
+    "--out",
+    "{OUTD}/cuts/{ds}.ref.csv.gz",
+    "--quiet"
+   ],
+   "note": "the 240, D and W levels and their time[1] on every chart bar: where the HTF buckets open and close"
+  },
+  {
+   "id": "VP-R1/dev2/cuts/{ds}",
+   "family": "VP-R1",
+   "stage": 3,
+   "step": true,
+   "matrix": {
+    "ds": [
+     "NQ_1h",
+     "ES_5m",
+     "GC_1h",
+     "BTC_1h_last20000"
+    ]
+   },
+   "after": [
+    "VP-R1/dev2/ref/{ds}"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{STEPS}",
+    "cuts",
+    "--ref",
+    "{OUTD}/cuts/{ds}.ref.csv.gz",
+    "--data",
+    "{ds_path}",
+    "--span",
+    "500",
+    "--out",
+    "{OUTD}/cuts/{ds}.txt",
+    "--json",
+    "{OUTD}/cuts/{ds}.json"
+   ],
+   "cwd": "{ROOT}",
+   "outputs": [
+    "{OUTD}/cuts/{ds}.txt",
+    "{OUTD}/cuts/{ds}.json"
+   ],
+   "key_extra": [
+    "{P5}/probes/s4_cuts.py"
+   ],
+   "real": true,
+   "dry": "plumb_first",
+   "dry_cmd": [
+    "{PY}",
+    "-I",
+    "{STEPS}",
+    "cuts",
+    "--ref",
+    "{OUTD}/cuts/{ds}.ref.csv.gz",
+    "--data",
+    "{PLUMB_GZ}",
+    "--span",
+    "500",
+    "--out",
+    "{OUTD}/cuts/{ds}.txt",
+    "--json",
+    "{OUTD}/cuts/{ds}.json"
+   ],
+   "note": "DEV-2: probes/s4_cuts.py --pick chooses 6 cuts in the last 500 bars, strictly inside a 240, a D and a W bucket, and verifies them"
   },
   {
    "id": "VP-R1/{ds}",
@@ -1780,9 +2039,12 @@
      "NQ_1h",
      "ES_5m",
      "GC_1h",
-     "BTC_1h"
+     "BTC_1h_last20000"
     ]
    },
+   "after": [
+    "VP-R1/dev2/cuts/{ds}"
+   ],
    "cmd": [
     "{NODE}",
     "repaint_test.mjs",
@@ -1794,21 +2056,28 @@
     "{ds_tf}",
     "--symbol",
     "{ds_sym}",
+    "{ds_lower}",
     "--mode",
     "prefix",
     "--alerts",
-    "--ncuts",
-    "6",
-    "--cut-span",
-    "500",
+    "--cuts",
+    "@read:{OUTD}/cuts/{ds}.txt",
     "--out",
     "{OUTD}/repaint/prefix_{ds}.json"
    ],
    "cwd": "{PINE_DIR}",
    "eval": {
     "kind": "repaint",
-    "report": "{OUTD}/repaint/prefix_{ds}.json"
+    "report": "{OUTD}/repaint/prefix_{ds}.json",
+    "cuts": "{OUTD}/cuts/{ds}.json"
    },
+   "cost": {
+    "rate": "pinets_prefix",
+    "bars": "{ds_bars}",
+    "times": 7,
+    "span": "{ds_bars}"
+   },
+   "timeout_s": 86400,
    "real": true,
    "dry": "plumb_first",
    "dry_cmd": [
@@ -1817,7 +2086,7 @@
     "--script",
     "{PINE}",
     "--data",
-    "{PLUMB_JSON}",
+    "{PLUMB_GZ}",
     "--tf",
     "{PLUMB_TF}",
     "--symbol",
@@ -1825,14 +2094,100 @@
     "--mode",
     "prefix",
     "--alerts",
-    "--ncuts",
-    "2",
-    "--cut-span",
-    "200",
+    "--cuts",
+    "@read:{OUTD}/cuts/{ds}.txt",
     "--out",
     "{OUTD}/repaint/prefix_{ds}.json"
    ],
-   "dry_note": "plumbing: 2 cuts over the last 200 bars of a synthetic stress file (wall time), not the pre-registered 6 cuts / 500 bars"
+   "dry_note": "plumbing: the 6 DEV-2 cuts on a synthetic 1,500-bar file"
+  },
+  {
+   "id": "VP-R1/dev2/leak-run/{ds}",
+   "family": "VP-R1",
+   "stage": 3,
+   "step": true,
+   "matrix": {
+    "ds": [
+     "NQ_1h",
+     "ES_5m",
+     "GC_1h",
+     "BTC_1h_last20000"
+    ]
+   },
+   "after": [
+    "VP-R1/dev2/cuts/{ds}"
+   ],
+   "cmd": [
+    "{NODE}",
+    "repaint_test.mjs",
+    "--script",
+    "{RCTL}/htf_leak.pine",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "--mode",
+    "prefix",
+    "--cuts",
+    "@read:{OUTD}/cuts/{ds}.txt",
+    "--out",
+    "{OUTD}/repaint/leak_{ds}.json"
+   ],
+   "cwd": "{PINE_DIR}",
+   "eval": {
+    "kind": "part_json",
+    "json": "{OUTD}/repaint/leak_{ds}.json"
+   },
+   "ram_gb": 2.0,
+   "real": true,
+   "dry": "plumb_first",
+   "dry_cmd": [
+    "{NODE}",
+    "repaint_test.mjs",
+    "--script",
+    "{RCTL}/htf_leak.pine",
+    "--data",
+    "{PLUMB_GZ}",
+    "--tf",
+    "{PLUMB_TF}",
+    "--symbol",
+    "{PLUMB_SYM}",
+    "--mode",
+    "prefix",
+    "--cuts",
+    "@read:{OUTD}/cuts/{ds}.txt",
+    "--out",
+    "{OUTD}/repaint/leak_{ds}.json"
+   ],
+   "note": "the planted control: request.security with lookahead_on and without [1] for 240, D and W, and its [1]-shifted twin; rc 1 is the expected result"
+  },
+  {
+   "id": "VP-R1/dev2-htf-cuts/{ds}",
+   "family": "VP-R1",
+   "stage": 3,
+   "matrix": {
+    "ds": [
+     "NQ_1h",
+     "ES_5m",
+     "GC_1h",
+     "BTC_1h_last20000"
+    ]
+   },
+   "after": [
+    "VP-R1/dev2/leak-run/{ds}",
+    "VP-R1/{ds}"
+   ],
+   "eval": {
+    "kind": "dev2",
+    "cuts": "{OUTD}/cuts/{ds}.json",
+    "leak": "{OUTD}/repaint/leak_{ds}.json",
+    "main": "{OUTD}/repaint/prefix_{ds}.json"
+   },
+   "real": true,
+   "dry": "plumb_first",
+   "note": "DEV-2: all cuts inside the three HTF buckets, the leak control FAILS for each HTF at every cut, its clean twin never, and the build ran the same cuts"
   },
   {
    "id": "VP-R2/{ds}",
@@ -1843,13 +2198,14 @@
      "NQ_1h",
      "ES_5m",
      "GC_1h",
-     "BTC_1h"
+     "BTC_1h_last20000"
     ]
    },
    "uses": "VP-R1/{ds}",
    "eval": {
     "kind": "repaint",
-    "report": "{OUTD}/repaint/prefix_{ds}.json"
+    "report": "{OUTD}/repaint/prefix_{ds}.json",
+    "cuts": "{OUTD}/cuts/{ds}.json"
    },
    "real": true,
    "dry": "plumb_first",
@@ -1870,6 +2226,8 @@
     "60",
     "--symbol",
     "ES",
+    "--lower",
+    "{DATA}/ES_5m.csv.gz@5",
     "--mode",
     "live",
     "--live-bars",
@@ -1887,7 +2245,8 @@
    },
    "real": true,
    "data": [
-    "{DATA}/ES_1h.csv.gz"
+    "{DATA}/ES_1h.csv.gz",
+    "{DATA}/ES_5m.csv.gz"
    ],
    "dry": "plumb",
    "dry_cmd": [
@@ -1913,7 +2272,16 @@
     "--out",
     "{OUTD}/repaint/live_ES_1h.json"
    ],
-   "dry_note": "plumbing: 2 live bars x 2 ticks on 300 synthetic bars"
+   "dry_note": "plumbing: 2 live bars x 2 ticks on 300 synthetic bars",
+   "cost": {
+    "rate": "pinets_live",
+    "bars": 6270,
+    "times": 97,
+    "span": 6270
+   },
+   "timeout_s": 172800,
+   "background": true,
+   "note": "full history on every tick (VP text, no window). A container restart loses the whole task: --resume starts it again."
   },
   {
    "id": "VP-R4/ES_1h-ticks-from-ES_5m",
@@ -1930,6 +2298,8 @@
     "60",
     "--symbol",
     "ES",
+    "--lower",
+    "{DATA}/ES_5m.csv.gz@5",
     "--mode",
     "live",
     "--live-bars",
@@ -1950,7 +2320,337 @@
     "{DATA}/ES_1h.csv.gz",
     "{DATA}/ES_5m.csv.gz"
    ],
+   "dry": "print",
+   "cost": {
+    "rate": "pinets_live",
+    "bars": 6270,
+    "times": 313,
+    "span": 6270
+   },
+   "timeout_s": 172800,
+   "background": true,
+   "note": "full history on every tick (VP text, no window). A container restart loses the whole task: --resume starts it again."
+  },
+  {
+   "id": "VP-R3/PC-HOLD1/build",
+   "family": "VP-R3",
+   "stage": 5,
+   "step": true,
+   "after": [
+    "R-151/hooked-copy"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{P5}/t5/mk_controls.py",
+    "--base",
+    "{HOOKED}",
+    "--out",
+    "{OUTD}/controls",
+    "--controls",
+    "PC-HOLD1"
+   ],
+   "cwd": "{ROOT}",
+   "outputs": [
+    "{OUTD}/controls/hold1.pine",
+    "{OUTD}/controls/manifest.json"
+   ],
+   "dry": "run",
+   "note": "DEV-74: the control plants a hold counter that starts at the load"
+  },
+  {
+   "id": "VP-R3/PC-HOLD1/clean-run/{ds}/{skip}",
+   "family": "VP-R3",
+   "stage": 5,
+   "step": true,
+   "matrix": {
+    "ds": [
+     "NQ_1h"
+    ],
+    "skip": [
+     0,
+     1009
+    ]
+   },
+   "after": [
+    "R-151/hooked-copy"
+   ],
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{HOOKED}",
+    "--append",
+    "{PROBE}",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "{ds_lower}",
+    "--skip",
+    "{skip}",
+    "--out",
+    "{OUTD}/start/PC_clean_{ds}_s{skip}.json",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "requires": [
+    "{PROBE}"
+   ],
+   "outputs": [
+    "{OUTD}/start/PC_clean_{ds}_s{skip}.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/start/PC_clean_{ds}_s{skip}.json",
+    "bars": "{ds_bars}-{skip}"
+   },
+   "cost": {
+    "rate": "pinets_probe",
+    "bars": "{ds_bars}-{skip}",
+    "span": "{ds_bars}"
+   },
+   "real": true,
    "dry": "print"
+  },
+  {
+   "id": "VP-R3/PC-HOLD1/run/{ds}/{skip}",
+   "family": "VP-R3",
+   "stage": 5,
+   "step": true,
+   "matrix": {
+    "ds": [
+     "NQ_1h",
+     "ES_5m"
+    ],
+    "skip": [
+     0,
+     1009
+    ]
+   },
+   "after": [
+    "VP-R3/PC-HOLD1/build"
+   ],
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{OUTD}/controls/hold1.pine",
+    "--append",
+    "{PROBE}",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "{ds_lower}",
+    "--skip",
+    "{skip}",
+    "--out",
+    "{OUTD}/start/PC_hold1_{ds}_s{skip}.json",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "requires": [
+    "{PROBE}"
+   ],
+   "outputs": [
+    "{OUTD}/start/PC_hold1_{ds}_s{skip}.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/start/PC_hold1_{ds}_s{skip}.json",
+    "bars": "{ds_bars}-{skip}"
+   },
+   "cost": {
+    "rate": "pinets_probe",
+    "bars": "{ds_bars}-{skip}",
+    "span": "{ds_bars}"
+   },
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "VP-R3/PC-HOLD1/clean-check/{ds}",
+   "family": "VP-R3",
+   "stage": 5,
+   "step": true,
+   "matrix": {
+    "ds": [
+     "NQ_1h"
+    ]
+   },
+   "after": [
+    "VP-R3/PC-HOLD1/clean-run/{ds}/0",
+    "VP-R3/PC-HOLD1/clean-run/{ds}/1009"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{TOOLS}/start_point_check.py",
+    "{OUTD}/start/PC_clean_{ds}_s0.json",
+    "{OUTD}/start/PC_clean_{ds}_s1009.json",
+    "--offset",
+    "1009",
+    "--H",
+    "60",
+    "--mode",
+    "BALANCED",
+    "--w-cal",
+    "10000",
+    "--prior-static",
+    "none",
+    "--out",
+    "{OUTD}/start/PC_clean_{ds}.report.json",
+    "--quiet"
+   ],
+   "cwd": "{ROOT}",
+   "requires_grep": [
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-CZ1|dolSide|DOL side",
+     "G6: DEV-56/57 DOL-side and M20 classes, PC-CZ1 and the R-119 floor"
+    ],
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-HOLD1",
+     "DEV-74: the R-142 hold replay and PC-HOLD1"
+    ]
+   ],
+   "gap": "DEV-74",
+   "ram_gb": 2.0,
+   "eval": {
+    "kind": "part_json",
+    "json": "{OUTD}/start/PC_clean_{ds}.report.json"
+   },
+   "outputs": [
+    "{OUTD}/start/PC_clean_{ds}.report.json"
+   ],
+   "real": true,
+   "dry": "print",
+   "note": "the unmodified copy on the same pair: the reference that --clean reads"
+  },
+  {
+   "id": "VP-R3/PC-HOLD1/check/{ds}",
+   "family": "VP-R3",
+   "stage": 5,
+   "step": true,
+   "matrix": {
+    "ds": [
+     "NQ_1h"
+    ]
+   },
+   "after": [
+    "VP-R3/PC-HOLD1/clean-check/{ds}",
+    "VP-R3/PC-HOLD1/run/{ds}/0",
+    "VP-R3/PC-HOLD1/run/{ds}/1009"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{TOOLS}/start_point_check.py",
+    "{OUTD}/start/PC_hold1_{ds}_s0.json",
+    "{OUTD}/start/PC_hold1_{ds}_s1009.json",
+    "--offset",
+    "1009",
+    "--H",
+    "60",
+    "--mode",
+    "BALANCED",
+    "--w-cal",
+    "10000",
+    "--prior-static",
+    "none",
+    "--out",
+    "{OUTD}/start/PC_hold1_{ds}.report.json",
+    "--quiet",
+    "--clean",
+    "{OUTD}/start/PC_clean_{ds}.report.json"
+   ],
+   "cwd": "{ROOT}",
+   "requires_grep": [
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-CZ1|dolSide|DOL side",
+     "G6: DEV-56/57 DOL-side and M20 classes, PC-CZ1 and the R-119 floor"
+    ],
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-HOLD1",
+     "DEV-74: the R-142 hold replay and PC-HOLD1"
+    ]
+   ],
+   "gap": "DEV-74",
+   "ram_gb": 2.0,
+   "eval": {
+    "kind": "control_detected",
+    "report": "{OUTD}/start/PC_hold1_{ds}.report.json"
+   },
+   "real": true,
+   "dry": "print",
+   "note": "must be DETECTED before any P6-S1 pair of SUT-P is read"
+  },
+  {
+   "id": "VP-R3/PC-HOLD1/check-after/{ds}",
+   "family": "VP-R3",
+   "stage": 5,
+   "matrix": {
+    "ds": [
+     "ES_5m"
+    ]
+   },
+   "after": [
+    "VP-R3/P/check/{ds}/1009",
+    "VP-R3/PC-HOLD1/run/{ds}/0",
+    "VP-R3/PC-HOLD1/run/{ds}/1009"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{TOOLS}/start_point_check.py",
+    "{OUTD}/start/PC_hold1_{ds}_s0.json",
+    "{OUTD}/start/PC_hold1_{ds}_s1009.json",
+    "--offset",
+    "1009",
+    "--H",
+    "60",
+    "--mode",
+    "BALANCED",
+    "--w-cal",
+    "10000",
+    "--prior-static",
+    "{ds_prior}",
+    "--out",
+    "{OUTD}/start/PC_hold1_{ds}.report.json",
+    "--quiet",
+    "--clean",
+    "{OUTD}/start/P_{ds}_s1009.report.json"
+   ],
+   "cwd": "{ROOT}",
+   "requires_grep": [
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-CZ1|dolSide|DOL side",
+     "G6: DEV-56/57 DOL-side and M20 classes, PC-CZ1 and the R-119 floor"
+    ],
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-HOLD1",
+     "DEV-74: the R-142 hold replay and PC-HOLD1"
+    ]
+   ],
+   "gap": "DEV-74",
+   "ram_gb": 3.0,
+   "eval": {
+    "kind": "control_detected",
+    "report": "{OUTD}/start/PC_hold1_{ds}.report.json"
+   },
+   "real": true,
+   "dry": "print",
+   "note": "the second pair of DEV-74; its clean report is the ES 5m row of P6-S1, so it is read after that row"
   },
   {
    "id": "VP-R3/P/repaint-start/{ds}",
@@ -1974,6 +2674,7 @@
     "{ds_tf}",
     "--symbol",
     "{ds_sym}",
+    "{ds_lower}",
     "--mode",
     "start",
     "--skips",
@@ -2006,7 +2707,14 @@
     "--out",
     "{OUTD}/start/P_{ds}_repaint_start.json"
    ],
-   "note": "the harness's exact-identity start report, kept as evidence; the P6-S1 verdict is start_point_check.py's (DEV-50/52/54)"
+   "note": "the harness's exact-identity start report, kept as evidence; the P6-S1 verdict is start_point_check.py's (DEV-50/52/54)",
+   "cost": {
+    "rate": "pinets",
+    "bars": "{ds_bars}",
+    "times": 4,
+    "span": "{ds_bars}"
+   },
+   "timeout_s": 86400
   },
   {
    "id": "VP-R3/P/run/{ds}/{skip}",
@@ -2026,11 +2734,14 @@
      1009
     ]
    },
+   "after": [
+    "R-151/hooked-copy"
+   ],
    "cmd": [
     "{NODE}",
     "run_pinets.mjs",
     "--script",
-    "{PINE}",
+    "{HOOKED}",
     "--append",
     "{PROBE}",
     "--data",
@@ -2039,6 +2750,7 @@
     "{ds_tf}",
     "--symbol",
     "{ds_sym}",
+    "{ds_lower}",
     "--skip",
     "{skip}",
     "--out",
@@ -2049,7 +2761,19 @@
    "requires": [
     "{PROBE}"
    ],
-   "gap": "G12 (PHASE 6: the probe exports the P6-S1 fields)",
+   "outputs": [
+    "{OUTD}/start/P_{ds}_s{skip}.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/start/P_{ds}_s{skip}.json",
+    "bars": "{ds_bars}-{skip}"
+   },
+   "cost": {
+    "rate": "pinets_probe",
+    "bars": "{ds_bars}-{skip}",
+    "span": "{ds_bars}"
+   },
    "real": true,
    "dry": "print"
   },
@@ -2070,6 +2794,7 @@
     ]
    },
    "after": [
+    "VP-R3/PC-HOLD1/check/NQ_1h",
     "VP-R3/P/run/{ds}/0",
     "VP-R3/P/run/{ds}/{skip}"
    ],
@@ -2102,16 +2827,22 @@
      "{TOOLS}/start_point_check.py",
      "PC-CZ1|dolSide|DOL side",
      "G6: DEV-56/57 DOL-side and M20 classes, PC-CZ1 and the R-119 floor"
+    ],
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-HOLD1",
+     "DEV-74: the R-142 hold replay and PC-HOLD1"
     ]
    ],
-   "gap": "G6, G12",
+   "gap": "G6, DEV-74",
    "eval": {
     "kind": "start_point",
     "report": "{OUTD}/start/P_{ds}_s{skip}.report.json",
     "k4_required": false
    },
    "real": true,
-   "dry": "print"
+   "dry": "print",
+   "ram_gb": 3.0
   },
   {
    "id": "VP-R3/R/run/{pair}",
@@ -2124,37 +2855,52 @@
       "pair": "ES_5m_s0",
       "data": "ES_5m",
       "skip": 0,
-      "extra": []
+      "extra": [],
+      "bars": "16786"
      },
      {
       "pair": "ES_5m_s5000",
       "data": "ES_5m",
       "skip": 5000,
-      "extra": []
+      "extra": [],
+      "bars": "16786"
      },
      {
       "pair": "ES_5m_s5003",
       "data": "ES_5m",
       "skip": 5003,
-      "extra": []
+      "extra": [],
+      "bars": "16786"
      },
      {
       "pair": "NQL_1h_s0",
       "data": "NQL_1h",
       "skip": 0,
-      "extra": []
+      "extra": [
+       "--lower",
+       "5=NQL_5m"
+      ],
+      "bars": "17488"
      },
      {
       "pair": "NQL_1h_s5000",
       "data": "NQL_1h",
       "skip": 5000,
-      "extra": []
+      "extra": [
+       "--lower",
+       "5=NQL_5m"
+      ],
+      "bars": "17488"
      },
      {
       "pair": "NQL_1h_s5003",
       "data": "NQL_1h",
       "skip": 5003,
-      "extra": []
+      "extra": [
+       "--lower",
+       "5=NQL_5m"
+      ],
+      "bars": "17488"
      },
      {
       "pair": "BTC_1h_s0",
@@ -2162,8 +2908,11 @@
       "skip": 0,
       "extra": [
        "--since",
-       "2017-01-01"
-      ]
+       "2017-01-01",
+       "--lower",
+       "15=BTC_15m"
+      ],
+      "bars": "86469"
      },
      {
       "pair": "BTC_1h_s5000",
@@ -2171,8 +2920,11 @@
       "skip": 5000,
       "extra": [
        "--since",
-       "2017-01-01"
-      ]
+       "2017-01-01",
+       "--lower",
+       "15=BTC_15m"
+      ],
+      "bars": "86469"
      },
      {
       "pair": "BTC_1h_s5003",
@@ -2180,8 +2932,11 @@
       "skip": 5003,
       "extra": [
        "--since",
-       "2017-01-01"
-      ]
+       "2017-01-01",
+       "--lower",
+       "15=BTC_15m"
+      ],
+      "bars": "86469"
      },
      {
       "pair": "BTC_1h_s20000",
@@ -2189,8 +2944,11 @@
       "skip": 20000,
       "extra": [
        "--since",
-       "2017-01-01"
-      ]
+       "2017-01-01",
+       "--lower",
+       "15=BTC_15m"
+      ],
+      "bars": "86469"
      }
     ]
    },
@@ -2212,7 +2970,16 @@
    ],
    "gap": "G4 (SUT-R R-106 engine and contract)",
    "real": true,
-   "dry": "print"
+   "dry": "print",
+   "cost": {
+    "rate": "sutr",
+    "bars": "{pair_bars}-{pair_skip}",
+    "span": "{pair_bars}"
+   },
+   "outputs": [
+    "{OUTD}/start/R_{pair}.json.gz"
+   ],
+   "timeout_s": 86400
   },
   {
    "id": "VP-R3/R/check/{pair}",
@@ -2304,16 +3071,22 @@
      "{TOOLS}/start_point_check.py",
      "PC-CZ1|dolSide|DOL side",
      "G6: DEV-56/57 DOL-side and M20 classes, PC-CZ1 and the R-119 floor"
+    ],
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-HOLD1",
+     "DEV-74: the R-142 hold replay and PC-HOLD1"
     ]
    ],
-   "gap": "G4, G6",
+   "gap": "G4, G6, DEV-74",
    "eval": {
     "kind": "start_point",
     "report": "{OUTD}/start/R_{pair}.report.json",
     "k4_required": "{pair_k4}"
    },
    "real": true,
-   "dry": "print"
+   "dry": "print",
+   "ram_gb": 3.0
   },
   {
    "id": "VP-R3/R-120-precondition",
@@ -2354,7 +3127,8 @@
     "--quiet"
    ],
    "cwd": "{PINE_DIR}",
-   "dry": "plumb"
+   "dry": "plumb",
+   "ram_gb": 1.5
   },
   {
    "id": "VP-R3/dry/P-pair-check",
@@ -2451,24 +3225,285 @@
    "dry": "plumb"
   },
   {
+   "id": "X-HOLD/walks",
+   "family": "X-HOLD",
+   "stage": 6,
+   "step": true,
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{HOLD_SIM}",
+    "--seeds",
+    "1,2,3,4",
+    "--bars",
+    "12000",
+    "--jobs",
+    "1",
+    "--write-csv",
+    "{OUTD}/xhold/walks"
+   ],
+   "cwd": "{ROOT}",
+   "dry": "print",
+   "timeout_s": 21600,
+   "outputs": [
+    "{OUTD}/xhold/walks/synthetic_walk_5m_seed1.csv",
+    "{OUTD}/xhold/walks/synthetic_walk_5m_seed2.csv",
+    "{OUTD}/xhold/walks/synthetic_walk_5m_seed3.csv",
+    "{OUTD}/xhold/walks/synthetic_walk_5m_seed4.csv"
+   ],
+   "note": "the four seeded synthetic walks of the S17b acceptance; no market data"
+  },
+  {
+   "id": "X-HOLD/run/{walk}/{mode}",
+   "family": "X-HOLD",
+   "stage": 6,
+   "step": true,
+   "matrix": {
+    "walk": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "mode": [
+     {
+      "mode": "BALANCED",
+      "inputs": "{}",
+      "nhold": 2
+     },
+     {
+      "mode": "FAST",
+      "inputs": "{\"modeIn\":\"FAST\"}",
+      "nhold": 1
+     }
+    ]
+   },
+   "after": [
+    "X-HOLD/walks"
+   ],
+   "dry": "print",
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--append",
+    "{P5}/probes/S17_hold_probe.pine",
+    "--data",
+    "{OUTD}/xhold/walks/synthetic_walk_5m_seed{walk}.csv",
+    "--tf",
+    "5",
+    "--symbol",
+    "NQ",
+    "--inputs",
+    "{mode_inputs}",
+    "--out",
+    "{OUTD}/xhold/w{walk}_{mode}.json",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "outputs": [
+    "{OUTD}/xhold/w{walk}_{mode}.json"
+   ],
+   "cost": {
+    "rate": "pinets_hold",
+    "bars": 12000
+   },
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/xhold/w{walk}_{mode}.json",
+    "bars": 12000
+   }
+  },
+  {
+   "id": "X-HOLD/replay/{walk}/{mode}",
+   "family": "X-HOLD",
+   "stage": 6,
+   "matrix": {
+    "walk": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "mode": [
+     {
+      "mode": "BALANCED",
+      "inputs": "{}",
+      "nhold": 2
+     },
+     {
+      "mode": "FAST",
+      "inputs": "{\"modeIn\":\"FAST\"}",
+      "nhold": 1
+     }
+    ]
+   },
+   "after": [
+    "X-HOLD/run/{walk}/{mode}"
+   ],
+   "dry": "print",
+   "cwd": "{ROOT}",
+   "ram_gb": 1.5,
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{P5}/tools/dol_hold_eval.py",
+    "replay",
+    "{OUTD}/xhold/w{walk}_{mode}.json",
+    "--nhold",
+    "{mode_nhold}",
+    "--json",
+    "{OUTD}/xhold/w{walk}_{mode}.replay.json"
+   ],
+   "outputs": [
+    "{OUTD}/xhold/w{walk}_{mode}.replay.json"
+   ],
+   "eval": {
+    "kind": "json_verdict"
+   },
+   "note": "the evaluator recomputes the hold from its inputs and must reproduce every bar"
+  },
+  {
+   "id": "X-HOLD/causes/{walk}/{mode}",
+   "family": "X-HOLD",
+   "stage": 6,
+   "matrix": {
+    "walk": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "mode": [
+     {
+      "mode": "BALANCED",
+      "inputs": "{}",
+      "nhold": 2
+     },
+     {
+      "mode": "FAST",
+      "inputs": "{\"modeIn\":\"FAST\"}",
+      "nhold": 1
+     }
+    ]
+   },
+   "after": [
+    "X-HOLD/run/{walk}/{mode}"
+   ],
+   "dry": "print",
+   "cwd": "{ROOT}",
+   "ram_gb": 1.5,
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{P5}/tools/dol_hold_eval.py",
+    "causes",
+    "{OUTD}/xhold/w{walk}_{mode}.json",
+    "--nhold",
+    "{mode_nhold}"
+   ],
+   "eval": {
+    "kind": "json_verdict",
+    "need_verdict": true
+   },
+   "note": "DEV-73: each change of the shown target has one of the causes 1-5"
+  },
+  {
+   "id": "sim/P6-P1/occupancy",
+   "family": "P6-P1",
+   "stage": 6,
+   "step": true,
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{P6}/sim/p6p1_sim.py",
+    "occupancy",
+    "--symbol",
+    "NQ",
+    "--tf",
+    "1h",
+    "--bars",
+    "6271",
+    "--out",
+    "{OUTD}/sim"
+   ],
+   "cwd": "{ROOT}",
+   "requires": [
+    "{P6}/sim/p6p1_sim.py"
+   ],
+   "data": [
+    "{DATA}/NQ_1h.csv.gz"
+   ],
+   "real": true,
+   "dry": "print",
+   "outputs": [
+    "{OUTD}/sim/occupancy_NQ_1h_6271.json"
+   ],
+   "ram_gb": 1.5
+  },
+  {
+   "id": "sim/P6-P1/run",
+   "family": "P6-P1",
+   "stage": 6,
+   "step": true,
+   "after": [
+    "sim/P6-P1/occupancy"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{P6}/sim/p6p1_sim.py",
+    "run",
+    "--out",
+    "{OUTD}/sim/p1",
+    "--H",
+    "60",
+    "--bars",
+    "20000",
+    "--seeds",
+    "1-1000",
+    "--patterns",
+    "all",
+    "--truth-paths",
+    "1000000",
+    "--occupancy",
+    "{OUTD}/sim/occupancy_NQ_1h_6271.json",
+    "--jobs",
+    "{SIM_JOBS}",
+    "--full"
+   ],
+   "cwd": "{ROOT}",
+   "real": true,
+   "dry": "print",
+   "checkpoint": "{OUTD}/sim/p1",
+   "cpus": "{SIM_JOBS}",
+   "ram_gb": 2.0,
+   "timeout_s": 604800,
+   "background": true,
+   "cost": {
+    "rate": "p6p1_sim",
+    "bars": 20000,
+    "times": 25000
+   },
+   "note": "25 patterns x 1,000 streams; resumes from its own streams.jsonl after a restart"
+  },
+  {
+   "id": "S7-OUTPUTS/REDTEAM_60-FAILURES",
+   "family": "S7-OUTPUTS",
+   "stage": 6,
+   "internal": "vp7_reports",
+   "dry": "run",
+   "final": true,
+   "note": "§7: REDTEAM_60.md and FAILURES.md; §4.9 triage"
+  },
+  {
    "id": "S7-OUTPUTS/RESULTS",
    "family": "S7-OUTPUTS",
    "stage": 6,
    "internal": "results_written",
    "dry": "run",
    "final": true
-  },
-  {
-   "id": "S7-OUTPUTS/REDTEAM_60-FAILURES",
-   "family": "S7-OUTPUTS",
-   "stage": 6,
-   "internal": "file_present",
-   "path": "{P6}/REDTEAM_60.md",
-   "also": [
-    "{P6}/FAILURES.md"
-   ],
-   "gap": "Phase 6/7 writers (G1 writes RESULTS only)",
-   "dry": "run"
   }
  ],
  "plugins": [
@@ -2478,42 +3513,16 @@
    "entry": [
     "{P6}/check_apex.py"
    ],
-   "cmd": [
-    "{PY}",
-    "-I",
-    "{entry}",
-    "--tag",
-    "{TAG}",
-    "--results",
-    "{RESULTS}",
-    "--manifest",
-    "{MANIFEST}",
-    "--redteam",
-    "--json",
-    "{OUTD}/plugins/check_apex_{TAG}.json"
-   ],
    "families": [
     "VP-C5",
     "VP-R6",
     "VP-H2",
     "VP-H3",
     "S4.2-X",
+    "X-HOLD",
     "RT60",
     "AC-8-BUDGETS"
    ],
-   "after_stress": true,
-   "matrix": {
-    "TAG": [
-     "apex",
-     "apex_py"
-    ]
-   },
-   "json": "{OUTD}/plugins/check_apex_{TAG}.json",
-   "dry_args": [
-    "--only",
-    "{STRESS_IDS}"
-   ],
-   "eval": "check_apex",
    "family_keys": {
     "VP-C5": [
      "VP-C5"
@@ -2535,28 +3544,19 @@
     ],
     "AC-8-BUDGETS": [
      "X-CAPS"
+    ],
+    "X-HOLD": [
+     "X-HOLD"
     ]
    },
-   "note": "CLI as built in apex/APEX_TESTS/phase6/check_apex.py (G2, uncommitted at runner build time); --only in a dry run keeps it on the synthetic plumbing results."
+   "note": "run once per result folder and scenario, then merged with its own roll-up (p6_steps.py apex-part, apex-merge)",
+   "split": "check_apex"
   },
   {
    "id": "parity",
    "gap": "G3",
    "entry": [
-    "{P6}/parity/run_parity.py",
-    "{P6}/parity/parity.py",
-    "{P6}/parity/__main__.py"
-   ],
-   "cmd": [
-    "{PY}",
-    "-I",
-    "{entry}",
-    "--results",
-    "{RESULTS}",
-    "--manifest",
-    "{MANIFEST}",
-    "--out",
-    "{OUTD}/plugins/parity.json"
+    "{P6}/parity/parity.py"
    ],
    "families": [
     "VP-C3",
@@ -2564,26 +3564,34 @@
     "VP-R7",
     "X-PAR"
    ],
-   "after_stress": true
+   "split": "parity",
+   "note": "run once per pair of result folders, then merged with its own rule (p6_steps.py parity-merge)"
   },
   {
    "id": "sim",
    "gap": "G7",
    "entry": [
-    "{P6}/sim/run_sim.py",
-    "{P6}/sim/sim.py",
-    "{P6}/sim/__main__.py"
+    "{P6}/sim/p6p1_sim.py"
    ],
    "cmd": [
     "{PY}",
     "-I",
-    "{entry}",
+    "{STEPS}",
+    "sim-verdict",
+    "--dir",
+    "{OUTD}/sim/p1",
+    "--H",
+    "60",
     "--out",
     "{OUTD}/plugins/sim.json"
    ],
    "families": [
     "P6-P1"
-   ]
+   ],
+   "after": [
+    "sim/P6-P1/run"
+   ],
+   "note": "the decisive run writes streams.jsonl, which the simulator resumes from; the verdict step reads it"
   },
   {
    "id": "vpd",
@@ -2607,7 +3615,21 @@
     "VP-D-other",
     "S3.7-FORECAST",
     "S5-PROTECT"
-   ]
+   ],
+   "full_dumps": {
+    "--dumps": {
+     "where": {
+      "tf": [
+       "1h",
+       "5m"
+      ]
+     },
+     "style": "one_flag"
+    }
+   },
+   "ram_gb": 5.0,
+   "timeout_s": 86400,
+   "after_stress": false
   },
   {
    "id": "vpc2",
@@ -2623,11 +3645,17 @@
     "{entry}",
     "--pine",
     "{PINE}",
+    "--jobs",
+    "1",
     "--out",
     "{OUTD}/plugins/vpc2.json"
    ],
    "families": [
     "VP-C2"
+   ],
+   "ram_gb": 1.0,
+   "key_extra": [
+    "{P6}/vpc2/*"
    ]
   },
   {
@@ -2646,9 +3674,549 @@
     "{OUTD}/plugins/rt.json"
    ],
    "families": [
-    "RT-1..7"
+    "RT-1..7",
+    "RT-21",
+    "RT-22"
+   ],
+   "row_families": {
+    "RT-21": "RT-21",
+    "RT-22": "RT-22"
+   },
+   "full_args": [
+    "--data-lab"
+   ],
+   "full_dumps": {
+    "--dumps": {
+     "where": {
+      "H": [
+       60
+      ]
+     },
+     "ds": true
+    }
+   },
+   "full_series": [
+    [
+     "ES_1h",
+     "D1"
+    ],
+    [
+     "NQ_1h",
+     "D1"
+    ],
+    [
+     "YM_1h",
+     "D1"
+    ],
+    [
+     "RTY_1h",
+     "D1"
+    ],
+    [
+     "GC_1h",
+     "D1"
+    ],
+    [
+     "CL_1h",
+     "D1"
+    ],
+    [
+     "ES_5m",
+     "D2"
+    ],
+    [
+     "NQ_5m",
+     "D2"
+    ],
+    [
+     "YM_5m",
+     "D2"
+    ],
+    [
+     "RTY_5m",
+     "D2"
+    ],
+    [
+     "GC_5m",
+     "D2"
+    ],
+    [
+     "CL_5m",
+     "D2"
+    ],
+    [
+     "ES_15m",
+     "D2"
+    ],
+    [
+     "NQ_15m",
+     "D2"
+    ],
+    [
+     "YM_15m",
+     "D2"
+    ],
+    [
+     "RTY_15m",
+     "D2"
+    ],
+    [
+     "GC_15m",
+     "D2"
+    ],
+    [
+     "CL_15m",
+     "D2"
+    ],
+    [
+     "NQL_1h",
+     "D3"
+    ],
+    [
+     "NQL_5m",
+     "D3"
+    ],
+    [
+     "BTC_1h",
+     "D4"
+    ],
+    [
+     "BTC_5m",
+     "D4"
+    ]
+   ],
+   "ram_gb": 4.0,
+   "timeout_s": 86400,
+   "requires_grep": [
+    [
+     "{entry}",
+     "RT-21",
+     "the RT-21 and RT-22 rows of rt.py (DEV-75, DEV-76)"
+    ]
    ]
   }
  ],
- "plugin_contract": "A plug-in exits 0 = PASS, 1 = FAIL, 3 = INCOMPLETE / NOT RUN, anything else = ERROR. If it writes the --out JSON with {\"families\": {\"<family id>\": \"PASS\"|\"FAIL\"|\"NOT RUN\"|..., ...}}, the runner reads each family's verdict from it; else the exit code applies to every family it serves. With --dry-run the runner passes --dry-run and the plug-in must touch no real data; if it rejects the flag, the dry run prints the command only."
+ "plugin_contract": "A plug-in exits 0 = PASS, 1 = FAIL, 3 = INCOMPLETE / NOT RUN, anything else = ERROR. If it writes the --out JSON with {\"families\": {\"<family id>\": \"PASS\"|\"FAIL\"|\"NOT RUN\"|..., ...}}, the runner reads each family's verdict from it; else the exit code applies to every family it serves. With --dry-run the runner passes --dry-run and the plug-in must touch no real data; if it rejects the flag, the dry run prints the command only.",
+ "dumps": [
+  {
+   "id": "ES_1h_H20",
+   "data": "ES_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 20,
+   "bars": 6270,
+   "lower": [
+    "5=ES_5m"
+   ]
+  },
+  {
+   "id": "ES_1h_H60",
+   "data": "ES_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 60,
+   "bars": 6270,
+   "lower": [
+    "5=ES_5m"
+   ]
+  },
+  {
+   "id": "ES_1h_H120",
+   "data": "ES_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 120,
+   "bars": 6270,
+   "lower": [
+    "5=ES_5m"
+   ]
+  },
+  {
+   "id": "NQ_1h_H20",
+   "data": "NQ_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 20,
+   "bars": 6271,
+   "lower": [
+    "5=NQ_5m"
+   ]
+  },
+  {
+   "id": "NQ_1h_H60",
+   "data": "NQ_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 60,
+   "bars": 6271,
+   "lower": [
+    "5=NQ_5m"
+   ]
+  },
+  {
+   "id": "NQ_1h_H120",
+   "data": "NQ_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 120,
+   "bars": 6271,
+   "lower": [
+    "5=NQ_5m"
+   ]
+  },
+  {
+   "id": "YM_1h_H20",
+   "data": "YM_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 20,
+   "bars": 1400,
+   "lower": [
+    "5=YM_5m"
+   ]
+  },
+  {
+   "id": "YM_1h_H60",
+   "data": "YM_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 60,
+   "bars": 1400,
+   "lower": [
+    "5=YM_5m"
+   ]
+  },
+  {
+   "id": "YM_1h_H120",
+   "data": "YM_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 120,
+   "bars": 1400,
+   "lower": [
+    "5=YM_5m"
+   ]
+  },
+  {
+   "id": "RTY_1h_H20",
+   "data": "RTY_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 20,
+   "bars": 1400,
+   "lower": [
+    "5=RTY_5m"
+   ]
+  },
+  {
+   "id": "RTY_1h_H60",
+   "data": "RTY_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 60,
+   "bars": 1400,
+   "lower": [
+    "5=RTY_5m"
+   ]
+  },
+  {
+   "id": "RTY_1h_H120",
+   "data": "RTY_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 120,
+   "bars": 1400,
+   "lower": [
+    "5=RTY_5m"
+   ]
+  },
+  {
+   "id": "GC_1h_H20",
+   "data": "GC_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 20,
+   "bars": 1087,
+   "lower": [
+    "5=GC_5m"
+   ]
+  },
+  {
+   "id": "GC_1h_H60",
+   "data": "GC_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 60,
+   "bars": 1087,
+   "lower": [
+    "5=GC_5m"
+   ]
+  },
+  {
+   "id": "GC_1h_H120",
+   "data": "GC_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 120,
+   "bars": 1087,
+   "lower": [
+    "5=GC_5m"
+   ]
+  },
+  {
+   "id": "CL_1h_H20",
+   "data": "CL_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 20,
+   "bars": 4520,
+   "lower": [
+    "5=CL_5m"
+   ]
+  },
+  {
+   "id": "CL_1h_H60",
+   "data": "CL_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 60,
+   "bars": 4520,
+   "lower": [
+    "5=CL_5m"
+   ]
+  },
+  {
+   "id": "CL_1h_H120",
+   "data": "CL_1h",
+   "tf": "1h",
+   "ds": "D1",
+   "H": 120,
+   "bars": 4520,
+   "lower": [
+    "5=CL_5m"
+   ]
+  },
+  {
+   "id": "ES_5m_H20",
+   "data": "ES_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 20,
+   "bars": 16786
+  },
+  {
+   "id": "ES_5m_H60",
+   "data": "ES_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 60,
+   "bars": 16786
+  },
+  {
+   "id": "ES_5m_H120",
+   "data": "ES_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 120,
+   "bars": 16786
+  },
+  {
+   "id": "NQ_5m_H20",
+   "data": "NQ_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 20,
+   "bars": 16787
+  },
+  {
+   "id": "NQ_5m_H60",
+   "data": "NQ_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 60,
+   "bars": 16787
+  },
+  {
+   "id": "NQ_5m_H120",
+   "data": "NQ_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 120,
+   "bars": 16787
+  },
+  {
+   "id": "YM_5m_H20",
+   "data": "YM_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 20,
+   "bars": 16784
+  },
+  {
+   "id": "YM_5m_H60",
+   "data": "YM_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 60,
+   "bars": 16784
+  },
+  {
+   "id": "YM_5m_H120",
+   "data": "YM_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 120,
+   "bars": 16784
+  },
+  {
+   "id": "RTY_5m_H20",
+   "data": "RTY_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 20,
+   "bars": 16774
+  },
+  {
+   "id": "RTY_5m_H60",
+   "data": "RTY_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 60,
+   "bars": 16774
+  },
+  {
+   "id": "RTY_5m_H120",
+   "data": "RTY_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 120,
+   "bars": 16774
+  },
+  {
+   "id": "GC_5m_H20",
+   "data": "GC_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 20,
+   "bars": 13000
+  },
+  {
+   "id": "GC_5m_H60",
+   "data": "GC_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 60,
+   "bars": 13000
+  },
+  {
+   "id": "GC_5m_H120",
+   "data": "GC_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 120,
+   "bars": 13000
+  },
+  {
+   "id": "CL_5m_H20",
+   "data": "CL_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 20,
+   "bars": 16609
+  },
+  {
+   "id": "CL_5m_H60",
+   "data": "CL_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 60,
+   "bars": 16609
+  },
+  {
+   "id": "CL_5m_H120",
+   "data": "CL_5m",
+   "tf": "5m",
+   "ds": "D2",
+   "H": 120,
+   "bars": 16609
+  },
+  {
+   "id": "NQL_1h_H20",
+   "data": "NQL_1h",
+   "tf": "1h",
+   "ds": "D3",
+   "H": 20,
+   "bars": 17488,
+   "lower": [
+    "5=NQL_5m"
+   ]
+  },
+  {
+   "id": "NQL_1h_H60",
+   "data": "NQL_1h",
+   "tf": "1h",
+   "ds": "D3",
+   "H": 60,
+   "bars": 17488,
+   "lower": [
+    "5=NQL_5m"
+   ]
+  },
+  {
+   "id": "NQL_1h_H120",
+   "data": "NQL_1h",
+   "tf": "1h",
+   "ds": "D3",
+   "H": 120,
+   "bars": 17488,
+   "lower": [
+    "5=NQL_5m"
+   ]
+  },
+  {
+   "id": "BTC_1h_H20",
+   "data": "BTC_1h",
+   "tf": "1h",
+   "ds": "D4",
+   "H": 20,
+   "bars": 86469,
+   "since": "2017-01-01",
+   "lower": [
+    "15=BTC_15m"
+   ]
+  },
+  {
+   "id": "BTC_1h_H60",
+   "data": "BTC_1h",
+   "tf": "1h",
+   "ds": "D4",
+   "H": 60,
+   "bars": 86469,
+   "since": "2017-01-01",
+   "lower": [
+    "15=BTC_15m"
+   ]
+  },
+  {
+   "id": "BTC_1h_H120",
+   "data": "BTC_1h",
+   "tf": "1h",
+   "ds": "D4",
+   "H": 120,
+   "bars": 86469,
+   "since": "2017-01-01",
+   "lower": [
+    "15=BTC_15m"
+   ]
+  },
+  {
+   "id": "NQL_5m_H60",
+   "data": "NQL_5m",
+   "tf": "5m",
+   "ds": "D3",
+   "H": 60,
+   "bars": 209752
+  }
+ ],
+ "dumps_note": "SUT-R record dumps for vpd.py and rt.py. BTC 5m is not here: its memory need in the readers is not measured."
 }

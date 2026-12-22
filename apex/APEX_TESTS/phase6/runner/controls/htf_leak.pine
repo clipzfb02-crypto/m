@@ -1,0 +1,33 @@
+//@version=6
+// htf_leak.pine: the planted per-HTF leak control of VALIDATION_PLAN DEV-2 (VP-R1). Used only by the Phase 6 runner
+// with repaint_test.mjs --mode prefix, on the same cuts as the prefix run of the build under test. Never shipped.
+// "leak": request.security with lookahead_on and no [1]. A history bar then reads the whole HTF bar, so the prefix run,
+//         which ends inside that HTF bar, must differ from the full run for every HTF at every cut.
+// "clean": the same request with the engine's [1] shift. It must be identical at every cut.
+indicator("APEX P6 HTF leak control (DEV-2)", overlay = false)
+
+f_leak(simple string tf) =>
+    request.security(syminfo.tickerid, tf, [high, low], lookahead = barmerge.lookahead_on)
+
+f_clean(simple string tf) =>
+    request.security(syminfo.tickerid, tf, [high[1], low[1]], lookahead = barmerge.lookahead_on)
+
+[lh240, ll240] = f_leak("240")
+[lhD, llD] = f_leak("D")
+[lhW, llW] = f_leak("W")
+[ch240, cl240] = f_clean("240")
+[chD, clD] = f_clean("D")
+[chW, clW] = f_clean("W")
+
+plot(lh240, "leak 240 high")
+plot(ll240, "leak 240 low")
+plot(lhD, "leak D high")
+plot(llD, "leak D low")
+plot(lhW, "leak W high")
+plot(llW, "leak W low")
+plot(ch240, "clean 240 high")
+plot(cl240, "clean 240 low")
+plot(chD, "clean D high")
+plot(clD, "clean D low")
+plot(chW, "clean W high")
+plot(clW, "clean W low")

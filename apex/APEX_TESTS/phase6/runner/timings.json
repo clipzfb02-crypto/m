@@ -1,0 +1,29 @@
+{
+ "schema": "p6-timings/1",
+ "about": "Recorded wall times only. A rate is measured ms per bar of one engine run; a plan entry built from a rate is 'scaled' (bars x rate) and its low and high ends are the lowest and highest recorded rate. A task with no matching record is 'unknown' in the plan. Never put a guess here.",
+ "machine": "4 cores, 15.7 GB, shared with other programs while every one of these was recorded",
+ "rates": {
+  "pinets": {"ms_per_bar": [23.0, 43.9], "source": "whole-file runs of the S20b engine without the T5 probe: s20b/idA_NQ60 23.0, idB_NQ60 23.6, idA_ES5 24.8, idB_ES5 26.5 (S20b identity proof); rc/runs/T10_NQ60_allon 43.9, T10_NQ60_default 38.2 (rc_tests T10)"},
+  "pinets_small": {"ms_per_bar": [15.2, 53.2], "source": "runs of 277-3,000 bars of the S20b engine: s20b/ES5_def 15.2; rc/runs/T2_GC60_FAST_Clean 53.2 (1,087 bars)"},
+  "pinets_probe": {"ms_per_bar": [26.9, 44.3], "source": "whole-file milestone runs with the T5 probe: t5_ms_S20 NQ 1h 34.8-44.3 (8 runs), t5_ms_S16 ES 5m 26.9-40.5 (4 runs). No S20 ES 5m run time was recorded"},
+  "pinets_hold": {"ms_per_bar": [18.5, 21.6], "source": "s17bb: 12,000-bar synthetic walks with S17_hold_probe.pine, 8 runs on the S17 engine (the S20b engine was not timed on them)"},
+  "pinets_prefix": {"ms_per_bar": [21.5, 40.7], "source": "repaint_test --mode prefix, 6 cuts, total bars of the 7 runs: S20 gate G5 NQ 1h 1,722 s and GC 1h 245 s; rc_tests T46 BTC 1h (8,000 rows) 1,172 s"},
+  "pinets_live": {"ms_per_bar": [49.7, 49.7], "source": "one record: rc_tests T7_ES60_ticks5, 78 runs of a 1,200-bar window in 4,651 s"},
+  "sutr": {"ms_per_bar": [5.39, 11.32], "source": "phase6/ref README: NQ 1h 6.75, ES 5m 5.39, BTC 1h (40,000 bars) 11.32. Recorded before R-142's hold was added to SUT-R"},
+  "p6p1_sim": {"ms_per_bar": [1.383, 1.383], "per_core": true, "source": "phase6/sim README main smoke: 500 streams x 2,000 bars at --jobs 3 in 7 min 41 s = 1.383 core-ms per stream-bar; H = 12 and 200,000 truth paths, so the cost of the decisive H = 60 run with 1,000,000 truth paths may differ"}
+ },
+ "fixed": [
+  {"id": "^VP-0c/BTC_1h$", "seconds": [86.7, 111.0], "source": "runner full runs 2026-12-17 and 12-18"},
+  {"id": "^VP-0c/ES_5m$", "seconds": [16.6, 36.6], "source": "runner full runs 2026-12-17 and 12-18"},
+  {"id": "^VP-0c/GC_1h$", "seconds": [5.5, 15.3], "source": "runner full runs 2026-12-17 and 12-18"},
+  {"id": "^VP-0c/NQ_1h$", "seconds": [6.1, 25.7], "source": "runner runs 2026-12-17 and 12-18"},
+  {"id": "^VP-0e/math-reference$", "seconds": [3.9, 5.8], "source": "3 runner dry runs"},
+  {"id": "^VP-0e/sutr/test_r67_export\\.py$", "seconds": [21.2, 30.3], "source": "3 runner dry runs"},
+  {"id": "^VP-0e/sutr/test_r94_export\\.py$", "seconds": [43.8, 57.1], "source": "3 runner dry runs"},
+  {"id": "^VP-0e/sutr/test_ranking\\.py$", "seconds": [8.4, 11.6], "source": "3 runner dry runs"},
+  {"id": "^VP-0e/sutr/test_(engine_scaffold|lifecycle|liquidity|r106_alerts|signal|types)\\.py$", "seconds": [0.6, 2.1], "source": "3 runner dry runs"},
+  {"id": "^VP-C1/lint-all$", "seconds": [0.1, 0.3], "source": "5 runner dry runs"},
+  {"id": "^VP-C1/validate$", "seconds": [0.5, 1.1], "source": "5 runner dry runs"},
+  {"id": "^plugin/vpc2$", "seconds": [55, 120], "source": "vpc2 README: 42 runs, about 55 s idle and 2 min under load"}
+ ]
+}

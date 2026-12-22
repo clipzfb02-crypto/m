@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""p6_steps.py: small steps the Phase 6 runner starts as tasks of their own. Each prints what it did and fails closed.
+
+    python -I p6_steps.py cuts --ref REF.csv.gz --data DATA.csv.gz --span 500 --out CUTS.txt --json CUTS.json
+        VALIDATION_PLAN DEV-2: phase5/probes/s4_cuts.py --pick chooses the 6 prefix cuts, then the same tool verifies
+        them (strictly inside a bucket of 240, D and W, with a leak visible). CUTS.txt holds the comma list, or is not
+        written. rc 0 = at least --min-cuts (2) cuts and every cut verified; 1 = not; 2 = input error.
+    python -I p6_steps.py hook --base APEX.pine --out HOOKED.pine --json HOOKED.json
+        R-151: phase5/t5/t5_hooks.py writes the scratch copy the S20 probe needs. The step then proves that the copy is
+        the base plus the hook lines only, and records both SHA-256 values. rc 0 / 1 (not insert-only) / 2 (refused).
+    python -I p6_steps.py sim-verdict --dir SIM_OUT --H 60 --out FAMILY.json
+        P6-P1 from the simulator's finished streams (sim/p6p1_sim.py p1_verdict). rc 0 PASS, 1 FAIL, 3 NOT RUN.
+    python -I p6_steps.py apex-part --tool check_apex.py --tag T --variant V --ids S01,... --results DIR --manifest M --out PART.json
+        check_apex.py on one result folder, one scenario per process: it keeps every file it has read in memory, and a
+        full suite does not fit. The tick-size trio S33-S35 runs together (X-SCALE compares the three).
+    python -I p6_steps.py apex-merge --tool check_apex.py --results DIR --part PART.json ... --out ALL.json
+        the parts in check_apex.py's own output form; the 60 red-team rows come from its own redteam_rows().
+        X-LEARN compares the default run with the V-LEARN run, so it is NOT APPLICABLE on the other variants.
+    python -I p6_steps.py parity-merge --tool parity.py --manifest M --part PART.json ... [--not-run TAG=WHY] --out ALL.json
+        parity.py's per-tag stress reports rolled up by the rule of its own stress mode over all tags together.
+"""
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+P6 = os.path.dirname(HERE)
+P5 = os.path.join(os.path.dirname(P6), "phase5")
+HOOK_TAG = "test-time patch t5_hooks.py; R-151"
+
+
+def _sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def _write(path, text):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(path + ".tmp", path)
+
+
+def cmd_cuts(argv):
+    ap = argparse.ArgumentParser(prog="p6_steps.py cuts")
+    for k in ("--ref", "--data", "--out", "--json"):
+        ap.add_argument(k, required=True)
+    ap.add_argument("--span", type=int, default=500)
+    ap.add_argument("--min-cuts", type=int, default=2)
+    ap.add_argument("--tool", default=os.path.join(P5, "probes", "s4_cuts.py"))
+    a = ap.parse_args(argv)
+    for p in (a.out, a.json):
+        if os.path.exists(p):
+            os.remove(p)
+
+    def tool(*x):
+        r = subprocess.run([sys.executable, "-I", a.tool, a.ref, a.data] + list(x), capture_output=True, text=True)
+        print(r.stdout, end="")
+        if r.stderr:
+            print(r.stderr.strip()[-600:])
+        return r.returncode, r.stdout
+    rc, out = tool("--pick", str(a.span))
+    m = re.search(r"^CUTS ([0-9,]+)\s*$", out, re.M)
+    if rc != 0 or not m:
+        print(f"cuts: s4_cuts.py --pick {a.span} chose no cut set (rc {rc})")
+        return 2 if rc == 2 else 1
+    cuts = m.group(1)
+    vrc, vout = tool(cuts)
+    rows = {}
+    for ln in vout.splitlines():
+        c = re.match(r"\s*cut\s+(\d+) .*?: (ok|FAIL)\s", ln)
+        if c:
+            rows[int(c.group(1))] = {tf: {"inside": i == "True", "leak_visible": v == "True"} for tf, i, v in
+                                     re.findall(r"(240|D|W) inside (True|False), leak visible (True|False)", ln)}
+    want = [int(x) for x in cuts.split(",")]
+    good = [n for n in want if set(rows.get(n) or {}) == {"240", "D", "W"} and all(x["inside"] and x["leak_visible"] for x in rows[n].values())]
+    ok = vrc == 0 and good == want and len(want) >= a.min_cuts
+    _write(a.json, json.dumps({"cuts": want, "verified": good, "ok": ok, "span": a.span, "per_cut": rows,
+                               "htf": ["240", "D", "W"], "tool_sha256": _sha(open(a.tool, "rb").read())}, indent=1))
+    if ok:
+        _write(a.out, cuts + "\n")
+    print(f"cuts: {len(good)} of {len(want)} verified strictly inside 240, D and W with the leak visible: {'OK' if ok else 'NOT OK'}")
+    return 0 if ok else 1
+
+
+def cmd_hook(argv):
+    ap = argparse.ArgumentParser(prog="p6_steps.py hook")
+    for k in ("--base", "--out", "--json"):
+        ap.add_argument(k, required=True)
+    ap.add_argument("--tool", default=os.path.join(P5, "t5", "t5_hooks.py"))
+    a = ap.parse_args(argv)
+    for p in (a.out, a.json):
+        if os.path.exists(p):
+            os.remove(p)
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    r = subprocess.run([sys.executable, "-I", a.tool, "--base", a.base, "--out", a.out], capture_output=True, text=True)
+    print((r.stdout + r.stderr).strip())
+    if r.returncode != 0 or not os.path.isfile(a.out):
+        return 2
+    base, hooked = open(a.base, "rb").read(), open(a.out, "rb").read()
+    bl, hl = base.decode("utf-8").split("\n"), hooked.decode("utf-8").split("\n")
+    # every base line is still there in its order, and every other line is new text (nothing removed, nothing changed)
+    i, added = 0, []
+    for ln in hl:
+        if i < len(bl) and ln == bl[i]:
+            i += 1
+        else:
+            added.append(ln)
+    # and taking the tool's own insertions out again gives the base back, byte for byte
+    sys.path.insert(0, os.path.dirname(os.path.abspath(a.tool)))
+    spec = importlib.util.spec_from_file_location("t5_hooks_tool", a.tool)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    back = hooked.decode("utf-8")
+    for _, _, ins, _ in reversed(mod.EDITS):
+        if back.count(ins) != 1:
+            back = ""
+            break
+        back = back.replace(ins, "")
+    tagged = sum(HOOK_TAG in x for x in added)
+    ok = i == len(bl) and tagged > 0 and back.encode("utf-8") == base
+    rep = {"ok": ok, "base": a.base, "base_sha256": _sha(base), "hooked_sha256": _sha(hooked), "lines_added": len(added),
+           "tagged_lines": tagged, "base_lines_matched": f"{i}/{len(bl)}", "undo_gives_base": back.encode("utf-8") == base,
+           "added": added, "t5_hooks_sha256": _sha(open(a.tool, "rb").read())}
+    _write(a.json, json.dumps(rep, indent=1))
+    print(json.dumps({k: v for k, v in rep.items() if k != "added"}))
+    if not ok:
+        os.remove(a.out)
+        print("hook: the copy is not the base plus the hook lines only: refused")
+        return 1
+    return 0
+
+
+def cmd_sim_verdict(argv):
+    ap = argparse.ArgumentParser(prog="p6_steps.py sim-verdict")
+    ap.add_argument("--dir", required=True)
+    ap.add_argument("--H", type=int, default=60)
+    ap.add_argument("--min-streams", type=int, default=400)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    sys.path[:0] = [os.path.join(P6, "sim"), os.path.join(P6, "ref")]
+    import p6p1_sim as S  # noqa: E402
+    meta = json.load(open(os.path.join(a.dir, "meta.json"), encoding="utf-8"))
+    rows = S.load_results(os.path.join(a.dir, "streams.jsonl"))
+    tab = S.summarize(rows)
+    cids = sorted({d["cid"] for d in rows})
+    st, why, v = "NOT RUN", "", None
+    if meta.get("label") != "DECISIVE":
+        why = f"the simulator labels this run {meta.get('label')!r}, not DECISIVE"
+    elif meta.get("cmd") != "run" or int(meta.get("H", -1)) != a.H or len(cids) != 1:
+        why = f"unexpected run: cmd {meta.get('cmd')}, H {meta.get('H')}, configurations {cids}"
+    else:
+        v = S.p1_verdict(tab, cids[0])
+        want = len(S.parse_seeds(meta["seeds"]))
+        short = [k for k, x in tab.items() if x["decisive"] and x["streams"] < max(a.min_streams, want)]
+        if not v["complete"] or short:
+            why = f"decisive patterns {v['decisive_patterns']}; {len(short)} with fewer than {max(a.min_streams, want)} streams"
+        else:
+            st = "PASS" if v["pass_FLR"] else "FAIL"
+            why = f"worst decisive pattern {v['worst']}"
+    rep = {"families": {"P6-P1": {"status": st, "reason": why}}, "verdict": v, "label": meta.get("label"),
+           "p1b": [S.p1b_verdict(rows, c) for c in cids], "table": tab,
+           "note": "P6-P1b (the ECE veto) is an adoption decision, not a pass rule. A FAIL starts falsifier W4 (sim README)."}
+    _write(a.out, json.dumps(rep, indent=1, default=str))
+    print(f"P6-P1 {st}: {why}")
+    return {"PASS": 0, "FAIL": 1}.get(st, 3)
+
+
+def _module(path):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(path)))
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location(os.path.basename(path)[:-3] + "_tool", path)
+    m = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+def _json(p):
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def cmd_apex_part(argv):
+    ap = argparse.ArgumentParser(prog="p6_steps.py apex-part")
+    for k in ("--tool", "--tag", "--variant", "--ids", "--results", "--manifest", "--out"):
+        ap.add_argument(k, required=True)
+    ap.add_argument("--pair-tag")
+    ap.add_argument("--learn-tag")
+    a = ap.parse_args(argv)
+    ids = a.ids.split(",")
+    trio = [i for i in ids if i.split("_")[0] in ("S33", "S34", "S35")]
+    groups = ([trio] if trio else []) + [[i] for i in ids if i not in trio]
+    out = {"tag": a.tag, "variant": a.variant, "verdicts": {}, "runlevel": {}, "absent": []}
+    tmp = a.out + ".tmp.json"
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    for g in groups:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        cmd = [sys.executable, "-I", a.tool, "--tag", a.tag, "--variant", a.variant, "--results", a.results, "--manifest", a.manifest,
+               "--only", ",".join(g), "--brief", "--json", tmp]
+        cmd += (["--pair-tag", a.pair_tag] if a.pair_tag else []) + (["--learn-tag", a.learn_tag] if a.learn_tag else [])
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode not in (0, 1) or not os.path.isfile(tmp):
+            print(f"{','.join(g)}: check_apex rc {r.returncode}\n{r.stdout[-800:]}{r.stderr[-1500:]}")
+            return 2
+        d = _json(tmp)
+        v = (d.get("verdicts") or {}).get(a.tag) or {}
+        out["verdicts"].update(v)
+        out["absent"] += [i for i in g if i not in v]
+        if g is trio:
+            out["runlevel"] = (d.get("runlevel") or {}).get(a.tag) or {}
+        print(f"{','.join(g)}: {len(v)} of {len(g)} checked, rc {r.returncode}")
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    out["tool_sha256"] = _sha(open(a.tool, "rb").read())
+    _write(a.out, json.dumps(out, indent=1))
+    return 0
+
+
+def cmd_apex_merge(argv):
+    ap = argparse.ArgumentParser(prog="p6_steps.py apex-merge")
+    for k in ("--tool", "--results", "--out"):
+        ap.add_argument(k, required=True)
+    ap.add_argument("--part", action="append", default=[])
+    a = ap.parse_args(argv)
+    M = _module(a.tool)
+    tags, verdicts, runlevel, summaries, absent = {}, {}, {}, {}, []
+    for p in a.part:
+        if not os.path.isfile(p):
+            absent.append(f"part {os.path.basename(p)[:-5]}")      # no verdict at all: every family reads NOT RUN
+            continue
+        d = _json(p)
+        if d["variant"] not in ("default", "V-LEARN"):
+            for v in d["verdicts"].values():
+                if (v.get("X-LEARN") or {}).get("status") == M.NOTRUN:
+                    v["X-LEARN"] = M.verdict(M.NA, "X-LEARN compares the default run with the V-LEARN run")
+                    v["VP-C5"] = M.combine({k: {"status": v[k]["status"], **({"reason": v[k]["reason"]} if v[k].get("reason") else {})}
+                                            for k in M.VPC5}, note="X-PERM struck (DEV-56); X-LEARN on the default run")
+        tags[d["variant"]] = d["tag"]
+        verdicts[d["tag"]], runlevel[d["tag"]] = d["verdicts"], d["runlevel"]
+        absent += [f"{d['tag']}/{i}" for i in d["absent"]]
+        s = os.path.join(a.results, d["tag"], "summary.json")
+        if os.path.isfile(s):
+            summaries[d["tag"]] = _json(s)
+    rows = M.redteam_rows(M.load_json(M.REDTEAM_MAP), tags, verdicts, summaries, runlevel)
+    _write(a.out, json.dumps({"tags": tags, "verdicts": verdicts, "runlevel": runlevel, "redteam": rows, "absent": absent}, indent=1, default=str))
+    st = [x["status"] for t in verdicts.values() for v in t.values() for x in v.values()] + [x["status"] for t in runlevel.values() for x in t.values()]
+    print(f"{len(verdicts)} result folders, {sum(map(len, verdicts.values()))} scenarios, {len(absent)} without a verdict; "
+          + ", ".join(f"{k} {st.count(k)}" for k in sorted(set(st))))
+    return 1 if M.FAIL in st else 0
+
+
+def cmd_parity_merge(argv):
+    ap = argparse.ArgumentParser(prog="p6_steps.py parity-merge")
+    for k in ("--tool", "--manifest", "--out"):
+        ap.add_argument(k, required=True)
+    ap.add_argument("--part", action="append", default=[])
+    ap.add_argument("--not-run", action="append", default=[], dest="not_run")
+    a = ap.parse_args(argv)
+    M = _module(a.tool)
+    runs, same, notes, lost = [], {}, [], [x.partition("=") for x in a.not_run]
+    for p in a.part:
+        if not os.path.isfile(p):
+            lost.append((os.path.basename(p), "=", "no report"))
+            continue
+        d = _json(p)
+        runs += d["runs"]
+        same.update(d["verdicts_identical"])
+        notes += [n for n in d.get("notes") or [] if "coverage" not in n and n not in notes]
+    # the rule of parity.py cmd_stress, on the union of the tags
+    xs = [r["x_par"] for r in runs]
+    bar = M.verdict_of(xs) if xs else M.NOT_RUN
+    got = {r["run"].rsplit("/", 1)[-1].strip() for r in runs if r.get("run")}
+    missing = sorted({s["id"] for s in _json(a.manifest)["scenarios"]} - got)
+    vpc4 = M.FAIL if same and not all(same.values()) else (M.INCOMPLETE if bar == M.PASS and (len(same) < len(runs) or missing) else bar)
+    r7 = [r["vp_r7"].get("verdict", M.NOT_RUN) for r in runs if r.get("vp_r7")]
+    fam = {"X-PAR": bar, "VP-C4": vpc4, "VP-R7": M.verdict_of(r7) if r7 else M.NOT_RUN, "VP-C3": M.NOT_RUN}
+    if lost:                                                       # a tag without a comparison is never part of a PASS
+        fam = {k: (M.INCOMPLETE if v == M.PASS else v) for k, v in fam.items()}
+        notes += [f"{t}: not compared ({why})" for t, _, why in lost]
+    if missing:
+        notes.append(f"{len(missing)} manifest scenario(s) not compared: {', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}")
+    _write(a.out, json.dumps({"schema": getattr(M, "SCHEMA", None), "families": fam, "verdicts_identical": same, "notes": notes, "runs": runs}, indent=1))
+    print(json.dumps({"families": fam, "runs": len(runs), "notes": notes[:6]}, ensure_ascii=False))
+    return M.exit_code(fam)
+
+
+CMDS = {"apex-part": cmd_apex_part, "apex-merge": cmd_apex_merge, "parity-merge": cmd_parity_merge, "cuts": cmd_cuts, "hook": cmd_hook, "sim-verdict": cmd_sim_verdict}
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv or argv[0] not in CMDS:
+        print(__doc__)
+        return 2
+    return CMDS[argv[0]](argv[1:])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

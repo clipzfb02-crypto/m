@@ -36,7 +36,7 @@ IN_SCOPE = {
     "VP-R1", "VP-R2", "VP-R3", "VP-R4", "VP-R5", "VP-R6", "VP-R7",    # §3.2 repaint
     "VP-H1", "VP-H2", "VP-H3", "VP-H4", "VP-H5",                      # §3.3 honesty
     "P6-P1", "P6-F1", "VP-D1", "VP-D4",                               # §3.4-§3.6 (DOL-only restatement)
-    "S3.7-FORECAST", "S4.1-RUNS", "S4.2-X", "X-PAR", "RT60", "RT-1..7",
+    "S3.7-FORECAST", "S4.1-RUNS", "S4.2-X", "X-HOLD", "X-PAR", "RT60", "RT-1..7", "RT-21", "RT-22",
     "S5-PROTECT", "S7-OUTPUTS", "AC-8-BUDGETS",
 }
 # ... and DEV-56's out-of-scope list.
@@ -321,7 +321,7 @@ class TestHeaderAbort(TmpMixin, unittest.TestCase):
         self.assertEqual(rc, R.EXIT_ABORT)
         self.assertIn("ABORT", err.getvalue())
         runs = os.path.join(self.tmp, "runner")
-        (d,) = os.listdir(runs)
+        (d,) = [x for x in os.listdir(runs) if not x.startswith(".")]       # .lock is the run lock
         self.assertTrue(os.path.isfile(os.path.join(runs, d, "ABORT.txt")))
         self.assertFalse(os.path.exists(os.path.join(runs, d, "RESULTS.json")))
         self.assertFalse(os.path.exists(os.path.join(runs, d, "RESULTS.md")))
@@ -502,16 +502,21 @@ class TestVerifierFixes(TmpMixin, unittest.TestCase):
         self.assertEqual(rows["AC-4"]["status"], R.FAIL)
 
     def test_vp_r1_dev2_fail_closed(self):
-        # DEV-2 cut placement / per-HTF leak control not built: VP-R1 is NOT BUILT, never PASS
+        # DEV-2: without the cut set or the leak report the row is ERROR, and VP-R1 is not PASS
         s = load_suite()
         ctx = make_ctx(s, self.tmp)
         R.build_header(ctx)
-        t = next(x for x in R.build_tasks(ctx) if x.id == "VP-R1/dev2-htf-cuts")
-        res = R.execute(ctx, t, {})
-        self.assertEqual(res["status"], R.NOT_BUILT)
-        done = {"VP-R1/dev2-htf-cuts": res, "VP-R1/x": {"id": "VP-R1/x", "families": ["VP-R1"], "status": R.PASS, "mode": "run"}}
+        tasks = {x.id: x for x in R.build_tasks(ctx)}
+        t = tasks["VP-R1/dev2-htf-cuts/NQ_1h"]
+        self.assertEqual({x for x in tasks if x.startswith("VP-R1/dev2-htf-cuts/")},
+                         {f"VP-R1/dev2-htf-cuts/{d}" for d in ("NQ_1h", "ES_5m", "GC_1h", "BTC_1h_last20000")})
+        ok = {d: {"id": d, "families": ["VP-R1"], "status": R.DONE, "step": True, "mode": "run"} for d in t.deps}
+        res = R.execute(ctx, t, ok)
+        self.assertEqual(res["status"], R.ERROR)
+        done = {t.id: res, "VP-R1/x": {"id": "VP-R1/x", "families": ["VP-R1"], "status": R.PASS, "mode": "run"}}
         row = next(r for r in R.family_rows(ctx, done) if r["family"] == "VP-R1")
-        self.assertEqual(row["status"], R.NOT_BUILT)
+        self.assertNotEqual(row["status"], R.PASS)
+        self.assertEqual(R.execute(ctx, t, {})["status"], R.NOT_RUN)
 
     def test_r5_positive_control(self):
         ctl = os.path.join(self.tmp, "ctl.pine")

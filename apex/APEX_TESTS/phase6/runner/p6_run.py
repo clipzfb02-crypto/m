@@ -3,7 +3,7 @@
 
     PY=.../apexvenv/bin/python
     $PY -I apex/APEX_TESTS/phase6/runner/p6_run.py --pine apex/APEX_ULTIMATE.pine --out apex/APEX_TESTS/phase6/out \
-        [--dry-run] [--only FAMILY,...] [--jobs N] [--resume] [--list]
+        [--dry-run] [--only FAMILY,...] [--jobs N] [--resume] [--runid ID] [--mem-limit-gb G] [--list | --plan]
 
 It runs the DOL-only VALIDATION_PLAN suite registered in suite.json (stages 0-6, see README.md) under `nice -n 10`, in
 parallel up to --jobs, and writes <out>/runner/<runid>/RESULTS.json and RESULTS.md: one row per family and per test
@@ -13,8 +13,13 @@ command, and an acceptance-criteria roll-up in which no out-of-scope, NOT RUN, U
 --dry-run computes no pre-registered statistic on real data (VP §2.2): a real-data test prints its exact command and
 runs, at most, as plumbing on a synthetic stress file; every verdict is labelled "DRY RUN, not a Phase 6 result".
 
+Memory: every task declares a RAM need; p6_guard.py admits a task only when it fits (README "Memory guard"). --resume
+continues the latest run of the same .pine and mode and reuses every finished task whose inputs did not change.
+--plan prints the wall-time plan from recorded timings (p6_plan.py) and starts nothing.
+
 Exit: 0 = every blocking acceptance criterion passed (full run only); 1 = at least one did not; 2 = usage error;
-3 = header abort (the frozen VALIDATION_PLAN hash differs); 4 = dry run finished (never a pass).
+3 = header abort (the frozen VALIDATION_PLAN hash differs); 4 = dry run finished (never a pass); 5 = another runner or
+one of its processes still works in the same output root; 130 = stopped by a signal (resume with --resume).
 
 Internal helpers (called by the runner itself): `p6_run.py _sutr_pair ...` (a synthetic SUT-R later-start pair for the
 dry run) and `p6_run.py _sutr_inputs JSON` (checks SUT-R input overrides by title).
@@ -30,12 +35,20 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:                                # python -I leaves the script's folder out of sys.path
+    sys.path.insert(0, HERE)
+import p6_guard as G  # noqa: E402
+import p6_plan as PL  # noqa: E402
+import p6_reports as RP  # noqa: E402
+
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
 SUITE_PATH = os.path.join(HERE, "suite.json")
 
@@ -45,7 +58,7 @@ OOS = "OUT OF SCOPE (DEV-56)"
 DRY = "DRY RUN"
 PASS_K4 = "PASS (K4 NOT RUN)"
 PASSING = (PASS, PASS_K4)
-EXIT_OK, EXIT_NOT_PASSED, EXIT_USAGE, EXIT_ABORT, EXIT_DRY = 0, 1, 2, 3, 4
+EXIT_OK, EXIT_NOT_PASSED, EXIT_USAGE, EXIT_ABORT, EXIT_DRY, EXIT_BUSY, EXIT_SIGNAL = 0, 1, 2, 3, 4, 5, 130
 STATUS_ORDER = [FAIL, ERROR, NOT_BUILT, NOT_RUN, USER, PASS_K4, PASS, DONE]
 
 
@@ -139,6 +152,33 @@ def load_json(path):
         return json.load(f)
 
 
+def _gz_write(path, text):
+    """A .gz with no time stamp: the same rows give the same bytes, so --resume keeps the runs that read them."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "wb") as f:
+        f.write(gzip.compress(text.encode("utf-8"), 6, mtime=0))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".tmp", path)
+
+
+def _num(x):
+    """An integer, or a sum such as '16786-1009' (suite.json cost fields)."""
+    if isinstance(x, (int, float)):
+        return float(x)
+    s = str(x).replace(" ", "")
+    if not re.fullmatch(r"-?\d+(?:[-+*]\d+)*", s):
+        raise ValueError(f"cost field {x!r}")
+    return float(sum((-1 if t[0] == "-" else 1) * _prod(t.lstrip("+-")) for t in re.findall(r"[-+]?[^-+]+", s)))
+
+
+def _prod(s):
+    v = 1
+    for f in s.split("*"):
+        v *= int(f)
+    return v
+
+
 # ------------------------------------------------------------------------------------------------ Pine source helpers
 def _strip(src, keep_strings=True):
     """Remove // comments (string-aware); with keep_strings=False also blank out string literals."""
@@ -206,13 +246,30 @@ def _scan_args(src, start):
     return args
 
 
-_STR = re.compile(r"""^\s*(["'])(.*)\1\s*$""", re.S)
+def _str_const(expr, consts):
+    """The value of a string expression made of literals, const string names and '+', or None."""
+    out, i, need = [], 0, True
+    tok = re.compile(r"""\s*(?:(["'])((?:\\.|(?!\1).)*)\1|([A-Za-z_]\w*)|(\+))""", re.S)
+    while i < len(expr.rstrip()):
+        m = tok.match(expr, i)
+        if not m or (m.group(4) is None) != need:
+            return None
+        if m.group(4) is None:
+            v = m.group(2) if m.group(1) else consts.get(m.group(3))
+            if v is None:
+                return None
+            out.append(v)
+        need = not need
+        i = m.end()
+    return None if need else "".join(out)
 
 
 def pine_inputs(src):
-    """{title: {"fn": "string"|"bool"|..., "options": [..] or None}} for every input() call of a Pine source."""
+    """{title: {"fn": "string"|"bool"|..., "options": [..] or None}} for every input() call of a Pine source. A title may
+    be a literal, a `const string` name, or both joined with '+'."""
     code = _strip(src)
     res = {}
+    consts = {m.group(1): m.group(3) for m in re.finditer(r"""^\s*const\s+string\s+(\w+)\s*=\s*(["'])((?:\\.|(?!\2).)*)\2\s*$""", code, re.M)}
     for m in re.finditer(r"(?<![\w.])input(?:\.(\w+))?\s*\(", code):
         args = _scan_args(code, m.end())
         named = {}
@@ -224,13 +281,13 @@ def pine_inputs(src):
             else:
                 pos.append(a)
         t = named.get("title", pos[1] if len(pos) > 1 else None)
-        sm = _STR.match(t) if t else None
-        if not sm:
+        title = _str_const(t, consts) if t else None
+        if title is None:
             continue
         opts = None
         if "options" in named:
             opts = [x[1] for x in re.findall(r"""(["'])((?:\\.|(?!\1).)*)\1""", named["options"])]
-        res[sm.group(2)] = {"fn": m.group(1) or "input", "options": opts}
+        res[title] = {"fn": m.group(1) or "input", "options": opts}
     return res
 
 
@@ -284,12 +341,20 @@ class Ctx:
         self.py = sys.executable
         self.node = shutil.which("node") or "node"
         base = os.path.join(os.path.abspath(args.out), "runner")
+        self.base = base
         mode = "dry" if self.dry else "full"
         self.outd = None
-        if self.resume and os.path.isdir(base):
+        runid = getattr(args, "runid", None)
+        look = bool(getattr(args, "list", False) or getattr(args, "plan", False))
+        if look:                                                # --list and --plan leave nothing behind
+            self.outd = os.path.join(getattr(args, "scratch", None) or tempfile.mkdtemp(prefix="p6run_look_"), f"look-{mode}")
+        elif runid:
+            self.outd = os.path.join(base, runid)
+        elif self.resume and os.path.isdir(base):
             cands = sorted(d for d in os.listdir(base) if d.endswith(f"-{(self.pine_sha or 'nopine')[:12]}-{mode}"))
-            if cands:
-                self.outd = os.path.join(base, cands[-1])
+            work = [d for d in cands if os.path.isfile(os.path.join(base, d, "cache.json")) and os.path.getsize(os.path.join(base, d, "cache.json")) > 2]
+            if cands:                                           # the latest run that finished a task; an empty one has nothing to reuse
+                self.outd = os.path.join(base, (work or cands)[-1])
         if self.outd is None:
             stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
             self.outd = os.path.join(base, f"{stamp}-{(self.pine_sha or 'nopine')[:12]}-{mode}")
@@ -304,9 +369,21 @@ class Ctx:
             "RUNNER": os.path.abspath(__file__), "RESULTS": os.path.join(self.outd, "stress_results"),
             "PLUMB_SC": dr["plumb_scenario"], "PLUMB_JSON": os.path.join(p["STRESS"], "out", dr["plumb_scenario"] + ".json"),
             "PLUMB_TF": dr["plumb_tf"], "PLUMB_SYM": dr["plumb_symbol"], "LATER": str(dr["later_start_skip"]),
+            "PLUMB_GZ": os.path.join(self.outd, "data", "plumb.csv.gz"), "HOOKED": os.path.join(self.outd, "hooked.pine"),
+            "SIM_JOBS": str(max(1, self.jobs - 1)),
         })
+        self.guard = G.Guard(getattr(args, "mem_limit_gb", None))
+        self.mem_wait_s = 60.0 * float(getattr(args, "mem_wait_min", None) or 120)
+        self.children = G.Children(None if look else os.path.join(self.outd, "children.json"))
+        self.publish = False                                    # main() turns it on for a full, complete run only
+        self.stopping = False
         self.cache_path = os.path.join(self.outd, "cache.json")
-        self.cache = load_json(self.cache_path) if (self.resume and os.path.isfile(self.cache_path)) else {}
+        self.cache = {}
+        if self.resume and os.path.isfile(self.cache_path):
+            try:
+                self.cache = load_json(self.cache_path)
+            except (OSError, ValueError):                       # a torn cache reuses nothing: every task runs again
+                self.cache = {}
         self.cache_lock = threading.Lock()
         self.window_lock = threading.Lock()
         self.header = {}
@@ -316,8 +393,27 @@ class Ctx:
         ds = self.suite["datasets"][name]
         src = os.path.join(self.paths["DATA"], ds["file"])
         if ds.get("last"):
-            return os.path.join(self.outd, "data", f"{name}.csv")
+            return os.path.join(self.outd, "data", f"{name}.csv.gz")
         return src
+
+    def save_cache(self):
+        """Atomic and synced: a container stop leaves the old or the new cache, never half of one. Holds cache_lock."""
+        tmp = self.cache_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.cache, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, self.cache_path)
+
+    def plumb_csv(self):
+        """The synthetic plumbing scenario as .csv.gz (the DEV-2 cut tools read CSV only). Dry runs only."""
+        dst = self.vars["PLUMB_GZ"]
+        with self.window_lock:
+            if not os.path.isfile(dst):
+                rows = ["time,open,high,low,close,volume"] + [",".join(str(b[k]) for k in ("openTime", "open", "high", "low", "close", "volume"))
+                                                              for b in load_json(self.vars["PLUMB_JSON"])]
+                _gz_write(dst, "\n".join(rows) + "\n")
+        return dst
 
     def materialise(self, name):
         """Write the dataset window (the last N rows) the first time a running command needs it."""
@@ -327,14 +423,11 @@ class Ctx:
             return dst
         with self.window_lock:
             if not os.path.isfile(dst):
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
                 src = os.path.join(self.paths["DATA"], ds["file"])
                 op = gzip.open if src.endswith(".gz") else open
                 with op(src, "rt", encoding="utf-8") as f:
                     rows = f.read().splitlines()
-                with open(dst + ".tmp", "w", encoding="utf-8") as f:
-                    f.write("\n".join([rows[0]] + rows[1:][-int(ds["last"]):]) + "\n")
-                os.replace(dst + ".tmp", dst)
+                _gz_write(dst, "\n".join([rows[0]] + rows[1:][-int(ds["last"]):]) + "\n")
         return dst
 
 
@@ -365,17 +458,55 @@ class Task:
         self.spec = kw.get("spec") or {}
         self.preset = kw.get("preset")          # a fixed result (NOT RUN / NOT BUILT decided at build time)
         self.plugin = kw.get("plugin")
+        self.soft_after = list(kw.get("soft_after") or [])   # waited for; one that failed does not block this task
+        self.outputs = list(kw.get("outputs") or [])         # files the command writes: removed before, hashed after
+        self.checkpoint = kw.get("checkpoint")               # a folder the tool itself resumes from (same key only)
+        self.key_extra = list(kw.get("key_extra") or [])     # further input files (globs) of the --resume key
+        self.cpus = int(kw.get("cpus") or 1)
+        self.background = bool(kw.get("background"))         # started only when nothing else can start
+        c = dict(kw.get("cost") or {})
+        if c:
+            c["bars"] = _num(c.get("bars", 0)) * _num(c.get("times", 1))
+            c["span"] = _num(c.get("span", c["bars"]))       # the bars held in memory at once
+        self.cost = c
+        self.ram_gb = float(kw["ram_gb"]) if kw.get("ram_gb") else declared_ram(c, self.cmd or self.dry_cmd)
 
     @property
     def deps(self):
-        return self.after + ([self.uses] if self.uses else [])
+        return self.after + self.soft_after + ([self.uses] if self.uses else [])
+
+
+# Declared RAM = base GB + MB per bar, from the recorded peaks (README "Memory guard"): NQ 1h 3,287 MB shipped file and
+# 3,744 MB with the S20 probe; a whole ES 5m run with the probe needs an 11,000 MB heap; SUT-R 182-338 MB per run.
+RAM_MODEL = {"pinets": (0.5, 0.65), "sutr": (0.4, 0.015)}
+RAM_DEFAULT_GB = 0.6
+
+
+def declared_ram(cost, cmd=None):
+    kind = str((cost or {}).get("rate") or "").split("_")[0]
+    if kind in RAM_MODEL and cost.get("span"):
+        base, mb = RAM_MODEL[kind]
+        return base + mb * float(cost["span"]) / 1024.0
+    return RAM_DEFAULT_GB
+
+
+def child_env(t, cmd):
+    """The environment of a task: node gets a heap limit that fits the declared RAM need."""
+    env = dict(os.environ)
+    if cmd and os.path.basename(str(cmd[0])).startswith("node"):
+        keep = [x for x in env.get("NODE_OPTIONS", "").split() if not x.startswith("--max-old-space-size")]
+        env["NODE_OPTIONS"] = " ".join(keep + [f"--max-old-space-size={max(1024, int((t.ram_gb - 0.3) * 1024))}"])
+    return env
 
 
 def _matrix_vars(ctx, v, key, val):
     if key == "ds":
         ds = ctx.suite["datasets"][val]
         v.update({"ds": val, "ds_tf": ds["tf"], "ds_sym": ds["symbol"], "ds_prior": ds.get("prior", "none"),
-                  "ds_path": ctx.dataset_path(val), "ds_file": os.path.join(ctx.paths["DATA"], ds["file"])})
+                  "ds_path": ctx.dataset_path(val), "ds_file": os.path.join(ctx.paths["DATA"], ds["file"]),
+                  "ds_bars": str(min(int(ds["bars"]), int(ds.get("last") or ds["bars"]))),
+                  # the R7 lower-timeframe files (DEV-62); [] = the chart needs none (ES 5m)
+                  "ds_lower": [x for f in ds.get("lower") or [] for x in ("--lower", os.path.join(ctx.paths["DATA"], f))]})
     elif isinstance(val, dict):
         for k2, x in val.items():
             v[f"{key}_{k2}"] = fmt(x, v) if isinstance(x, (str, list)) else x
@@ -384,7 +515,8 @@ def _matrix_vars(ctx, v, key, val):
         v[key] = fmt(str(val), v)
 
 
-FMT_KEYS = ("id", "cmd", "dry_cmd", "cwd", "eval", "after", "uses", "requires", "env_requires", "data", "path", "also", "glob")
+FMT_KEYS = ("id", "cmd", "dry_cmd", "cwd", "eval", "after", "soft_after", "uses", "requires", "env_requires", "data", "path", "also", "glob",
+            "outputs", "checkpoint", "key_extra", "cost")
 
 
 def build_template_tasks(ctx):
@@ -410,10 +542,12 @@ def build_template_tasks(ctx):
                 _matrix_vars(ctx, v, key, x)
                 if key == "ds":
                     data.append(v["ds_file"])
+                    data += [os.path.join(ctx.paths["DATA"], f.split("@")[0]) for f in ctx.suite["datasets"][x].get("lower") or []]
                     if ctx.suite["datasets"][x].get("last"):
                         windows.append(x)
                 if isinstance(x, dict) and "data" in x and x["data"] in ctx.suite["datasets"]:
-                    data.append(os.path.join(ctx.paths["DATA"], ctx.suite["datasets"][x["data"]]["file"]))
+                    e = ctx.suite["datasets"][x["data"]]
+                    data += [os.path.join(ctx.paths["DATA"], f.split("@")[0]) for f in [e["file"]] + (e.get("lower") or [])]
             kw = {k: (fmt(t[k], v) if k in FMT_KEYS and k in t else t[k]) for k in t if k not in ("matrix",)}
             mode = t.get("dry", "run")
             if mode == "plumb_first":
@@ -429,6 +563,8 @@ def build_template_tasks(ctx):
             kw.pop("dry_print_if_grep", None)
             if isinstance(kw.get("requires_grep"), list):
                 kw["requires_grep"] = [fmt(g, v) for g in kw["requires_grep"]]
+            if isinstance(kw.get("cpus"), str):
+                kw["cpus"] = int(fmt(kw["cpus"], v))
             tasks.append(Task(**kw))
     return tasks
 
@@ -473,6 +609,7 @@ def build_stress_tasks(ctx):
     os.makedirs(os.path.join(ctx.outd, "contracts"), exist_ok=True)
     os.makedirs(os.path.join(ctx.outd, "manifests"), exist_ok=True)
     trio = [i for i in ids if any(i.startswith(p + "_") for p in st["tick_trio"])]
+    ctx.stress_groups = []
     groups = [dict(st["default"], is_default=True)] + [dict(v, is_default=False) for v in st["variants"]]
     for g in groups:
         gid = g["id"]
@@ -510,20 +647,34 @@ def build_stress_tasks(ctx):
             else:
                 con = load_json(base_p)
                 con["inputs"] = dict(con.get("inputs") or {}, **ov)
-                if con.get("probe"):
-                    con["probe"] = os.path.join(ROOT, "apex/validation/stress", con["probe"])
-                cpath = os.path.join(ctx.outd, "contracts", tag_p + ".json")
-                with open(cpath, "w") as f:
-                    json.dump(con, f, indent=1)
-                note = ("contract template (no apex.json yet; DRY RUN plumbing)" if base_p != cp else None)
-                tasks.append(Task(id=pid + "/run", family=fam, stage=4, step=True, real=real, dry_mode="run",
-                                  cmd=[ctx.node, "run_stress.mjs", "--script", ctx.pine, "--contract", cpath, "--tag", tag_p, "--results", res,
-                                       "--only", only, "--jobs", str(min(2, ctx.jobs)), "--quiet"] + light,
-                                  cwd=ctx.paths["STRESS"], note="; ".join(x for x in [note] + notes if x) or None,
-                                  data=[ctx.paths["MANIFEST"], base_p]))
-                tasks.append(Task(id=pid + "/check", family=fam, stage=4, step=True, after=[pid + "/run"], real=real,
-                                  cmd=[ctx.py, "-I", "check_stress.py", "--tag", tag_p, "--contract", cpath, "--results", res, "--only", only],
-                                  cwd=ctx.paths["STRESS"], eval={"kind": "check_run"}))
+                probe, pnote = resolve_probe(ctx, base_p, con.get("probe"))
+                if probe is None and pnote:
+                    tasks.append(Task(id=pid + "/run", family=fam, stage=4, step=True, preset=(NOT_BUILT, pnote)))
+                else:
+                    con["probe"] = probe
+                    cpath = os.path.join(ctx.outd, "contracts", tag_p + ".json")
+                    _write_same(cpath, json.dumps(con, indent=1))
+                    note = ("contract template (no apex.json yet; DRY RUN plumbing)" if base_p != cp else None)
+                    # the S20 probe reads the R-151 hooks: the runs take the hooked scratch copy of the build under test
+                    script, dep = (ctx.vars["HOOKED"], ["R-151/hooked-copy"]) if probe else (ctx.pine, [])
+                    runs = []
+                    for sid in gids:
+                        n, cut = int(by_id[sid]["n_bars"]), 0 if light else int(by_id[sid].get("repaint_cut") or 0)
+                        runs.append(f"{pid}/run/{sid}")
+                        tasks.append(Task(id=runs[-1], family=fam, stage=4, step=True, real=not _is_synth(by_id[sid]), dry_mode="run", after=dep,
+                                          cmd=[ctx.node, "run_stress.mjs", "--script", script, "--contract", cpath, "--tag", tag_p, "--results", res,
+                                               "--only", sid, "--jobs", "1", "--quiet"] + light,
+                                          cwd=ctx.paths["STRESS"], note="; ".join(x for x in [note, pnote] + notes if x) or None,
+                                          data=[ctx.paths["MANIFEST"], base_p] + ([probe] if probe else []) + _scenario_files(ctx, by_id[sid]),
+                                          outputs=[os.path.join(res, tag_p, sid + ".json")],
+                                          eval={"kind": "stress_run", "result": os.path.join(res, tag_p, sid + ".json")},
+                                          # ticks (S47, S48, S48b) add runs that no record covers: no cost, so the plan says unknown
+                                          cost=({"rate": "pinets_probe", "bars": n + (n - cut if cut else 0), "span": n} if not by_id[sid].get("ticks") or light else None),
+                                          ram_gb=declared_ram({"rate": "pinets_probe", "span": n}), timeout_s=12 * 3600))
+                    tasks.append(Task(id=pid + "/check", family=fam, stage=4, step=True, soft_after=runs, real=real,
+                                      cmd=[ctx.py, "-I", "check_stress.py", "--tag", tag_p, "--contract", cpath, "--results", res, "--only", only],
+                                      cwd=ctx.paths["STRESS"], eval={"kind": "check_run"}, outputs=[os.path.join(res, tag_p, "summary.json")], timeout_s=24 * 3600,
+                                      ram_gb=_check_ram(sum(int(by_id[i]["n_bars"]) * 2 for i in gids))))
         # ---- SUT-R
         cr = ctx.paths["CONTRACT_R"]
         base_r = cr if os.path.isfile(cr) else (ctx.paths["CONTRACT_TEMPLATE"] if ctx.dry else None)
@@ -550,18 +701,20 @@ def build_stress_tasks(ctx):
                         if s.get("ticks"):
                             s["ticks"] = dict(s["ticks"], **{k: os.path.join(d0, s["ticks"][k]) for k in ("json", "csv") if k in s["ticks"]})
                     mpath = os.path.join(ctx.outd, "manifests", tag_r + ".json")
-                    with open(mpath, "w") as f:
-                        json.dump(m2, f)
+                    _write_same(mpath, json.dumps(m2))
                 con_r = os.path.join(ctx.outd, "contracts", tag_r + ".json")
-                shutil.copyfile(base_r, con_r)
+                _write_same(con_r, _read(base_r))
                 tasks.append(Task(id=rid + "/run", family=fam, stage=4, step=True, real=real,
                                   cmd=[ctx.py, "-I", os.path.join(ctx.paths["REF"], "run_stress_sutr.py"), "--tag", tag_r, "--results", res,
                                        "--manifest", mpath, "--only", only] + light,
-                                  cwd=ROOT, data=[ctx.paths["MANIFEST"]],
+                                  cwd=ROOT, data=[ctx.paths["MANIFEST"]] + [x for i in gids for x in _scenario_files(ctx, by_id[i])],
+                                  outputs=[os.path.join(res, tag_r, i + ".json") for i in gids], ram_gb=1.5, timeout_s=24 * 3600,
+                                  cost={"rate": "sutr", "bars": sum(int(by_id[i]["n_bars"]) * (1 if light or not by_id[i].get("repaint_cut") else 2)
+                                                                    - (0 if light else int(by_id[i].get("repaint_cut") or 0)) for i in gids)},
                                   note=("contract template (no apex_py.json yet; DRY RUN plumbing)" if base_r != cr else None)))
                 tasks.append(Task(id=rid + "/check", family=fam, stage=4, step=True, after=[rid + "/run"], real=real,
                                   cmd=[ctx.py, "-I", "check_stress.py", "--tag", tag_r, "--contract", con_r, "--results", res, "--only", only],
-                                  cwd=ctx.paths["STRESS"], eval={"kind": "check_run"}))
+                                  cwd=ctx.paths["STRESS"], eval={"kind": "check_run"}, outputs=[os.path.join(res, tag_r, "summary.json")]))
         # ---- verdicts read from the check summaries
         for sut, tag, cid in (("P", tag_p, pid), ("R", tag_r, rid)):
             summ = os.path.join(res, tag, "summary.json")
@@ -581,11 +734,110 @@ def build_stress_tasks(ctx):
                       [i for i in gids if any(i.startswith(p + "_") for p in st["c7_scenarios"])])
                 tasks.append(Task(id=f"VP-R4/C7/{sut}", family="VP-R4", stage=4, after=dep, real=real,
                                   eval={"kind": "stress_checks", "summary": summ, "checks": ["C7_realtime"], "scenarios": c7}))
-        deps = [x for x in (pid + "/check", rid + "/check") if any(t.id == x for t in tasks)]
+        have = {t.id: t for t in tasks}
+        ctx.stress_groups.append({
+            "gid": gid, "default": bool(g["is_default"]), "ids": gids, "real": real,
+            "P": {"tag": tag_p, "runs": [i for i in have if i == pid + "/run" or i.startswith(pid + "/run/")], "check": pid + "/check"},
+            "R": {"tag": tag_r, "runs": [rid + "/run"], "check": rid + "/check"}})
+        deps = [x for x in (pid + "/check", rid + "/check") if x in have]
         tasks.append(Task(id=f"VP-C4/verdicts/{gid}", family="VP-C4", stage=4, after=deps or [pid + "/run", rid + "/run"], real=real,
                           eval={"kind": "verdict_identity", "a": os.path.join(res, tag_p, "summary.json"),
                                 "b": os.path.join(res, tag_r, "summary.json"), "scenarios": gids}))
     return tasks
+
+
+def _check_ram(bars):
+    """check_stress.py keeps every result of a tag in memory: about 1,000 plot columns x 32 bytes a bar (full + prefix)."""
+    return 0.5 + 0.032 * bars / 1024.0
+
+
+def split_tasks(ctx, p, entry):
+    """check_apex.py and parity.py keep (or need on disk) every result file of every variant, which a full run cannot
+    afford. The runner starts them once per tag and merges the parts with the tools' own roll-up functions (p6_steps.py)."""
+    steps, out, tasks = os.path.join(HERE, "p6_steps.py"), os.path.join(ctx.outd, "plugins"), []
+    G_ = getattr(ctx, "stress_groups", [])
+    learn = next((g for g in G_ if g["gid"] == "V-LEARN"), None)
+    common = ["--tool", entry, "--results", ctx.vars["RESULTS"], "--manifest", ctx.paths["MANIFEST"]]
+    if p["split"] == "check_apex":
+        for sut, oth in (("P", "R"), ("R", "P")):
+            tag0, parts, soft = ctx.suite["stress"]["default"]["tag_" + sut.lower()], [], []
+            for g in G_:
+                tid, js = f"plugin/check_apex/{tag0}/part/{g['gid']}", os.path.join(out, "parts", f"check_apex_{g[sut]['tag']}.json")
+                need = g[sut]["runs"] + g[oth]["runs"] + (learn[sut]["runs"] if learn and g["default"] else [])
+                cmd = [ctx.py, "-I", steps, "apex-part"] + common + ["--tag", g[sut]["tag"], "--variant", "default" if g["default"] else g["gid"],
+                       "--ids", ",".join(g["ids"]), "--pair-tag", g[oth]["tag"], "--out", js]
+                if learn and g["default"]:
+                    cmd += ["--learn-tag", learn[sut]["tag"]]
+                tasks.append(Task(id=tid, families=p["families"], stage=6, step=True, real=g["real"], cmd=cmd, cwd=ROOT, after=g[sut]["runs"] if sut == "R" else [],
+                                  soft_after=[x for x in need if not (sut == "R" and x in g[sut]["runs"])], outputs=[js], ram_gb=2.5, timeout_s=24 * 3600))
+                parts += ["--part", js]
+                soft.append(tid)
+            js = os.path.join(out, f"check_apex_{tag0}.json")
+            tasks.append(Task(id=f"plugin/check_apex/{tag0}", families=p["families"], stage=6, real=True, plugin=p, cwd=ROOT,
+                              cmd=[ctx.py, "-I", steps, "apex-merge", "--tool", entry, "--results", ctx.vars["RESULTS"], "--out", js] + parts,
+                              soft_after=soft + [g[sut]["check"] for g in G_ if any(c == g[sut]["check"] for c in ctx.stress_checks)], outputs=[js],
+                              eval={"kind": "check_apex", "json": js, "family_keys": p["family_keys"]}))
+        return tasks
+    parts, soft, skipped = [], [], []
+    for g in G_:
+        if any(i == g["R"]["runs"][0] for i in ctx.stress_presets):
+            skipped += ["--not-run", f"{g['P']['tag']}=the SUT-R run of {g['gid']} is not available"]
+            continue
+        tid, js = f"plugin/parity/part/{g['gid']}", os.path.join(out, f"parity_{g['P']['tag']}.json")
+        cmd = [ctx.py, "-I", entry, "--results", ctx.vars["RESULTS"], "--manifest", ctx.paths["MANIFEST"], "--tag-p", g["P"]["tag"], "--tag-r", g["R"]["tag"],
+               "--out", js] + (["--dry-run"] if ctx.dry else [])
+        tasks.append(Task(id=tid, families=p["families"], stage=6, step=True, real=g["real"], cmd=cmd, cwd=ROOT, eval={"kind": "part_json", "json": js},
+                          soft_after=g["P"]["runs"] + g["R"]["runs"] + [c for c in (g["P"]["check"], g["R"]["check"]) if c in ctx.stress_checks],
+                          outputs=[js], ram_gb=3.0, timeout_s=48 * 3600, key_extra=[os.path.join(ctx.paths["P6"], "parity", "*.json")]))
+        parts += ["--part", js]
+        soft.append(tid)
+    js = os.path.join(out, "parity.json")
+    tasks.append(Task(id="plugin/parity", families=p["families"], stage=6, real=True, plugin=p, cwd=ROOT, soft_after=soft, outputs=[js],
+                      cmd=[ctx.py, "-I", steps, "parity-merge", "--tool", entry, "--manifest", ctx.paths["MANIFEST"], "--out", js] + parts + skipped,
+                      eval={"kind": "plugin", "json": js}))
+    return tasks
+
+
+def pack_tasks(ctx, tasks):
+    """One gzip step for each result folder, after its last reader: the probed results of the nine variants would fill
+    the disk. A later reader (--resume after a tool change) gets the files unpacked again."""
+    out = []
+    for g in getattr(ctx, "stress_groups", []):
+        for sut in ("P", "R"):
+            runs = set(g[sut]["runs"])
+            readers = [t.id for t in tasks if runs & set(t.deps)]
+            if any(t.id in runs and not t.preset for t in tasks):
+                out.append(Task(id=f"stress/{sut}/{g['gid']}/pack", family="S4.1-RUNS", stage=6, step=True, internal="pack",
+                                soft_after=sorted(runs) + readers, spec={"runs": sorted(runs)}))
+    return out
+
+
+def _write_same(path, text):
+    """Write a generated input only when its bytes change (its hash is part of the --resume key)."""
+    if _read(path) != text:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+
+def _scenario_files(ctx, sc):
+    d = os.path.dirname(ctx.paths["MANIFEST"])
+    fs = [sc["files"].get("json")] + [x.get("json") for x in sc.get("lower") or []] + [(sc.get("ticks") or {}).get("json")]
+    return [os.path.join(d, f) for f in fs if f]
+
+
+def resolve_probe(ctx, contract, name):
+    """The probe file a contract names. run_stress.mjs reads a relative name against the folder above contracts/. A name
+    that finds nothing there is accepted only when the suite's registered probe (paths.PROBE) has the same file name;
+    the note then says so. Returns (absolute path or None, note)."""
+    if not name:
+        return None, None
+    p = os.path.normpath(os.path.join(os.path.dirname(contract), "..", name))
+    if os.path.isfile(p):
+        return p, None
+    reg = ctx.paths.get("PROBE", "")
+    if os.path.basename(reg) == os.path.basename(name) and os.path.isfile(reg):
+        return reg, f"the contract's probe path {name!r} finds no file from {rel(os.path.dirname(os.path.dirname(contract)))}/; the registered {rel(reg)} is used"
+    return None, f"the contract's probe {name!r} does not exist (G12)"
 
 
 def check_sutr_inputs(ctx, ov):
@@ -595,6 +847,27 @@ def check_sutr_inputs(ctx, ov):
         return bool(d.get("ok")), d.get("error", "")
     except (ValueError, IndexError):
         return False, f"rc {rc}: {err[-300:]}"
+
+
+def plugin_inputs(ctx, p, v):
+    """(extra arguments, the record-dump tasks they need, the files they read) of a plug-in's real run."""
+    args, need, reads = fmt(p.get("full_args") or [], v), [], []
+    dumps = {d["id"]: d for d in ctx.suite.get("dumps") or []}
+    for flag, sel in (p.get("full_dumps") or {}).items():
+        vals = [d for d in dumps.values() if all(d.get(k) in x for k, x in sel["where"].items())]
+        for i, d in enumerate(vals):
+            path = os.path.join(ctx.outd, "dumps", d["id"] + ".json.gz")
+            if sel.get("style") == "one_flag":
+                args += ([flag] if i == 0 else []) + [path]
+            else:
+                args += [flag, path + ("," + d["ds"] if sel.get("ds") else "")]
+            need.append("dumps/" + d["id"])
+    for name, ds in p.get("full_series") or []:
+        path = os.path.join(ctx.paths["DATA"], name + ".csv.gz")
+        sym, tf = name.split("_")
+        args += ["--series", ",".join([path, "NQ" if sym == "NQL" else sym, tf, ds])]
+        reads.append(path)
+    return args, list(dict.fromkeys(need)), reads
 
 
 def build_plugin_tasks(ctx, stress_ids):
@@ -609,6 +882,9 @@ def build_plugin_tasks(ctx, stress_ids):
                 tasks.append(Task(id=f"plugin/{p['id']}/{fam}", family=fam, stage=6,
                                   preset=(NOT_BUILT, f"plug-in {p['id']} absent ({', '.join(rel(e) for e in entries)}); gap {p['gap']}")))
             continue
+        if p.get("split"):
+            tasks += split_tasks(ctx, p, entry)
+            continue
         mx = p.get("matrix") or {"_": [""]}
         key = next(iter(mx))
         for val in mx[key]:
@@ -620,19 +896,42 @@ def build_plugin_tasks(ctx, stress_ids):
                 dry = cmd + fmt(p.get("dry_args", ["--dry-run"]), v) if ctx.dry else None
             except KeyError:                     # e.g. {STRESS_IDS} before the stress set is built: print only
                 dry = None
-            tasks.append(Task(id=f"plugin/{p['id']}{sfx}", families=p["families"], stage=6, cmd=cmd,
-                              dry_cmd=dry, cwd=ROOT, plugin=p, real=True, dry_mode="plugin",
-                              after=list(stress_ids) if p.get("after_stress") else [],
-                              eval={"kind": p.get("eval", "plugin"), "json": jout,
+            full, need, reads = plugin_inputs(ctx, p, v)      # the real run's inputs (record dumps, series): never in a dry run
+            tasks.append(Task(id=f"plugin/{p['id']}{sfx}", families=p["families"], stage=6, cmd=cmd + full,
+                              dry_cmd=dry, cwd=ROOT, plugin=p, real=True, dry_mode="plugin", data=reads,
+                              after=(list(p.get("after") or []) if not ctx.dry else []) + ([] if ctx.dry else need), soft_after=list(stress_ids) if p.get("after_stress") else [],
+                              requires_grep=[fmt(g, v) for g in p.get("requires_grep") or []], gap=p["gap"], key_extra=fmt(p.get("key_extra") or [], v),
+                              outputs=[jout], ram_gb=p.get("ram_gb"), timeout_s=p.get("timeout_s"), note=p.get("run_note"),
+                              eval={"kind": p.get("eval", "plugin"), "json": jout, "row_families": p.get("row_families", {}),
                                     "family_keys": p.get("family_keys", {})}))
     return tasks
+
+
+def dump_tasks(ctx):
+    """The SUT-R record dumps that vpd.py and rt.py read (suite "dumps"): one plain run per dataset and horizon."""
+    out, res = [], ctx.suite.get("dumps") or []
+    for d in res:
+        path = os.path.join(ctx.outd, "dumps", d["id"] + ".json.gz")
+        cmd = [ctx.py, "-I", os.path.join(ctx.paths["REF"], "tests", "run_plain.py"), "--data", d["data"], "--input", f"Horizon={d['H']}"]
+        cmd += (["--since", d["since"]] if d.get("since") else []) + [x for lo in d.get("lower") or [] for x in ("--lower", lo)] + ["--dump", path]
+        files = [d["data"]] + [lo.split("=", 1)[1] for lo in d.get("lower") or []]
+        out.append(Task(id="dumps/" + d["id"], families=["VP-D-other", "RT-1..7"], stage=5, step=True, real=True, dry_mode="print", cmd=cmd, cwd=ROOT,
+                        requires=[ctx.paths["CONTRACT_R"]], gap="G4", data=[os.path.join(ctx.paths["DATA"], f + ".csv.gz") for f in files],
+                        outputs=[path], cost={"rate": "sutr", "bars": d["bars"]}, timeout_s=24 * 3600))
+    return out
 
 
 def build_tasks(ctx):
     tasks = build_template_tasks(ctx)
     stress = build_stress_tasks(ctx)
     tasks += stress
+    ctx.stress_checks = {t.id for t in stress if t.id.endswith("/check")}
+    ctx.stress_presets = {t.id for t in stress if t.preset}
+    tasks += dump_tasks(ctx)
     tasks += build_plugin_tasks(ctx, [t.id for t in stress if t.id.endswith("/check")])
+    tasks += pack_tasks(ctx, tasks)
+    if not ctx.dry and any(t.id == "R-151/hooked-copy" for t in tasks) and not any("R-151/hooked-copy" in t.deps for t in tasks):
+        tasks = [t for t in tasks if t.id != "R-151/hooked-copy"]
     ctx.registered = {f for t in tasks for f in t.families}   # before --only, so a skipped family reads NOT RUN
     if ctx.only:
         keep = {t.id for t in tasks if set(t.families) & ctx.only or t.stage == 0}
@@ -646,6 +945,12 @@ def build_tasks(ctx):
                             keep.add(d)
                             changed = True
         tasks = [t for t in tasks if t.id in keep]
+    if ctx.dry:                                 # the plumbing form reads the short synthetic file, not the dataset
+        n = float(ctx.suite["dry_run"].get("plumb_bars", 1500))
+        for t in tasks:
+            if t.cost.get("span") and t.dry_mode == "plumb":
+                t.cost = dict(t.cost, bars=t.cost["bars"] / t.cost["span"] * n, span=n)
+                t.ram_gb = declared_ram(t.cost, t.dry_cmd)
     ids = [t.id for t in tasks]
     dup = {i for i in ids if ids.count(i) > 1}
     if dup:
@@ -813,7 +1118,8 @@ def ev_validate(ctx, t, rc, log):
     apx5 = sorted({f.get("line") for f in r.get("findings") or [] if f.get("checkId") == "APX5"}, key=lambda x: (x is None, x))
     if t.eval.get("apx5_explained") and apx5:
         # DEV-5: every APX5 note on APEX explained in FAILURES.md (by line) or removed; unexplained notes fail closed
-        doc = [ln for ln in _read(t.eval["apx5_explained"]).splitlines() if "APX5" in ln]
+        # the runner's own generated region quotes these findings, so only the human part of FAILURES.md can explain them
+        doc = [ln for ln in RP.strip_generated(_read(t.eval["apx5_explained"])).splitlines() if "APX5" in ln]
         unexp = [n for n in apx5 if not any(re.search(rf"(?<!\d){n}(?!\d)", ln) for ln in doc)]
         if unexp:
             bad.append(f"APX5 note(s) on lines {unexp[:10]} not explained in {rel(t.eval['apx5_explained'])} (DEV-5)")
@@ -918,6 +1224,15 @@ def ev_repaint(ctx, t, rc, log):
     det = {"pass": rep.get("pass"), "modes": [r.get("mode") for r in rep.get("results", [])], "missing_timeframes": mt, "unknown_tickers": ut}
     if mt:
         return NOT_RUN, f"missing timeframe {mt} (DEV-62)", det
+    if t.eval.get("cuts"):                                   # DEV-2: the run must have used the verified cuts, all of them
+        try:
+            want = load_json(t.eval["cuts"])
+        except (OSError, ValueError):
+            return ERROR, "no verified DEV-2 cut set", det
+        got = [r.get("cuts") for r in rep.get("results", []) if r.get("mode") == "prefix"]
+        det["cuts"] = got
+        if not want.get("ok") or got != [want.get("verified")]:
+            return ERROR, f"the prefix run used cuts {got}, not the verified set {want.get('verified')} (DEV-2)", det
     return (PASS if rep.get("pass") and rc == 0 else FAIL), f"report pass={rep.get('pass')} rc={rc}", det
 
 
@@ -950,6 +1265,155 @@ def ev_start_point(ctx, t, rc, log):
     return NOT_RUN, "INCOMPLETE: " + "; ".join(inc), det
 
 
+def _head_meta(path, n=4_000_000):
+    """The meta object of a run_pinets.mjs result without loading the whole file (it is the first key)."""
+    op = gzip.open if path.endswith(".gz") else open
+    with op(path, "rt", encoding="utf-8", errors="replace") as f:
+        head = f.read(n)
+    m = re.search(r'"meta"\s*:\s*', head)
+    if not m:
+        return {}
+    try:
+        return json.JSONDecoder().raw_decode(head, m.end())[0]
+    except ValueError:
+        return {}
+
+
+def _tail_field(path, n=200_000):
+    """{"missing_tfs", "unknown_tickers"} of a big run_stress.mjs result: the first occurrence of the two fields."""
+    out, over = {}, ""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        while len(out) < 2:
+            buf = f.read(8_000_000)
+            if not buf:
+                break
+            txt = over + buf
+            for k in ("missing_tfs", "unknown_tickers"):
+                m = re.search(rf'"{k}"\s*:\s*(\[[^\]]*\])', txt) if k not in out else None
+                if m:
+                    out[k] = json.loads(m.group(1))
+            over = txt[-n:]
+    return out
+
+
+def ev_pinets_run(ctx, t, rc, log):
+    """One run_pinets.mjs run: the output is there, it covers the bars it should, and no timeframe is missing (DEV-62)."""
+    p = t.eval["result"]
+    if rc != 0 or not os.path.isfile(p):
+        return ERROR, f"run_pinets rc {rc}{'' if os.path.isfile(p) else '; no output'}", {}
+    m = _head_meta(p)
+    if "missing_timeframes" not in m:
+        return ERROR, "the run's meta lists no missing_timeframes field", {}
+    mt, ut = _meta_tf({"meta": m})
+    det = {"bars": m.get("bars"), "skip": m.get("skip"), "ms": m.get("ms"), "missing_timeframes": mt, "unknown_tickers": ut, "script_sha256": m.get("script_sha256")}
+    if mt or ut:
+        return NOT_RUN, f"missing timeframe {mt}, unknown ticker {ut} (DEV-62)", det
+    want = t.eval.get("bars")
+    if want is not None and int(_num(want)) != m.get("bars"):
+        return ERROR, f"the run covers {m.get('bars')} bars, the registry expects {int(_num(want))}", det
+    return DONE, f"{m.get('bars')} bars, no missing timeframe", det
+
+
+def ev_dev2(ctx, t, rc, log):
+    """DEV-2: (a) every cut is verified strictly inside 240, D and W; (b) the planted per-HTF leak differs for each HTF at
+    every cut and its [1]-shifted twin is identical; (c) the build's prefix run used the same cuts."""
+    try:
+        cuts, leak, main_ = (load_json(t.eval[k]) for k in ("cuts", "leak", "main"))
+    except (OSError, ValueError) as e:
+        return ERROR, f"cut set, leak report or prefix report missing: {e}", {}
+    if rc not in (0, 1):
+        return ERROR, f"leak control run rc {rc}", {}
+    want, bad, det = cuts.get("verified") or [], [], {"cuts": cuts.get("verified"), "leak": {}, "clean": {}}
+    if not cuts.get("ok") or len(want) < 2:
+        return FAIL, f"{len(want)} verified cut(s) (DEV-2 needs at least 2 strictly inside 240, D and W)", det
+    for name, rep in (("leak control", leak), ("build", main_)):
+        got = [r.get("cuts") for r in rep.get("results", []) if r.get("mode") == "prefix"]
+        if got != [want]:
+            bad.append(f"the {name} ran cuts {got}, not {want}")
+    runs = next((r.get("runs") or [] for r in leak.get("results", []) if r.get("mode") == "prefix"), [])
+    for tf in ("240", "D", "W"):
+        for r in runs:
+            sig = r.get("signals") or {}
+            lk = [sig.get(f"leak {tf} {x}") or {"error": "absent"} for x in ("high", "low")]
+            cl = [sig.get(f"clean {tf} {x}") or {"error": "absent"} for x in ("high", "low")]
+            if any("error" in x for x in lk + cl):
+                bad.append(f"{tf} control plot missing at cut {r.get('prefix')}")
+                continue
+            det["leak"].setdefault(tf, []).append(sum(x["mismatches"] for x in lk))
+            det["clean"].setdefault(tf, []).append(sum(x["mismatches"] for x in cl))
+        if len(det["leak"].get(tf) or []) != len(want) or not all(det["leak"][tf]):
+            bad.append(f"the planted {tf} leak is not visible at every cut {det['leak'].get(tf)}")
+        if any(det["clean"].get(tf) or [1]):
+            bad.append(f"the shifted {tf} request differs {det['clean'].get(tf)}")
+    if bad:
+        return FAIL, "; ".join(bad), det
+    return PASS, f"{len(want)} cuts inside 240, D and W; the planted leak differs for each HTF at every cut, its shifted twin at none", det
+
+
+def ev_hook(ctx, t, rc, log):
+    p = t.eval["report"]
+    if rc != 0 or not os.path.isfile(p):
+        tail = [ln for ln in _read(log).splitlines() if ln.strip() and not ln.startswith("#")][-1:]
+        return ERROR, f"t5_hooks.py rc {rc}: {(tail or [''])[0][:240]}", {}
+    d = load_json(p)
+    if not d.get("ok") or d.get("base_sha256") != ctx.pine_sha:
+        return ERROR, "the hooked copy does not belong to the build under test", {}
+    with ctx.cache_lock:
+        ctx.header["hooked_copy"] = {k: d.get(k) for k in ("base_sha256", "hooked_sha256", "t5_hooks_sha256", "lines_added")}
+    return DONE, f"base {d['base_sha256'][:12]}, hooked {d['hooked_sha256'][:12]}: {d['lines_added']} lines added, none changed (R-151)", ctx.header["hooked_copy"]
+
+
+def ev_control_detected(ctx, t, rc, log):
+    """A planted P6-S1 control judged by start_point_check.py --clean: rc 0 = detected, 1 = the control passes."""
+    p = t.eval["report"]
+    tail = ([ln for ln in _read(log).splitlines() if ln.strip() and not ln.startswith("#")] or [""])[-1][:300]
+    if rc == 0 and os.path.isfile(p):
+        return PASS, "planted control DETECTED", {}
+    if rc == 1:
+        return FAIL, f"the planted control was not detected: the checker shows no sensitivity to it. {tail}", {}
+    return ERROR, f"start_point_check rc {rc}: {tail}", {}
+
+
+def ev_json_verdict(ctx, t, rc, log):
+    """dol_hold_eval.py: rc 0 and, where a JSON verdict is printed, PASS."""
+    m = re.findall(r'"verdict"\s*:\s*"(\w+)"', _read(log))
+    ok = rc == 0 and (not t.eval.get("need_verdict") or (m and all(x == "PASS" for x in m)))
+    if rc not in (0, 1):
+        return ERROR, f"rc {rc}", {"verdicts": m}
+    return (PASS if ok else FAIL), f"rc {rc}" + (f", verdict {', '.join(m)}" if m else ""), {"verdicts": m}
+
+
+def ev_part_json(ctx, t, rc, log):
+    """A part of a split tool: its JSON is there. The verdict is made by the merge step."""
+    if not os.path.isfile(t.eval["json"]) or rc not in (0, 1, 3):
+        return ERROR, f"rc {rc}{'' if os.path.isfile(t.eval['json']) else '; no JSON'}", {}
+    return DONE, f"rc {rc}", {}
+
+
+def ev_stress_run(ctx, t, rc, log):
+    """One scenario of run_stress.mjs. A scenario that raised leaves its own failure record, which check_stress reads as a
+    C1 FAIL. A process that died without a record is an ERROR: no verdict is made up for it."""
+    p = t.eval["result"]
+    if not os.path.isfile(p):
+        return ERROR, f"run_stress rc {rc}; no result file", {}
+    m = _head_field_ok(p)
+    if rc != 0 and m is not False:
+        return ERROR, f"run_stress rc {rc}", {}
+    if m is False:
+        return DONE, "the scenario raised: recorded for C1", {"full_ok": m}
+    tf = _tail_field(p)
+    det = {"full_ok": m, "missing_timeframes": tf.get("missing_tfs"), "unknown_tickers": tf.get("unknown_tickers")}
+    if tf.get("missing_tfs") is None:
+        return ERROR, "the result lists no missing_tfs field", det
+    return DONE, "ran", det
+
+
+def _head_field_ok(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        m = re.search(r'"full"\s*:\s*\{\s*"ok"\s*:\s*(true|false)', f.read(200_000))
+    return None if not m else m.group(1) == "true"
+
+
 def ev_check_run(ctx, t, rc, log):
     return (DONE if rc == 0 else ERROR), f"check_stress rc {rc}", {}
 
@@ -964,6 +1428,9 @@ def ev_stress_checks(ctx, t, rc, log):
         return NOT_RUN, "no scenario in this run carries the check", {}
     tally, fails, notrun = {}, [], []
     for sid in scen:
+        if sid not in s:                                    # a scenario the summary does not hold was never checked
+            notrun.append(f"{sid} (not in the summary)")
+            continue
         for c in t.eval["checks"]:
             st = ((s.get(sid) or {}).get(c) or {}).get("status", "n/a")
             tally[st] = tally.get(st, 0) + 1
@@ -996,6 +1463,9 @@ def ev_verdict_identity(ctx, t, rc, log):
         return NOT_RUN, "both SUTs' check summaries are needed", {}
     sa, sb = load_json(a).get("results") or {}, load_json(b).get("results") or {}
     diff = []
+    absent = [i for i in t.eval["scenarios"] if i not in sa or i not in sb]
+    idle = [f"{i} {c}" for i in t.eval["scenarios"] for c in (set(sa.get(i) or {}) | set(sb.get(i) or {})) - {"C9_perf"}
+            if NOT_RUN in (((sa.get(i) or {}).get(c) or {}).get("status"), ((sb.get(i) or {}).get(c) or {}).get("status"))]
     for sid in t.eval["scenarios"]:
         ca, cb = sa.get(sid) or {}, sb.get(sid) or {}
         for c in sorted(set(ca) | set(cb)):
@@ -1004,6 +1474,9 @@ def ev_verdict_identity(ctx, t, rc, log):
             x, y = (ca.get(c) or {}).get("status"), (cb.get(c) or {}).get("status")
             if x != y:
                 diff.append(f"{sid} {c}: P {x} / R {y}")
+    diff = [d for d in diff if NOT_RUN not in d]
+    if not diff and (absent or idle):                       # two missing verdicts are not an identical verdict
+        return NOT_RUN, f"{len(absent)} scenario(s) without a summary, {len(idle)} check(s) NOT RUN: " + ", ".join((absent + sorted(idle))[:6]), {"absent": absent}
     return (PASS if not diff else FAIL), (f"{len(diff)} differing verdicts: " + "; ".join(diff[:6]) if diff else "identical check verdicts"), {"diff": diff[:100]}
 
 
@@ -1076,18 +1549,34 @@ def in_probe_budget(ctx, t, done):
     p = ctx.paths["PROBE"]
     cnt = pine_counts(_read(p))
     lim = t.spec["budgets"]["max_plot_counts"]
-    return (PASS if cnt["declared"] <= lim else FAIL), f"probe declares {cnt['declared']} plot counts (<= {lim})", {"counts": cnt}, [p]
+    if cnt["declared"] <= lim:
+        return PASS, f"probe declares {cnt['declared']} plot counts (<= {lim})", {"counts": cnt}, [p]
+    # DEV-57 §1.3: the bound holds for a probed file that is compiled on TradingView. The S20 probe is a PineTS-only file.
+    return DONE, (f"probe declares {cnt['declared']} plot counts; the bound of {lim} holds only for a probe compiled on TradingView (DEV-57), "
+                  "and this one runs under PineTS only: recorded, no verdict"), {"counts": cnt}, [p]
 
 
 def in_missing_tf(ctx, t, done):
     seen, bad_tf, bad_tk = 0, {}, {}
     for r in done.values():
+        det = r.get("details") or {}
+        if "full_ok" in det:                                   # a stress run: read when it finished (its file may be packed)
+            if det.get("missing_timeframes") is not None:
+                seen += 1
+                if det["missing_timeframes"]:
+                    bad_tf[r["id"]] = det["missing_timeframes"]
+                if det.get("unknown_tickers"):
+                    bad_tk[r["id"]] = det["unknown_tickers"]
+            continue
+        if r["id"].startswith(("stress/R/", "plugin/")):
+            continue
         for ev in r.get("evidence") or []:
             p = os.path.join(ROOT, ev)
-            if not (p.endswith(".json") and os.path.isfile(p)) or os.path.getsize(p) > 50_000_000:
+            if not (p.endswith(".json") and os.path.isfile(p)):
                 continue
             try:
-                d = load_json(p)
+                # a run file with the probe is 40 MB and more: its meta is the first key
+                d = load_json(p) if os.path.getsize(p) < 20_000_000 else {"meta": _head_meta(p), "full": _tail_field(p)}
             except (OSError, ValueError):
                 continue
             metas = []
@@ -1123,6 +1612,44 @@ def in_header(ctx, t, done):
                                          f"{len(h['data'])} data files hashed, node {h['node']}, PineTS {h['pinets']}"), {}, []
 
 
+def in_pack(ctx, t, done):
+    n = 0
+    for i in t.spec["runs"]:
+        for p in (done.get(i) or {}).get("outputs_sha") or {}:
+            f = os.path.join(ROOT, p)
+            if os.path.isfile(f):
+                with open(f, "rb") as a, gzip.open(f + ".gz.tmp", "wb", 4) as b:
+                    shutil.copyfileobj(a, b, 1 << 20)
+                os.replace(f + ".gz.tmp", f + ".gz")
+                os.remove(f)
+                n += 1
+    return DONE, f"{n} result file(s) packed as .json.gz (their hashes above are those of the unpacked files)", {}, []
+
+
+def in_vp7_reports(ctx, t, done):
+    """REDTEAM_60.md and FAILURES.md (VP §7, §4.9). A full run of every family also publishes them to phase6/."""
+    jd = {sut: next((r["evidence"] for i, r in done.items() if i == f"plugin/check_apex/{tag}"), None) for sut, tag in RP.SUTS}
+    js = {sut: next((os.path.join(ROOT, e) for e in ev or [] if e.endswith(f"check_apex_{tag}.json")), None)
+          for (sut, tag), ev in zip(RP.SUTS, jd.values())}
+    rows = RP.redteam_rows(os.path.join(ctx.paths["P6"], "xassert", "redteam_map.json"), js)
+    ent = RP.failure_entries(done, rows)
+    other = [r for r in done.values() if r["status"] in (ERROR, NOT_RUN, NOT_BUILT)]
+    label = ctx.suite["dry_run"]["label"] if ctx.dry else ("PARTIAL RUN (--only)" if ctx.only else None)
+    prev = _read(os.path.join(ctx.paths["P6"], "FAILURES.md"))
+    paths, open_ = [], {}
+    for d in [ctx.outd] + ([ctx.paths["P6"]] if ctx.publish else []):
+        a, b = os.path.join(d, "REDTEAM_60.md"), os.path.join(d, "FAILURES.md")
+        tally = RP.write_redteam(a, rows, ctx.header, label)
+        open_ = RP.write_failures(b, ent, ctx.header, other, label, prev)
+        paths += [a, b]
+    det = {"redteam": tally, "failures": len(ent), "triage_open": open_, "published": ctx.publish}
+    if len(rows) != 60 or any(r["name"].startswith("(name not") for r in rows):
+        return ERROR, "the red-team map does not hold 60 tests", det, paths
+    if open_:
+        return NOT_RUN, f"written; {len(open_)} of {len(ent)} failure(s) have no complete triage entry in FAILURES.md (§4.9)", det, paths
+    return PASS, f"written: 60 red-team rows for each SUT, {len(ent)} failure(s) with their triage", det, paths
+
+
 def in_results_written(ctx, t, done):
     return PASS, "RESULTS.json and RESULTS.md written by this run", {}, [os.path.join(ctx.outd, "RESULTS.json"), os.path.join(ctx.outd, "RESULTS.md")]
 
@@ -1148,58 +1675,145 @@ def _requirements(ctx, t):
     return None
 
 
-_SRC_EXT = (".py", ".mjs", ".cjs", ".js", ".pine", ".sh")
+_CODE_EXT = (".py", ".mjs", ".cjs", ".js", ".sh")
+_SHA_MEMO, _SHA_LOCK = {}, threading.Lock()
+
+
+def _sha_memo(path):
+    """sha256 of a file, remembered per (path, size, mtime) inside this process: the key of each task reads its inputs."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    k = (os.path.abspath(path), st.st_size, st.st_mtime_ns)
+    with _SHA_LOCK:
+        if k in _SHA_MEMO:
+            return _SHA_MEMO[k]
+    h = sha256_file(path)
+    with _SHA_LOCK:
+        _SHA_MEMO[k] = h
+    return h
+
+
+def _arg_files(x, cwd):
+    """The files a command element names: PATH, PATH@TF, PATH,SYMBOL,TF[,DS] (relative names against the cwd)."""
+    out = []
+    for c in dict.fromkeys([x, x.split("@")[0], x.split(",")[0]]):
+        fp = c if os.path.isabs(c) else os.path.join(cwd, c)
+        if c and os.path.isfile(fp):
+            out.append(os.path.abspath(fp))
+    return out
 
 
 def _cache_key(ctx, t, cmd, deps):
-    inputs = {rel(ctx.pine): ctx.pine_sha}
-    for v in ctx.header.get("harness", {}).values():
-        inputs[v["path"]] = v["sha256"]
-    for x in list(cmd) + t.data:
-        if isinstance(x, str) and os.path.isfile(x) and not os.path.abspath(x).startswith(ctx.outd):
-            inputs[rel(x)] = sha256_file(x)
-        elif isinstance(x, str) and os.path.isfile(os.path.join(t.cwd, x)):
-            inputs[x] = sha256_file(os.path.join(t.cwd, x))
-    # sources the command imports (e.g. the SUT-R modules under ref/ for ref/tests/test_*.py): every code file in the
-    # cwd and in the directory (and its parent) of each file the command names, so --resume never reuses a stale PASS
-    dirs = {os.path.abspath(t.cwd)}
-    for x in list(cmd):
-        if isinstance(x, str):
-            fp = x if os.path.isabs(x) else os.path.join(t.cwd, x)
-            if os.path.isfile(fp) and not os.path.abspath(fp).startswith(ctx.outd):
-                d = os.path.dirname(os.path.abspath(fp))
-                dirs.update({d, os.path.dirname(d)})
-    src = {}
-    for d in sorted(dirs):
-        if os.path.abspath(d).startswith(ctx.outd) or not os.path.isdir(d):
-            continue
-        for fn in sorted(os.listdir(d)):
-            fp = os.path.join(d, fn)
-            if fn.endswith(_SRC_EXT) and os.path.isfile(fp) and os.path.getsize(fp) < 20_000_000:
-                src[rel(fp)] = sha256_file(fp)
-    dep = {d: (r.get("evidence_sha") or {}) for d, r in deps.items()}
-    blob = json.dumps({"id": t.id, "cmd": cmd, "cwd": rel(t.cwd), "inputs": inputs, "src": src, "deps": dep, "dry": ctx.dry}, sort_keys=True)
-    return hashlib.sha256(blob.encode()).hexdigest()
+    """The --resume key: everything the command reads, and nothing else. A change in a file that this task does not use
+    (another tool, the suite, this runner) must not throw away a finished multi-hour run; a change in any file it does
+    use must. The verdict itself is never reused: the evaluator runs again on the stored outputs."""
+    files, dirs = set(), set()
+    own = {os.path.abspath(x) for x in t.outputs}                 # what the command writes is not one of its inputs
+    for x in [str(c) for c in cmd]:
+        for fp in _arg_files(x, t.cwd):
+            if fp in own:
+                continue
+            if fp.startswith(ctx.outd + os.sep) and fp not in (ctx.vars.get("HOOKED"),):
+                if os.path.dirname(fp) not in (os.path.join(ctx.outd, "contracts"), os.path.join(ctx.outd, "manifests"), os.path.join(ctx.outd, "data")):
+                    continue                                  # another task's output: covered by the dependency part
+            files.add(fp)
+            if fp.endswith(_CODE_EXT) and not fp.startswith(HERE + os.sep):
+                # the sources a script imports: its own folder (and the parent of a tests/ folder)
+                d = os.path.dirname(fp)
+                dirs.add(d)
+                if os.path.basename(d) == "tests":
+                    dirs.add(os.path.dirname(d))
+                if fp.endswith(".py") and d.startswith(ctx.paths["P6"] + os.sep) or d == ctx.paths["P6"]:
+                    dirs.update({ctx.paths["REF"], ctx.paths["TOOLS"], ctx.paths["MATH"], os.path.join(ROOT, "apex/APEX_TESTS/phase5/ref")})
+                if d == ctx.paths["STRESS"]:
+                    dirs.add(ctx.paths["PINE_DIR"])
+    for x in t.data:
+        files.update(_arg_files(x, t.cwd))
+    for pat in t.key_extra:
+        files.update(os.path.abspath(f) for f in globmod.glob(pat, recursive=True) if os.path.isfile(f))
+    for d in dirs:
+        if os.path.isdir(d) and not d.startswith(ctx.outd):
+            files.update(os.path.join(d, fn) for fn in os.listdir(d) if fn.endswith(_CODE_EXT) and os.path.isfile(os.path.join(d, fn)))
+    h = ctx.header or {}
+    blob = {"id": t.id, "cmd": cmd, "cwd": rel(t.cwd), "files": {rel(f): _sha_memo(f) for f in sorted(files)}, "dry": ctx.dry,
+            "tools": [h.get("node"), h.get("pinets"), h.get("python"), h.get("python_packages")],
+            "deps": {d: {"key": r.get("key"), "outputs": r.get("outputs_sha") or {}} for d, r in sorted(deps.items())}}
+    return hashlib.sha256(json.dumps(blob, sort_keys=True).encode()).hexdigest()
 
 
-def _evidence_sha(paths):
-    return {p: sha256_file(os.path.join(ROOT, p)) for p in paths}
+def _substitute(cmd):
+    """@read:FILE in a command becomes the one line an earlier step wrote to FILE (the DEV-2 cut list)."""
+    out = []
+    for x in cmd:
+        if isinstance(x, str) and x.startswith("@read:"):
+            txt = _read(x[6:]).split()
+            if len(txt) != 1:
+                raise ValueError(f"{rel(x[6:])} does not hold one value")
+            x = txt[0]
+        out.append(x)
+    return out
 
 
-def execute(ctx, t, done):
+def _intact(path, sha):
+    """The file still has its recorded hash; a packed one is hashed unpacked."""
+    if os.path.isfile(path):
+        return sha256_file(path) == sha
+    if not os.path.isfile(path + ".gz"):
+        return False
+    h = hashlib.sha256()
+    try:
+        with gzip.open(path + ".gz", "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+    except (OSError, EOFError):
+        return False
+    return h.hexdigest() == sha
+
+
+def _unpack(ctx, deps):
+    """Give a reader back the packed files of the runs it depends on."""
+    for r in deps.values():
+        for p in r.get("outputs_sha") or {}:
+            f = os.path.join(ROOT, p)
+            with ctx.window_lock:
+                if not os.path.isfile(f) and os.path.isfile(f + ".gz"):
+                    with gzip.open(f + ".gz", "rb") as a, open(f + ".tmp", "wb") as b:
+                        shutil.copyfileobj(a, b, 1 << 20)
+                    os.replace(f + ".tmp", f)
+
+
+def _rm(path):
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    elif os.path.lexists(path):
+        os.remove(path)
+
+
+def execute(ctx, t, done, cached_only=False):
+    """Run one task (or read its fixed, derived or stored result). With cached_only=True nothing is started: the return
+    value is None when the task needs a process of its own."""
     base = {"id": t.id, "families": t.families, "stage": t.stage, "step": t.step, "dry": ctx.dry, "real": t.real,
             "note": t.note, "gap": t.gap, "cmd": None, "cwd": rel(t.cwd), "rc": None, "seconds": 0.0, "evidence": [],
             "log": None, "mode": None, "resumed": False, "details": {}}
     if t.preset:
         return dict(base, status=t.preset[0], reason=t.preset[1], mode="preset")
     deps = {d: done.get(d) for d in t.deps}
-    for d, r in deps.items():
+    hard = {d: r for d, r in deps.items() if d not in t.soft_after}
+    soft = {d: r for d, r in deps.items() if d in t.soft_after}
+    for d, r in hard.items():
         if r is None:
             return dict(base, status=NOT_RUN, reason=f"dependency {d} not in this run", mode="skipped")
         if r["status"] == NOT_BUILT:
             return dict(base, status=NOT_BUILT, reason=f"dependency {d}: {r['reason']}", mode="skipped")
         if r["status"] in (ERROR, NOT_RUN) or (r["status"] == FAIL and r.get("step")):
             return dict(base, status=NOT_RUN, reason=f"dependency {d} {r['status']}: {r['reason']}", mode="skipped")
+    if soft and not hard and all(r is None or r["status"] in (ERROR, NOT_RUN, NOT_BUILT) for r in soft.values()):
+        d, r = next(iter(soft.items()))
+        return dict(base, status=NOT_BUILT if r and r["status"] == NOT_BUILT else NOT_RUN, mode="skipped",
+                    reason=f"none of the {len(soft)} runs it reads finished ({d}: {(r or {}).get('reason')})")
+    deps = {d: r for d, r in deps.items() if r is not None}
     req = _requirements(ctx, t)
     if req:
         return dict(base, status=req[0], reason=req[1], mode="skipped",
@@ -1207,7 +1821,7 @@ def execute(ctx, t, done):
     # mode: a dry run never runs a command that reads the real data lab (VP §2.2)
     mode, cmd = "run", t.cmd
     if ctx.dry:
-        dep_print = [d for d, r in deps.items() if r.get("mode") == "print"]
+        dep_print = [d for d, r in hard.items() if r.get("mode") == "print"]
         printed = None
         if t.dry_mode == "print" or dep_print:
             printed = "real data: command printed, not run (VP §2.2)" if not dep_print else f"real data: not run in a dry run (needs {dep_print[0]})"
@@ -1244,49 +1858,95 @@ def execute(ctx, t, done):
         st, why, det = EVAL[t.eval["kind"]](ctx, t, 0, None)
         ev = [rel(t.eval[k]) for k in ("summary", "report", "json", "a", "b") if isinstance(t.eval.get(k), str) and os.path.isfile(t.eval[k])]
         return dict(base, status=st, reason=why, details=det, evidence=ev, mode="derived")
+    try:
+        cmd = _substitute(cmd)
+    except ValueError as e:
+        return dict(base, status=ERROR, reason=str(e), mode="skipped", cmd=shlex.join(cmd))
     for w in t.windows:
         if not ctx.dry:
             ctx.materialise(w)
-    for x in t.data:
+    if ctx.dry and ctx.vars["PLUMB_GZ"] in cmd:
+        ctx.plumb_csv()
+    for x in t.data + [ctx.dataset_path(w) for w in t.windows]:
         if os.path.isfile(x) and (not ctx.dry or not os.path.abspath(x).startswith(ctx.paths["DATA"] + os.sep)):
-            h = sha256_file(x)
+            h = _sha_memo(x)
             with ctx.cache_lock:
                 ctx.header["data"].setdefault(rel(x), h)
-    for w in t.windows:
-        if not ctx.dry:
-            p = ctx.dataset_path(w)
-            with ctx.cache_lock:
-                ctx.header["data"].setdefault(rel(p), sha256_file(p))
     log = os.path.join(ctx.outd, "logs", _safe(t.id) + ".log")
     key = _cache_key(ctx, t, cmd, deps)
-    ev_paths = [log] + [t.eval[k] for k in ("report", "json", "summary") if isinstance(t.eval.get(k), str)]
+    # files this command writes: the declared outputs and each evaluator path that the command line names. (An evaluator
+    # path the command does not name belongs to another task and is only read.)
+    line = "\n".join(map(str, cmd))
+    read = [t.eval[k] for k in ("report", "json", "summary") if isinstance(t.eval.get(k), str)]
+    outs = list(dict.fromkeys(t.outputs + [x for x in read if x in line]))
     if ctx.resume:
         with ctx.cache_lock:
             c = ctx.cache.get(t.id)
-        if c and c.get("key") == key:
-            r = c["result"]
-            if all(os.path.isfile(os.path.join(ROOT, p)) and sha256_file(os.path.join(ROOT, p)) == s for p, s in (r.get("evidence_sha") or {}).items()):
-                return dict(r, resumed=True)
+        if c and c.get("key") == key and all(_intact(os.path.join(ROOT, p), h) for p, h in (c.get("files") or {}).items()):
+            res = _judge(ctx, t, base, c, cmd, mode, log, read, outs, key)
+            if res["status"] != ERROR:
+                return dict(res, resumed=True)
+    if cached_only:
+        return None
+    free = G.free_disk_gb(ctx.outd)
+    if free < G.MIN_FREE_DISK_GB:
+        return dict(base, status=NOT_RUN, reason=f"disk guard: {free:.1f} GB free, {G.MIN_FREE_DISK_GB:g} GB needed", mode="skipped", cmd=shlex.join(cmd))
     os.makedirs(os.path.dirname(log), exist_ok=True)
-    for p in ev_paths[1:]:
-        os.makedirs(os.path.dirname(p), exist_ok=True)
+    with ctx.cache_lock:
+        if ctx.cache.pop(t.id, None):                          # the stored result is about to be overwritten
+            ctx.save_cache()
+    try:
+        for x in outs:                                         # a stale file must never be read as this run's output
+            _rm(x)
+            _rm(x + ".gz") if x.endswith(".json") else None
+            os.makedirs(os.path.dirname(x), exist_ok=True)
+        if t.checkpoint:
+            mark = os.path.join(t.checkpoint, ".p6_key")
+            if _read(mark) != key:
+                if not os.path.abspath(t.checkpoint).startswith(ctx.outd + os.sep):
+                    raise OSError(f"checkpoint folder {t.checkpoint} is outside the run folder")
+                _rm(t.checkpoint)
+                os.makedirs(t.checkpoint)
+                with open(mark, "w", encoding="utf-8") as f:
+                    f.write(key)
+    except OSError as e:
+        return dict(base, status=ERROR, reason=f"outputs of an earlier run could not be cleared: {e}", mode="skipped", cmd=shlex.join(cmd))
+    _unpack(ctx, deps)
     timeout = t.timeout or (2700 if ctx.dry else 6 * 3600)
-    with open(log, "w") as lf:
-        lf.write(f"# {utcnow()} cwd={rel(t.cwd)}\n# {shlex.join(cmd)}\n")
+    if ctx.stopping:
+        return dict(base, status=ERROR, reason="stopped with the runner", mode="skipped")
+
+    def started(pid):
+        ctx.children.add(t.id, pid)
+        if ctx.stopping:                                       # the stop signal came while this child was starting
+            G._signal_group(pid, signal.SIGTERM)
+    with open(log, "w", encoding="utf-8") as lf:
+        lf.write(f"# {utcnow()} cwd={rel(t.cwd)}\n# {shlex.join(map(str, cmd))}\n")
         lf.flush()
-        try:
-            p = subprocess.run(["nice", "-n", "10"] + cmd, cwd=t.cwd, stdout=lf, stderr=subprocess.STDOUT, timeout=timeout)
-            rc = p.returncode
-        except subprocess.TimeoutExpired:
-            rc = -9
-            lf.write(f"\n# TIMEOUT after {timeout} s\n")
-        except OSError as e:
-            rc = -1
-            lf.write(f"\n# OSError {e}\n")
-    secs = round(time.time() - t0, 1)
-    kind = t.eval.get("kind")
-    if rc in (-9, -1):
-        st, why, det = ERROR, ("timeout" if rc == -9 else "could not start"), {}
+        run = G.run_child([str(x) for x in cmd], t.cwd, lf, timeout, env=child_env(t, cmd), on_start=started)
+        ctx.children.remove(t.id)
+    c = {"key": key, "rc": run["rc"], "seconds": round(time.time() - t0, 1), "peak_rss_gb": run["peak_rss_gb"], "ended_utc": utcnow()}
+    broken = (run["error"] or (f"timeout after {timeout} s" if run["timed_out"] else None) or ("stopped with the runner" if ctx.stopping else None)
+              or (f"stopped by signal {-run['rc']}" + (" (out of memory?)" if run["rc"] == -9 else "") if run["rc"] is not None and run["rc"] < 0 else None))
+    if broken:
+        return dict(base, status=ERROR, reason=broken, rc=run["rc"], seconds=c["seconds"], peak_rss_gb=run["peak_rss_gb"], ram_gb=round(t.ram_gb, 1),
+                    log=rel(log), evidence=[rel(log)], mode=mode, cmd=shlex.join(map(str, cmd)))
+    c["files"] = {rel(x): sha256_file(x) for x in [log] + outs if os.path.isfile(x)}
+    res = _judge(ctx, t, base, c, cmd, mode, log, read, outs, key)
+    c["verdict"] = [res["status"], res["reason"], res["details"]]
+    if res["status"] != ERROR:                                 # an ERROR is never stored: --resume runs it again
+        with ctx.cache_lock:
+            ctx.cache[t.id] = c
+            ctx.save_cache()
+    return res
+
+
+def _judge(ctx, t, base, c, cmd, mode, log, read, outs, key):
+    """The result row of a finished command. It runs for new and for stored runs, so a changed evaluator is applied."""
+    kind, rc = t.eval.get("kind"), c["rc"]
+    lost = [rel(x) for x in t.outputs if not os.path.exists(x) and not os.path.exists(x + ".gz")]
+    if c.get("verdict") and any(not os.path.isfile(x) and os.path.isfile(x + ".gz") for x in t.outputs):
+        st, why, det = c["verdict"]                            # a packed output was judged before it was packed
     elif kind:
         try:
             st, why, det = EVAL[kind](ctx, t, rc, log)
@@ -1294,17 +1954,12 @@ def execute(ctx, t, done):
             st, why, det = ERROR, f"evaluator {kind}: {type(e).__name__}: {e}", {}
     else:
         st, why, det = (DONE if rc == 0 else ERROR), f"rc {rc}", {}
-    evidence = [rel(p) for p in ev_paths if os.path.isfile(p)]
-    res = dict(base, status=st, reason=why, details=det, evidence=evidence, log=rel(log), rc=rc, seconds=secs,
-               mode=mode, cmd=shlex.join(cmd), dry_note=t.dry_note if mode == "plumb" else None)
-    res["evidence_sha"] = _evidence_sha(evidence)
-    with ctx.cache_lock:
-        ctx.cache[t.id] = {"key": key, "result": res}
-        tmp = ctx.cache_path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(ctx.cache, f)
-        os.replace(tmp, ctx.cache_path)
-    return res
+    if lost and st in (DONE, PASS):
+        st, why = ERROR, f"rc {rc}, but the command did not write {', '.join(lost[:3])}"
+    evidence = [rel(x) for x in dict.fromkeys([log] + read + outs) if os.path.isfile(x)]
+    return dict(base, status=st, reason=why, details=det, evidence=evidence, log=rel(log), rc=rc, seconds=c["seconds"], mode=mode,
+                cmd=shlex.join(map(str, cmd)), dry_note=t.dry_note if mode == "plumb" else None, key=key, ram_gb=round(t.ram_gb, 1),
+                peak_rss_gb=c.get("peak_rss_gb"), outputs_sha={k: h for k, h in (c.get("files") or {}).items() if k != rel(log)})
 
 
 def _touches_real(ctx, cmd, cwd):
@@ -1327,6 +1982,17 @@ def ev_plugin(ctx, t, rc, log):
             fam = (load_json(p).get("families") or {})
         except (OSError, ValueError):
             fam = {}
+    rows = {}
+    if p and os.path.isfile(p) and t.eval.get("row_families"):
+        try:
+            rows = load_json(p).get("rows") or {}
+        except (OSError, ValueError, AttributeError):
+            rows = {}
+    for f, row in (t.eval.get("row_families") or {}).items():
+        # a report-only row (DEV-75, DEV-76): PASS means that the report was made, there is no pass rule on its numbers
+        x = rows.get(row) or {}
+        st = {"RUN": PASS, "NOT RUN": NOT_RUN, "ERROR": ERROR}.get(x.get("status"), NOT_RUN)
+        fam[f] = {"status": st, "reason": "reported; report-only, no pass rule" if st == PASS else (x.get("reason") or f"row {row} not in the report")}
     base = {0: PASS, 1: FAIL, 3: NOT_RUN}.get(rc, ERROR)
     return base, f"plug-in rc {rc}", {"families": fam}
 
@@ -1363,12 +2029,14 @@ def ev_check_apex(ctx, t, rc, log):
     for tag, chk in (d.get("runlevel") or {}).items():
         for k, x in chk.items():
             flat.append((k, x.get("status")))
+    absent = d.get("absent") or []
     fams = {}
     for fam, keys in t.eval.get("family_keys", {}).items():
-        sts = []
+        sts = [NOT_RUN] * len(absent) if keys != ["redteam"] else []   # a scenario or a part without a verdict
         for k in keys:
             if k == "redteam":
-                sts += [r.get("result") for r in d.get("redteam") or []]
+                # tests 57 and 60 are the separate family RT60-57,60 (NOT RUN by design, listed)
+                sts += [r.get("result") for r in d.get("redteam") or [] if r.get("test") not in (57, 60)]
             elif k.endswith("*"):
                 sts += [s for kk, s in flat if kk.startswith(k[:-1])]
             else:
@@ -1412,62 +2080,136 @@ def _priority(t, est):
     """Longest expected task first; with no history, stress runs (the critical path) before everything else."""
     if t.id in est:
         return est[t.id]
-    if t.id.startswith("stress/") and t.id.endswith("/run"):
+    if re.match(r"^stress/[PR]/[^/]+/run(/|$)", t.id):
         return 600.0 if "/default/" in t.id else 120.0
     if "live" in t.id or "repaint" in t.id or t.id.startswith(("VP-R1/", "VP-R2/", "VP-R4/")):
         return 100.0
     return 1.0
 
 
-def pick_tasks(ready, running, jobs, est):
+def pick_tasks(ready, running, jobs, est, admit=None):
     """The ready tasks to start now: as many as there are free workers, longest first, but while a short task waits
     the long ones hold at most jobs - 1 workers, and the kept worker takes the shortest waiting task (so the quick
-    static and VP-0 rows come in early). Deterministic; dependencies are already met for every ready task."""
-    ready = sorted(ready, key=lambda t: -_priority(t, est))   # stable: registry order among equals
+    static and VP-0 rows come in early). A background task starts only when no other ready task can. `admit(t, out)`
+    is the memory guard: a task it refuses stays ready. Deterministic; dependencies are already met for every task."""
+    ready = sorted(ready, key=lambda t: (t.background, -_priority(t, est)))   # stable: registry order among equals
     n_long = sum(1 for x in running if _priority(x, est) >= LONG_S)
+    free = jobs - sum(x.cpus for x in running)
     out = []
-    for _ in range(max(0, jobs - len(running))):
-        if not ready:
-            break
+    while free > 0 and ready:
         t = ready[0]
         if _priority(t, est) >= LONG_S and n_long >= max(1, jobs - 1):
             short = [x for x in ready if _priority(x, est) < LONG_S]
             t = min(short, key=lambda x: _priority(x, est)) if short else ready[0]
         ready.remove(t)
+        if t.cpus > free and (running or out):
+            continue
+        if admit and not admit(t, out):
+            continue
         n_long += _priority(t, est) >= LONG_S
+        free -= t.cpus
         out.append(t)
     return out
 
 
+def _needs_memory(t):
+    return bool((t.cmd or t.dry_cmd) and not t.preset and not t.internal)
+
+
 def run_all(ctx, tasks, progress=True):
     est = _est_seconds(ctx)
+    tm = PL.load()
+    for t in tasks:                                            # a task without history: the recorded rate, if there is one
+        e = PL.estimate(t, tm) if t.id not in est and _needs_memory(t) else None
+        if e and e[1] > 0:
+            est[t.id] = e[1]
     done, pending = {}, [t for t in tasks if not t.final]
     finals = [t for t in tasks if t.final]
     ids = {t.id for t in tasks}
     missing_dep = {d for t in pending for d in t.deps if d not in ids}   # reported by execute(), never waited on
-    futs = {}
-    with cf.ThreadPoolExecutor(max_workers=ctx.jobs) as ex:
-        while pending or futs:
+    futs, guard, looked, idle_since, said = {}, ctx.guard, set(), None, 0.0
+
+    def finish(t, res):
+        done[t.id] = res
+        if progress:
+            print(f"[{utcnow()}] {res['status']:<10} {t.id} ({res.get('seconds', 0)} s{', resumed' if res.get('resumed') else ''}) "
+                  f"{str(res.get('reason') or '')[:110]}", flush=True)
+
+    def row(t, status, reason):
+        return {"id": t.id, "families": t.families, "stage": t.stage, "status": status, "reason": reason, "evidence": [], "cmd": None,
+                "mode": "skipped", "dry": ctx.dry, "step": t.step, "seconds": 0.0}
+
+    with cf.ThreadPoolExecutor(max_workers=max(1, ctx.jobs)) as ex:
+        while (pending or futs) and not ctx.stopping:
             ready = [t for t in pending if all(d in done or d in missing_dep for d in t.deps)]
-            for t in pick_tasks(ready, list(futs.values()), ctx.jobs, est):
+            running = [(t, G.group_rss_gb(ctx.children.pid(t.id)) if ctx.children.pid(t.id) else 0.0) for t in futs.values() if _needs_memory(t)]
+            blocked = {}
+            drain = guard.draining()
+
+            def admit(t, out):
+                if not _needs_memory(t):
+                    return True
+                if t.background and any(x is not t and not x.background and x.ram_gb >= G.DRAIN_MIN_GB and _needs_memory(x) for x in pending):
+                    return False                               # the multi-hour live runs must not hold the heavy runs back
+                why = guard.never(t) or guard.why_not(t, running, [x for x in out if _needs_memory(x)])
+                if not why and drain and drain != t.id and t.ram_gb >= G.DRAIN_MIN_GB:
+                    why = f"memory is being freed for {drain}"
+                if why:
+                    blocked[t.id] = (t, why)
+                return not why
+            started = pick_tasks(ready, list(futs.values()), ctx.jobs, est, admit)
+            for t in started:
                 pending.remove(t)
                 futs[ex.submit(execute, ctx, t, done)] = t
+            again = False
+            for t, why in list(blocked.values()):              # a stored, printed or skipped row needs no memory
+                if t.id not in looked:
+                    looked.add(t.id)
+                    res = execute(ctx, t, done, cached_only=True)
+                    if res is None and guard.never(t):
+                        res = row(t, NOT_RUN, guard.never(t))
+                    if res is not None:
+                        pending.remove(t)
+                        finish(t, res)
+                        again = True
+            if again:
+                continue
+            guard.track(blocked)
             if not futs:
-                for t in pending:
-                    done[t.id] = {"id": t.id, "families": t.families, "stage": t.stage, "status": NOT_RUN, "reason": "dependency cycle",
-                                  "evidence": [], "cmd": None, "mode": "skipped", "dry": ctx.dry, "step": t.step}
-                break
-            fin, _ = cf.wait(list(futs), return_when=cf.FIRST_COMPLETED)
+                bg = [t for t in ready if t.background and t in pending] if not blocked else []
+                if bg:                                         # everything else that is left waits for a background task
+                    pending.remove(bg[0])
+                    futs[ex.submit(execute, ctx, bg[0], done)] = bg[0]
+                    continue
+                if not blocked:
+                    for t in pending:
+                        finish(t, row(t, NOT_RUN, "dependency cycle"))
+                    pending = []
+                    break
+                idle_since = idle_since or time.time()         # nothing of ours runs: other programs hold the memory
+                waited = time.time() - idle_since
+                if waited >= ctx.mem_wait_s:
+                    for t, why in blocked.values():
+                        pending.remove(t)
+                        finish(t, row(t, NOT_RUN, f"memory guard: waited {waited / 60:.0f} min for memory that other programs hold; {why}"))
+                    idle_since = None
+                    continue
+                if progress and time.time() - said > 60:
+                    said = time.time()
+                    print(f"[{utcnow()}] waiting for memory: " + "; ".join(f"{t.id}: {w}" for t, w in list(blocked.values())[:2]), flush=True)
+                time.sleep(min(5.0, max(0.05, ctx.mem_wait_s - waited)))
+                continue
+            idle_since = None
+            fin, _ = cf.wait(list(futs), timeout=15.0 if blocked else 60.0, return_when=cf.FIRST_COMPLETED)
             for f in fin:
                 t = futs.pop(f)
                 try:
-                    done[t.id] = f.result()
+                    res = f.result()
                 except Exception as e:  # noqa: BLE001
-                    done[t.id] = {"id": t.id, "families": t.families, "stage": t.stage, "status": ERROR,
-                                  "reason": f"runner: {type(e).__name__}: {e}", "evidence": [], "cmd": None, "mode": "error", "dry": ctx.dry, "step": t.step}
-                if progress:
-                    r = done[t.id]
-                    print(f"[{utcnow()}] {r['status']:<10} {t.id} ({r.get('seconds', 0)} s) {str(r.get('reason') or '')[:110]}", flush=True)
+                    res = dict(row(t, ERROR, f"runner: {type(e).__name__}: {e}"), mode="error")
+                finish(t, res)
+    if ctx.stopping:
+        return done
     for t in finals:
         done[t.id] = execute(ctx, t, done)
     return done
@@ -1602,7 +2344,7 @@ def write_report(ctx, results, fam, acs, code):
     tests = sorted(results.values(), key=lambda r: (r.get("stage") if isinstance(r.get("stage"), int) else 9, r["id"]))
     out = {"label": lab if ctx.dry else "Phase 6 run", "header": ctx.header, "exit_code": code, "notes": ctx.notes,
            "acceptance": acs, "families": fam,
-           "tests": [dict({k: v for k, v in r.items() if k != "evidence_sha"}, shown=_show(r, ctx.dry), label=lab if ctx.dry else None) for r in tests]}
+           "tests": [dict({k: v for k, v in r.items() if k != "outputs_sha"}, shown=_show(r, ctx.dry), label=lab if ctx.dry else None) for r in tests]}
     with open(os.path.join(ctx.outd, "RESULTS.json"), "w") as f:
         json.dump(out, f, indent=1, default=str)
     h = ctx.header
@@ -1642,7 +2384,9 @@ def write_report(ctx, results, fam, acs, code):
         if r.get("dry_note"):
             reason += f" [{r['dry_note']}]"
         if r.get("resumed"):
-            reason += " [resumed: same inputs and evidence hash]"
+            reason += " [resumed: same inputs and output hashes]"
+        if r.get("peak_rss_gb"):
+            reason += f" [{r.get('seconds')} s, peak {r['peak_rss_gb']:.1f} GB of {r.get('ram_gb')} GB declared]"
         L.append(f"| {_md(r['id'])} | {_md(', '.join(r.get('families') or []))} | {_md(_show(r, ctx.dry))} | {_md(reason)} | {ev} | {cmd} |")
     with open(os.path.join(ctx.outd, "RESULTS.md"), "w") as f:
         f.write("\n".join(L) + "\n")
@@ -1701,12 +2445,49 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=max(1, min(4, os.cpu_count() or 1)))
     ap.add_argument("--resume", action="store_true", help="continue the latest run of this .pine and mode; tasks whose inputs and evidence hashes match are reused")
     ap.add_argument("--suite", default=SUITE_PATH)
+    ap.add_argument("--runid", default=None, help="name of the run folder; with --resume, the run to continue")
+    ap.add_argument("--mem-limit-gb", type=float, default=None, help=f"admission limit for the sum of declared RAM needs (default MemTotal - {G.RESERVE_GB:g})")
+    ap.add_argument("--mem-wait-min", type=float, default=120, help="how long to wait for memory that other programs hold before a task is NOT RUN")
     ap.add_argument("--list", action="store_true", help="list the expanded tasks and exit")
+    ap.add_argument("--plan", action="store_true", help="print the wall-time plan from recorded timings and exit")
     a = ap.parse_args(argv)
+    if a.jobs < 1 or a.runid and not re.fullmatch(r"[A-Za-z0-9_.-]*[A-Za-z0-9_-][A-Za-z0-9_.-]*", a.runid):
+        print("--jobs must be 1 or more; --runid takes letters, digits, '.', '_' and '-'", file=sys.stderr)
+        return EXIT_USAGE
     if not os.path.isfile(a.pine):
         print(f"no such .pine: {a.pine}", file=sys.stderr)
         return EXIT_USAGE
     suite = load_json(a.suite)
+    if a.list or a.plan:
+        with tempfile.TemporaryDirectory(prefix="p6run_look_") as tmp:
+            a.scratch = tmp
+            return _main(a, suite)
+    lock = G.RunLock(os.path.join(os.path.abspath(a.out), "runner", ".lock"))
+    if not lock.acquire():
+        print(f"another p6_run.py works in {rel(os.path.join(os.path.abspath(a.out), 'runner'))}; nothing started", file=sys.stderr)
+        return EXIT_BUSY
+    try:
+        return _main(a, suite)
+    finally:
+        lock.release()
+
+
+def _orphans(base):
+    """Processes of an earlier runner in this output root that still work (it was killed, they were not)."""
+    out = []
+    for d in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        out += [dict(c, run=d) for c in G.Children.orphans(os.path.join(base, d, "children.json"))]
+    return out
+
+
+def _main(a, suite):
+    look = a.list or a.plan
+    if not look:
+        orph = _orphans(os.path.join(os.path.abspath(a.out), "runner"))
+        if orph:
+            print("processes of an earlier run still work; stop them or wait, then start again: "
+                  + ", ".join(f"pid {c['pid']} ({c['run']}: {c['id']})" for c in orph), file=sys.stderr)
+            return EXIT_BUSY
     ctx = Ctx(a, suite)
     try:
         build_header(ctx)
@@ -1716,12 +2497,34 @@ def main(argv=None):
             f.write(f"{utcnow()} {e}\n")
         return EXIT_ABORT
     tasks = build_tasks(ctx)
+    if a.plan:
+        print(PL.text(PL.plan([t for t in tasks if not (ctx.dry and t.dry_mode == "print")], ctx.jobs, ctx.guard.limit, ctx.guard.heavy)))
+        big = [t for t in tasks if ctx.guard.never(t)]
+        if big:
+            print("\nAbove the admission limit on this machine (NOT RUN): " + ", ".join(f"{t.id} {t.ram_gb:.1f} GB" for t in big))
+        return 0
     if a.list:
         for t in tasks:
             print(f"{t.stage}\t{','.join(t.families)}\t{t.id}\t{t.dry_mode}\t{shlex.join(t.cmd) if t.cmd else (t.internal or t.uses or (t.preset and t.preset[0]) or '')}")
         return 0
-    print(f"p6_run {ctx.runid}: {len(tasks)} tasks, jobs {ctx.jobs}{', DRY RUN' if ctx.dry else ''}; out {rel(ctx.outd)}", flush=True)
-    results = run_all(ctx, tasks)
+    ctx.publish = not ctx.dry and not ctx.only
+    print(f"p6_run {ctx.runid}: {len(tasks)} tasks, jobs {ctx.jobs}{', DRY RUN' if ctx.dry else ''}; out {rel(ctx.outd)}; admission limit "
+          f"{ctx.guard.limit:.1f} GB, one task of {ctx.guard.heavy:g} GB or more at a time", flush=True)
+    ctx.header["memory_guard"] = {"limit_gb": round(ctx.guard.limit, 1), "heavy_gb": ctx.guard.heavy, "total_gb": round(G.total_gb(), 1)}
+
+    def stop(sig, frame):
+        ctx.stopping = True
+        threading.Thread(target=ctx.children.kill_all, daemon=True).start()
+    old = {x: signal.signal(x, stop) for x in (signal.SIGTERM, signal.SIGINT)} if threading.current_thread() is threading.main_thread() else {}
+    try:
+        results = run_all(ctx, tasks)
+    finally:
+        for x, h in old.items():
+            signal.signal(x, h)
+        ctx.children.kill_all(grace=1.0)
+    if ctx.stopping:
+        print(f"stopped by a signal after {len(results)} of {len(tasks)} tasks; continue with --resume --runid {os.path.basename(ctx.outd)}", file=sys.stderr)
+        return EXIT_SIGNAL
     fam = family_rows(ctx, results)
     acs = ac_rows(ctx, fam)
     code = exit_code(ctx, acs)
