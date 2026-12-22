@@ -20,11 +20,18 @@ a --residuals file (OT §5 register, DEV-37/38); (a), (b) or (d) only from a --r
 a judgement against ARCH, not a mechanical test. Anything else is "unclassified" and fails X-PAR (§1.2: only (c) may
 remain, and it must be named).
 
-Titles come from title_map_sutr.json (ARCH §13.6 and the run output; R-73: the comparison layer maps titles, never
-values). A title that the map names but the run lacks is a title-map miss, reported and never passed.
+Titles come from title_map_sutr.json; the single naming source is validation/stress/contracts/apex.json, whose
+probe_titles fix the plots of phase5/probes/S20_t5_probe.pine (R-73: the comparison layer maps titles, never values).
+A title that the map names but the run lacks is a title-map miss, reported and never passed. The reverse holds too:
+every plot of the SUT-P run and every contract title must be named in the map; one that is not is listed
+(unmapped_p_plots, contract_unmapped) and X-PAR cannot be PASS. A contract title that the run does not carry is listed
+(contract_missing_in_run) with the same effect. A mapped title without a SUT-R field is NOT RUN, never dropped.
+
+The R-148 hold fields (map key "hold") are compared like any other series. While the SUT-R run carries none of them the
+rows are NOT RUN with cause "SUT-R hold pending" (DEV-73).
 
 Independence: SUT-R is imported read-only from apex/APEX_TESTS/phase6/ref (no bytecode written). This file never
-reads apex/APEX_ULTIMATE.pine or any .pine source.
+reads apex/APEX_ULTIMATE.pine; mode coverage reads the plot titles (nothing else) of a probe file given by --probe.
 
 Modes (stdlib + the SUT-R import; $PY -I parity.py ...):
   compare  --p P.json --r R.json [--r-raw RAW.json] [--candles C.json --scenario S.json] ...   one pair of runs
@@ -32,6 +39,8 @@ Modes (stdlib + the SUT-R import; $PY -I parity.py ...):
            the runner plug-in (suite.json "parity"); SUT-R is re-run in process per scenario (records, alerts with
            keys, drawings with roles, the M13 Phase A series for VP-R7), RAW_COMPARE lazily when residuals exist
   vpc3     --reports A.json B.json ... --out OUT.json   VP-C3's dataset rule over per-dataset compare reports
+  coverage [--contract C.json] [--probe PROBE.pine] [--p RUN.json] [--out O.json]   contract / probe / run titles
+           against the map: 0 = every title named (and the title sets agree), 1 = some are not. Says nothing on parity
 Exit codes (runner plug-in contract): 0 PASS, 1 FAIL, 3 NOT RUN / INCOMPLETE, 2 usage or input error.
 """
 from __future__ import annotations
@@ -41,6 +50,7 @@ import gzip
 import json
 import math
 import os
+import re
 import sys
 from collections import Counter
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -50,12 +60,16 @@ P6 = os.path.dirname(HERE)
 REF = os.path.join(P6, "ref")
 ROOT = os.path.normpath(os.path.join(P6, "..", "..", ".."))
 MAP_PATH = os.path.join(HERE, "title_map_sutr.json")
+CONTRACT_PATH = os.path.join(ROOT, "apex", "validation", "stress", "contracts", "apex.json")
 SCHEMA = "p6-parity/1"
 TOL = 1e-9
 DRY_LABEL = "DRY RUN, not a Phase 6 result"
 C9 = "c:nine-digit comparison"
 REGISTER = tuple(f"R-{k}" for k in range(1, 14))           # OT §5 register R-1...R-13 (DEV-37)
 EXACT = ("int", "state", "flag", "key")
+SLOT_KIND = "set"                                          # one multiset of members per bar (p_slots)
+OVERFLOW = ("overflow",)                                   # more members than slots: the set is unrecorded on both sides
+HOLD_PENDING = "SUT-R hold pending"                        # DEV-73
 SAMPLE = 5
 PASS, FAIL, NOT_RUN, INCOMPLETE, OOS = "PASS", "FAIL", "NOT RUN", "INCOMPLETE", "OUT OF SCOPE"
 
@@ -99,6 +113,8 @@ def same(kind: str, p: Any, r: Any) -> bool:
     p, r = nv(p), nv(r)
     if p is None or r is None:
         return p is None and r is None
+    if kind == SLOT_KIND:
+        return same_set(p, r)
     if isinstance(p, tuple) or isinstance(r, tuple) or isinstance(p, str) or isinstance(r, str):
         return p == r
     if kind == "float":
@@ -106,6 +122,41 @@ def same(kind: str, p: Any, r: Any) -> bool:
             return p == r
         return abs(p - r) <= TOL * max(1.0, abs(r))
     return float(p) == float(r)
+
+
+def _same_member(a: Any, b: Any) -> bool:
+    a, b = a if isinstance(a, tuple) else (a,), b if isinstance(b, tuple) else (b,)
+    return len(a) == len(b) and all(same("float", x, y) for x, y in zip(a, b))
+
+
+def same_set(p: Any, r: Any) -> bool:
+    """Equal multisets of members: a one-to-one matching with every element equal (§1.2 float rule; an integer element
+    is far from its neighbours at that tolerance except beyond 1e9, where it is required to be exact)."""
+    if not isinstance(p, tuple) or not isinstance(r, tuple):
+        return False
+    if any(isinstance(x, str) for x in p + r):              # overflow / malformed slots: equal only when identical
+        return p == r and p == OVERFLOW
+    if len(p) != len(r):
+        return False
+    left = list(r)
+    for m in p:
+        for k, q in enumerate(left):
+            if _same_member(m, q) and _int_exact(m, q):
+                del left[k]
+                break
+        else:
+            return False
+    return True
+
+
+def _int_exact(a: Any, b: Any) -> bool:
+    a, b = a if isinstance(a, tuple) else (a,), b if isinstance(b, tuple) else (b,)
+    for x, y in zip(a, b):
+        if x is None or y is None:
+            continue
+        if float(x).is_integer() and float(y).is_integer() and x != y:
+            return False
+    return True
 
 
 def jsonable(v: Any) -> Any:
@@ -191,6 +242,19 @@ def side_from_engine(out: dict, label: str = "SUT-R", times: Optional[Sequence[i
                 htf=htf)
 
 
+def _pinets_alerts(alerts: Optional[list], label: str) -> Optional[list]:
+    """run_pinets.mjs names an alert's bar "bar_index"; run_stress.mjs and SUT-R name it "bar"."""
+    if alerts is None:
+        return None
+    out = []
+    for a in alerts:
+        b = a.get("bar", a.get("bar_index"))
+        if b is None:
+            raise ParityError(f"{label}: an alert event without a bar index: {str(a)[:160]}")
+        out.append(dict(a, bar=int(b)))
+    return out
+
+
 def load_side(src: Any, label: str, times: Optional[Sequence[int]] = None) -> Side:
     """A run from a path or a dict: run_stress.mjs / run_python_ref.py result ('full'), sutr_engine.run output
     ('records' + 'plots'), run_plain.py --dump ('records' + 'meta'), or run_pinets.mjs output ('plots' + 'times')."""
@@ -207,8 +271,10 @@ def load_side(src: Any, label: str, times: Optional[Sequence[int]] = None) -> Si
     if "records" in d:
         return side_from_engine(d, label, times)
     if "plots" in d and "times" in d:
-        return Side(label, len(d["times"]), times=d["times"], plots=d["plots"], alerts=d.get("alerts"),
-                    drawings=None, kind="pinets", meta=d.get("meta"))
+        dr = d.get("drawings")                              # run_pinets.mjs --drawings: object lists; without it, counts
+        dr = dr if isinstance(dr, dict) and all(isinstance(v, list) for v in dr.values()) else None
+        return Side(label, len(d["times"]), times=d["times"], plots=d["plots"], alerts=_pinets_alerts(d.get("alerts"), label),
+                    drawings=dr, kind="pinets", meta=d.get("meta"))
     raise ParityError(f"{label}: unknown run shape (keys {sorted(d)[:8]})")
 
 
@@ -271,14 +337,249 @@ def expand(entry: dict, unpack: dict) -> List[Tuple[dict, Any]]:
         sub = "int" if u["base"] > 2 else "flag"
         return [(dict(entry, id=f"{entry['id']}.{nm}", kind=sub, packed=k), (u["base"], j))
                 for j, nm in enumerate(u["names"])]
+    if entry.get("digits"):                                 # one mixed-radix digit [divisor, base] of a packed title
+        return [(dict(entry, packed="digits"), ("P", *entry["digits"]))]
     return [(entry, None)]
 
 
-def _apply(col: Optional[list], tf: Any) -> Optional[list]:
+def _place(v: Any, div: int, base: int) -> Any:
+    v = nv(v)
+    if v is None or isinstance(v, (tuple, str)):
+        return v
+    if float(v) != int(v) or v < 0:
+        return ("not a packed code", v)
+    return (int(v) // int(div)) % int(base)
+
+
+def _apply(col: Optional[list], tf: Any, side: str = "P") -> Optional[list]:
     if col is None or tf is None:
         return col
+    if tf[0] == "P":                                        # only SUT-P packs; SUT-R's column is the digit itself
+        return [_place(v, tf[1], tf[2]) for v in col] if side == "P" else col
     base, j = tf
     return [digit(v, base, j) for v in col]
+
+
+# =====================================================================================================================
+# 3b. Derivations: SUT-R columns under SUT-P's layout, and SUT-P slot families as one multiset per bar
+# =====================================================================================================================
+def cal_key(kind: Any, keytk: Any, formt: Any) -> Any:
+    """The packed level key of the probe's "hid" titles: (keyTk * 16 + kind) * 4e7 + floor(formT / 60000)."""
+    if nv(kind) is None or nv(keytk) is None or nv(formt) is None:
+        return None
+    return (float(keytk) * 16.0 + float(kind)) * 4e7 + math.floor(float(formt) / 60000.0)
+
+
+def sq_key(src: Any, kind: Any, st: Any, price: Any, mintick: Any) -> Any:
+    """The packed state of the probe's "q" titles: ((src * 16 + kind) * 64 + st) * 1e9 + round(price / mintick)."""
+    if any(nv(x) is None for x in (src, kind, st, price, mintick)):
+        return None
+    return ((float(src) * 16.0 + float(kind)) * 64.0 + float(st)) * 1e9 + math.floor(float(price) / float(mintick) + 0.5)
+
+
+def _tup(v: Any) -> Optional[tuple]:
+    v = nv(v)
+    return v if isinstance(v, tuple) and v else None
+
+
+def _hconst(which: str, H: Any) -> Any:
+    """ARCH §9.2's horizon constants from SUT-R's effective H."""
+    H = nv(H)
+    if H is None:
+        return None
+    S = max(1, math.floor(H / 12.0 + 0.5))
+    return {"W_g": 33 * H, "S": S, "N_cov": math.ceil(25.0 * H / S)}[which]
+
+
+def r_fields(e: dict, tmap: dict) -> List[str]:
+    """The SUT-R record fields a map entry reads."""
+    fn = e.get("r_fn")
+    if not fn:
+        return [e["r"]] if e.get("r") else []
+    n, a = fn[0], fn[1:]
+    if n == "const":
+        return []
+    if n == "lin":
+        return [x for x in a[0::2] if x]
+    if n == "hid3":
+        return list(a)
+    if n == "q4":
+        return list(a) + ["mintick"]
+    if n == "snapkey":
+        return ["hold"] + (["engine", "dolTKind", "dolTKeyTk", "dolTFormT"] if a[0] == "pvKey" else [])
+    return [e["r"]] + (["mintick"] if n in ("tq", "nearq") else [])
+
+
+def r_column(R: Side, e: dict, tmap: dict) -> Tuple[Optional[list], List[str]]:
+    """(column, missing SUT-R fields) of a map entry. Every derivation reads SUT-R records only."""
+    fn = e.get("r_fn")
+    if not fn:
+        col = R.rec(e["r"], e.get("r_title"))
+        missing = [e["r"]] if col is None else []
+    else:
+        cols = {f: R.rec(f) for f in r_fields(e, tmap)}
+        missing = [f for f, c in cols.items() if c is None]
+        col = None if missing else _derive(fn, cols, e, tmap, R.n)
+    if col is not None and e.get("mask") == "engine":
+        eng = R.rec("engine")
+        if eng is None:
+            return None, missing + ["engine"]
+        col = [v if nv(g) == 1 else None for v, g in zip(col, eng)]
+    return col, missing
+
+
+def _derive(fn: list, c: Dict[str, list], e: dict, tmap: dict, n: int) -> list:
+    name, a, main = fn[0], fn[1:], c.get(e.get("r") or "")
+    if name == "const":
+        return [a[0]] * n
+    if name == "eq":
+        return [None if nv(v) is None else int(nv(v) == a[0]) for v in main]
+    if name == "hconst":
+        return [_hconst(a[0], v) for v in main]
+    if name == "lin":
+        out = []
+        for i in range(n):
+            t: Any = 0
+            for f, w in zip(a[0::2], a[1::2]):
+                v = 1 if f is None else nv(c[f][i])
+                t = None if (t is None or v is None) else t + v * w
+            out.append(t)
+        return out
+    if name == "hid3":
+        return [cal_key(k, t, f) for k, t, f in zip(*(c[x] for x in a))]
+    if name == "q4":
+        return [sq_key(*v) for v in zip(*(c[x] for x in a), c["mintick"])]
+    if name == "elem":
+        return [None if _tup(v) is None else v[a[0]] for v in main]
+    if name == "present":
+        return [None if _tup(v) is None else a[0] for v in main]
+    if name == "tkey":
+        return [None if _tup(v) is None else cal_key(v[0], v[1], v[2]) for v in main]
+    if name == "tq":
+        return [None if _tup(v) is None else sq_key(v[6], v[0], v[4], v[5], m) for v, m in zip(main, c["mintick"])]
+    if name in ("members", "nearq", "dec4"):                # None = SUT-R's own overflow
+        out = []
+        for i, v in enumerate(main):
+            v = nv(v)
+            if v is None:
+                out.append(OVERFLOW)
+            elif name == "members":
+                out.append(tuple(v))
+            elif name == "nearq":
+                out.append(tuple(sq_key(m[0], m[1], m[2], m[3], c["mintick"][i]) for m in v))
+            else:
+                out.append(tuple((m[3], cal_key(m[0], m[1], m[2]), m[4], m[5]) for m in v))
+        return out
+    if name == "snapkey":
+        ix = tmap["snap_fields"].index(a[0])
+        out = []
+        for i, v in enumerate(c["hold"]):
+            v = nv(v)
+            if a[0] == "pvKey" and nv(c["engine"][i]) != 1:
+                # the probe's previous target is the previous bar's; off the engine bars nothing changes, so it is the
+                # target itself
+                out.append(cal_key(c["dolTKind"][i], c["dolTKeyTk"][i], c["dolTFormT"][i]))
+                continue
+            k = v[ix] if isinstance(v, tuple) else None
+            if a[0] != "pvKey" and k is not None:
+                k = k[0]
+            out.append(None if k is None else cal_key(*k))
+        return out
+    raise ParityError(f"title map entry {e.get('id')!r}: unknown r_fn {name!r}")
+
+
+def slot_titles(sl: dict) -> List[str]:
+    return [sl["t"].replace("{k}", str(k)).replace("{f}", f) for k in range(int(sl["k"])) for f in (sl["f"] or [""])]
+
+
+def p_column(P: Side, e: dict) -> Tuple[Optional[list], List[str]]:
+    """(column, missing SUT-P titles). A slot family becomes one tuple of members per bar; a count above the slot number
+    is OVERFLOW; a count that disagrees with the filled slots, or a half-filled slot, is a malformed bar (never equal)."""
+    sl = e.get("p_slots")
+    if not sl:
+        col = P.plot(e.get("p"))
+        return col, [] if col is not None else [e.get("p")]
+    ts = slot_titles(sl)
+    missing = [t for t in ts + [sl["n"]] if t not in P.plots]
+    if missing:
+        return None, missing
+    cols, cnt, w = [P.plots[t] for t in ts], P.plots[sl["n"]], len(sl["f"] or [""])
+    out: List[Any] = []
+    for i in range(P.n):
+        n = nv(cnt[i])
+        if n is None or n != int(n) or n < 0:
+            out.append(("malformed: count", str(n)))
+            continue
+        if n > int(sl["k"]):
+            out.append(OVERFLOW)
+            continue
+        ms, bad = [], False
+        for k in range(int(sl["k"])):
+            v = tuple(nv(cols[k * w + j][i]) for j in range(w))
+            filled = [x is not None for x in v]
+            if (k < n and not any(filled)) or (k >= n and any(filled)):
+                bad = True
+            if k < n:
+                ms.append(v if sl["f"] else v[0])
+        out.append(("malformed: slots do not match the count", str(n)) if bad else tuple(ms))
+    return out, []
+
+
+def map_titles(tmap: dict) -> set:
+    """Every SUT-P title the map names."""
+    used = {e.get("p") for e in tmap["series"]} | {e.get("p") for e in tmap.get("vp_r7", {}).get("series", [])}
+    for e in tmap["series"]:
+        if e.get("p_slots"):
+            used |= set(slot_titles(e["p_slots"])) | {e["p_slots"]["n"]}
+    return used - {None}
+
+
+def contract_titles(contract: dict) -> List[str]:
+    """The exported title set a contract fixes: data_window_plots, then probe_titles in group order."""
+    out = list(contract.get("data_window_plots") or [])
+    for g in (contract.get("probe_titles") or {}).values():
+        out += list(g)
+    if len(out) != len(set(out)):
+        raise ParityError("the contract names a title twice: " + ", ".join(sorted(t for t, k in Counter(out).items() if k > 1)))
+    return out
+
+
+def probe_file_titles(path: str) -> List[str]:
+    """The plot titles of a probe file: the string argument of each plot(...) line, and nothing else of the source."""
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith("plot("):
+                m = re.search(r'"([^"]+)"', line)
+                if m is None:
+                    raise ParityError(f"{path}: a plot line without a literal title: {line[:80]!r}")
+                out.append(m.group(1))
+    return out
+
+
+def coverage(tmap: dict, contract: dict, probe: Optional[Sequence[str]] = None, run: Optional[Side] = None) -> dict:
+    """Is every exported title named in the map? Compares the contract, the probe file and a run with the map and with
+    each other. This is about names only; it never says anything on parity."""
+    ct, used = contract_titles(contract), map_titles(tmap)
+    cs = set(ct)
+    noR = sorted({t for e in tmap["series"] if not e.get("r") and e.get("scope", "IN") == "IN"
+                  for t in ([e["p"]] if e.get("p") else slot_titles(e["p_slots"]) if e.get("p_slots") else [])})
+    out: Dict[str, Any] = {"n_contract": len(ct), "n_map": len(used), "unmapped": [t for t in ct if t not in used],
+                           "map_only": sorted(used - cs), "no_sutr_field": noR,
+                           "no_sutp_title": sorted(e["id"] for e in tmap["series"] if not e.get("p") and
+                                                   not e.get("p_slots") and e.get("scope", "IN") == "IN")}
+    own = set(contract.get("data_window_plots") or [])
+    if probe is not None:
+        out.update(n_probe=len(probe), probe_unmapped=sorted(set(probe) - used),
+                   probe_not_in_contract=sorted(set(probe) - cs), contract_not_in_probe=sorted(cs - own - set(probe)),
+                   probe_duplicates=sorted(t for t, k in Counter(probe).items() if k > 1))
+    if run is not None:
+        out.update(n_run=len(run.plots), run_unmapped=unmapped_plots(run, tmap), run_not_in_contract=sorted(set(run.plots) - cs),
+                   contract_not_in_run=[t for t in ct if t not in run.plots])
+    bad = ("unmapped", "map_only", "probe_unmapped", "probe_not_in_contract", "contract_not_in_probe", "probe_duplicates",
+           "run_unmapped", "run_not_in_contract", "contract_not_in_run")
+    out["complete"] = not any(out.get(k) for k in bad)
+    return out
 
 
 # =====================================================================================================================
@@ -343,31 +644,42 @@ def compare_series(P: Side, R: Side, tmap: dict, pairs: List[Tuple[int, int, int
                          "r": entry.get("r"), "status": "out-of-scope", "verdict": OOS, "scope": entry["scope"]})
             continue
         for row, tf in expand(entry, tmap.get("unpack", {})):
-            rows.append(_series_row(P, R, row, tf, pairs, raw, res))
+            rows.append(_series_row(P, R, row, tf, pairs, raw, res, tmap))
     return rows
 
 
-def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], res: Residuals) -> dict:
+def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], res: Residuals, tmap: dict) -> dict:
     out = {"id": e["id"], "module": e["module"], "kind": e["kind"], "p": e.get("p"), "r": e.get("r"),
            "p_fixed": bool(e.get("p_fixed", False)), "vp_c3": bool(e.get("vp_c3", False))}
     if e.get("overlay"):
         out["overlay"] = e["overlay"]
+    for k in ("probe", "hold", "mask", "digits"):
+        if e.get(k):
+            out[k] = e[k]
+    if e.get("p_slots"):
+        out["p"] = f"{e['p_slots']['t']} (k < {e['p_slots']['k']}), {e['p_slots']['n']}"
     if not e.get("r"):
         return dict(out, status="no SUT-R field", verdict=NOT_RUN, note=e.get("note", ""))
-    rv = _apply(R.rec(e["r"], e.get("r_title")), tf)
+    rv, miss = r_column(R, e, tmap)
+    rv = _apply(rv, tf, "R")
     if rv is None:
-        return dict(out, status="title-map miss (SUT-R)", verdict=NOT_RUN,
-                    note=f"SUT-R run has no field or plot {e['r']!r}")
-    if not e.get("p"):
+        if e.get("hold"):
+            return dict(out, status=HOLD_PENDING, verdict=NOT_RUN, missing_sutr=miss,
+                        note="ARCH §20.2 R-148 / DEV-73: the SUT-R run carries no " + ", ".join(miss))
+        return dict(out, status="title-map miss (SUT-R)", verdict=NOT_RUN, missing_sutr=miss,
+                    note=f"SUT-R run has no field or plot {', '.join(repr(x) for x in miss)}")
+    if not e.get("p") and not e.get("p_slots"):
         return dict(out, status="no SUT-P title", verdict=NOT_RUN, note=e.get("note", "") or
                     "no SUT-P plot title fixed for this output (R-73: probe titles come from contracts/apex.json, S20)")
-    pv = _apply(P.plot(e["p"]), tf)
+    pv, pmiss = p_column(P, e)
+    pv = _apply(pv, tf)
     if pv is None:
-        return dict(out, status="title-map miss (SUT-P)", verdict=NOT_RUN,
-                    note=f"SUT-P run has no plot titled {e['p']!r}")
+        return dict(out, status="title-map miss (SUT-P)", verdict=NOT_RUN, missing_sutp=pmiss,
+                    note="SUT-P run has no plot titled " + ", ".join(repr(t) for t in pmiss[:4]) +
+                         (f" and {len(pmiss) - 4} more" if len(pmiss) > 4 else ""))
     kind = e["kind"]
     diffs = [(b, i, j) for b, i, j in pairs if not same(kind, pv[i], rv[j])]
-    rawv = _apply(raw.rec(e["r"], e.get("r_title")), tf) if (raw is not None and diffs) else None
+    rawv = _apply(r_column(raw, e, tmap)[0], tf, "R") if (raw is not None and diffs) else None
     counts: Counter = Counter()
     sample = []
     for b, i, j in diffs:
@@ -387,7 +699,7 @@ def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], 
 
 
 def unmapped_plots(P: Side, tmap: dict) -> List[str]:
-    used = {e.get("p") for e in tmap["series"]} | {e.get("p") for e in tmap.get("vp_r7", {}).get("series", [])}
+    used = map_titles(tmap)
     return sorted(t for t in P.plots if t not in used)
 
 
@@ -660,8 +972,10 @@ def verdict_of(parts: Iterable[str]) -> str:
 
 
 def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, raw_fn=None, res: Optional[Residuals] = None,
-                 warmup: int = 0, label: str = "", dataset: Optional[str] = None, dry: bool = False) -> dict:
-    """Compare two runs. `raw` (or `raw_fn()`, called only when residuals exist) is SUT-R re-run with RAW_COMPARE."""
+                 warmup: int = 0, label: str = "", dataset: Optional[str] = None, dry: bool = False,
+                 contract: Optional[dict] = None) -> dict:
+    """Compare two runs. `raw` (or `raw_fn()`, called only when residuals exist) is SUT-R re-run with RAW_COMPARE.
+    `contract` (contracts/apex.json) adds the title check: every contract title must be in the map and in the run."""
     res = res or Residuals()
     pairs = align(P, R, warmup)
     rows = compare_series(P, R, tmap, pairs, res=res)
@@ -698,13 +1012,28 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
     p_unmatched = max(0, P.n - max(0, warmup)) - len(pairs)      # SUT-P bars after warm-up with no SUT-R bar
     if p_unmatched and xpar == PASS:
         xpar = INCOMPLETE                                  # §1.2 covers every bar after the warm-up, not a subset
+    unmapped = unmapped_plots(P, tmap)
+    c_unmapped, c_missing = [], []
+    if contract is not None and not ov:
+        ct, used = contract_titles(contract), map_titles(tmap)
+        c_unmapped, c_missing = [t for t in ct if t not in used], [t for t in ct if t not in P.plots]
+    blocked = []
+    if unmapped:
+        blocked.append(f"{len(unmapped)} SUT-P plot(s) with no map entry")
+    if c_unmapped:
+        blocked.append(f"{len(c_unmapped)} contract title(s) with no map entry")
+    if c_missing:
+        blocked.append(f"{len(c_missing)} contract title(s) the SUT-P run does not carry")
+    if blocked and xpar == PASS:
+        xpar = INCOMPLETE                                  # §1.2: every exported series; an unnamed one is not compared
     return {"schema": SCHEMA, "label": DRY_LABEL if dry else "", "run": label, "dataset": dataset,
             "p": {"kind": P.kind, "n": P.n, **{k: v for k, v in P.meta.items() if v is not None}},
             "r": {"kind": R.kind, "n": R.n, **{k: v for k, v in R.meta.items() if v is not None}},
             "raw_rerun": raw is not None, "overlay": ov.get("name"), "warmup": warmup,
             "bars": {"compared": len(pairs), "first": pairs[0][0] if pairs else None, "last": pairs[-1][0] if pairs else None,
                      "p_unmatched": p_unmatched, "r_unmatched": max(0, R.n - len(pairs))},
-            "series": rows, "alerts": alerts, "drawings": draw, "vp_r7": r7, "unmapped_p_plots": unmapped_plots(P, tmap),
+            "series": rows, "alerts": alerts, "drawings": draw, "vp_r7": r7, "unmapped_p_plots": unmapped,
+            "contract_unmapped": c_unmapped, "contract_missing_in_run": c_missing, "pass_blocked_by": blocked,
             "c_nine_digit_per_module": dict(c9), "modules": modules, "x_par": xpar,
             "sutr_checks": sutr_self_checks(R)}
 
@@ -815,7 +1144,12 @@ def md_report(reports: List[dict], families: Optional[dict] = None, title: str =
         if rep.get("sutr_checks", {}).get("dq_slot2_note"):
             L.append(f"- SUT-R check: {rep['sutr_checks']['dq_slot2_note']} ({rep['sutr_checks']['dq_slot2_nonzero_bars']} bars)")
         if rep.get("unmapped_p_plots"):
-            L.append(f"- SUT-P plots with no map entry ({len(rep['unmapped_p_plots'])}): " + ", ".join(rep["unmapped_p_plots"]))
+            L.append(f"- **SUT-P plots with no map entry ({len(rep['unmapped_p_plots'])}; X-PAR cannot be PASS):** "
+                     + ", ".join(rep["unmapped_p_plots"]))
+        for k, t in (("contract_unmapped", "Contract titles with no map entry"),
+                     ("contract_missing_in_run", "Contract titles the SUT-P run does not carry")):
+            if rep.get(k):
+                L.append(f"- **{t} ({len(rep[k])}; X-PAR cannot be PASS):** " + ", ".join(rep[k]))
         if oos:
             L.append(f"- Out of scope (DEV-56, never counted): {', '.join(oos)}")
         if rep.get("notes"):
@@ -894,6 +1228,7 @@ def _tag_pairs(results: str, tag_p: Optional[str], tag_r: Optional[str]) -> List
 def cmd_stress(a: argparse.Namespace) -> int:
     tmap = load_map(a.map, a.overlay, _p_titles(a.p_titles))
     res = Residuals(read_json(a.residuals) if a.residuals else None)
+    contract = _contract(a)
     man = read_json(a.manifest)
     data_dir = os.path.dirname(os.path.abspath(a.manifest))
     outd = os.path.dirname(os.path.dirname(os.path.abspath(a.out))) if a.out else None
@@ -945,7 +1280,7 @@ def cmd_stress(a: argparse.Namespace) -> int:
                     rep_notes.append(f"SUT-R result file unreadable: {e}")
             warm = a.warmup if a.warmup is not None else _contract_warmup(P)
             rep = compare_runs(P, R, tmap, raw_fn=lambda c=candles, s=sc: sutr_side(c, s, raw=True), res=res, warmup=warm,
-                               label=f"{tp} vs SUT-R / {sid}", dry=a.dry_run)
+                               label=f"{tp} vs SUT-R / {sid}", dry=a.dry_run, contract=contract)
             rep["notes"] = rep_notes
             reports.append(rep)
             sp, sr = os.path.join(a.results, tp, "summary.json"), os.path.join(a.results, tr, "summary.json")
@@ -975,7 +1310,8 @@ def cmd_stress(a: argparse.Namespace) -> int:
     if a.out:
         write_out(a.out, obj, md_report(reports, fam, "Parity (G3) · stress" + (" · " + DRY_LABEL if a.dry_run else "")) +
                   "\n" + "\n".join(f"- {x}" for x in notes) + "\n")
-    print(json.dumps({"families": fam, "runs": len(reports), "notes": notes[:6]}, ensure_ascii=False))
+    blocked = sorted({b for r in reports for b in r.get("pass_blocked_by", [])})
+    print(json.dumps({"families": fam, "runs": len(reports), "pass_blocked_by": blocked, "notes": notes[:6]}, ensure_ascii=False))
     return exit_code(fam)
 
 
@@ -987,6 +1323,29 @@ def _contract_warmup(P: Side) -> int:
         except (ValueError, OSError, json.JSONDecodeError):
             return 0
     return 0
+
+
+def _contract(a: argparse.Namespace) -> Optional[dict]:
+    """The contract whose titles must all be mapped and exported; none for an overlay (an older build) or --contract none."""
+    if a.overlay or a.contract == "none":
+        return None
+    if not os.path.isfile(a.contract):
+        raise ParityError(f"no contract {a.contract} (--contract none skips the title check)")
+    return read_json(a.contract)
+
+
+def cmd_coverage(a: argparse.Namespace) -> int:
+    c = _contract(a)
+    if c is None:
+        raise ParityError("coverage needs a contract")
+    cov = coverage(load_map(a.map, None, _p_titles(a.p_titles)), c, probe_file_titles(a.probe) if a.probe else None,
+                   load_side(a.p, "SUT-P") if a.p else None)
+    if a.out:
+        os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+        with open(a.out, "w", encoding="utf-8") as fh:
+            json.dump(dict(cov, schema=SCHEMA), fh, indent=1, ensure_ascii=False)
+    print(json.dumps({k: (len(v) if isinstance(v, list) and len(v) > 12 else v) for k, v in cov.items()}, ensure_ascii=False))
+    return 0 if cov["complete"] else 1
 
 
 def _p_titles(path: Optional[str]) -> Optional[Dict[str, str]]:
@@ -1014,12 +1373,13 @@ def cmd_compare(a: argparse.Namespace) -> int:
     raw = load_side(a.r_raw, "SUT-R RAW_COMPARE") if a.r_raw else None
     raw_fn = (lambda: sutr_side(candles, sc, raw=True)) if (raw is None and candles is not None) else None
     rep = compare_runs(P, R, tmap, raw=raw, raw_fn=raw_fn, res=res, warmup=a.warmup or 0, label=a.label or "compare",
-                       dataset=a.dataset, dry=a.dry_run)
+                       dataset=a.dataset, dry=a.dry_run, contract=_contract(a))
     fam = {"X-PAR": rep["x_par"], "VP-R7": rep["vp_r7"].get("verdict", NOT_RUN)}
     if a.out:
         write_out(a.out, {"schema": SCHEMA, "families": fam, "runs": [rep]}, md_report([rep], fam))
-    print(json.dumps({"families": fam, "series_fail": [r["id"] for r in rep["series"] if r["verdict"] == FAIL][:10]},
-                     ensure_ascii=False))
+    print(json.dumps({"families": fam, "series_fail": [r["id"] for r in rep["series"] if r["verdict"] == FAIL][:10],
+                      "pass_blocked_by": rep["pass_blocked_by"], "unmapped_p_plots": rep["unmapped_p_plots"][:10],
+                      "series_not_run": sum(r["verdict"] == NOT_RUN for r in rep["series"])}, ensure_ascii=False))
     return exit_code(fam)
 
 
@@ -1043,11 +1403,14 @@ def cmd_vpc3(a: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("mode", nargs="?", choices=("compare", "stress", "vpc3"), help="default: stress when --results is given")
+    ap.add_argument("mode", nargs="?", choices=("compare", "stress", "vpc3", "coverage"), help="default: stress when --results is given")
     ap.add_argument("--map", default=None, help="title map (default parity/title_map_sutr.json)")
     ap.add_argument("--overlay", default=None, help="title-map overlay, e.g. S11 (dry run only)")
     ap.add_argument("--p-titles", default=None, help="JSON {id: SUT-P title} (or contracts/apex.json with parity_titles)")
     ap.add_argument("--residuals", default=None, help="JSON with named register cases and triage verdicts")
+    ap.add_argument("--contract", default=CONTRACT_PATH, help="contract whose titles must all be mapped and exported "
+                    "(default contracts/apex.json; 'none' skips the check; unused with --overlay)")
+    ap.add_argument("--probe", default=None, help="coverage: probe file whose plot titles are checked")
     ap.add_argument("--warmup", type=int, default=None)
     ap.add_argument("--out", default=None)
     ap.add_argument("--dry-run", action="store_true", help=f"synthetic scenarios only; output labelled '{DRY_LABEL}'")
@@ -1080,6 +1443,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return cmd_stress(a)
         if mode == "vpc3":
             return cmd_vpc3(a)
+        if mode == "coverage":
+            return cmd_coverage(a)
         if not a.p:
             raise ParityError("compare needs --p")
         return cmd_compare(a)

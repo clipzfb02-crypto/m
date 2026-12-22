@@ -8,7 +8,9 @@
 (ARCH §13.6 and the run output) and its alerts and drawings.
 
 Files: `parity.py` (library + CLI), `title_map_sutr.json` (title map),
-`tests/test_parity.py` (stdlib unittest, 31 tests).
+`tests/test_parity.py` (stdlib unittest, 32 tests: the comparison rules, triage, families, CLI) and
+`tests/test_parity_titles.py` (27 tests: title coverage, probe layout, slot families, R-148 hold rows, adversarial
+cases).
 
 ## Comparison rules (VP §1.2, DEV-37/38/51/56/57)
 
@@ -18,7 +20,7 @@ Files: `parity.py` (library + CLI), `title_map_sutr.json` (title map),
 | floats | `abs(p - r) <= 1e-9 * max(1, abs(r))`; na equals na only |
 | packed codes | unpacked per digit before comparing: `dqCode` base 4, slots j = 0..5 = price, volatility, chart, events, volume, feed (R-106 item 12, DEV-57); `newMask` base 2 = D, W, M, HTF, STF, EXE (R-73); `gateBits` base 2 = a, c, d, e, e', f (R-73) |
 | alerts | multiset of (bar, message); when both sides carry classes and keys, of (bar, class, side, key, message). M24 class 14 key = (14, subsystem j, transition time) |
-| drawings | end-state object sets, DOL-only list (DEV-56): target line, target label, other-side target line and label, classic zone, glow, tether and label, path and cone polylines. Hidden fixed-pool objects with na coordinates are dropped; labels compared on (x, yloc, text cut to 80 chars) (DEV-51). Roles out of scope: marker, tag, invalidation line and label, status, pathEnd. M22/M23 are out of scope (DEV-56) |
+| drawings | end-state object sets, DOL-only list (DEV-56): target line or zone, target label, "no target" and non-standard-chart labels, other-side target line and label, classic zone, glow, tether and label, path (with its end label) and cone polylines. Hidden fixed-pool objects with na coordinates are dropped; labels compared on (x, yloc, text cut to 80 chars) (DEV-51). Roles out of scope: marker, tag, invalidation line and label, status. M22/M23 are out of scope (DEV-56) |
 
 Every differing bar of every series is a residual and gets a class:
 
@@ -44,20 +46,49 @@ Every differing bar of every series is a residual and gets a class:
 A series passes only if every residual is class (c). Status values per row:
 `compared`, `no SUT-R field` (SUT-R does not export it yet), `title-map miss (SUT-R)`,
 `no SUT-P title` (title not fixed yet), `title-map miss (SUT-P)` (the title is in
-the map but not in the run), `out-of-scope`. SUT-P plots that no map entry names
-are listed as `unmapped plots`. Output: JSON plus markdown with, per series,
+the map but not in the run), `SUT-R hold pending` (an R-148 hold row whose SUT-R field is absent: NOT RUN, DEV-73),
+`out-of-scope`. Output: JSON plus markdown with, per series,
 agreement share, first and last differing bar and the class counts.
+
+**Titles without a mapping block PASS.** `compare` checks three lists and reports them (JSON `unmapped_p_plots`,
+`contract_unmapped`, `contract_missing_in_run`; markdown and stdout too). Any of them non-empty turns a PASS into
+INCOMPLETE (`pass_blocked_by`), and a difference still reads FAIL:
+
+- a plot of the SUT-P run that no map entry names;
+- a title of the contract that no map entry names;
+- a title of the contract that the SUT-P run does not export.
+
+The contract is `apex/validation/stress/contracts/apex.json` (`data_window_plots` + `probe_titles`), read only.
+`--contract FILE` names another one, `--contract none` skips the last two lists, and `--overlay` does not use them.
 
 ## Title map (`title_map_sutr.json`)
 
-`series` holds 112 entries `{id, module, kind, r, p, p_fixed, vp_c3, scope, src, note}`:
-`r` is the SUT-R record field (null where SUT-R does not export it yet),
-`p` the SUT-P plot title. Only the 14 data-window titles of ARCH §13.6 (after
-R-106) are fixed (`p_fixed: true`); every record-only output has `p: null`
-until S20 fixes the probe titles in `contracts/apex.json` (R-73: "the
-comparison layer maps titles, never values"). Pass the fixed titles with
-`--p-titles contracts/apex.json` (key `parity_titles`) or a plain
-`{id: title}` file. `vp_r7` lists the R1-R6 read series (R4-R6 D/W/M high[1],
+`series` holds 348 entries `{id, module, kind, r, p, p_fixed, vp_c3, scope, src, note}`: `r` is the SUT-R record
+field (null where SUT-R does not export it), `p` the SUT-P plot title, which is always a title of the contract or
+null. The map names all 1,000 contract titles; the 986 of them that the probe plots are the literal titles of
+`phase5/probes/S20_t5_probe.pine`. Further keys:
+
+| Key | Meaning |
+|---|---|
+| `p_slots {t, f, k, n}` | a slot family: titles `t` with `{k}` = 0..k−1 and `{f}` over the fields `f`, and the count title `n`. Compared as a multiset of tuples per bar, so the pool order does not matter. A slot filled at or above the count, or empty below it, is "malformed" and never equal to anything. A count above k is an overflow, equal only to an overflow (SUT-R: na) |
+| `r_fn` | how the SUT-P value is derived from SUT-R fields when the two layouts differ (packed level key, `sq` code, packed counts, a constant of the probe) |
+| `digits [div, base]` | one digit of a packed SUT-P code (`t5 flags`, `t5 m20 coneCode`): each digit is a row of its own, so a digit SUT-R does not export stays NOT RUN |
+| `mask: "engine"` | SUT-P plots na off the engine bars, SUT-R keeps the last value: SUT-R is masked with its own engine flag |
+| `hold` | an R-148 hold row |
+| `r_title` | a provisional SUT-R plot title (`_p …`), no SUT-P title exists |
+
+Every key and packed integer is compared exactly; the 1e-9 tolerance applies to prices and other floats only.
+
+`parity.py coverage` checks the names without a value comparison:
+
+```sh
+$PY -I parity.py coverage [--contract apex.json|none] [--probe ../../phase5/probes/S20_t5_probe.pine] [--p run.json] [--out cov.json]
+```
+
+Exit 0 when the map, the contract, the probe's literal titles and (with `--p`) the run's plots are the same set, 1 when
+any title is missing somewhere (each is listed), 2 on an input error. It is a check of names, never a parity result.
+
+`--p-titles` still replaces titles by id. `vp_r7` lists the R1-R6 read series (R4-R6 D/W/M high[1],
 low[1], time[1], new flag; R1-R3 time, new, quality, state, pivots, FVG) and
 `min_d_checks: 275`. `overlays.S11` is the temporary dry-run map for the
 S11 snapshot (Target, Dist, Draw Score, range, coverage, vol percentile and
@@ -69,7 +100,7 @@ Python: the Phase 6 venv, always `-I`.
 
 ```sh
 PY=<venv>/bin/python
-# one pair of runs (a PineTS run JSON or run_stress result vs a SUT-R run or run_plain --dump file)
+# one pair of runs (--warmup 513 is the contract's warm-up, VP §1.2; the default is 0) (a PineTS run JSON or run_stress result vs a SUT-R run or run_plain --dump file)
 $PY -I parity.py compare --p <pinets.json> --r <sutr_run.json> [--r-raw <raw_run.json> | --candles <csv> --scenario <json>] \
     --dataset NQ_1h --out out/parity_nq.json
 # stress results (run_stress.mjs layout); pairs apex* with apex_py*, or give --tag-p/--tag-r
@@ -120,23 +151,36 @@ agreement (bars 586-1499), S06 39.47 % (573-1499), S43b 31.12 % / 31.38 %
 does not resolve it, so the residuals are unclassified. This is most likely
 an export-definition difference of the temporary map (what the transient plot
 holds while the ring is not calibrated), not yet a defect of either side;
-triage needs the S16b probe definition (R-106 item 8). Separately, the SUT-R
-self-check finds dq slot 2 non-zero on every bar: SUT-R still packs `costs`
-at j = 2 while DEV-57 puts the chart state there (0 offline) — a class (b)
-candidate for G4.
+see the S20 table below. (SUT-R's dq slot 2 has since been 0 offline, as DEV-57 asks.)
+
+## S20 probe end to end (synthetic walk, 2,400 bars of 5m, 2026-12-22)
+
+SUT-P: `APEX_ULTIMATE.pine` with the S20 probe attached by `phase5/t5/t5_hooks.py`, run by `run_pinets.mjs`. SUT-R:
+1.3-r142 in process on the same bars. Both were uncommitted working copies of other agents, warm-up 0. **Not a Phase 6
+result.** `coverage` exits 0 (1,000 / 1,000 / 986 / 1,000 titles). X-PAR FAIL: 238 rows PASS, 18 FAIL, 91 NOT RUN (46
+without a SUT-R field, 45 without a SUT-P title). The RAW re-run resolves none of the differences.
+
+| Rows | Bars that differ | What differs |
+|---|---|---|
+| `q10H`, `q50H`, `q90H` | 1,740 / 1,740 / 1,739, bars 612-2,399 | the probe plots M20's raw quantiles while SUT-R holds R-87's displayed band |
+| `dolPvPPrior`, `dolPvDAtr` | 170 | SUT-P exports the previous target's last values when it is no longer live, SUT-R na |
+| `calS` | 13 warm-up bars, 140 bars in 831-1,366 | up to about 4e-9 absolute, over the 1e-9 rule |
+| 12 calibration, gate and atrE rows | bars 0-12 only | SUT-P 0, SUT-R na before the first engine bar (inside the 513-bar warm-up) |
+| alerts | 216 of 1,362 | class 9 texts: level names (`BSL` / `Swing H`) and the price format |
+
+All other R-148 hold fields agree on all 2,400 bars. PC-HOLD1 (one planted bar) differs from the clean run in `t5 hCh`
+on exactly one bar.
 
 ## Limitations (honest)
 
-- **SUT-P probe titles are not fixed.** Only the 14 §13.6 titles are; every
-  record-only output (most of VP-C3) reports `no SUT-P title` until S20 writes
-  `contracts/apex.json` (G12). Alert class/side/key are compared only when the
-  SUT-P probe exports them (alertMask/alertKey); otherwise alerts are compared
-  on (bar, message).
-- **SUT-R exports missing:** M03 pivot events, M12 session H/L and exact
-  flags, M04 per-object keys, M07 records, M17 ranks. Their rows show
-  `no SUT-R field`. Since G4, "DOL side" maps to SUT-R's `dolSide` (R-106
-  item 5 hold side; `leadSide` is the separate `_p leadSide` probe), `slotMin`
-  maps to SUT-R's `slotMin`, and dq slot 2 is chart type (`DQ_SLOTS_R106`).
+- **X-PAR cannot PASS yet.** 46 rows have no SUT-R field (among them wT0, confT and ce of the selection inputs, the
+  near-set keys, the cone's style, text and cap digits, the R7 reads and the decision price) and 45 have no SUT-P title.
+  They are NOT RUN by name in each report. Alert class/side/key are compared only when the probe exports them;
+  otherwise alerts are compared on (bar, message).
+- **The `r_fn` constants** (`unit`, `rankViol`, `ruleset`, WG, S, N_cov) check SUT-P against the value ARCH fixes, not
+  against a SUT-R record.
+- **Drawings** are compared only when the SUT-P run was made with `run_pinets.mjs --drawings` (else counts only: NOT
+  RUN). This was not exercised on a PineTS run of the S20 file.
 - **Coverage is part of the verdict.** SUT-P bars after the warm-up without a
   SUT-R bar (`bars.p_unmatched`) turn a PASS into INCOMPLETE; VP-C4 is
   INCOMPLETE while any manifest scenario was not compared or a run lacks the

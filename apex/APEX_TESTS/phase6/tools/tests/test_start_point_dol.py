@@ -80,6 +80,7 @@ class DolPair(B.Pair):
     def check(self, **kw):
         kw.setdefault("whole_file", True)
         kw.setdefault("identity", False)
+        kw.setdefault("hold", "r19")                 # this file covers the superseded R-19 class (R-142: ..._hold.py)
         return super().check(**kw)
 
 
@@ -501,14 +502,15 @@ class TestCLI(unittest.TestCase):
             fe = self.write(d, "e", p.run("e"), {**meta, "skip": 0})
             fl = self.write(d, "l", p.run("l"), {**meta, "skip": 10})
             out = os.path.join(d, "r.json")
-            args = [fe, fl, "--tail", "50", "--quiet", "--no-identity", "--whole-file", "--sut", "SUT-R", "--out", out]
+            args = [fe, fl, "--tail", "50", "--quiet", "--no-identity", "--whole-file", "--hold", "r19", "--sut", "SUT-R",
+                    "--out", out]
             self.assertEqual(S.main(args), 4)                       # PASS (M20 NOT RUN): never exit 0
             with open(out, encoding="utf-8") as fh:
                 rep = json.load(fh)
             self.assertEqual(rep["verdict"], "PASS (M20 NOT RUN)")
             self.assertEqual(rep["params"]["sut"], "SUT-R")
             self.assertEqual(S.main(args[:-2] + ["--legacy"]), 0)    # the superseded rule, on request only
-            self.assertEqual(S.main([fe, fl, "--tail", "50", "--quiet", "--no-identity"]), 3)   # cap NOT APPLICABLE
+            self.assertEqual(S.main([fe, fl, "--tail", "50", "--quiet", "--no-identity", "--hold", "r19"]), 3)   # cap NOT APPLICABLE
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 self.assertEqual(S.main(["aggregate", out]), 1)
@@ -516,7 +518,7 @@ class TestCLI(unittest.TestCase):
             self.assertIn("M20 CLAUSE FAIL", buf.getvalue())
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                S.main([fe, fl, "--tail", "50", "--no-identity", "--whole-file"])
+                S.main([fe, fl, "--tail", "50", "--no-identity", "--whole-file", "--hold", "r19"])
             self.assertIn("OUT OF SCOPE (DEV-56)", buf.getvalue())
             self.assertIn("PASS (M20 NOT RUN)", buf.getvalue())
 

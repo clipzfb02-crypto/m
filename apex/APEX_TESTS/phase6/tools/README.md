@@ -2,10 +2,12 @@
 
 | File | What it does | Contract |
 |---|---|---|
-| `start_point_check.py` | the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5), version 3.0. **In force (rule `dev56`):** R-67 typed provenance attribution for the target prices; R-68 seed-law class for the ATR-unit distances with R-119's floored reading reported beside it; "DOL side" as carried hold state (R-19); the M20 class with its binding rule and "PASS (M20 NOT RUN)"; Vol percentile (and Hys-B) tail-only; R-94's ring class for Draw Score and the ETA50 verdict; K4; marker event, state, stop and CRR′ OUT OF SCOPE. **Legacy (`--legacy`, history only):** R-65 / DEV-49 attribution for marker event, state, stop and CRR′ with DEV-50's Markers clause | ARCH §20.2 R-19, R-67, R-68, R-93, R-94, R-119; VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-50, DEV-52…DEV-57 (DEV-49 superseded; DEV-50's Markers clause void); §1.3 as amended by DEV-47 and DEV-56 |
+| `start_point_check.py` | the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5), version 3.1. **In force (rule `dev56`):** R-67 typed provenance attribution for the target prices; R-68 seed-law class for the ATR-unit distances with R-119's floored reading reported beside it; the shown target and "DOL side" under R-142 with R-148's "hold phase (R-142)" cause (`--hold r19` = the superseded R-19 reading); the M20 class with its binding rule and "PASS (M20 NOT RUN)"; Vol percentile (and Hys-B) tail-only; R-94's ring class for Draw Score and the ETA50 verdict; K4; marker event, state, stop and CRR′ OUT OF SCOPE. **Legacy (`--legacy`, history only):** R-65 / DEV-49 attribution for marker event, state, stop and CRR′ with DEV-50's Markers clause | ARCH §20.2 R-19, R-67, R-68, R-93, R-94, R-119; VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-50, DEV-52…DEV-57 (DEV-49 superseded; DEV-50's Markers clause void); §1.3 as amended by DEV-47 and DEV-56 |
 | `tests/test_start_point_check.py` | 120 unit tests on hand-built synthetic records and bar series: every attribution branch and its boundaries, the planted-control analogues, the CLI | — |
 | `tests/test_start_point_adversarial.py` | 23 adversarial cases written by the independent verifier (round 2, 2026-12-11): S after U, P on j − 2 only, the U cause on a later object with the same key ticks, units off by 2e-9, decision and near-set counts beyond their slots, unreadable (na) fields, one-side overflow, the cap at exactly 2 %, Swept lag at the episode edges, a seed-law break on n* − 1 | — |
 | `tests/test_start_point_dol.py` | 31 unit tests of the DEV-56 / DEV-57 classes on synthetic pairs (G6, 2026-12-18): the R-19 hold step (2 bars, nothing shown, shown side without T, no leading side), the replay, each of (i) / (ii) / (iii) failing alone, the equal-target `leadSide` case, the cap (a W-anchored hold on j ≥ 13 counts) and NOT APPLICABLE, the struck clauses, the M20 binding boundary (N_cov·S + H − 1 vs + H bars) and NOT RUN, "PASS (M20 NOT RUN)" (exit 4, never PASS) and `aggregate`, the PC-CZ1 analogue on skips 250 / 1,000 / 1,009, R-119's floor, the title map, the CLI | — |
+| `hold_replay.py` | library: a free-running replay of R-142's shown-target hold for one run, from its own probe export (ARCH R-142, R-144, R-148, R-150) | ARCH §20.2; VP DEV-73…DEV-75 |
+| `tests/test_start_point_hold.py` | 36 tests of the R-142 class: each R-148 condition failing alone and in either run, PC-HOLD1 on a pair whose clean twin passes, a failing twin as no evidence, engine gaps, FAST, planted delta / N_hold / flag defects, missing fields (NOT RUN), the S20 titles and unpacking, the CLI | — |
 | `tests/test_start_point_ring.py` | 19 unit tests of the DEV-53 ring class and the ETA50 verdict on synthetic pairs (critic round 2, 2026-12-11): the brute force against a naive one in both count forms, Σ from attributed target slots, a W slot or a seed residue in d not in Σ (C4 fails), partial Σ, C1 / C2 detecting a wrong DS / η*, the carry on non-engine bars, the count form from meta, `--ds-from`, the flattened probe export round trip, the CLI flags | — |
 
 **Preparation only.** VALIDATION_PLAN is frozen (`../prereg.sha256`) and P6-S1 is a pre-registered statistic. Do not
@@ -28,6 +30,7 @@ $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_check.py -v
 $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_adversarial.py -v
 $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_ring.py -v
 $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_dol.py -v
+$PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_hold.py -v
 
 # two runs of one system on the same data; the later run starts d bars later
 $PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py EARLY.json LATE.json.gz \
@@ -39,7 +42,7 @@ $PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py EARLY.json LATE.json.gz
     [--ring auto|on|off] [--ds-count raw|tv9_fix|earlier=MODE,later=MODE] [--prior-static research|none] \
     [--ds-from J] [--eta50 auto|on|off] [--title-map TITLES.json] \
     [--rule auto|dev56|legacy | --legacy] [--whole-file | --file-rows ROWS] [--m20-S S] [--m20-fields F1,F2] \
-    [--sut SUT-R|SUT-P] [--details 20] [--out REPORT.json] [--quiet]
+    [--sut SUT-R|SUT-P] [--hold r142|r19] [--tf 5] [--dataset NAME] [--details 20] [--out REPORT.json] [--quiet]
 
 # DEV-56's M20 clause over the pair reports of one or more SUTs (exit 0 pass, 1 not, 2 input error)
 $PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py aggregate REPORT1.json REPORT2.json ... [--out AGG.json]
@@ -56,7 +59,8 @@ Exit codes:
 | 4 | PASS (M20 NOT RUN): nothing failed and the only unmet item is the M20 clause's binding condition (DEV-56). Never reported as PASS |
 
 With `--clean` (a planted control, see below) the codes are: 0 = the control FAILS as R-67 requires (detected),
-1 = the control passes (not detected: stop and return to the architect), 2 = input error.
+1 = not detected (it passes: stop and return to the architect; or it fails only as its unmodified copy does: no
+evidence), 2 = input error.
 
 From Python:
 
@@ -73,6 +77,52 @@ the run was cut from, or exactly its n bars) it also stores the run's own bars a
 the first bar's time is `meta.firstTime`. The R-93 tuples are written as JSON lists; `meta.dsCount` (the run's DS
 count form) is kept. From the command line, `../ref/tests/run_plain.py --dump PATH [--later-start S]` does the same
 for a data-lab window.
+
+## The shown target under R-142 (tool 3.1, `--hold r142`, the default)
+
+`outputs.dolSide` has two series, both graded: `dolTarget` (the shown key and side) and `dolSide` ("DOL side −1/0/+1").
+A disagreement is attributed to **"hold phase (R-142)"** only when all three of R-148's conditions hold:
+
+1. both runs' shown targets are live in both runs' pools;
+2. each run's R-142 replay from its own probe reproduces its shown target;
+3. the disagreement ends on the first engine bar where both runs start a new hold.
+
+Everything else is unattributed, with the failing condition in `detail.why`. Gates per series: the tail (≥ 98%, every
+disagreement counted, attributed or not), 2·H on the unattributed, the 2% cap on the attributed (whole-file pairs,
+DEV-55), and `replay`: no replay mismatch on any bar of either run. `hold_replay.py` never reads the fields it
+compares (key, side, `hCh`, `dolWhy`, start bar, rival). After a mismatch it goes on from the exported state, so one
+planted error is one mismatch.
+
+| # | Reading where the text is silent |
+|---|---|
+| SP-38 | The replay is itself a gate: a mismatch anywhere fails `dolSide`, also where the runs agree. This is what makes PC-HOLD1 FAIL when its planted `hCh` changes no shown key |
+| SP-39 | An episode is a maximal run of consecutive disagreeing bars. (2) and (3) are judged on the whole episode; a common start before its end, its first bar included, fails (3), and so does an episode open at the data end. (1) must hold from a bar to the episode's end, so attributed bars are an end part of it. "Live in a pool" = member of the exported near set (live state, d ≤ 6.6); an overflowed near set fails closed |
+
+**Missing hold fields.** When a run lacks an R-148 field the class is NOT RUN with its cause ("SUT-R hold pending" for
+SUT-R, DEV-73) and the verdict is INCOMPLETE (exit 3), never PASS. **Side flips.** The report's `side_flip` is
+DEV-66's rate under R-142: the share of compared bars whose shown side differs, with the attributed, unattributed and
+tail counts, and the bars where the two targets lie on opposite sides of the close. It is report-only; `--tf` and
+`--dataset` label it.
+
+**Planted control.** PC-HOLD1 (`hCh` off by one on one bar) must FAIL. `--clean` counts as detection only what the
+unmodified copy does not show: a newly failed clause, a new unattributed bar at j ≥ 13, or more replay mismatch bars.
+
+**S20 probe, synthetic walk (2026-12-22; plumbing, not a P6-S1 result).** SUT-P files written by the S20 probe load as
+they are (`t5 …` titles; H, W_cal and the R-93 tuples are read from the plots). A pair at skips 0 and 250 on 2,000
+bars of made-up 5m data:
+
+- PC-HOLD1 on both runs against the clean pair: FAILS (detected), one replay mismatch bar per run ("hCh: replay 0,
+  exported 1" on bar 1,500). The clean pair against itself: NOT DETECTED (no evidence).
+- The replay of one run also flags PC-HOLD2 … PC-HOLD8 (skip 0, 1,500 bars): 95, 76, 16, 161, 182, 180 and 43 mismatch
+  bars, against 0 on the clean run.
+- The clean pair has 0 replay mismatches and 102 shown-target disagreements in 7 episodes; none is attributed. In all 7
+  the two shown targets are not both live in both pools on the last bar (1), and none ends on the first common start (3).
+- The same pair on 2,400 bars adds an eighth episode (j 1987-2013) that fails (3) alone. On j 1987 both runs replace
+  their target on the same bar, by different ones (the full run's new target is not in the later run's pool); the full
+  run changes twice more, both targets are live on the last 21 bars, and the runs meet on the common start of j 2014.
+
+The section below keeps the DEV-56 class. Its `dolSide` row (carried hold state under R-19) applies only with
+`--hold r19`; the other rows are unchanged.
 
 ## P6-S1 per DEV-56 / DEV-57 (tool 3.0, rule `dev56`)
 
@@ -101,7 +151,8 @@ coverage [R]", "_p q10H", "_p q50H", "_p q90H", "_p EM_H" → `emH`, "_p M_Hg" �
 "_p covN", "_p covIn", "_p covBelow", "_p covAbove", "_p FQS" → `fqs`.
 
 PC-CZ1 with `--clean`: the control is detected when its verdict fails (the DOL side clause), as for the other
-controls; `control_outcome` adds the new unattributed target bars as before.
+controls; `control_outcome` adds the new unattributed target bars as before. (Since 3.1 a clause that the unmodified copy
+fails too is no evidence.)
 
 | # | Reading where the DEV-56 / DEV-57 text is silent |
 |---|---|
@@ -332,8 +383,9 @@ failed.
 
 **Planted controls** (R-67, DEV-52). `control_outcome(control, clean)` (CLI `--clean`) reads two reports made at the
 same file and skip (same offset and compared range, else input error). A control FAILS (is detected) when its
-verdict fails, or when a target plot has an unattributed disagreement with j ≥ 13 on a bar where the unmodified
-copy's report has none. The 2·H allowance never passes a control. The tests exercise synthetic analogues of a
+verdict fails on a clause that the unmodified copy passes, when a target plot has an unattributed disagreement with
+j ≥ 13 on a bar where the unmodified copy's report has none, or when it has more R-142 replay mismatch bars. A control
+that fails only as its copy does is reported NOT DETECTED (3.1; before, any failing verdict counted). The 2·H allowance never passes a control. The tests exercise synthetic analogues of a
 `bar_index`-parity schedule (PC-1 / PC-5), a phantom pre-start chart level (PC-3) and a sticky level (PC-HD8); each
 FAILS while its clean twin PASSES.
 
@@ -351,7 +403,7 @@ The report is strict JSON (NaN is written as `null`). It holds:
 | `notes` | Checks not run under `auto` (the ring class, ETA50) |
 | `report_only` | Statistics for `--report-fields`, ungated |
 | `target_rule`, `target_rule_final` | `R-67/R-68 (DEV-50, DEV-52)` and true (a custom hook: its docstring and null) |
-| `control` | With `--clean`: `detected`, the new unattributed j per target plot, both verdicts, `status` |
+| `control` | With `--clean`: `detected`, the new unattributed j per target plot, both verdicts, `newly_failed_clauses`, the replay mismatch bars of both, `status` |
 | `failed`, `incomplete`, `verdict` | The gated checks that failed, the unmet conditions, and the verdict |
 
 **How to use it for P6-S1 (Phase 6, not now):**
@@ -375,13 +427,16 @@ The report is strict JSON (NaN is written as `null`). It holds:
 - **CR-2 (dumps):** done: `sutr_dump(candles=...)` and `../ref/tests/run_plain.py --dump` write the bars.
 - **CR-3 (notes):** copy SP-16 … SP-30 into `../ref/notes/start_point.md`, whose ECR-2 and target-placeholder
   entries are now done.
-- **G6 open items (DEV-56 / DEV-57):** (a) the Phase 6 SUT-P probe (`apex/validation/stress/probes/apex_probe.pine`)
-  is not written, so its titles for `leadSide`, `czCh`, the M20 counts and any band field are unknown: pass them with
-  `--title-map`; (b) the runner must map exit 4 ("PASS (M20 NOT RUN)") and the "M20 NOT RUN" / "DOL side cap NOT
+- **G6 open items (DEV-56 / DEV-57):** (a) closed: the S20 probe's titles are built in;
+  (b) the runner must map exit 4 ("PASS (M20 NOT RUN)") and the "M20 NOT RUN" / "DOL side cap NOT
   APPLICABLE" `incomplete` items (never PASS), and pass `--whole-file` / `--file-rows` and `--sut`; (c) DEV-55's
   NOT APPLICABLE reading of the target tail and cap on non-whole-file pairs is not applied to the target series
   (only to the DOL side cap, as the G6 task asks); (d) `test_start_point_check.py`'s three CLI tests call the
   default rule on pre-DEV-56 fixtures, which is why `auto` keeps the legacy fallback (SP-37): passing `--legacy`
   there would let `auto` be removed; (e) the R-119 n* note above.
-- **CR-4 (S20 probe):** the SUT-P probe must export η*₊, η*₋, the engine flag and ETA50 per side (R-94), and the
-  R-93 tuples flattened as above; without them `--ring on` and R-67's P / U clauses are an input error on SUT-P.
+- **CR-4 (S20 probe):** done: the probe exports η*₊ / η*₋, the engine flag, ETA50 per side, the flattened R-93 tuples
+  and the R-148 hold fields.
+- **CR-5 (R-148):** "the first engine bar where both runs start a new hold": SP-39 counts a common start on the
+  disagreement's own first bar, so such an episode (the eighth above) stays unattributed. If only starts after the first
+  bar were meant, its last 21 bars would be hold phase. The tool keeps the stricter reading; a ruling before P6-S1 is
+  read would settle it.

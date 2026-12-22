@@ -1,0 +1,496 @@
+#!/usr/bin/env python3
+"""Unit tests of parity.py's title coverage, probe layout and R-148 hold rows (stdlib unittest; synthetic values only).
+
+    $PY -I apex/APEX_TESTS/phase6/parity/tests/test_parity_titles.py -v
+
+The SUT-P side is written by this file's own encoder of the probe layout (hid, q, coneCode, nHPack, covPack, flags and
+the slot families), from hand-made level objects; parity.py's derivations are never used to build it. Each test then
+plants one fault and names the row that must see it.
+"""
+import copy
+import json
+import math
+import os
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PARITY = os.path.dirname(HERE)
+P6 = os.path.dirname(PARITY)
+OUT = os.path.join(P6, "out")
+PROBE = os.path.join(P6, "..", "phase5", "probes", "S20_t5_probe.pine")
+sys.dont_write_bytecode = True
+sys.path.insert(0, PARITY)
+import parity as PA  # noqa: E402
+
+N = 12
+T0 = 1767571200000
+TIMES = [T0 + 300000 * i for i in range(N)]
+ENG = [0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1]                      # bars 0, 1 and 7 are not engine bars
+TICK = 0.25
+
+
+def contract():
+    with open(PA.CONTRACT_PATH, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+class L:
+    """One level as both sides describe it."""
+
+    def __init__(self, kind, keytk, side, price, st=4, src=1, form=T0 - 3600000):
+        self.kind, self.keytk, self.side, self.price, self.st, self.src, self.form = kind, keytk, side, price, st, src, form
+
+    def hid(self):                                              # the probe's f_calKey
+        return (self.keytk * 16 + self.kind) * 40000000 + self.form // 60000
+
+    def q(self):                                                # the probe's f_t5sq
+        return ((self.src * 16 + self.kind) * 64 + self.st) * 1000000000 + int(self.price / TICK + 0.5)
+
+    def sel(self):                                              # SUT-R's selection tuple
+        return (self.kind, self.keytk, self.form, self.form - 60000, self.st, self.price, self.src)
+
+    def near(self):
+        return (self.src, self.kind, self.st, self.price)
+
+
+UP, DN = L(1, 80049, 1, 20012.25), L(2, 79990, -1, 19997.5, st=5, src=3)
+UP2, DN2 = L(6, 80100, 1, 20025.0, src=4), L(5, 79900, -1, 19975.0)
+DEC = [(1, 80049, T0 - 7200000, 1, 12.5, 9.75), (6, 80100, T0 - 3600000, 3, 27.25, 9.75)]
+
+
+def world():
+    """(SUT-P plots under the contract's titles, SUT-R records); equal by construction wherever both export a value."""
+    p, r = {}, {}
+
+    def both(rn, titles, col, mask=False):
+        r[rn] = list(col)
+        for t in titles:
+            p[t] = [v if (not mask or ENG[i]) else None for i, v in enumerate(col)]
+
+    ramp = [10.0 + 0.125 * i for i in range(N)]
+    both("engine", ["t5 engine", "engine", "t5 parkRan"], ENG)
+    both("mintick", ["t5 mintick"], [TICK] * N)
+    for k, name in enumerate(("atr14", "atr200", "atrE")):
+        both(name, ["t5 " + name, name], [x + k for x in ramp])
+    both("hH", ["t5 m20 H"], [60] * N)
+    p["t5 m20 WG"], p["t5 m20 S"], p["t5 m20 Ncov"] = [1980] * N, [5] * N, [300] * N
+    p["t5 ruleset"] = [93] * N
+    p["t5 unit"], p["t5 rankViol"] = [0 if e else None for e in ENG], [0 if e else None for e in ENG]
+    singles = {"calW": "CAL_W", "calWblk": "CAL_WBLK", "mHg": "m20 M_Hg", "fqs": "m20 FQS", "q10H": "m20 q10H", "q50H": "m20 q50H",
+               "q90H": "m20 q90H", "emH": "m20 EM_H", "calN": "s12 n", "calK": "s12 k", "calS": "s12 S", "calV": "s12 V",
+               "calG": "s12 G", "calDeff": "s12 deff", "nBlk": "s12 nBlk", "pDispUp": "pDispUp", "pDispDn": "pDispDn",
+               "nPool": "nPool", "vState": "vState", "terc": "terc", "leadSide": "leadSide", "r67ChUp": "chUp", "r67ChDn": "chDn"}
+    for j, (rn, t) in enumerate(singles.items()):
+        both(rn, ["t5 " + t], [(i + j) % 2 for i in range(N)])
+    both("dqCode", ["t5 dqCode"], [3 + 2 * 64 + 1 * 1024] * N)
+    both("newMask", ["t5 newMask"], [1 + 32 * (i % 2) for i in range(N)])
+    both("gateBits", ["t5 gateBits"], [5] * N)
+    for g in range(3):
+        both(f"nH{g}", [f"t5 m20 nH{g}"], [100 * g + i for i in range(N)])
+    p["t5 m20 nHPack"] = [i + (100 + i) * 10 ** 4 + (200 + i) * 10 ** 8 for i in range(N)]
+    for j, (rn, t) in enumerate((("covN", "nCov"), ("covIn", "nIn"), ("covBelow", "nBel"), ("covAbove", "nAbv"))):
+        both(rn, ["t5 m20 " + t], [7 - j] * N)
+    p["t5 m20 covPack"] = [7 + 6 * 10 ** 3 + 5 * 10 ** 6 + 4 * 10 ** 9] * N
+    both("coneStatus", ["t5 m20 st"], [2] * N)
+    p["t5 m20 coneCode"] = [2 + 10 * 1 + 100 * 3 + 1000 * 1 + 10000 * 4] * N
+    both("warm", [], [int(i > 5) for i in range(N)])
+    both("priorCell", [], [int(i > 3) for i in range(N)])
+    p["t5 flags"] = [(r["leadSide"][i] + 1) + 3 * 1 + 6 * 0 + 12 * r["priorCell"][i] + 24 * r["warm"][i] if ENG[i] else None
+                     for i in range(N)]
+    for rn, own, probes, masked in (("k4On", "K4 gate on [—]", ["t5 k4On"], []),
+                                    ("dolSide", "DOL side −1/0/+1 [K2·L4]", [], []),
+                                    ("rangeQ10", "Range q10 at H [L2]", [], []), ("rangeQ90", "Range q90 at H [L2]", [], []),
+                                    ("covHat", "Range coverage [R]", [], []), ("volPct", "Vol percentile [L2]", [], [])):
+        both(rn, [own] + probes, [i % 2 for i in range(N)])
+    for sd, ar, s, lv, lv2, w in (("Up", "▲", "u", UP, UP2, 1), ("Dn", "▼", "d", DN, DN2, -1)):
+        both("tgt" + sd, [f"Target {ar} price [L1]"], [lv.price] * N)
+        both("d" + sd, [f"Dist {ar} ATR [L2]", "t5 d" + sd], ramp)
+        both("ds" + sd, [f"Draw Score {ar} [K2·L4]"], [40 + i for i in range(N)])
+        both("reach" + sd, [f"Reach {ar} H [K4·L4, na until calibrated]", "t5 reach" + sd], [None] * N)
+        both("pPrior" + sd, ["t5 p" + sd], [0.5 + 0.01 * i for i in range(N)])
+        p["t5 s10 p" + sd] = [v if ENG[i] else None for i, v in enumerate(r["pPrior" + sd])]
+        both("etaStar" + sd, ["t5 etaStar" + sd, "etaStar" + sd], [0.1 * i if ENG[i] else None for i in range(N)])
+        both("eta50" + sd, ["t5 eta50" + sd, "eta50" + sd], [20 + i for i in range(N)], mask=True)
+        both("tgtChgWhy" + sd, ["t5 why" + sd], [0] * N, mask=True)
+        r["tgtKind" + sd], r["tgtKey0" + sd], r["tgtFormT" + sd] = [lv.kind] * N, [lv.keytk] * N, [lv.form] * N
+        # T exists from bar 2; the kept target K is absent (na) on even bars
+        for X, on in (("T", [i >= 2 for i in range(N)]), ("C", [True] * N), ("K", [i % 2 == 1 for i in range(N)])):
+            o = lv2 if X == "C" else lv
+            on = [True] * N if X == "T" else on
+            r[f"r67{X}{sd}"] = [o.sel() if a else None for a in on]
+            for f, v in zip(("kind", "keyTk", "formT", "wS", "state", "price", "src"), o.sel()):
+                p[f"r67{X}{sd}.{f}"] = [v if a else None for a in on]
+            for f, v in (("kind", o.kind), ("keyTk", o.keytk), ("formT", o.form), ("st", o.st), ("price", o.price),
+                         ("src", o.src), ("side", w), ("hid", o.hid()), ("q", o.q())):
+                p[f"t5 {X}{s} {f}"] = [v if a else None for a in on]
+        p["t5 kT" + sd] = [lv.hid() if e else None for e in ENG]
+        p["t5 kC" + sd] = [lv2.hid() if e else None for e in ENG]
+        # near sets: two members, pool order differs from SUT-R's sorted order; bar 9 has 33 (overflow)
+        r["r67Near" + sd] = [None if i == 9 else tuple(sorted((lv.near(), lv2.near()))) for i in range(N)]
+        n = [33 if i == 9 else 2 for i in range(N)]
+        both("r67NearN" + sd, [f"r67NearN{sd}", "t5 ns" + sd], n)
+        both("r67NearOvf" + sd, [f"r67NearOvf{sd}"], [int(x > 32) for x in n])
+        mem = [lv2, lv]
+        for k in range(32):
+            for j, f in enumerate(("src", "kind", "state", "price")):
+                p[f"r67Near{sd}.{k}.{f}"] = [(mem[k % 2].near()[j] if k < min(x, 32) else None) for x in n]
+            p[f"t5 nq{sd[0]}{k}"] = [(mem[k % 2].q() if k < min(x, 32) else None) for x in n]
+    p["t5 nsN"] = [a + b for a, b in zip(r["r67NearNUp"], r["r67NearNDn"])]
+    # decisions: two on bar 4, none elsewhere
+    r["r67Dec"] = [tuple(DEC) if i == 4 else () for i in range(N)]
+    both("r67DecN", ["t5 rN", "r67DecN"], [2 if i == 4 else 0 for i in range(N)])
+    both("r67DecOvf", ["r67DecOvf"], [0] * N)
+    both("r67ReRan", ["t5 regRan", "r67ReRan"], [int(i == 4) for i in range(N)])
+    both("r67EjRan", ["t5 ejRan", "r67EjRan"], ENG)
+    for k in range(32):
+        d = DEC[k] if k < 2 else None
+        for j, f in enumerate(("kind", "keyTk", "formT", "rule", "q", "u")):
+            p[f"r67Dec.{k}.{f}"] = [d[j] if (d and i == 4) else None for i in range(N)]
+        lv = L(d[0], d[1], 1, 0.0, form=d[2]) if d else None
+        for f, v in (("rule", d and d[3]), ("hid", d and lv.hid()), ("raw", d and d[4]), ("unit", d and d[5])):
+            p[f"t5 r{k} {f}"] = [v if (d and i == 4) else None for i in range(N)]
+    # R-148 hold: the shown target is UP to bar 5, then DN; previous target as the probe carries it (previous bar's)
+    T = [None, None] + [UP] * 4 + [DN] * 6
+    prev = [None] + T[:-1]
+    hold = {"czSide": ("czSide", lambda i: T[i].side if T[i] else 0), "hCh": ("hCh", lambda i: int(i == 5)),
+            "dolWhy": ("dolWhy", lambda i: int(i in (2, 6))), "dolTKeyTk": ("T keyTk", lambda i: T[i] and T[i].keytk),
+            "dolTKind": ("T kind", lambda i: T[i] and T[i].kind), "dolTFormT": ("T formT", lambda i: T[i] and T[i].form),
+            "dolTSrc": ("T src", lambda i: T[i] and T[i].src), "dolTSide": ("T side", lambda i: T[i] and T[i].side),
+            "dolTSt": ("T st", lambda i: T[i] and T[i].st), "dolTPrice": ("T price", lambda i: T[i] and T[i].price),
+            "dolTCe": ("T ce", lambda i: T[i] and T[i].price), "dolTPPrior": ("T pPrior", lambda i: T[i] and 0.7),
+            "dolTDAtr": ("T dAtr", lambda i: T[i] and 1.5), "rivSide": ("rivSide", lambda i: -1 if i == 5 else 0),
+            "rivKeyTk": ("riv keyTk", lambda i: DN.keytk if i == 5 else None), "rivKind": ("riv kind", lambda i: DN.kind if i == 5 else None),
+            "rivFormT": ("riv formT", lambda i: DN.form if i == 5 else None), "rivP": ("rivP", lambda i: 0.95 if i == 5 else None),
+            "hStartB": ("hStartB", lambda i: None if i < 2 else 2 if i < 6 else 6), "dolP1": ("dolP1", lambda i: T[i] and 0.7),
+            "dolPvPPrior": ("Pv pPrior", lambda i: prev[i] and 0.7), "dolPvDAtr": ("Pv dAtr", lambda i: prev[i] and 1.5),
+            "cPPPrior": ("cP pPrior", lambda i: 0.7), "cPDAtr": ("cP dAtr", lambda i: 1.5),
+            "cMPPrior": ("cM pPrior", lambda i: 0.8), "cMDAtr": ("cM dAtr", lambda i: 1.25)}
+    for rn, (t, f) in hold.items():
+        both(rn, ["t5 " + t], [f(i) for i in range(N)])
+    p["t5 T hid"], p["t5 T q"] = [t and t.hid() for t in T], [t and t.q() for t in T]
+    p["t5 Pv hid"], p["t5 cP hid"], p["t5 cM hid"] = ([t and t.hid() for t in prev],
+                                                       [None] * 2 + [UP.hid()] * 10, [None] * 2 + [DN.hid()] * 10)
+
+    def key(o):
+        return None if o is None else (o.kind, o.keytk, o.form)
+    snap, last = [], None
+    for i in range(N):                                          # one tuple per engine bar, kept in between (SUT-R)
+        if ENG[i]:
+            last = (key(prev[i]), 1, 1.5, 0.7, None, 0, 0, i, (key(UP), 1.5, 0.7, 0.0, 0.0), (key(DN), 1.25, 0.8, 0.0, 0.0))
+        snap.append(last)
+    r["hold"] = snap
+    # what SUT-R does not export: any value will do on SUT-P's side
+    for t in PA.contract_titles(contract()):
+        p.setdefault(t, [None if t.startswith(("t5 nk", "t5 r")) else 1] * N)
+    for sd, a, b in (("U", UP2, UP), ("D", DN2, DN)):
+        for k in range(32):
+            p[f"t5 nk{sd}{k}"] = [((a, b)[k % 2].hid() if k < (32 if i == 9 else 2) else None) for i in range(N)]
+    for k in range(2):
+        p[f"t5 r{k} px"] = [20000.0 if i == 4 else None for i in range(N)]
+    return p, r
+
+
+def sides(p, r):
+    return PA.Side("SUT-P", N, times=TIMES, plots=p), PA.Side("SUT-R", N, times=TIMES, records=r)
+
+
+def row(rep, sid):
+    return next(x for x in rep["series"] if x["id"] == sid)
+
+
+class Base(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.map, cls.contract = PA.load_map(), contract()
+        cls.p0, cls.r0 = world()
+
+    def setUp(self):
+        self.p, self.r = copy.deepcopy(self.p0), copy.deepcopy(self.r0)
+
+    def compare(self, tmap=None, **kw):
+        P, R = sides(self.p, self.r)
+        return PA.compare_runs(P, R, tmap or self.map, contract=kw.pop("contract", self.contract), **kw)
+
+    def fails(self, rep):
+        return sorted(x["id"] for x in rep["series"] if x["verdict"] == PA.FAIL)
+
+
+class TestLayout(Base):
+    def test_every_mapped_row_agrees(self):
+        rep = self.compare()
+        self.assertEqual(self.fails(rep), [])
+        self.assertEqual((rep["unmapped_p_plots"], rep["contract_unmapped"], rep["contract_missing_in_run"]), ([], [], []))
+        by = {}
+        for x in rep["series"]:
+            by.setdefault(x["status"], []).append(x["id"])
+        self.assertGreater(len(by["compared"]), 230)
+        self.assertNotIn(PA.HOLD_PENDING, by)
+        self.assertFalse([i for i in by.get("title-map miss (SUT-P)", [])])
+        for e in self.map["series"]:                            # the only rows not compared are the declared gaps
+            if e.get("p") and e.get("scope", "IN") == "IN" and e["r"] and not (e.get("r_title") or "").startswith("_p"):
+                st = [x["status"] for x in rep["series"] if x["id"].split(".")[0] == e["id"].split(".")[0]]
+                self.assertIn("compared", st, e["id"])
+        self.assertNotEqual(rep["x_par"], PA.PASS)              # outputs SUT-R does not export stay NOT RUN
+
+    def plant(self, title, bar, value, want):
+        self.p[title][bar] = value
+        rep = self.compare()
+        self.assertEqual(self.fails(rep), sorted(want), title)
+        x = row(rep, want[0])
+        self.assertEqual((x["ndiff"], x["first"]), (1, bar))
+        self.assertEqual(rep["x_par"], PA.FAIL)
+
+    def test_each_hold_field_is_compared(self):
+        """R-148 / DEV-73: one wrong bar of any hold field fails its own row and X-PAR."""
+        for e in [e for e in self.map["series"] if e.get("hold")]:
+            with self.subTest(title=e["p"]):
+                self.setUp()
+                v = self.p[e["p"]][8]
+                self.plant(e["p"], 8, 1.0 if v is None else v + 1, [e["id"]])
+
+    def test_packed_keys_and_codes(self):
+        b = 6
+        for t, delta, want in (("t5 Tu hid", 1, ["Tu.hid"]), ("t5 Cd q", 1, ["Cd.q"]), ("t5 Tu q", 10 ** 9, ["Tu.q"]),
+                               ("t5 m20 nHPack", 10 ** 8, ["nHPack"]), ("t5 m20 covPack", 1000, ["covPack"]),
+                               ("t5 m20 coneCode", 1, ["coneCode.st"]), ("t5 flags", 24, ["flags.warm"]),
+                               ("t5 flags", -12, ["flags.cellRes"]), ("t5 kTUp", 1, ["kTUp"]), ("t5 m20 WG", 1, ["WG"]),
+                               ("t5 m20 S", 1, ["Scov"]), ("t5 m20 Ncov", 1, ["Ncov"]), ("t5 ruleset", -1, ["ruleset"]),
+                               ("t5 rankViol", 1, ["rankViol"]), ("t5 unit", 1, ["unit"]), ("t5 Td side", 2, ["Td.side"]),
+                               ("r67CUp.wS", 1, ["r67CUp.wS"]), ("t5 nsN", 1, ["nsN"]), ("t5 dqCode", 16, ["dqCode.chart"]),
+                               ("t5 atr14", 1e-6, ["atr14"]), ("atr14", 1e-6, ["r96.atr14"])):
+            with self.subTest(title=t):
+                self.setUp()
+                self.p[t][b] += 0
+                self.plant(t, b, self.p[t][b] + delta, want)
+
+    def test_unread_digits_are_not_run_not_pass(self):
+        rep = self.compare()
+        for i in ("coneCode.style", "coneCode.text", "coneCode.cap", "coneCode.stRaw", "flags.apprUp", "flags.apprDn", "Tu.wT0",
+                  "nkUp", "t5DecPx", "m03rc", "qReg", "r7From", "calDisc", "ringN"):
+            self.assertEqual((row(rep, i)["verdict"], row(rep, i)["status"]), (PA.NOT_RUN, "no SUT-R field"), i)
+
+    def test_engine_mask(self):
+        """Off the engine bars SUT-P must be na: a value there is a difference, SUT-R's kept value is not."""
+        self.assertIsNotNone(self.r["eta50Up"][7])
+        self.plant("t5 eta50Up", 7, 27, ["eta50Up"])
+
+    def test_previous_target_off_the_engine(self):
+        self.assertEqual(self.p["t5 Pv hid"][6], UP.hid())      # the change bar shows the old target
+        self.assertEqual(self.p["t5 Pv hid"][7], DN.hid())      # bar 7 is not an engine bar
+        self.plant("t5 Pv hid", 7, UP.hid(), ["dolPv.hid"])
+
+
+class TestSlots(Base):
+    def test_order_does_not_matter_membership_does(self):
+        for f in ("src", "kind", "state", "price"):
+            a, b = (f"r67NearUp.{k}.{f}" for k in (0, 1))
+            self.p[a][5], self.p[b][5] = self.p[b][5], self.p[a][5]
+        self.assertEqual(self.fails(self.compare()), [])
+        self.p["r67NearUp.1.price"][5] += TICK
+        rep = self.compare()
+        self.assertEqual(self.fails(rep), ["r67NearUp"])
+        self.assertEqual(row(rep, "r67NearUp")["first"], 5)
+
+    def test_member_twice_is_not_two_members(self):
+        for f in ("src", "kind", "state", "price"):
+            self.p[f"r67NearDn.1.{f}"][3] = self.p[f"r67NearDn.0.{f}"][3]
+        self.assertEqual(self.fails(self.compare()), ["r67NearDn"])
+
+    def test_swapped_fields_between_members(self):
+        """Every column holds the right values, but the tuples do not."""
+        self.p["r67NearUp.0.state"][3], self.p["r67NearUp.0.kind"][3] = 4, UP.kind
+        self.p["r67NearUp.1.kind"][3] = UP2.kind
+        self.assertEqual(self.fails(self.compare()), ["r67NearUp"])
+
+    def test_count_and_slots_must_agree(self):
+        self.p["r67NearUp.2.price"][5] = 1.0                    # a filled slot beyond the count
+        self.assertEqual(self.fails(self.compare()), ["r67NearUp"])
+        self.setUp()
+        for f in ("rule", "hid", "raw", "unit"):
+            self.p[f"t5 r1 {f}"][4] = None                      # an empty slot below the count
+        self.assertEqual(self.fails(self.compare()), ["t5Dec"])
+        self.setUp()
+        self.p["t5 nsUp"][5] = None
+        self.assertEqual(self.fails(self.compare()), ["nqUp", "nsUp"])
+
+    def test_overflow(self):
+        self.assertEqual(self.fails(self.compare()), [])        # bar 9: 33 members on both sides
+        self.r["r67NearUp"][9] = (UP.near(),) * 32              # SUT-R recorded a set where SUT-P overflowed
+        self.assertEqual(self.fails(self.compare()), ["nqUp", "r67NearUp"])
+
+    def test_decision_values(self):
+        self.p["r67Dec.1.q"][4] += 1e-6
+        self.assertEqual(self.fails(self.compare()), ["r67Dec"])
+        self.setUp()
+        self.p["t5 r0 rule"][4] = 2
+        self.assertEqual(self.fails(self.compare()), ["t5Dec"])
+
+    def test_missing_slot_title(self):
+        del self.p["r67NearUp.31.price"]
+        x = row(self.compare(), "r67NearUp")
+        self.assertEqual((x["verdict"], x["missing_sutp"]), (PA.NOT_RUN, ["r67NearUp.31.price"]))
+
+    def test_same_set(self):
+        self.assertTrue(PA.same("set", (), ()))
+        self.assertTrue(PA.same("set", ((1, 2.0), (3, 4.0)), ((3, 4.0 + 1e-10), (1, 2.0))))
+        self.assertFalse(PA.same("set", ((1, 2.0),), ((1, 2.0), (1, 2.0))))
+        self.assertFalse(PA.same("set", (10 ** 13 + 1,), (10 ** 13,)))     # a key inside the relative tolerance
+        self.assertFalse(PA.same("set", ("malformed: count", "None"), ("malformed: count", "None")))
+        self.assertTrue(PA.same("set", PA.OVERFLOW, PA.OVERFLOW))
+        self.assertFalse(PA.same("set", PA.OVERFLOW, ()))
+
+
+class TestHoldPending(Base):
+    def test_not_run_with_the_cause(self):
+        """DEV-73: a SUT-R run without the hold fields is NOT RUN with its cause, never PASS and never FAIL."""
+        for e in self.map["series"]:
+            if e.get("hold"):
+                for f in PA.r_fields(e, self.map):
+                    if f not in ("mintick", "engine"):
+                        self.r.pop(f, None)
+        rep = self.compare()
+        rows = [x for x in rep["series"] if x.get("hold")]
+        self.assertEqual(len(rows), 31)
+        self.assertEqual({(x["status"], x["verdict"]) for x in rows}, {("SUT-R hold pending", PA.NOT_RUN)})
+        self.assertEqual(self.fails(rep), [])
+        self.assertNotEqual(rep["modules"]["M17"]["verdict"], PA.PASS)
+
+    def test_one_missing_field_stays_not_run(self):
+        self.r.pop("hCh")
+        rep = self.compare()
+        self.assertEqual((row(rep, "hCh")["status"], row(rep, "hCh")["missing_sutr"]), (PA.HOLD_PENDING, ["hCh"]))
+        self.assertEqual(row(rep, "czSide")["verdict"], PA.PASS)
+
+    def test_plot_title_lookup(self):
+        """A SUT-R file that carries plots only is read under the contract's own title."""
+        P, R = sides(self.p, self.r)
+        R.plots["t5 hCh"] = R.records.pop("hCh")
+        rep = PA.compare_runs(P, R, self.map, contract=self.contract)
+        self.assertEqual(row(rep, "hCh")["verdict"], PA.PASS)
+
+    def test_snapshot_layout_is_sutrs(self):
+        try:
+            PA._sutr()
+            import sutr_hold
+        except Exception as e:  # noqa: BLE001
+            self.skipTest(f"SUT-R without sutr_hold: {e}")
+        n = len(self.map["snap_fields"])
+        self.assertEqual(list(sutr_hold.SNAP_FIELDS[:n]), self.map["snap_fields"])
+
+
+class TestCoverage(Base):
+    """An exported title without a mapping is listed and blocks PASS."""
+
+    def small(self):
+        """A map with one title and a run that agrees: PASS, so that only the coverage rule can change the verdict."""
+        m = {"series": [{"id": "atr14", "module": "M02", "kind": "float", "r": "atr14", "p": "t5 atr14"}], "overlay": None,
+             "drawings": {}, "vp_r7": {"series": []}, "unpack": {}}
+        P = PA.Side("P", N, times=TIMES, plots={"t5 atr14": self.p["t5 atr14"]}, alerts=[], drawings={})
+        R = PA.Side("R", N, times=TIMES, records={"atr14": self.r["atr14"]}, alerts=[], drawings={})
+        return m, P, R
+
+    def test_pass_is_possible_then_blocked(self):
+        m, P, R = self.small()
+        c = {"data_window_plots": ["t5 atr14"]}
+        self.assertEqual(PA.compare_runs(P, R, m, contract=c)["x_par"], PA.PASS)
+        P.plots["t5 brand new"] = [0] * N
+        rep = PA.compare_runs(P, R, m, contract=c)
+        self.assertEqual((rep["x_par"], rep["unmapped_p_plots"]), (PA.INCOMPLETE, ["t5 brand new"]))
+        self.assertIn("t5 brand new", PA.md_report([rep]))
+        self.assertEqual(PA.compare_runs(P, R, m)["x_par"], PA.INCOMPLETE)          # with no contract too
+
+    def test_contract_title_not_mapped_or_not_exported(self):
+        m, P, R = self.small()
+        rep = PA.compare_runs(P, R, m, contract={"data_window_plots": ["t5 atr14"], "probe_titles": {"g": ["t5 hCh"]}})
+        self.assertEqual((rep["x_par"], rep["contract_unmapped"], rep["contract_missing_in_run"]),
+                         (PA.INCOMPLETE, ["t5 hCh"], ["t5 hCh"]))
+        self.assertEqual(len(rep["pass_blocked_by"]), 2)
+
+    def test_a_difference_still_fails(self):
+        m, P, R = self.small()
+        P.plots["x"] = [0] * N
+        P.plots["t5 atr14"] = [v + 1 for v in P.plots["t5 atr14"]]
+        self.assertEqual(PA.compare_runs(P, R, m)["x_par"], PA.FAIL)
+
+    def test_real_map_names_every_title(self):
+        cov = PA.coverage(self.map, self.contract, PA.probe_file_titles(PROBE))
+        self.assertEqual({k: cov[k] for k in ("unmapped", "map_only", "probe_unmapped", "probe_not_in_contract",
+                                              "contract_not_in_probe", "probe_duplicates")},
+                         dict.fromkeys(("unmapped", "map_only", "probe_unmapped", "probe_not_in_contract",
+                                        "contract_not_in_probe", "probe_duplicates"), []))
+        self.assertTrue(cov["complete"])
+        self.assertTrue(all(not (e.get("p") or "").startswith("_p") for e in self.map["series"]))
+
+    def test_every_removed_entry_is_noticed(self):
+        """Dropping any one map entry leaves a contract title unnamed, except where a second entry reads the title."""
+        S = self.map["series"]
+        use = {}
+        for e in S:
+            for t in ([e["p"]] if e.get("p") else PA.slot_titles(e["p_slots"]) if e.get("p_slots") else []):
+                use.setdefault(t, []).append(e["id"])
+        for e in S:
+            own = [t for t, ids in use.items() if ids == [e["id"]]]
+            if own:
+                m = dict(self.map, series=[x for x in S if x is not e])
+                un = PA.coverage(m, self.contract)["unmapped"]
+                counts = {x["p_slots"]["n"] for x in m["series"] if x.get("p_slots")}
+                self.assertEqual(sorted(un), sorted(t for t in own if t not in counts), e["id"])
+        shared = {t for t, ids in use.items() if len(ids) > 1}
+        self.assertEqual(shared, {"t5 flags", "t5 m20 coneCode"})
+
+    def test_coverage_against_probe_and_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "x.pine")
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write('// plot(1, "not a plot")\nplot(close, "t5 hCh", display = display.data_window)\nplot(1, "t5 zzz")\n')
+            titles = PA.probe_file_titles(f)
+            self.assertEqual(titles, ["t5 hCh", "t5 zzz"])
+            cov = PA.coverage(self.map, self.contract, titles, sides(self.p, self.r)[0])
+            self.assertEqual((cov["probe_unmapped"], cov["probe_not_in_contract"], cov["complete"]), (["t5 zzz"], ["t5 zzz"], False))
+            self.assertEqual((cov["run_unmapped"], cov["contract_not_in_run"]), ([], []))
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write("plot(close, title)\n")
+            with self.assertRaises(PA.ParityError):
+                PA.probe_file_titles(f)
+
+    def test_cli(self):
+        os.makedirs(OUT, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=OUT) as d:
+            o = os.path.join(d, "cov.json")
+            self.assertEqual(PA.main(["coverage", "--probe", PROBE, "--out", o]), 0)
+            with open(o, encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["n_contract"], 1000)
+            c = copy.deepcopy(self.contract)
+            c["probe_titles"]["new"] = ["t5 unknown"]
+            cp = os.path.join(d, "c.json")
+            with open(cp, "w", encoding="utf-8") as fh:
+                json.dump(c, fh)
+            self.assertEqual(PA.main(["coverage", "--contract", cp]), 1)
+            self.assertEqual(PA.main(["coverage", "--contract", os.path.join(d, "none.json")]), 2)
+
+    def test_duplicate_contract_title_is_an_input_error(self):
+        with self.assertRaises(PA.ParityError):
+            PA.contract_titles({"data_window_plots": ["a"], "probe_titles": {"g": ["a"]}})
+
+
+class TestPinetsFile(unittest.TestCase):
+    """run_pinets.mjs output: alerts name their bar "bar_index"; drawings are counts unless --drawings was given."""
+
+    def run_file(self, **kw):
+        return dict({"meta": {}, "times": TIMES, "plots": {"a": [1] * N}, "alerts": [
+            {"type": "alert", "message": "m", "bar_index": 3, "time": TIMES[3]}], "drawings": {"lines": 1, "labels": 0}}, **kw)
+
+    def test_alert_bars_and_counts(self):
+        s = PA.load_side(self.run_file(), "P")
+        self.assertEqual(s.alerts[0]["bar"], 3)
+        self.assertIsNone(s.drawings)                           # counts are not an object set: NOT RUN
+        s = PA.load_side(self.run_file(drawings={"lines": [], "labels": []}), "P")
+        self.assertEqual(s.drawings, {"lines": [], "labels": []})
+        with self.assertRaises(PA.ParityError):
+            PA.load_side(self.run_file(alerts=[{"message": "m"}]), "P")
+
+
+if __name__ == "__main__":
+    unittest.main()
