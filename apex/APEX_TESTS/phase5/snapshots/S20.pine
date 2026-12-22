@@ -1,166 +1,71 @@
 //@version=6
 // ═══════════════════════════════════════════════════════════════════════════════
-//  §00 HEADER · APEX ULTIMATE · APEX ∞
+//  §00 HEADER · APEX ULTIMATE · APEX ∞ · release candidate (BUILD_PLAN S20)
 // ───────────────────────────────────────────────────────────────────────────────
 //  Provenance: evolved from DOL Engine v2 (overhaul commit 48fb4d3). The source,
 //  indicators/dol_engine.pine, is never edited; this file is its evolving copy.
-//  Contract: apex/APEX_ARCHITECTURE.md. Build steps and gates:
-//  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
-//  in apex/APEX_TESTS/phase5/STEP_LOG.md.
+//  Contract: apex/APEX_ARCHITECTURE.md (rulings in §20.2). Build steps S0-S20:
+//  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md; gate logs in
+//  apex/APEX_TESTS/phase5/STEP_LOG.md; release-candidate results in
+//  apex/APEX_TESTS/phase5/RC_RESULTS.md. The "// §NN" markers follow ARCH §5.
 //
-//  Build status: step S12. S0 copied DOL v2 and changed only this header and the
-//  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
-//  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
-//  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
-//  LVN zones, the HTF objective, reach bands, the ETA|hit and WIN<=H readouts and
-//  the Neon / Matrix / Ice / Mono themes. S2 removed v2's evidence-free scoring
-//  layer (ARCH §2 principle 7, §18): the five pillars and their weights, the
-//  order-flow vector D, killzone affinity, coiling and inducement, the drifting
-//  Probability of Touch, adaptive calibration, the volume-profile path cost and
-//  the "Draw Direction Flip" alert. S2 left an interim distance rank, which S10
-//  replaced with the M17 ranking on the frozen prior. S3 added the foundations:
-//  the §01 constants, the typed-number helpers (f_tag, f_fmtProb, f_fmtNum), the
-//  M02 units (ATR14 fixed, ATR100, lvr) and M01 data integrity (GAP, HOLE, the
-//  integrity ring, dataOK, warm-up, data-quality states), and it removed v2's
-//  reload-dependent calculation window: the engine runs on every confirmed bar.
-//  S4 built M13 (ARCH §16.1): the eight requests R1-R8 in §08 with their budget
-//  ledger, the validity rule (a context row or calendar level is used only when
-//  its timeframe is above the chart's), the row states s_k and qualities q_k,
-//  new-period flags from each request's own time[1], PDH/PDL, PWH/PWL and
-//  PMH/PML, and the Trading Style input that drives v2's timeframe ladder as
-//  style data. It removed the fresh HTF bias read, the D/W fold and its first-
-//  period logic, the separate HTF FVG request and biasLen (HTF pivots use p = 3).
-//  S5 built M03, M08 and M18 (ARCH §3.1, §4.2 E4 / E8 / E11). Pivots use MATH
-//  F-08 at p = 3 (internal) and p = 5 (swing), leftmost of equal highs or lows,
-//  each recorded as a PivEv with its print and confirmation time. Two structure
-//  machines run per bar: I(3), latest unbroken pivot, and S(5), the corrected
-//  machine (C-16) with protected and weak levels. M03 also reports failed breaks,
-//  MSS, equal highs or lows and the NR7 box as reason codes. f_structure (the
-//  M13 context rows) now runs the same two machines at p = 3, with the dealing
-//  range fixed to the protected and weak levels. M08 classifies the trend from
-//  the percentile of the 20-bar efficiency ratio, with hysteresis and dwell. M18
-//  averages the valid row states into A_c and computes n_eff from correlation
-//  priors (Scalping on the 1H / 15m / 5m rung, Day otherwise). Nothing reads
-//  sStr, trState or A_c yet except the PARITY plots. S5 removed v2's "Swing
-//  Pivot Length" input and ta.pivothigh / ta.pivotlow: chart swings are the
-//  p = 5 pivots.
-//  S6 built M12 and M14 (ARCH §3.1 rows 12, 14; §11.2-§11.3; MATH F-17, F-23-
-//  F-25). The session template (CME / FX / crypto / equity / none) comes from
-//  syminfo.type and syminfo.prefix: futures get CME only on a CME, CBOT, COMEX
-//  or NYMEX prefix. Six home-zone sessions (Asia 0900-1300 Asia/Tokyo, London
-//  0700-1000 Europe/London, NY AM 0930-1200 and NY PM 1330-1600 New York, a
-//  custom one and the OR15 / OR30 opening range, both OFF) take their bounds
-//  from timestamp() of the bar's own local date. A session's high and low are
-//  EXACT when no chart bar straddles its bounds, or when R7's intrabars resolve
-//  the straddling bars, and APPROX otherwise; they are final at the close of the
-//  chart bar that contains the session end. §09 also gives the 30-minute slot
-//  index, THIN_WINDOW (CME only), the trading-day index, the scheduled-break plan
-//  (bar offsets k of the halts, weekends and RTH overnights not ended by the
-//  bar's close) and the event state of the manual event list (parsed once in
-//  §08; lines that do not parse are counted, never given a tier). HOLE no longer
-//  flags the template's scheduled breaks. S6 removed v2's session inputs and its
-//  single session time zone input.
-//  S7 built M04 and M05 (ARCH §3.1 rows 04-05, §6.1): the Liq candidate with its
-//  frozen key, the insert API in the DOL §3.5 order with its arrival guards,
-//  the registry, the park, the dead-keys ring and the M05 regions.
-//  S8 built M06 and M07 (ARCH §3.1 rows 06-07, §6.2, §20.2 R-2-R-7, R-12, R-56).
-//  M06 runs at engine step E3, before this bar's inserts: the segment break on a
-//  HOLE, then the 14-state lifecycle on lqPool, imPark and the post-sweep watches
-//  (touch, trade-through 7b / 8, reclaim 9, acceptance 10, failed breakout and
-//  accepted-held, zone crop 11 and delivery 12 at the CE), one aggregated event
-//  per side and bar, the dead key at 7b, 8 and zone delivery only, and the
-//  invariant counters. State 7a, the unconfirmed intrabar sweep, is an opt-in
-//  …Live display flag (OFF). M07 tracks chart FVGs (CE, formation ATR,
-//  mitigation 0-3, void merge, inversion, age 500) and the inversion FVGs it
-//  draws (newest 3). S8 removed v2's imbalance inputs (minimum FVG size, OB
-//  window and quality, delivery setting, iFVG closes inside, maximum iFVGs,
-//  tracking window): they are fixed constants (§01).
-//  S9 built M09, M10, M16, M11 and M15 (ARCH §3.1 rows 09-11, 15-16; §6.3;
-//  MATH F-16-F-22, F-43; §20.2 R-28, R-31-R-34). M09: the volatility percentile
-//  π (deseasonalised by the 30-minute slot table of the last 20 sessions on
-//  charts up to 1H, raw above 1H or with no template), its WARMUP latch, the
-//  Hys-B state (Hys-A as an input), the cone tercile and the shock clock. M10:
-//  volume trust wV, RVOL and THIN from the volume slot table. M16: the regime
-//  label and event and Q_reg, descriptive only. M11 (Auction Context, OFF): the
-//  last trading day's value area and POC, estimated from the chart's own bars,
-//  context only. M15: the registry snapshot (one typed row per feature, its
-//  data-quality state, directional weight 0). vState is descriptive context
-//  only; it does not change the DOL target (R-106).
-//  S10 built M17 (ARCH §3.1 row 17, §8; MATH F-28-F-35, F-30b; §20.2 R-14-R-24,
-//  R-62, R-63, R-71): the Operating Mode (BALANCED / FAST) and Horizon inputs,
-//  the effective H (Auto: 60, or 20 on 15m-30m in Day Trading) and its derived
-//  constants, the frozen prior of every candidate (RESEARCH on CME index and
-//  energy futures up to 15m at H = 60, else the uncapped p0), the within-side
-//  rank, the best target per side (bestUp / bestDn) with the F-30b challenger
-//  (2 bars in BALANCED, 1 in FAST), the leading side, Approaching (state 5),
-//  M17's reason bits, the Draw Score ring (500 bars, sorted mirror), ETA50 and
-//  the last-bar first-touch race. The single DOL zone shows the leading side's
-//  target with a 2-bar side challenger (ARCH §13.2). M04's trim and room rule
-//  protect both targets of the previous engine bar (edge E-7; R-71); an ejection
-//  of either is coded tgtChgWhy 3.
-//  S11 built M20 (ARCH §3.1 row 20, §6.1, §6.3, §9.1-§9.3, §13.5; MATH F-36-
-//  F-43; §20.2 R-35-R-38, R-87, R-90, R-91, A-44): the Expected Path (the last
-//  engine bar's close, flat for H bars: a no-drift scenario, not a forecast);
-//  the U3 cone from 24 rings (8 anchors x 3 volatility terciles, 33·H values
-//  each) of past k-bar moves in ATR, windows across a HOLE skipped, sorted
-//  mirrors at k = H, Hazen quantiles and sqrt(k) interpolation on the last
-//  bar; the cone status (NORMAL, PROVISIONAL, U0 pooled, NONE) with the two
-//  E17 caps (15m-30m beyond 20 bars; CME index and energy 5m-1h at H >= 40)
-//  and its status text; M_H,g and EM_H (model fallback 0.42156·sqrt(H)); the
-//  live coverage self-check (origins every S bars, scored H bars later, Wilson
-//  interval) and the Forecast Quality Score. The path and cone polylines are
-//  rebuilt only when their signature changes; the path-end label is moved with
-//  setters. Plots 13-15 (Range q10 / q90 at H, Range coverage) are new.
-//  S12 built M21 (ARCH §3.1 row 21, §6.1, §10; MATH F-44-F-54, B12; §20.2
-//  R-20, R-40, R-64, R-89): probes on tau mod S_p = 0 from bar 513, one per
-//  side and distance bucket (the nearest live-target candidate; in the best
-//  target's bucket that target itself), every field frozen at issue; each one
-//  resolved exactly H bars later from ta.highest / ta.lowest (a late read up
-//  to 400 bars after bars the engine skipped; windows with a HOLE discarded);
-//  a ring of blocks of 142 additive statistics (stride 144, at most 253
-//  blocks) with running sums; the OE50 level learner with a weighted PAV, so
-//  p_disp now carries its bucket's shift; the K3 -> K4 gate k4On with its
-//  off-hysteresis, clause (g) per bucket, the K4 interval, the drift audit and
-//  the ECE readout (no veto); and the CAL-04 registry row. Nothing is drawn
-//  from M21 at S12 (S17 added the Reach plots, the gate plot and label line 3). Per ARCH §20.2
-//  R-106, S12 removed v2's hit-rate ledger (the Trial records, the ledger
-//  plot, its two inputs and their group) and the helpers only it used (f_pot,
-//  f_expPhi, f_wilson, f_logit, f_sigm).
-//  The "// §NN" markers follow the ARCH §5 layout.
+//  Licence: none. The user has not chosen a licence (STEP_LOG S0 D2), so none is
+//  granted or implied here; the choice is on the user checklist (COMPILE_FEEDBACK
+//  checkpoint 3).
+//
+//  What it shows: the draw on liquidity (DOL). On confirmed bars it pools
+//  liquidity levels (chart, STF and HTF swings; previous day, week and month
+//  highs and lows; session highs and lows; equal highs and lows; range edges;
+//  fair value gaps; optional order and breaker blocks), runs each through a
+//  14-state lifecycle, and shows one target: the leading side's best-ranked
+//  level, held by the R-142 rule until it is reached, replaced or removed. The
+//  default chart draws that target and its label only; everything else is off.
+//
+// ── Honesty statement (ARCH §7, §20.2 R-106, R-110) ────────────────────────────
+//  No BUY/SELL signals: this indicator shows the draw on liquidity only (user
+//  decision 2026-12-16). Alert messages say "not a trade signal".
+//  No machine-learning model; one on-chart calibration estimator (OE50).
+//  Typed numbers: every value is one of K1 score, K2 rank (the Draw Score is a
+//  rank 0-100 of this chart's own history), K3 model estimate (marked "est."),
+//  K4 reach estimate after the on-chart gate, R realised record (always with
+//  n), or an L1/L2 measurement.
+//  Evidence levels: L1 observed, L2 derived, L3 defined event, L4 model-derived
+//  interpretation; every label, tooltip, alert and data-window title carries its
+//  tag, and L5 (discretionary hypothesis) is never shown as fact. The percent
+//  sign is printed only by f_fmtProb (K4, with ± and the horizon) and f_fmtR
+//  (R, with n); distances, ranks, scores and percentiles never carry it. The K4
+//  Reach plots are na until the gate (k4On) passes on this chart, and no
+//  held-out result for K4 is reported yet (VALIDATION_PLAN DEV-61).
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
 //  realtime alert delivery and the Pine Profiler have not been run. The offline
 //  checks (pinescript-v6-validator, pynescript parse, PineTS 0.13.1 runs on local
-//  data) are not a TradingView compile and cannot prove TradingView behaviour.
-//  No "non-repainting" claim is made until the Phase 6 repaint audit passes.
-// ───────────────────────────────────────────────────────────────────────────────
-//  Inherited DOL v2 engine (true of the code at S6; superseded as steps land):
+//  data, the T1-T10 dry run in RC_RESULTS.md) are not a TradingView compile and
+//  cannot prove TradingView behaviour. No "non-repainting" claim is made until
+//  the Phase 6 repaint audit passes.
 //
-//  Pools liquidity targets (chart / STF / HTF swings, PDH-PDL, PWH-PWL, session
-//  highs and lows, FVGs incl. HTF FVGs, Order Blocks, Breakers) on confirmed bars
-//  and tracks one of them as the active Draw on Liquidity (DOL) zone.
+//  Repaint design (not yet audited): every state (structure, lifecycle,
+//  selection, the shown-target hold, iFVG, calibration) changes only on
+//  confirmed bars with valid data (barstate.isconfirmed and dataOK), on every
+//  such bar; no last_bar_index window decides any state (it scopes drawing
+//  refresh only). Every request.security() reads [1]-offset series with
+//  lookahead_on and never requests a timeframe below the chart's; the one
+//  lower-timeframe request (R7) is read only in the confirmed-bar block. The
+//  only live element is the opt-in provisional sweep (OFF), never written to
+//  state and always tagged "live · provisional". Targets depend on the loaded
+//  history: a level formed before the chart's first bar is not known (R-69).
 //
-//  Selection (M17, S10): d = abs(P - C) / ATR14. Per side, the candidates in a
-//  live-target state (4 Active, 5 Approaching, 6 Touched, 11 Partially consumed;
-//  an imbalance is Active only once outside its origin lockout) with
-//  0.25 <= d <= 6 are ranked by the frozen prior pPrior (descending; ties by d,
-//  then key), which is the distance order. Each side's best target is kept while
-//  0 <= d <= 6.6 until a better-ranked candidate leads for 2 confirmed bars
-//  (BALANCED; 1 in FAST). No score or weight enters the rank; the prior is a K3
-//  estimate, shown only through its Draw Score rank (K2).
-//
-//  Repaint design (not yet audited): structure, lifecycle, selection, the shown-target hold,
-//  iFVG and breaker logic run only on confirmed bars with valid data (barstate.isconfirmed
-//  and dataOK), on every such bar: no last_bar_index window decides any state
-//  (ARCH §2 principle 4; last_bar_index scopes drawing refresh only). Every request.security() reads
-//  [1]-offset series with lookahead_on and never requests a timeframe below the
-//  chart's; the bias table shows each row as of the last completed bar of its
-//  timeframe before the current one (no fresh read, ARCH §16.1). The one lower-
-//  timeframe request (R7) is read only in the confirmed-bar block, and only its
-//  intrabars that open inside a session enter that session's high and low
-//  (ARCH §15 rule 7). Since S8 the target-swept alert fires at the bar close;
-//  the only live element is the opt-in provisional sweep (§14, OFF by default),
-//  never written to state and always tagged "live · provisional".
+// ── Ledgers (re-counted at S20) ───────────────────────────────────────────────
+//  Requests (ARCH §16.1, R-29, R-97; itemised in §08; lint L-REQ): 8 unique
+//  calls of 40; 66 tuple elements of 127, R7 in the object form counted as its
+//  three fields (the recorded scalar fallback would be 10 calls).
+//  Plots: 22 of 64 = 14 data-window plot() calls (ARCH §13.6, contracts/
+//  apex.json) + 8 alertcondition() (classes 8-15); 0 transient parity plots.
+//  Drawings (caps in indicator()): boxes 500, lines 500, labels 500,
+//  polylines 10 (path and cone); 4 tables (dash, infoT, chipT, d26T), each
+//  created once; the newest-N limits per object kind are §01 constants.
+//  Inputs: 68 in the groups of ARCH §17.5 (as amended by R-106), all with
+//  display = display.none; defaults draw the DOL target only.
 // ═══════════════════════════════════════════════════════════════════════════════
 indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = true, max_bars_back = 500,
   max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_polylines_count = 10)
@@ -780,10 +685,13 @@ string hIn     = input.string("Auto", "Horizon", options = ["Auto", "20", "40", 
 // ── ⑦ Custom timeframes ───────────────────────────────────────────────────────
 // Rows renamed HTF structure / STF context / EXE confirmation (DOL_V2_MIGRATION M006, M008). biasLen ("MTF Pivot
 // Strength") is removed: every row uses p = HTF_P = 3 (ARCH §17.4; M007).
-string cHTF    = input.timeframe("240", "HTF (structure)", group = G_TF, display = display.none, active = styleIn == "Custom")
-string cSTF    = input.timeframe("60", "STF (context)", group = G_TF, display = display.none, active = styleIn == "Custom")
-string cEXE    = input.timeframe("15", "EXE (confirmation)", group = G_TF, display = display.none, active = styleIn == "Custom")
-bool   autoFit = input.bool(true, "Auto-Fit to Chart Timeframe", group = G_TF,
+string cHTF    = input.timeframe("240", "HTF (structure)", group = G_TF, display = display.none, active = styleIn == "Custom",
+  tooltip = "Used only with Trading Style = Custom. A row at or below the chart timeframe reads N/A; Auto-Fit can move the HTF and STF rows up.")
+string cSTF    = input.timeframe("60", "STF (context)", group = G_TF, display = display.none, active = styleIn == "Custom",
+  tooltip = "Used only with Trading Style = Custom. A row at or below the chart timeframe reads N/A; Auto-Fit can move the HTF and STF rows up.")
+string cEXE    = input.timeframe("15", "EXE (confirmation)", group = G_TF, display = display.none, active = styleIn == "Custom",
+  tooltip = "Used only with Trading Style = Custom. A row at or below the chart timeframe reads N/A; Auto-Fit can move the HTF and STF rows up.")
+bool   autoFit = input.bool(true, "Auto-Fit to Chart Timeframe", group = G_TF, display = display.none,
   tooltip = "A row at or below the chart timeframe cannot be used (it reads N/A). When the style's HTF or STF row is at or below the chart timeframe, auto-fit moves the rows up the ladder 5m, 15m, 1H, 4H, D, W, M to the lowest set whose HTF and STF rows are both above it:\nbelow 15m: 1H / 15m / 5m\nbelow 1H: 4H / 1H / 15m\nbelow 4H: D / 4H / 1H\nbelow D: W / D / 4H\notherwise: M / W / D\nAn EXE row at or below the chart timeframe reads N/A and is not moved.")
 
 // Style data: the ladder 5, 15, 60, 240, D, W, M (ARCH §20.2 R-81); rung r = (HTF, STF, EXE) = (L[r+2], L[r+1], L[r]):
@@ -836,8 +744,8 @@ string lsFvgIn  = input.string("Auto", "Chart Fair Value Gaps", options = ["Auto
   tooltip = "Three-candle gaps on the chart that pass the displacement filter (body, gap size, a nearby break of structure).\nAuto: On in Scalping, Day Trading and Custom.")
 string lsHfvIn  = input.string("Auto", "HTF Fair Value Gaps", options = ["Auto", "On", "Off"], group = G_LIQ, display = display.none,
   tooltip = "Fair value gaps of the HTF row.\nAuto: On in Day Trading, Swing and Custom.")
-bool   useOB    = input.bool(false, "Order Blocks", group = G_LIQ, tooltip = "Off by default in every style.")
-bool   useBRK   = input.bool(false, "Breaker Blocks", group = G_LIQ,
+bool   useOB    = input.bool(false, "Order Blocks", group = G_LIQ, display = display.none, tooltip = "Off by default in every style.")
+bool   useBRK   = input.bool(false, "Breaker Blocks", group = G_LIQ, display = display.none,
   tooltip = "Only order blocks whose leg swept prior liquidity can become breakers. Off by default in every style.")
 string orIn     = input.string("Off", "Opening Range", options = ["Off", "OR15", "OR30"], group = G_LIQ, display = display.none,
   tooltip = "High and low of the first 15 or 30 minutes of the New York cash session (from 09:30 New York time), on intraday charts up to 1H. It becomes a liquidity level only when its high and low are exact: no chart bar straddles its bounds, or lower-timeframe intrabars resolve the bars that do.")
@@ -862,31 +770,32 @@ bool onHfvg  = lsHfvIn == "On" or (lsHfvIn == "Auto" and lsCol != 0)
 // ── ② Show (ARCH §17.5 R-106 note ②; BUILD_PLAN S17, S18): the DOL target ON, every extra OFF ──────────────
 // 12 entries (§17.5): S18 added the session-level, HTF-level and structure-label toggles with their renderers. Every
 // toggle works in every view (R-106); the Classic look forces the bias table and the imbalance boxes on.
-bool   showDOL   = input.bool(true, "DOL target", group = G_SHOW,
+bool   showDOL   = input.bool(true, "DOL target", group = G_SHOW, display = display.none,
   tooltip = "The shown draw on liquidity: the target price is most likely to reach within the horizon, held until it is reached, removed, more than 6.6 ATR away or replaced by a much nearer one [L1]")
-bool   showOther = input.bool(false, "Other-side target", group = G_SHOW,
+bool   showOther = input.bool(false, "Other-side target", group = G_SHOW, display = display.none,
   tooltip = "The best target on the other side of price, drawn fainter.")
-bool   showPath  = input.bool(false, "Forward path", group = G_SHOW,
+bool   showPath  = input.bool(false, "Forward path", group = G_SHOW, display = display.none,
   tooltip = "The no-drift scenario line from the last confirmed bar over the horizon, always grey. A scenario, not a forecast.")
-bool   showCone  = input.bool(false, BAND_TXT + " cone", group = G_SHOW,
+bool   showCone  = input.bool(false, BAND_TXT + " cone", group = G_SHOW, display = display.none,
   tooltip = "The range that held past closes at each step of the horizon on this chart, from its own history.")
-bool   showTable = input.bool(false, "Bias table", group = G_SHOW, active = lookIn != "Classic DOL look",
+bool   showTable = input.bool(false, "Bias table", group = G_SHOW, display = display.none, active = lookIn != "Classic DOL look",
   tooltip = "Timeframe / Bias table at the top right: the confirmed swing structure of each timeframe, or its internal structure while the swing is undecided. A structure state, not a forecast. Always on with the Classic DOL look.")
-bool   showSess  = input.bool(false, "Session levels", group = G_SHOW,
+bool   showSess  = input.bool(false, "Session levels", group = G_SHOW, display = display.none,
   tooltip = "The high and low of the latest finished Asia, London, NY AM and NY PM sessions (the Sessions group), on intraday charts up to 1H. A level marked approximate came from chart bars that straddle the session's bounds [L1].")
-bool   showHtf   = input.bool(false, "HTF levels", group = G_SHOW,
+bool   showHtf   = input.bool(false, "HTF levels", group = G_SHOW, display = display.none,
   tooltip = "The previous day, week and month high and low (PDH / PDL, PWH / PWL, PMH / PML), from completed periods only [L1].")
-bool   showStruct = input.bool(false, "Structure labels", group = G_SHOW,
+bool   showStruct = input.bool(false, "Structure labels", group = G_SHOW, display = display.none,
   tooltip = "BOS / CHoCH at each confirmed break of chart swing structure, on the break bar at the broken level (the newest 20). Structure, not a forecast [L1].")
-bool   showPool  = input.bool(false, "Liquidity map (candidate pool)", group = G_SHOW)
+bool   showPool  = input.bool(false, "Liquidity map (candidate pool)", group = G_SHOW, display = display.none,
+  tooltip = "Every level the engine is tracking as a possible target, not only the one shown. Context, not a forecast [L1].")
 // iFVG (M07 imIfvg; ARCH §13.2, §17.5 ② "imbalance boxes"): S8 fixed v2's "Max Body Closes Inside" (2), "Max Active
 // iFVGs" (3 drawn) and "Zone Tracking Window" (500 bars) as §01 constants (DOL_V2_MIGRATION M050; ARCH §20.2 R-12).
 // The iFVG boxes (S17), the FVG boxes and the OB boxes (S18b) are drawn under this toggle. The Classic DOL look greys it
 // and forces the iFVG boxes on (ARCH §13.2) but draws no FVG or OB box (BUILD_PLAN S18: Classic is 1 table, 1 zone box,
 // 6 lines, 1 label and <= 3 iFVG boxes).
-bool   showIFVG  = input.bool(false, "Imbalance boxes (FVG / OB / iFVG)", group = G_SHOW, active = lookIn != "Classic DOL look",
+bool   showIFVG  = input.bool(false, "Imbalance boxes (FVG / OB / iFVG)", group = G_SHOW, display = display.none, active = lookIn != "Classic DOL look",
   tooltip = "Fair value gaps (FVG) and order blocks (OB, only while Order Blocks is on in Liquidity Sources) are drawn as boxes too [L1]. FVG: the newest 10 not fully filled; OB: the newest 6.\nInversion fair value gaps: a fair value gap closed through on its far side, drawn with the opposite polarity (the newest 3; overlapping ones of the same polarity merge). An iFVG is removed on a close back through it, after more than 2 closes inside it, or 500 bars after it formed. The iFVG boxes are always on with the Classic DOL look, which draws no FVG or OB box.")
-bool   showGhost = input.bool(false, "Ghosts", group = G_SHOW,
+bool   showGhost = input.bool(false, "Ghosts", group = G_SHOW, display = display.none,
   tooltip = "A faint dotted outline where a shown DOL target ended: reached (✓ REACHED), replaced by a much nearer target (↺ REPLACED), more than 6.6 ATR away (⊘ EJECTED) or removed (⊘ REMOVED). The newest 12 stay [L1].")
 string lblPosIn  = input.string("+20 bars", "Label position", options = ["+20 bars", "Path end"], group = G_SHOW, display = display.none,
   tooltip = "Where the DOL label sits: 20 bars right of the last confirmed bar, or at the end of the horizon.")
@@ -896,9 +805,9 @@ string lblPosIn  = input.string("+20 bars", "Label position", options = ["+20 ba
 // replaces the secondary targets (BUILD_PLAN S18 "Remove").
 int    topN     = input.int(3, "Top targets per side", minval = 1, maxval = 3, group = G_DET, display = display.none, active = viewIn != "Clean",
   tooltip = "Each side's targets in rank order (the order the hold uses), with their Draw Score. The best one of each side is the DOL target or the other-side target; the next ones are drawn as thin dashed lines. 1 draws none [L1].")
-bool   showInfo = input.bool(true, "Information table", group = G_DET, active = viewIn != "Clean",
+bool   showInfo = input.bool(true, "Information table", group = G_DET, display = display.none, active = viewIn != "Clean",
   tooltip = "The table at the top: volatility, volume, events, range check, history start, the target's hold and ETA50 [L1].")
-bool   showVol  = input.bool(true, "Volume context", group = G_DET, active = viewIn != "Clean",
+bool   showVol  = input.bool(true, "Volume context", group = G_DET, display = display.none, active = viewIn != "Clean",
   tooltip = "Volume relative to the median, over the last 20 sessions, of the mean volume per bar in this time-of-day slot (30 minutes; 60 minutes on a 1h chart). On charts below 30 minutes it reads higher early in a slot and lower late in it [L2].")
 
 // ── ④ Events (ARCH §11.3, §17.5 ④; C-25: empty by default, never pre-filled) ──────────────────────────────────
@@ -911,11 +820,15 @@ string evText = input.text_area("", "Event List", group = G_EVT, display = displ
 // America/New_York); only the custom session takes a zone.
 string sessTplIn = input.string("Auto", "Session Template", options = ["Auto", "CME", "FX", "Crypto", "Equity", "None"], group = G_CONF, display = display.none,
   tooltip = "Market calendar for the time-of-day slots, the 16:00-18:00 ET thin window (CME only) and the scheduled breaks (CME daily halt and weekend, FX weekend, RTH-only equity overnight).\nAuto: futures on a CME, CBOT, COMEX or NYMEX prefix get CME, other futures none; forex FX; crypto Crypto; stocks, funds, DRs and indices Equity.\nNone: no slots, no breaks (gap risk incomplete), thin window off.")
-string sessAsia  = input.session("0900-1300", "Asia · Asia/Tokyo", group = G_CONF, display = display.none)
-string sessLdn   = input.session("0700-1000", "London · Europe/London", group = G_CONF, display = display.none)
-string sessNyAm  = input.session("0930-1200", "NY AM · America/New_York", group = G_CONF, display = display.none)
-string sessNyPm  = input.session("1330-1600", "NY PM · America/New_York", group = G_CONF, display = display.none)
-bool   useCustS  = input.bool(false, "Custom Session", group = G_CONF, inline = "cs",
+string sessAsia  = input.session("0900-1300", "Asia · Asia/Tokyo", group = G_CONF, display = display.none,
+  tooltip = "Asia session in Tokyo time. Its high and low become a session level once the session ends.")
+string sessLdn   = input.session("0700-1000", "London · Europe/London", group = G_CONF, display = display.none,
+  tooltip = "London session in London time. Its high and low become a session level once the session ends.")
+string sessNyAm  = input.session("0930-1200", "NY AM · America/New_York", group = G_CONF, display = display.none,
+  tooltip = "New York morning session in New York time. Its high and low become a session level once the session ends.")
+string sessNyPm  = input.session("1330-1600", "NY PM · America/New_York", group = G_CONF, display = display.none,
+  tooltip = "New York afternoon session in New York time. Its high and low become a session level once the session ends.")
+bool   useCustS  = input.bool(false, "Custom Session", group = G_CONF, display = display.none, inline = "cs",
   tooltip = "Start and end on the same local date (an end of 0000 is midnight). A session whose end is not after its start is off.")
 string sessCust  = input.session("0930-1600", "", group = G_CONF, inline = "cs", display = display.none, active = useCustS)
 string tzCust    = input.string("America/New_York", "Custom Session Zone", group = G_CONF, display = display.none, active = useCustS,
@@ -929,9 +842,11 @@ string sideColIn = input.string("Green / Red", "Side colours", options = ["Green
   tooltip = "Colour of the DOL target by side: buy-side (above price) and sell-side (below). Blue / Red is easier to tell apart with red-green colour vision deficiency. Custom: the two colours below.")
 string upColIn   = input.string("Green (Western)", "Up colour", options = ["Green (Western)", "Red (East Asian)"], group = G_COL, display = display.none,
   tooltip = "Red (East Asian) swaps the two side colours; nothing else changes.")
-string txtSzIn   = input.string("Normal", "Text size", options = ["Tiny", "Small", "Normal", "Large"], group = G_COL, display = display.none)
-color  uAbove    = input.color(#00E5FF, "Custom · Buy-side", group = G_COL, inline = "c1", active = sideColIn == "Custom")
-color  uBelow    = input.color(#FF2BD6, "Sell-side", group = G_COL, inline = "c1", active = sideColIn == "Custom")
+string txtSzIn   = input.string("Normal", "Text size", options = ["Tiny", "Small", "Normal", "Large"], group = G_COL, display = display.none,
+  tooltip = "Size of the label and table text.")
+color  uAbove    = input.color(#00E5FF, "Custom · Buy-side", group = G_COL, inline = "c1", display = display.none, active = sideColIn == "Custom",
+  tooltip = "Used only with Side colours = Custom: buy-side (above price), then sell-side.")
+color  uBelow    = input.color(#FF2BD6, "Sell-side", group = G_COL, inline = "c1", display = display.none, active = sideColIn == "Custom")
 
 // ── ⑨ Alerts (ARCH §14 with its R-106 note, §17.5 ⑨ "Alerts (8): classes 8-15"; §20.2 R-106 item 6, EP-5) ─────────
 // One toggle per class. They choose only which class lines enter the bundled alert() (§15); the class flags, the
@@ -957,18 +872,18 @@ bool alOn15 = input.bool(false, "New iFVG", group = G_ALR, display = display.non
 // ── ⑪ Advanced / research ─────────────────────────────────────────────────────
 // Reference symbol (ARCH §16.1 R8, §17.5 ⑪; FEATURE_REGISTRY INT-03): OFF requests the chart's own symbol (inert).
 // S4 declares the request only; the intermarket readout that reads it is not built yet.
-bool   useRef = input.bool(false, "Reference Symbol", group = G_ADV, inline = "ref",
+bool   useRef = input.bool(false, "Reference Symbol", group = G_ADV, display = display.none, inline = "ref",
   tooltip = "Optional intermarket reference (OFF by default). An invalid symbol returns no data instead of halting the script.")
 string refIn  = input.symbol("CME_MINI:ES1!", "", group = G_ADV, inline = "ref", display = display.none, active = useRef)
 // Provisional sweep (ARCH §6.2 state 7a, §14, §17.5 ⑪): the …Live tag on the target label and the PROVISIONAL alert
 // on an unconfirmed bar that trades through the committed target. OFF: nothing on the default chart moves within a bar.
-bool   provSweep = input.bool(false, "Provisional Sweep Tag and Alert", group = G_ADV,
+bool   provSweep = input.bool(false, "Provisional Sweep Tag and Alert", group = G_ADV, display = display.none,
   tooltip = "Intrabar, before the bar closes: marks the target label \"live · provisional\" and sends a PROVISIONAL alert (once per bar) when price trades through the displayed target. Unconfirmed: about half of such bars close back inside the level. Nothing else reads it.")
 // Volatility hysteresis (ARCH §6.3, §17.5 ⑪; MATH F-18; E4 §6.1): Hys-B is the tested default, Hys-A the 1h-like option.
 string hysIn  = input.string("Hys-B", "Volatility Hysteresis", options = ["Hys-B", "Hys-A"], group = G_ADV, display = display.none,
   tooltip = "Volatility state COMPRESSED / NORMAL / EXPANDED from the volatility percentile (deseasonalised on charts up to 1H).\nHys-B: enter COMPRESSED at 15 or below and leave above 35, enter EXPANDED at 85 or above and leave below 65; a state lasts at least 11 bars.\nHys-A: 20 / 30, 80 / 70; at least 6 bars.\nThe state is descriptive context, not a forecast; it does not change the DOL target.")
 // Auction context (ARCH §3.1 row 11, §17.5 ⑪; OPTIONAL-OFF): the last trading day's volume profile estimate (context).
-bool   useAuc = input.bool(false, "Auction Context", group = G_ADV,
+bool   useAuc = input.bool(false, "Auction Context", group = G_ADV, display = display.none,
   tooltip = "Value area and point of control of the last completed trading day, estimated from the chart's own bars (1m to 1H charts with usable volume). An estimate: the value area is robust to the bar size, the point of control only to a few rows. Context only: never a target.")
 // Level learner (ARCH §10.3, §17.5 ⑪; FEATURE_REGISTRY DOL-07): OE50's shift on p_disp. Off: p_disp is the prior inside
 // [0.01, 0.99], and the probes, blocks, gate and drift audit keep running on that p_disp (SUT-R AC-20). Auto and On are
@@ -983,15 +898,8 @@ int    wCalIn   = input.int(10000, "Window Bars", minval = 5000, maxval = 20000,
 
 // Random-level baseline (ARCH §18 row "per-chart cumulative survival surface", §17.5 ⑪ "random-level baseline (OFF,
 // Debug)", §13.1; BUILD_PLAN S19): OPTIONAL-OFF; it runs and allocates its memory only when on and Display = Debug.
-bool   baseIn = input.bool(false, "Random-Level Baseline (Debug)", group = G_ADV,
+bool   baseIn = input.bool(false, "Random-Level Baseline (Debug)", group = G_ADV, display = display.none,
   tooltip = "Debug only: compares how often the shown targets were reached within the horizon with how often a level at the same distance would have been reached on this chart (the last 5,000 bars of moves per side). A check of this chart's own record, not a forecast. Off: nothing is computed or stored.")
-
-// ── Test hook (transient; BUILD_PLAN S12, ref_s12_calib.md §2.1; S19 kept it, S20 removes it with the PARITY plots) ──
-// Not a user input of ARCH §17.5: the S12P probe-stream export that the offline acceptance (ref_s12_calib.py check)
-// reads. OFF: no output and no alert. Outside group ⑪ so the Advanced group keeps its eight settings.
-const string G_TEST = "Test Hooks"
-bool   exportS12 = input.bool(false, "Export S12 Probe Stream", group = G_TEST, display = display.none,
-  tooltip = "Test hook (transient): one alert per confirmed bar with calibration events, for the offline parity check. Leave OFF.")
 
 // Side colours (ARCH §13.3; R-106): the APEX look colours the DOL target by side, green #00C853 / red #FF1744 or blue
 // #2962FF / red #FF1744 (or the custom pair); "Red (East Asian)" swaps the pair. The Classic DOL look keeps v2's neon
@@ -1016,8 +924,6 @@ color cBelow  = colSell
 color cIBull  = #00C864
 color cIBear  = #E63C3C
 color cGhost  = #7D8799
-// amber: a setting the chart could not apply as chosen (the Horizon fallback note, ARCH §17.3); one colour in both looks
-color cAmber  = #F5A623
 color cPanel  = #000000
 color cText   = #FFFFFF
 // solid blends of panel and text colour: Clean label, table body / header / grid / frame
@@ -1044,7 +950,7 @@ bool   hCust   = str.startswith(hIn, "5 ") or str.startswith(hIn, "10 ")
 bool   hFell   = hCust and styleIn != "Custom"
 int    H       = hIn == "Auto" ? (styleIn == "Day Trading" and chSec >= 900 and chSec <= 1800 ? 20 : 60) : hFell ? 20 : str.startswith(hIn, "5 ") ? 5 : str.startswith(hIn, "10 ") ? 10 : int(str.tonumber(hIn))
 // per-H constants (ARCH §17.3): S_p = max(1, round(H/12)); W_g = 33·H; W_cal = max(10,000, 1,300·S_p); d_app = 0.33·H^0.57
-// (the Approaching guard for an na prior, R-17); the shock window ⌈H/4⌉; the invalidated-display window ⌈H/6⌉; the
+// (the Approaching guard for an na prior, R-17); the
 // p₀ crossing at 0.5, 0.42156·√H (ARCH §20.2 R-37). W_blk is derived in M21 (S12) and the cone anchors in M20 (S11), their readers.
 // N_cov = ⌈25·H/S_p⌉, the coverage ring of M20 (rounded up: FORECAST FI-2; ≤ 334 origins at H = 40, ARCH §6.4).
 // H_P0X is the exact product 0.6744897501960817·σ₁·√H; M20's EM_H fallback uses R-37's literal 0.42156·√H (§01
@@ -1054,8 +960,6 @@ int    H_WG    = 33 * H
 int    H_NCOV  = math.ceil(25.0 * H / H_SP)
 int    H_WCAL  = math.max(10000, 1300 * H_SP)
 float  H_DAPP  = 0.33 * math.pow(H, 0.57)
-int    H_SHOCK = math.ceil(H / 4.0)
-int    H_INVD  = math.ceil(H / 6.0)
 float  H_P0X   = 0.6744897501960817 * SIGMA1 * math.sqrt(H)
 // FAST 1 bar, BALANCED 2 (MATH F-30b n_ch; ARCH §8.3 display stability)
 bool   modeFast = modeIn == "FAST"
@@ -1417,7 +1321,7 @@ type M17State
     int   etaDn     = na
     bool  apprUp    = false         // T's own Approaching predicate (F-32)
     bool  apprDn    = false
-    float kCUp      = na            // R-23 replay exports: the rank-1 eligible candidate's key (f_t5hid) and pPrior,
+    float kCUp      = na            // R-23 replay exports: the rank-1 eligible candidate's key (f_calKey) and pPrior,
     float kCDn      = na            //   and the incumbent's raw d while it is live (PARITY S10)
     float pCUp      = na
     float pCDn      = na
@@ -2171,9 +2075,6 @@ f_alDate(int t) =>
 f_alLevel(int side, float px, string name, int formT) =>
     (side == 1 ? "BSL " : "SSL ") + f_alPx(px) + " · " + (str.length(name) > 0 ? name + " " : "") + "formed " + f_alDate(formT)
 
-f_tfRatio(simple string tf) =>
-    math.max(1.0, float(timeframe.in_seconds(tf)) / chartS)
-
 f_biasCol(int b) =>
     b == 1 ? cIBull : b == -1 ? cIBear : cGhost
 
@@ -2358,7 +2259,8 @@ f_brkPlan(int tpl, int t0, int dt, int hb, array<int> ks, array<int> ts, array<i
     [n, done]
 
 // Scheduled break time of the template inside [a, b) (ms): the part of a bar-to-bar gap that the calendar explains
-// (MATH F-06 HOLE; FEATURE_REGISTRY DQ-02). Called only for gaps of at most 8 days.
+// (MATH F-06 HOLE; FEATURE_REGISTRY DQ-02). Correct for any span: the HOLE test calls it for gaps of at most 8 days,
+// f_rowStale (R-82) for spans up to about two months (an M row), only once the calendar age is over its limit.
 f_brkOverlap(int tpl, int a, int b) =>
     int ov = 0
     if tpl == TPL_CME or tpl == TPL_FX or tpl == TPL_EQ
@@ -2450,10 +2352,6 @@ f_aucRow(float p, float lo, float step) =>
 // The level key (kind, keyTk, formT) as one float, the packing of the R-67 exports: the probe's frozen key
 f_calKey(int kind, int keyTk, int formT) =>
     (keyTk * 16.0 + kind) * 40000000.0 + math.floor(formT / 60000.0)
-
-// A float of the S12P export, at most 16 decimals (ref_s12_calib.md §2.1)
-f_calNum(float x) =>
-    str.tostring(x, "#.################")
 
 // The session bucket of a bar by its open time (MATH F-45; the fixed F-23 templates in their home zones, DST-correct):
 // 0 Asia 09:00-13:00 Asia/Tokyo, 1 London 07:00-10:00 Europe/London, 2 NY 09:30-12:00 or 13:30-16:00 New York (AM and
@@ -3265,15 +3163,11 @@ float erPct  = na(er20[ER_PCTN]) ? na : erPctR
 float ll20    = ta.lowest(low, 20)
 float hh20    = ta.highest(high, 20)
 
-// Displacement: one big-bodied candle or a two-candle leg. No reader since S2 removed the order-flow vector D;
-// kept as the M03 displacement attribute (DOL_V2_MIGRATION M104, S5).
+// Body and body share of this bar: E17's RC_DISP row (one big-bodied candle). v2's two-candle displacement flags lost
+// their reader when S2 removed the order-flow vector D; S20 removed them (dead-code grep).
 float bodyB  = math.abs(close - open)
 float rngB   = high - low
 float bRat   = rngB > 0 ? bodyB / rngB : 0.0
-float atrP   = nz(atr14[1], atr14)
-bool  twoLeg = bRat >= 0.5 and bRat[1] >= 0.5 and bodyB + bodyB[1] >= 1.5 * DISP_MULT * atrP
-bool  dispUp = close > open and ((bodyB >= DISP_MULT * atrP and bRat >= 0.6) or (twoLeg and close[1] > open[1]))
-bool  dispDn = close < open and ((bodyB >= DISP_MULT * atrP and bRat >= 0.6) or (twoLeg and close[1] < open[1]))
 
 // Fair value gaps on the chart (MATH F-11; DOL T9): a gap of at least FVG_MIN·A_t between the bar two back and this
 // bar, with the middle candle's displacement quality (F-11b). M07 (§13 E5) tracks them.
@@ -3471,16 +3365,6 @@ var int           dqWj     = -1
 var int           dqWs     = DQ_OK
 var string        dqWords  = ""
 var int           c13Last  = na
-// T5 probe hooks (ARCH §20.2 R-67, R-93; STEP_LOG S9 FOLLOW-UP item 3): the R-53 re-entry and ejection decisions of
-// this engine bar, five floats per record (R-93's rule codes: 1 registry re-entry, inserted or merged with a field
-// change; 2 park re-entry; 3 ejection; the key packed by f_t5hid; the raw quantity abs(P − C); the engine's atrE; P),
-// and R-93's ran flags (registry re-entry: τ mod 5 = 0 or an entry pushed; park re-entry and ejection: every engine
-// bar). Cleared at E0, read only by the test-time probe
-// (apex/APEX_TESTS/phase5/probes/S10_t5_probe.pine); no plot, no output.
-var array<float> t5R = array.new<float>()  // T5 probe hook (transient; removed at S20 after its milestone); cap 1,500 (5 per record; <= 300 records a bar: lqPool 120 + lqReg 100 + imPark 80)
-var bool t5RegRan  = false  // T5 probe hook (transient; removed at S20 after its milestone)
-var bool t5ParkRan = false  // T5 probe hook (transient; removed at S20 after its milestone)
-var bool t5EjRan   = false  // T5 probe hook (transient; removed at S20 after its milestone)
 
 // M20 (ARCH §3.1 row 20, §6.1, §9.2-§9.3; S11): the anchors K(H); the 24 rings R_{k,g} at 3·i + g, capacity
 // W_g = 33·H, the k = H rings with a sorted mirror (A-19); the coverage self-check and the outputs; the last-bar
@@ -3502,17 +3386,6 @@ var int   bosDnBar    = na
 // ═══════════════════════════════════════════════════════════════════════════════
 // §12 STATE HELPERS
 // ═══════════════════════════════════════════════════════════════════════════════
-// T5 probe hooks (see t5R in §11): the record key (kind, keyTk, formT) packed exactly into one float while
-// keyTk < 1.4e7 and formT is before 2046, and one record pushed to t5R.
-f_t5hid(int kind, int keyTk, int formT) =>  // T5 probe hook (transient; removed at S20 after its milestone)
-    (keyTk * 16.0 + kind) * 40000000.0 + math.floor(formT / 60000.0)
-f_t5rec(float rule, float hid, float raw, float unit, float px) =>  // T5 probe hook (transient; removed at S20 after its milestone)
-    t5R.push(rule)
-    t5R.push(hid)
-    t5R.push(raw)
-    t5R.push(unit)
-    t5R.push(px)
-    true
 // E1 · M12 session step (ARCH §4.2 E1, §15 rules 6-7; MATH F-23; E8 D.2). The methods mutate the M12State object
 // only (ARCH §5: a function cannot reassign a global).
 // Finalise session i's pending instance: its high and low become the held level (sessH / sessL with its method) and,
@@ -4427,8 +4300,6 @@ f_reenterReg(int keepA, int keepB) =>
             int r = f_insertLiq(e.kind, e.src, e.tfSec, e.price, e.formT, e.confT, e.confBar, e.anchorBar, na, e.wT0, e.wT1, false, e.rcx, e.keyTk, true, keepA, keepB)
             if r == 1
                 n += 1
-            if r == 1 or r == 3
-                f_t5rec(1.0, f_t5hid(e.kind, e.keyTk, e.formT), math.abs(e.price - close), atrE, e.price)  // T5 probe hook (transient; removed at S20 after its milestone)
     n
 
 // Park re-entry (DOL §3.4): every engine bar, oldest first, a parked HTF zone within 10·atrE returns to lqPool in
@@ -4445,7 +4316,6 @@ f_reenterPark(int keepA, int keepB) =>
             z.stBar := bar_index
             z.rc    := f_setBit(z.rc, RC_REENTRY)
             lqPool.push(z)
-            f_t5rec(2.0, f_t5hid(z.kind, z.keyTk, z.formT), d, atrE, z.price)  // T5 probe hook (transient; removed at S20 after its milestone)
             n += 1
         else
             i += 1
@@ -5304,10 +5174,8 @@ f_calUpdate(int gT, int sT) =>
 // E15 issue (ARCH §10.2; §20.2 R-20, R-64): per side, the nearest live-target candidate (states 4, 5, 6, 11) in each
 // bucket of [0.25, 6] ATR, and in T_σ's bucket T_σ itself (role 1) while it is a live target inside that band (none
 // while T_σ is none or a retained incumbent outside it). A candidate with an na prior is not issued and is counted
-// (AC-13). pDisp is p_disp with this bar's shifts. A push that leaves the queue above its bound is counted. Returns the
-// export's I records ("" when ex is false).
-f_calIssue(int tauNow, int g, int s, bool ex) =>
-    string out = ""
+// (AC-13). pDisp is p_disp with this bar's shifts. A push that leaves the queue above its bound is counted.
+f_calIssue(int tauNow, int g, int s) =>
     for k = 0 to 1
         int sd = k == 0 ? 1 : -1
         Liq tS = sd == 1 ? bestUp : bestDn
@@ -5339,10 +5207,7 @@ f_calIssue(int tauNow, int g, int s, bool ex) =>
                     m21.nIss += 1
                     if m21.q.size() > CAL_QMAX
                         m21.qOver += 1
-                    if ex
-                        out += "I," + str.tostring(sd) + "," + str.tostring(bk) + "," + f_calNum(lv.price) + "," + f_calNum(lv.dAtr) + "," + f_calNum(pd) + "," + f_calNum(lv.pPrior) + "," + str.tostring(gg) + "," + str.tostring(s) + "," + str.tostring(rl) + "," + f_calNum(key) + ";"
     m21.qMax := math.max(m21.qMax, m21.q.size())
-    out
 
 // The Approaching predicate (MATH F-32; ARCH §8.3; R-17): pPrior >= 0.5; the d <= d_app clause only where pPrior is
 // na (a guard that never binds while A is valid: d is na wherever pPrior is, MATH AI-7)
@@ -5655,18 +5520,11 @@ if barstate.isconfirmed and m12OK
         s12.stepSess(4, sS5, sE5, time, tcB, high, low, ltfBars, ltfMs)
         s12.stepSess(5, sS6, sE6, time, tcB, high, low, ltfBars, ltfMs)
 
-// The S12P export records of this bar (test hook, transient; §15 sends them while exportS12 is on)
-string calMsg = ""
 // The history reads of E0's catch-up and of E3's skipped-bar window, on every bar at global scope (the S8 residual
 // closed at S20: a function or method with [] called only on engine bars is a CW10003 risk). s01.lastBar and
 // s06.lastBar still hold the last engine bar here: the engine block below sets them.
 array<int> e0Flags = f_e0Flags(s01.lastBar)
 [winHi, winLo] = f_window(s06.lastBar)
-if barstate.isconfirmed  // T5 probe hook (transient; removed at S20 after its milestone)
-    t5R.clear()
-    t5RegRan  := false
-    t5ParkRan := false
-    t5EjRan   := false
 if barstate.isconfirmed and dataOK
     // ── E0 · M01 data integrity: the integrity ring and integInH ────────────
     s01.stepE0(H, e0Flags)
@@ -5694,8 +5552,6 @@ if barstate.isconfirmed and dataOK
             f_calRecord(pr, y)
             m21.nKept += 1
             calAdd    += 1
-        if exportS12
-            calMsg += (cd == 0 ? "R," : "X,") + str.tostring(pr.bar0) + "," + str.tostring(pr.side) + "," + str.tostring(pr.b) + "," + str.tostring(cd == 0 ? y : cd) + ";"
     f_calClose(calTau)
     f_calEvict()
     if calTau % CAL_SLOPE == 0
@@ -5704,11 +5560,6 @@ if barstate.isconfirmed and dataOK
         m21.slopeOk := slOk
     if calAdd > 0
         f_calUpdate(terc, calSess)
-        if exportS12
-            string oRec = "O"
-            for jb = 0 to 6
-                oRec += "," + f_calNum(m21.shift.get(jb))
-            calMsg += oRec + ";Q," + str.tostring(m21.bits) + "," + (m21.k4On ? "1" : "0") + "," + f_calNum(m21.deffG) + "," + f_calNum(m21.slopeB) + ";"
     // CAL-04, M21's registry row (FEATURE_REGISTRY CAL-04): the gate state, INSUFFICIENT until the gate has run
     fxReg.setRow(FX_CAL4, m21.k4On ? 1.0 : 0.0, m21.nUpd > 0 ? DQ_VALID : DQ_INSUFFICIENT)
 
@@ -6146,9 +5997,6 @@ if barstate.isconfirmed and dataOK
                 regNew := f_pushExt(KD_SSL, sxSr, sxSc, s12.hL.get(i), sxS, sxS, bar_index, s12.hLB.get(i), sxE, na, s12.xL.get(i), sxRc) or regNew
 
     // (6) registry re-entry when τ mod 5 = 0 or an entry was pushed this bar (DOL §3.4; v2 used bar_index % 5)
-    t5RegRan  := f_tau() % REENTRY_TAU == 0 or regNew  // T5 probe hook (transient; removed at S20 after its milestone): R-93 reRan
-    t5ParkRan := true  // T5 probe hook (transient; removed at S20 after its milestone): park re-entry runs on every engine bar (R-93)
-    t5EjRan   := true  // T5 probe hook (transient; removed at S20 after its milestone): R-93 ejRan, every engine bar
     if lqReg.size() > 0 and (f_tau() % REENTRY_TAU == 0 or regNew)
         f_reenterReg(m17.upId, m17.dnId)
     // (7) park re-entry, every engine bar
@@ -6164,7 +6012,6 @@ if barstate.isconfirmed and dataOK
         for i = lqPool.size() - 1 to 0
             Liq lv = lqPool.get(i)
             if math.abs(lv.price - close) / atrE > EJECT_ATRE
-                f_t5rec(3.0, f_t5hid(lv.kind, lv.keyTk, lv.formT), math.abs(lv.price - close), atrE, lv.price)  // T5 probe hook (transient; removed at S20 after its milestone)
                 if lv.id == m17.upId
                     m17.goneUp := WHY_EJECT
                 if lv.id == m17.dnId
@@ -6482,8 +6329,8 @@ if barstate.isconfirmed and dataOK
     m17.eDn    := na(tpD) ? na : f_logitDs(tpD)
     m17.etaUp  := f_eta50(m17.dUp)
     m17.etaDn  := f_eta50(m17.dDn)
-    m17.kCUp   := na(candUp) ? na : f_t5hid(candUp.kind, candUp.keyTk, candUp.formT)
-    m17.kCDn   := na(candDn) ? na : f_t5hid(candDn.kind, candDn.keyTk, candDn.formT)
+    m17.kCUp   := na(candUp) ? na : f_calKey(candUp.kind, candUp.keyTk, candUp.formT)
+    m17.kCDn   := na(candDn) ? na : f_calKey(candDn.kind, candDn.keyTk, candDn.formT)
     m17.pCUp   := na(candUp) ? na : candUp.pPrior
     m17.pCDn   := na(candDn) ? na : candDn.pPrior
     m17.dIncUp := dIU
@@ -6631,9 +6478,7 @@ if barstate.isconfirmed and dataOK
     // ── E15 · M21 issue (ARCH §4.2 E15, §10.2; R-20, R-64; where v2's step 20 sat): on τ mod S_p = 0 after warm-up ─────
     // T₊ / T₋ and the candidates' d and pPrior are E10's of this bar; pDisp uses the shifts E2 left.
     if warm and calTau % H_SP == 0
-        string calIss = f_calIssue(calTau, terc, calSess, exportS12)
-        if exportS12
-            calMsg += calIss
+        f_calIssue(calTau, terc, calSess)
 
     // ── E16 · M24 DOL alerts (ARCH §4.2 E16, §14 with its R-106 note; BUILD_PLAN S16; §20.2 R-106 items 6 and 12,
     // R-111, R-122…R-141; VALIDATION_PLAN X-ALERT, DEV-58). Eight classes on this confirmed engine bar, counted by
@@ -6975,12 +6820,6 @@ if barstate.isconfirmed and str.length(alBundle) > 0
 // rule 8; R-138), on the displayed target only, once per bar
 if sweepLive
     alert(sweepLiveMsg, alert.freq_once_per_bar)  // apex-ignore: L-TAG message assembled from tagged texts; S16's string scan checks every message
-// The S12P probe stream (test hook, transient; ref_s12_calib.md §2.1; kept by S19 for ref_s12_calib.py check, removed by
-// S20 with the transient PARITY plots, BUILD_PLAN L1033): one message per engine
-// bar with M21 events (R / X outcomes, then O shifts and Q gate on an update bar, then I issues), only while the Export
-// S12 Probe Stream input is on. Not a DOL alert class (classes 8-15 are the only ones).
-if exportS12 and str.length(calMsg) > 0
-    alert("S12P|v1|" + str.tostring(bar_index) + "|" + calMsg, alert.freq_all)  // apex-ignore: L-TAG test-hook probe stream (S12P), numbers only, off by default; S20 removes it
 
 // The eight alertcondition()s (classes 8-15; R-139's exact titles and constant messages, final): E16's flags
 // after the scope rules and R-111's AND, at global scope. No formation date and no data-quality suffix; the

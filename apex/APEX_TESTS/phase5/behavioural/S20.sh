@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# S20 behavioural acceptance, S20a part (BUILD_PLAN S20 "Hardening and release candidate", L975-1082; ARCH §2, §15, §16,
+# S20 behavioural acceptance, S20a and S20b (BUILD_PLAN S20 "Hardening and release candidate", L975-1082; ARCH §2, §15, §16,
 # §17.5 with the R-106 notes, §20.2 R-79, R-81, R-82, R-94, R-97, R-110, R-112, R-119, R-121, R-148; VALIDATION_PLAN
 # DEV-55, DEV-61, DEV-62; the carry-forward brief briefs/S20.md). Run by step_gate.sh 20 from the repository root, after
 # the milestone stage (which runs R-67's controls with PC-HOLD1 and the T5 classes on gate_steps.conf's S20 line).
 # A PineTS run whose script, probe, tool, arguments and data (SHA-256) are unchanged is reused from $S20_DIR
-# (default $SCR/s20b). Split S20a | S20b (STEP_LOG S20): S20b removes the T5 hooks, exportS12 / G_TEST and the S12P
-# alert, proves the shipped plots identical, rewrites the header and writes RC_RESULTS.md; this script covers S20a.
+# (default $SCR/s20b). Split S20a | S20b (STEP_LOG S20): S20b removed the T5 hooks, exportS12 / G_TEST and the S12P
+# alert, rewrote the header and finished input hygiene; B1's S20b checks, B9 (identity proof) and B10 (R-96 exports)
+# are S20b's. The T5 probe reads the hook arrays, so every probe run here is a run of the scratch copy that
+# t5/t5_hooks.py writes ($D/hooked.pine; ARCH §20.2 R-151), as the milestone's are.
 #   B1 static: R-112's R7 call (the one calc_bars_count = 100000), r7From set once, its history-start sentence; R-121's
 #      slotStats comment; f_Ac gone; no PARITY plot; the 14 shipped titles in order and 8 alertconditions; R-110's three
 #      release-blocker scans (formation date in every alert line that names a level, the first-bar sentence in the
@@ -33,6 +35,15 @@
 #      η* (= PARITY S10 logit, removed at S20): every DS control FAILS by its named clause and the unmodified copy's ring
 #      class PASSES every pair.
 #   B8 R-121 (report only): PineTS's array.median of [1, na, 3].
+#   B9 S20b identity proof (hooks, exportS12 / G_TEST and the S12P alert removed; header, inputs and dead code
+#      changed): on the whole NQ 1h and ES 5m files, every shipped plot (the 14 titles), every alert() call and the
+#      final drawings of (a) the S20a file (git ed596a7, sha256 a018b714…, extracted to $D) and (b) this file, both
+#      without a probe, are identical bar for bar, exactly (na = na); and (c) the milestone's unmodified copy (this
+#      file + t5_hooks.py + the S20 probe, $T5_MS_DIR/runs/unmod_*_s0) has the same 14 plots and alerts as (b).
+#   B10 R-96 (S20b): the milestone's unmodified NQ 1h and ES 5m runs carry every R-96 exact title; their flattened
+#      R-93 tuples load through phase6 start_point_check.load_run (parse only: no checker verdict, no statistic) and
+#      equal the probe's "t5 ..." rows field by field (keys, prices, states, near-set counts, decision records, ran
+#      flags, η*, ETA50, units); wS follows R-93 (chart swing: the bar 5 before formT; chart FVG: the bar before).
 set -u
 P5=apex/APEX_TESTS/phase5; OUT=$P5/out; VP=apex/validation/pine; DATA=apex/validation/data
 PINE=apex/APEX_ULTIMATE.pine; S19=$P5/snapshots/S19.pine; T5P=$P5/probes/S20_t5_probe.pine
@@ -56,6 +67,9 @@ run() {
   return $e
 }
 NQ=(--tf 60 --symbol NQ --agg session --lower $DATA/NQ_5m.csv.gz@5)
+# the hooked scratch copy the probe runs on (R-151)
+HK=$D/hooked.pine
+$PY $P5/t5/t5_hooks.py --base $PINE --out $HK > $D/hooked.txt 2>&1 || { cat $D/hooked.txt; echo "t5_hooks.py refused the file"; rc=1; }
 
 echo "== B1 static =="
 $PY - "$PINE" <<'PY' || rc=1
@@ -131,7 +145,19 @@ S = [stmt(i) for i, _ in ins]
 grp = {}
 for s in S:
     m = re.search(r'group = (G_\w+)', s); grp[m.group(1) if m else '(none)'] = grp.get(m.group(1) if m else '(none)', 0) + 1
-print(f'  note  inputs: {len(S)} input.* calls (≈ 66 in ①-⑪ per §17.5 as amended by R-106; exportS12 / G_TEST go at S20b); by group: ' + ', '.join(f'{k} {v}' for k, v in grp.items()))
+print(f'  note  inputs: {len(S)} input.* calls (≈ 66 in ①-⑪ per §17.5 as amended by R-106); by group: ' + ', '.join(f'{k} {v}' for k, v in grp.items()))
+# S20b: the test hooks are gone, every input is hidden from the status line, the header carries R-110's sentences
+chk(not re.search(r'\bexportS12\b|\bG_TEST\b|\bt5R\b|\bt5RK\b|\bt5RegRan\b|\bt5ParkRan\b|\bt5EjRan\b|\bf_t5hid\b|\bf_t5rec\b|\bcalMsg\b|\bf_calNum\b', C) and 'S12P' not in C,
+    'S20b: no T5 hook (t5R, t5RK, ran flags, f_t5hid, f_t5rec), no exportS12 / G_TEST, no S12P alert or its helpers in code')
+chk(all('display = display.none' in s for s in S), f'S20b: every input has display = display.none ({sum("display = display.none" in s for s in S)} of {len(S)})')
+ilg = lambda s: (re.search(r'inline = "(\w+)"', s) or [None, None])[1]
+tipless = [s[:60] for s in S if 'tooltip' not in s and not (ilg(s) and any(ilg(t) == ilg(s) and 'tooltip' in t for t in S))]
+chk(not tipless, 'S20b: every input has a tooltip, or shares its inline row with one that has' + ('' if not tipless else f': {tipless[:3]}'))
+chk(re.search(r'no buy/sell signals: this indicator shows the draw on liquidity\s*(//\s*)?only \(user\s*(//\s*)?decision 2026-12-16\)', hdr, re.I) is not None
+    and re.search(r'no machine-learning model; one on-chart calibration estimator \(OE50\)', hdr, re.I) is not None,
+    'S20b / R-110: the header holds "no BUY/SELL signals: this indicator shows the draw on liquidity only (user decision 2026-12-16)" and "no machine-learning model; one on-chart calibration estimator (OE50)"')
+chk(re.search(r'Licence: none\.', hdr) is not None and 'NOT RUN' in hdr and re.search(r'Requests .*8 unique', hdr, re.S) is not None and 'Plots: 22 of 64' in hdr,
+    'S20b: the header has the licence line, the NOT RUN list and the request / plot / drawing ledgers')
 print(f'  note  inputs with display = display.none {sum("display.none" in s for s in S)}, with a tooltip {sum("tooltip" in s for s in S)}, with active = {sum("active =" in s for s in S)}; numeric inputs with minval {sum("minval" in s for s in S if re.search(r"input\.(int|float)", s))} of {sum(bool(re.search(r"input\.(int|float)", s)) for s in S)}')
 chk(re.search(r'^string lookIn\s+= input\.string\("APEX", "Look"', src, re.M) is not None, 'R-106: Look defaults to APEX (the Classic DOL look preset OFF)')
 chk(re.search(r'^bool\s+showTable = input\.bool\(false, "Bias table"', src, re.M) is not None, 'R-106: the bias table is OFF by default')
@@ -253,8 +279,8 @@ PY
 
 echo "== B6 DEV-62 planted run (NQ 1h without --lower) =="
 NQX=(--tf 60 --symbol NQ --agg session)
-run dev62_s0 $PINE $T5P $DATA/NQ_1h.csv.gz "${NQX[@]}" --bars 1600 --quiet || rc=1
-run dev62_s250 $PINE $T5P $DATA/NQ_1h.csv.gz "${NQX[@]}" --bars 1600 --skip 250 --quiet || rc=1
+run dev62_s0 $HK $T5P $DATA/NQ_1h.csv.gz "${NQX[@]}" --bars 1600 --quiet || rc=1
+run dev62_s250 $HK $T5P $DATA/NQ_1h.csv.gz "${NQX[@]}" --bars 1600 --skip 250 --quiet || rc=1
 if [ -f $D/dev62_s0.json ] && [ -f $D/dev62_s250.json ]; then
   $PY $P5/t5/t5_eval.py pair $D/dev62_s0.json $D/dev62_s250.json --data $DATA/NQ_1h.csv.gz \
     --targets "Target ▲ price [L1],Target ▼ price [L1],DOL side −1/0/+1 [K2·L4]@side:Target ▲ price [L1]/Target ▼ price [L1]" \
@@ -269,7 +295,7 @@ DSD=${S20_DS_DIR:-$SCR/s20_ds}; MSD=${T5_MS_DIR:-$SCR/t5_ms_S20}; mkdir -p "$DSD
 RING="Draw Score ▲ [K2·L4]@Target ▲ price [L1]/t5 etaStarUp,Draw Score ▼ [K2·L4]@Target ▼ price [L1]/t5 etaStarDn"
 RTGT="Target ▲ price [L1],Target ▼ price [L1]"
 b7=0
-if $PY $P5/t5/mk_controls.py --base $PINE --out $DSD --controls PC-DS1,PC-DS2,PC-DS3,PC-DS4,PC-DS5,PC-DS6 > $DSD/build.txt 2>&1; then
+if $PY $P5/t5/mk_controls.py --base $HK --out $DSD --controls PC-DS1,PC-DS2,PC-DS3,PC-DS4,PC-DS5,PC-DS6 > $DSD/build.txt 2>&1; then
   echo "  $(cat $DSD/build.txt)"
 else cat $DSD/build.txt; b7=1; fi
 dsargs() { case "$1" in NQ60) echo "--data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --lower $DATA/NQ_5m.csv.gz@5" ;; *) echo "--data $DATA/ES_5m.csv.gz --tf 5 --symbol ES" ;; esac; }
@@ -312,5 +338,64 @@ if node $VP/run_pinets.mjs --script $MF --data $DATA/NQ_1h.csv.gz --tf 60 --symb
   echo "  note  PineTS array.median([1, na, 3]) = $($PYB -c 'import json,sys; print(json.load(open(sys.argv[1]))["plots"]["b20 median"][-1])' $D/median.json) (2 expected from PineTS's source; the TradingView value is read at user compile checkpoint 3; APEX does not depend on it while L-MED passes)"
 else echo "  note  the median fixture did not run: $(tail -1 $D/median.log)"; fi
 
-echo "S20 BEHAVIOURAL (S20a): $([ $rc -eq 0 ] && echo PASS || echo FAIL)"
+echo "== B9 S20b identity proof: S20a vs this file vs the hooked copy (whole NQ 1h and ES 5m) =="
+S20A=$D/S20a.pine; S20A_SHA=a018b7141e8405d57f1f6c143e277421c2e3bbc3684c6a577399b2708cc28b07
+git show ed596a7:apex/APEX_TESTS/phase5/snapshots/S20.pine > $S20A 2> $D/S20a.err
+if [ "$(sha $S20A)" != $S20A_SHA ]; then bad "B9: the S20a file from git ed596a7 has sha256 $(sha $S20A), not $S20A_SHA"; else
+  run idA_NQ60 $S20A - $DATA/NQ_1h.csv.gz "${NQ[@]}" --drawings --quiet || rc=1
+  run idB_NQ60 $PINE - $DATA/NQ_1h.csv.gz "${NQ[@]}" --drawings --quiet || rc=1
+  run idA_ES5 $S20A - $DATA/ES_5m.csv.gz --tf 5 --symbol ES --drawings --quiet || rc=1
+  run idB_ES5 $PINE - $DATA/ES_5m.csv.gz --tf 5 --symbol ES --drawings --quiet || rc=1
+  MSD=${T5_MS_DIR:-$SCR/t5_ms_S20}
+  [ "$(sha $MSD/unmod.pine)" = "$(sha $HK)" ] && ok "B9: the milestone's unmodified copy is this file's hooked copy (sha256 $(sha $HK | cut -c1-12)…)" \
+    || bad "B9: $MSD/unmod.pine is not this file's hooked copy (run step_gate.sh 20's milestone first)"
+  $PY - $D $MSD/runs <<'PY' || rc=1
+import json, math, os, sys
+D, MR = sys.argv[1:3]
+SHIP = ['DOL side −1/0/+1 [K2·L4]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
+        'Draw Score ▲ [K2·L4]', 'Draw Score ▼ [K2·L4]', 'Reach ▲ H [K4·L4, na until calibrated]', 'Reach ▼ H [K4·L4, na until calibrated]',
+        'Range q10 at H [L2]', 'Range q90 at H [L2]', 'Range coverage [R]', 'Vol percentile [L2]', 'K4 gate on [—]']
+bad = 0
+def chk(c, m):
+    global bad
+    print(('  ok    ' if c else '  FAIL  ') + m); bad += 0 if c else 1
+def same(x, y):  # exact, na = na (null or NaN)
+    nx = x is None or (isinstance(x, float) and math.isnan(x)); ny = y is None or (isinstance(y, float) and math.isnan(y))
+    return (nx and ny) or (not nx and not ny and x == y)
+def load(p):
+    with open(p, encoding='utf-8') as f: return json.load(f)
+def cmp(a, b, la, lb, ds, draw):
+    n = len(a['times']); np = 0
+    chk(a['times'] == b['times'], f'{ds}: {la} and {lb} run the same {n} bars')
+    for t in SHIP:
+        if t not in a['plots'] or t not in b['plots']:
+            np += 1; chk(False, f'{ds}: "{t}" missing from {la if t not in a["plots"] else lb}'); continue
+        d = [i for i in range(n) if not same(a['plots'][t][i], b['plots'][t][i])]
+        if d: np += 1; chk(False, f'{ds}: "{t}" differs on {len(d)} bars, first bar {d[0]}: {a["plots"][t][d[0]]} vs {b["plots"][t][d[0]]}')
+    nna = sum(1 for t in SHIP for v in b['plots'].get(t, []) if not same(v, None))
+    al = [(x.get('type'), x.get('title'), x.get('message'), x.get('bar_index'), x.get('time')) for x in a['alerts']]
+    bl = [(x.get('type'), x.get('title'), x.get('message'), x.get('bar_index'), x.get('time')) for x in b['alerts']]
+    chk(np == 0, f'{ds}: {la} vs {lb}: the {len(SHIP)} shipped plots equal on all {n} bars ({nna} non-na values)' + ('' if np == 0 else f' — NO: {np} plots differ or are missing'))
+    chk(al == bl, f'{ds}: {la} vs {lb}: the {len(bl)} alert events equal' + ('' if al == bl else f' — NO: {len(al)} vs {len(bl)} alerts'))
+    if draw:
+        chk(a.get('drawings') == b.get('drawings'), f'{ds}: {la} vs {lb}: the final drawings equal (' + ', '.join(f'{k} {len(v)}' for k, v in (b.get('drawings') or {}).items()) + ')')
+for ds in ('NQ60', 'ES5'):
+    A, B = load(os.path.join(D, f'idA_{ds}.json')), load(os.path.join(D, f'idB_{ds}.json'))
+    cmp(A, B, 'S20a', 'S20b', ds, True)
+    del A
+    cp = os.path.join(MR, f'unmod_{ds}_s0.json')
+    if not os.path.isfile(cp): chk(False, f'{ds}: no milestone run {cp}'); continue
+    C = load(cp)
+    C['plots'] = {t: C['plots'][t] for t in SHIP if t in C['plots']}
+    cmp(B, C, 'S20b', 'hooked copy + probe', ds, False)
+sys.exit(1 if bad else 0)
+PY
+fi
+
+echo "== B10 R-96 exact titles on the milestone's unmodified runs (start_point_check.load_run) =="
+MSD=${T5_MS_DIR:-$SCR/t5_ms_S20}
+$PY $P5/t5/r96_check.py $MSD/runs/unmod_NQ60_s0.json $MSD/runs/unmod_ES5_s0.json --contract apex/validation/stress/contracts/apex.json \
+  --spc apex/APEX_TESTS/phase6/tools --json $OUT/S20_r96.json || rc=1
+
+echo "S20 BEHAVIOURAL (S20a + S20b): $([ $rc -eq 0 ] && echo PASS || echo FAIL)"
 exit $rc

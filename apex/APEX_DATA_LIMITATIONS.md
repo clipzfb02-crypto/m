@@ -231,6 +231,7 @@ Reading: on a Basic-plan 1m chart the volatility state never leaves WARMUP under
 - The shorter chart does not know the older level. In the S9 build on ES 5m, after a 1,000-bar later start, the target differed on and off for 2,289 bars.
 - Shortly after the first bar, a prior-period or higher-timeframe level can be shown as untraded even though it traded before that bar: trades before the first bar are not checked.
 - In its first ≈ 200 bars, a chart can drop a far zone that a longer chart keeps. The ejection unit falls back to ATR14 until ATR200 exists (ARCH §20.2 R-53).
+- Draw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars. (ARCH §20.2 R-94; added at S20b, BUILD_PLAN S20 "Docs".)
 
 **What the user is told:**
 - The target tooltip shows when the level formed and its age in bars.

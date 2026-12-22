@@ -27256,3 +27256,953 @@ Unit tests: `test_dol_hold_eval.py` 41 OK (new: slot recomputation incl. no expo
 - **The live-tick replay is a PineTS simulation** (closed bars plus re-run partial bars), not TradingView realtime.
 - **The slot export holds 10 objects per side.** A flagged side-bar whose pick could lie beyond them fails closed. None occurred on any run here; the largest set seen in a 2,500-bar walk-1 test was 8.
 - **Probe-only fields.** The new probe fields (`h sU<k>`, `h sD<k>`, `h nU`, `h nD`) are probe-only and are not in `contracts/apex.json`. R-148's titles go there at S20b.
+
+## S20b step writer notes · 2026-12-22 (Hardening and release candidate, part b: removals, identity proof, release candidate)
+
+**Record of S20b:** the gate entry just below ("S20 gate · …"). It records:
+- `apex/APEX_ULTIMATE.pine` (7,583 lines; S20a 7,744), sha256 `6cf2af8f…`;
+- the T5 probe `probes/S20_t5_probe.pine` (986 plots; 480 at S20a);
+- the hook patch `t5/t5_hooks.py` and its tests `t5/test_t5_hooks.py`;
+- `t5/r96_check.py`;
+- the S20b line of `gate_steps.conf` (field 14);
+- `step_gate.sh` (field 14 and the milestone heap);
+- `behavioural/S20.sh` (B9, B10, the S20b B1 checks);
+- `apex/validation/stress/contracts/apex.json`;
+- the release-candidate tools `rc/rc_tests.sh`, `rc/perturb.py`, `rc/rc_report.py` and `rc/size_report.py`;
+- `RC_RESULTS.md`, COMPILE_FEEDBACK checkpoint 3, APEX_DATA_LIMITATIONS §6.1 and ARCH §20.2 R-151.
+
+**Resume check.** HEAD `ded7a45` (dev-notes only after `d737c35`, S17b review fixes). Four S20b writers stopped before
+this one (usage limits, container restarts). Their uncommitted edits (9 modified files and the new ones listed above;
+backup `dev-notes/wip/finish_uncommitted.patch`) were read against the S20 review's list and the BUILD_PLAN card and kept:
+the `.pine` (sha256 `6cf2af8f…`), the probe and the tools are unchanged from theirs. The fifth writer (this entry) read
+the whole `.pine` diff and changed one tool line: `behavioural/S20.sh` B9 now prints the plot result and the alert result
+as two checks (before, the "plots equal" text was printed by the alert check; a differing plot already failed B9).
+- **Run in this session:** the unit tests (`test_t5_eval.py`, `test_mk_controls.py`, `test_t5_hooks.py`), the dead-code
+  grep (1,175 definitions, 29 names with no reader, exactly the "kept" list below), the size report, the check that the
+  probe's 986 titles equal `contracts/apex.json`'s, `rc_tests.sh` T3, T46 and T7, and `step_gate.sh 20` (recorded below).
+- **Reused by key:** the milestone's 80 runs, B1-B9's runs, B7's control-stage runs and the T2 and T9 runs, which the
+  earlier S20b writers finished on this same script, probe, tool, arguments and data (SHA-256 key). Every verdict on
+  them is evaluated again in this session.
+The S17b work is intact: `tools/dol_hold_eval.py`, PC-HOLD2…8 and the S17b gate table are untouched, and the release
+candidate's DOL hold is S17b's. S20a's split into S20a | S20b is the one recorded in the S20a notes.
+COMPILE_FEEDBACK: 0 OPEN.
+
+### What S20b did (the S20a notes' "S20b (next)" list)
+1. **T5 hooks out of the shipped file, as a test-time patch (ARCH §20.2 R-151, written at this step).**
+   - Removed from the file: `t5R`, `t5RegRan`, `t5ParkRan`, `t5EjRan`, `f_t5hid`, `f_t5rec`, their call sites and the E0
+     clears.
+   - `t5/t5_hooks.py` re-inserts the S20a hook text into a scratch copy, with every inserted line tagged. It changes two
+     things:
+     - the record key is the engine's own `f_calKey`, the expression S20a's `f_t5hid` duplicated;
+     - each record's key triple also goes to `t5RK`, for R-96's `r67Dec.<k>.kind / keyTk / formT`.
+   - The patch only inserts. It refuses a base that already holds a hook or lacks an anchor (exit 2).
+   - `test_t5_hooks.py`: 19 tests OK.
+   - The milestone (field 14), `mk_controls.py --base` and S20.sh B6 / B7 / B10 run the hooked copy (sha256
+     `0de5fee9…`).
+2. **`exportS12`, `G_TEST` and the S12P `alert()` removed.** Inputs: 69 → 68.
+3. **Identity proof (S20.sh B9).** On the whole NQ 1h and ES 5m files it compares:
+   - the S20a file (`ed596a7`, sha256 `a018b714…`) with the release candidate: the 14 shipped plots exactly
+     (na = na), every `alert()` event and the final drawings;
+   - the release candidate with the hooked copy's milestone runs: the 14 plots and the alerts.
+   Result: 0 differing values on all 14 plots, equal alert events and equal final drawings.
+
+   | File | Bars | Non-na values compared | Alert events |
+   |---|---|---|---|
+   | NQ 1h | 6,271 | 64,367 | 4,635 |
+   | ES 5m | 16,786 | 188,217 | 7,836 |
+
+   Plots and alerts give the same result in both comparisons (S20a / release candidate, release candidate / hooked copy);
+   the drawings are compared in the first only (the milestone runs do not export them).
+4. **Probe rebuilt (R-96, R-93, R-100).**
+   - The S20 probe gains an "R-96 exact titles" block (506 plots) for phase6 `start_point_check.py`, with no
+     `--title-map` and no `priorCell`:
+     - `r67TUp/TDn/CUp/CDn/KUp/KDn.{kind, keyTk, formT, wS, state, price, src}`;
+     - the near sets `r67NearUp/Dn.<k>.{src, kind, state, price}` for k < 32, with `r67NearNUp/Dn` and `r67NearOvfUp/Dn`;
+     - the decision records `r67Dec.<k>.{kind, keyTk, formT, rule, q, u}` for k < 32, with `r67DecOvf`;
+     - `r67ReRan`, `r67EjRan` (R-96 names two ran flags; the park re-entry runs inside the ejection pass), `etaStarUp`, `etaStarDn`, `engine`, `eta50Up`, `eta50Dn`, `atr14`,
+       `atr200` and `atrE`.
+   - The "t5 …" titles above the block keep their S20a meaning for `t5_eval.py` ("hid" now comes from `f_calKey`,
+     the same values).
+   - B10 (`t5/r96_check.py`) loads the milestone's unmodified NQ 1h and ES 5m runs through
+     `start_point_check.load_run` and checks every R-96 title against the probe's own "t5 …" fields. Result: all 506 titles
+     present and every field equal on both runs (NQ 1h: 24,641 filled slot-bars, 3,611 decision records, near sets at
+     most 18 of 32; ES 5m: 65,414 filled slot-bars, 1,657 decision records, near sets at most 12 of 32).
+5. **Contract.** `contracts/apex.json` gains the R-96 group, and its open_items entry for R-96 is closed.
+6. **Header rewrite (card "Header"; R-110, DEV-61).**
+   - Provenance, the licence line ("none … the choice is on the user checklist") and what the indicator shows.
+   - The honesty statement: no BUY/SELL signals, the user decision of 2026-12-16; no machine-learning model, one
+     on-chart calibration estimator (OE50); typed numbers; evidence levels.
+   - The NOT RUN items (no TradingView compile, Bar Replay, live alerts or Profiler; no "non-repainting" claim until
+     Phase 6).
+   - The repaint design, stated as not yet audited.
+   - The re-counted ledgers: requests 8 calls / 66 elements of 127, R7 as three fields, the scalar fallback 10 calls;
+     plots 22 of 64 with 0 transient; drawings caps; inputs 68.
+   - DEV-61: no K4 "%" figure and no "calibrated probabilit" claim (B1 scans it).
+7. **Input hygiene.** All 68 inputs carry `display = display.none`. B1 reports them by group: G_QUICK 5, G_TF 4,
+   G_LIQ 13, G_SHOW 12, G_DET 3, G_EVT 1, G_CONF 8, G_COL 5, G_ALR 8, G_ADV 9.
+   - 65 carry a tooltip. The other 3 are inline partners of a tooltipped input.
+   - `minval` / `maxval` are set on every numeric input that has a range; the `active` map is exact (the Custom
+     timeframe rows, the bias table under the Classic look).
+   - The default chart draws the DOL target only (B2).
+   - The Advanced age-cap input does not exist and none is built (S20a deviation 7, architect question).
+8. **Dead-code grep (card "Clean-up").**
+   - The grep found 1,183 definitions and 37 names with no reader. After the removals below, a second, independent grep
+     finds 1,175 definitions and 29 names with no reader, each in the "kept" list.
+   - Removed: `cAmber`, `H_SHOCK`, `H_INVD`, `f_tfRatio`, `atrP`, `twoLeg`, `dispUp`, `dispDn`.
+   - Kept, each for a reason:
+     - entries of code tables that document the full code set: `NK1-3`, `LV3`, `LV5`, `ST_DISCOVERED`,
+       `ST_PROVISIONAL`, `SRC_SWING_INT`, `WH_WATCH`, `FX_N`, `H_P0X`;
+     - names that earlier steps' probes and behavioural scripts read (S3, S5, S6, S9, S11, S12, S17; for example
+       `probes/s9_reg_probe.pine` and `behavioural/S6.sh`), which append to a scratch copy: `dqData`, `newHTF`, `newSTF`, `newEXE`, `sessIn`, `noTpl`,
+       `brkK1-3`, `brkT`, `thinFlag`, `oeShift`, `trState`, `shockAge`, `regimeLbl`, `EM_H`, `M_Hg`;
+     - helpers kept for the session template: `isCmeFut`, `distance`, `tag`.
+   - The comment sweep for "S13", "S14", "S15", "marker", "ledger", "M22", "M23" and "scenario colour" leaves only
+     experiment references and "// §NN" markers.
+9. **Size report (R-116; `rc/size_report.py`).**
+   - 7,583 lines, 5,512 code lines (S11 baseline: 6,184 / 4,440); 182 functions, 44 methods, 30 types.
+   - Global-scope declarations: 1,018 (S16, compiled at checkpoint 2: 984; S11: 871). Largest local scope: 80.
+   - The global count is a static estimate against Pine's 1,000 per scope. TradingView's count is read only at
+     checkpoint 3, where step 1 names the error to watch for.
+10. **RC_RESULTS.md** carries:
+    - T1-T10 with their commands;
+    - the DEV-62 header (every SHA-256, PineTS 0.13.1, node v22.23.5, the per-run missing / unknown lists);
+    - the T5 lines with the DEV-72 labels;
+    - the "nine-digit comparison" statement;
+    - S17's synthetic table, and the statement that no rate was computed on a D1-D10 file;
+    - the size report.
+    It was written after the dry gate and finished after the recorded gate below.
+11. **COMPILE_FEEDBACK checkpoint 3** gives the user a short, plain checklist of 11 items:
+    1. compile, with the "too many local variables" watch (static estimate 1,018 against 1,000; S16 at 984 compiled);
+    2. the default chart shows only the DOL target;
+    3. R-108's phone-width screenshot ("not a trade signal");
+    4. Bar Replay against a fresh load;
+    5. one live alert "APEX DOL new target";
+    6. the Profiler;
+    7. the first-bar tooltip before and after a reload (R-69);
+    8. R-111's Heikin-Ashi notice;
+    9. R-112's session history line with OR off and with OR15;
+    10. optional short checks: the EXE row N/A, no `f_window` warning, R-115's line, `array.median` (R-121);
+    11. the licence choice.
+12. **APEX_DATA_LIMITATIONS §6.1** carries R-94's Draw Score sentence verbatim.
+
+### Deviations and interpretations (review these)
+1. **R-151 is written at this step.** The card's removal of the hooks collides with R-96 and the milestone, which need
+   the decision records. The ruling, with its evidence (B9, B10, `test_t5_hooks.py`), is in ARCH §20.2.
+2. **Milestone heap.** The S20b probe has 986 plots, against 480 at S20a. Every whole-ES 5m run of the hooked copy
+   ran out of V8 heap at the environment's 8,192 MB: `d1_ES5_s0`, `s250` and `s1000`, "Ineffective mark-compacts near
+   heap limit".
+   - Measured on whole NQ 1h, peak RSS 3,744 MB with the probe against 3,287 MB without the R-96 block.
+   - `step_gate.sh` now gives each milestone run `--max-old-space-size=$T5_HEAP_MB`, default 11,000, as `behavioural/S20.sh`
+     already does for its runs.
+   - The run key (script, probe, tool, arguments, data) is unchanged.
+   - ES runs therefore run alone on this 15.7 GB machine. Two runs that shared the machine with a second PineTS process
+     were killed by the kernel (no result was written; both were run again alone).
+3. **Runs made ahead of the gate.** The milestone's 80 runs, B7's DS-control runs, B9's four runs and the rc runs were
+   made before the recorded gate. Each used the gate's or S20.sh's own command line and key, one ES 5m run at a time.
+   The gate reused them by key, and its log lists them as reused. T3, T46 and T7 ran beside and after
+   the gate; RC_RESULTS.md was finished when they ended.
+4. **T4 / T6 on ES 5m and BTC 1h (`rc_tests.sh T46`).** `repaint_test.mjs` has no `--bars` option. A first attempt on
+   the whole files ran out of heap: ES 16,786 bars, BTC 130,206 bars. `rc/perturb.py --first-only` now writes the
+   first 8,000 rows unchanged (G4's span), and both pass. NQ 1h and GC 1h run whole in G5.
+5. **T7 churn reading.** The counter includes values that change only at the close, so it is non-zero. "Moved
+   intrabar" is 0 / 72 on every plot in both runs (RC_RESULTS "Reading of provisional churn").
+6. **T10.**
+   - Measured: the objects at the end of every run, and ms/bar back to back with S20a on the whole NQ 1h and ES 5m
+     files (B9's runs).
+   - Not measured: the per-bar pool sizes through a debug plot.
+7. **DEV-72 labels:** no pair carries "PASS (floored tolerance only)" or "PASS (amended rule only)". The labels that do apply
+   are "M20 NOT RUN" (DEV-56) and "R7 coverage" (R-112), both on the three NQ 1h pairs.
+
+### Not done here (owner)
+- **R-82's crypto M-row:** the architect question stays open (S20 review).
+- **S19 item 22's hold-row follow-up:** Phase 6 (P6-S1 reports the shown target NOT RUN "SUT-R hold pending").
+- **The S17 probe-only fields `h sU` / `h sD` / `h nU` / `h nD`:** not in `contracts/apex.json`, because they belong
+  to the S17 probe, not the T5 / S20 probe.
+- **`apex/validation/stress/probes/apex_probe.pine`:** Phase 6 G12.
+- **R-78's `engineStart`:** not built (S20a deviation 6). Checkpoint 3's Profiler result decides whether it is needed.
+- **USER_GUIDE and release notes:** Phase 7. That phase repeats the DEV-61 scan.
+
+### Tests
+- `test_t5_eval.py`: 155 OK.
+- `test_mk_controls.py`: 42 OK.
+- `test_t5_hooks.py`: 19 OK.
+- `lint_selftest.sh`: PASS (G3).
+- `bash -n` on every changed shell script.
+
+## S20 gate · 2026-12-22T03:36:12Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `6cf2af8f63acb2bea5041d13fb80977d9d344fe05724ec3ccf7e147c69ecf60d` (7583 lines); G2 baseline `apex/APEX_TESTS/phase5/snapshots/S19.pine` sha256 `32b420466381cdc08914ffe88519cc6e58dd4776c8d7c242aa59f0551f4e981e`
+- git HEAD `ded7a45`; config line (apex/APEX_TESTS/phase5/gate_steps.conf): `S20|DOL side −1/0/+1 [K2·L4]|513|all|1|120|Target ▲ price [L1],Target ▼ price [L1],DOL side −1/0/+1 [K2·L4]@side:Target ▲ price [L1]/Target ▼ price [L1]|t5 vState,Vol percentile [L2],Range q10 at H [L2]@m20,Range q90 at H [L2]@m20,Range coverage [R]@m20,t5 m20 q10H@m20,t5 m20 q50H@m20,t5 m20 q90H@m20,t5 m20 M_Hg@m20,t5 m20 EM_H@m20,t5 m20 coneCode@m20,t5 m20 nHPack@m20,t5 m20 covPack@m20,t5 m20 FQS@m20,t5 k4On@notrun,t5 reachUp@notrun,t5 reachDn@notrun||Dist ▲ ATR [L2]@Target ▲ price [L1]/atr14,Dist ▼ ATR [L2]@Target ▼ price [L1]/atr14|250,1000,1009|apex/APEX_TESTS/phase5/probes/S20_t5_probe.pine|PC-1,PC-3,PC-5,PC-HD5,PC-HD7,PC-HD8,D1,D2,PC-HOLD1|apex/APEX_TESTS/phase5/t5/t5_hooks.py`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `18e31f4ad9acadae2d6433bb5290ae5cc791b7d25d088300e031b7804c4a9059`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `b4b7bf8a3794124ce13424a00af85e5e6cbca710eb63d7a775a8415a6237144c`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `53ef5a288502fdc422fd6c11edf72c8bf5e62aba79a3e8a185f43355f669bfc5`
+  - `apex/APEX_TESTS/phase5/reality_apex.mjs` sha256 `d38a2f7c92acca7fe6add0c6e97b8e44a69ba2035367a8bfea36421e23fa8818`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `c1b393aee6bb645e7489f8d411ee6abd8773b6213ec4a102d8a56bc254908c8c`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `edad34d4ad4c3820d64d1023237f893f73fcec0a93300944f7befa5498457287`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `638eb010a060b23e8c1fb1c0735323aaaa390760f263968adb2b5a07e360bb6e`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `829e344767a7fceec2b0676e94f20b16fb180dd1d4bcb2650f6e4018326dd676`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+  - `apex/APEX_TESTS/phase5/t5/t5_eval.py` sha256 `8a06e6e4446da66d6579138473ca028cac6630042fb80254cd2ebfceaf242238`
+  - `apex/APEX_TESTS/phase5/t5/mk_controls.py` sha256 `a1a8c39dfbe749a1ac5f1c53d29b2b28571d66b1003f84340aec560785e86f79`
+  - `apex/APEX_TESTS/phase5/t5/t5_hooks.py` sha256 `57e2f94ba32c68b876ee49923c92a87bab65ab4ad2c163249eb2c165c9b9f9fd`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 0 warnings, 0 info | APEX lints APX1-7: 0 errors, 0 warnings, 6 info | file sha256 6cf2af8f63acb2bea5041d13fb80977d9d344fe05724ec3ccf7e147c69ecf60d
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  unsuppressed APX3 warnings = 0 (need 0 from S3 on: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `apex/APEX_TESTS/phase5/snapshots/S19.pine`)
+```
+OK c090_L193
+OK c098_L204
+OK c1028_L4296
+OK c1029_L4307
+OK c1033_L4367
+OK c1058_L4864
+OK c1072_L5093
+OK c1073_L5178
+OK c1125_L5512
+OK c1126_L5526
+OK c1127_L5527
+OK c1128_L5528
+OK c1158_L6757
+OK c1177_L6821
+OK c1227_L7300
+OK c1235_L7353
+OK c1246_L7453
+OK c1260_L7579
+OK c414_L658
+OK c415_L659
+OK c421_L688
+OK c422_L690
+OK c423_L692
+OK c424_L694
+OK c427_L706
+OK c428_L707
+OK c429_L711
+OK c430_L712
+OK c431_L713
+OK c432_L714
+OK c433_L715
+OK c444_L747
+OK c445_L748
+OK c459_L773
+OK c460_L775
+OK c461_L777
+OK c462_L779
+OK c463_L781
+OK c464_L783
+OK c465_L785
+OK c466_L787
+OK c467_L789
+OK c468_L796
+OK c469_L798
+OK c472_L808
+OK c473_L810
+OK c476_L823
+OK c477_L825
+OK c478_L827
+OK c479_L829
+OK c480_L831
+OK c485_L845
+OK c486_L847
+OK c487_L849
+OK c496_L875
+OK c498_L880
+OK c500_L886
+OK c504_L901
+OK c519_L926
+OK c533_L951
+OK c577_L1270
+OK c654_L2209
+OK c665_L2353
+OK c686_L2527
+OK c687_L2537
+OK c688_L2605
+OK c690_L2663
+OK c691_L2722
+OK c692_L2741
+OK c693_L2745
+OK c728_L2860
+OK c734_L2893
+OK c735_L2896
+OK c736_L2897
+OK c737_L2898
+OK c754_L2929
+OK c755_L2933
+OK c756_L2936
+OK c757_L2937
+OK c774_L2964
+OK c775_L2975
+OK c776_L2981
+OK c777_L2982
+OK c778_L2983
+OK c805_L3076
+OK c835_L3132
+OK c836_L3137
+OK c837_L3138
+OK c838_L3139
+OK c852_L3164
+OK c855_L3170
+OK c964_L3367
+OK c975_L3384
+OK c979_L3444
+OK c980_L3489
+OK c981_L3498
+OK c982_L3521
+OK c989_L3824
+OK c990_L3834
+OK c991_L3842
+OK c992_L3843
+SUMMARY: 101 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S20) and Pine-reality checks (BUILD_PLAN §1)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 4 finding(s) (expected 4)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 2 finding(s) (expected 2)
+  ok   bad.pine L-REQ: 6 finding(s) (expected 6)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   bad.pine L-BIX: 5 finding(s) (expected 5)
+  ok   bad.pine L-MED: 0 finding(s) (expected 0)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+  ok   good.pine L-BIX: 0 finding(s) (expected 0)
+  ok   good.pine L-MED: 0 finding(s) (expected 0)
+S20 lint controls (R-121 L-MED, R-112 L-LBI exception)
+  ok   med_bad.pine L-MED: 1 finding(s), exit 1 (expected 1, exit 1)
+  ok   med_good.pine L-MED: 0 finding(s), exit 0 (expected 0, exit 0)
+  ok   lbi_r7.pine L-LBI: 2 finding(s), exit 1 (expected 2, exit 1)
+reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)
+  ok   reality_bad.pine RC-PLOT: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-GLOB: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-HIST: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-COLL: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-DRAW: 2 finding(s) (expected 2)
+  ok   reality_good.pine RC-PLOT: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-GLOB: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-HIST: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-COLL: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-DRAW: 0 finding(s) (expected 0)
+reality cap self-test (lint_controls/reality_parity43.pine and reality_parity42.pine)
+  ok   reality_parity43.pine --step 12 RC-PLOT: 1 finding(s), exit 1, 43 plot counts (expected 1, exit 1, <= 64)
+  ok   reality_parity42.pine --step 12 RC-PLOT: 0 finding(s), exit 0, 42 plot counts (expected 0, exit 0, <= 64)
+  ok   reality_parity42.pine --step 11 RC-PLOT: 1 finding(s), exit 1, 42 plot counts (expected 1, exit 1, <= 64)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S20 schedule)
+  section markers: present | statements: 5376 | request.* calls: 8 (8 unique; 66 tuple elements, R7 as 3; limits 8 / 66)
+  L-PCT    BLOCK     0 finding(s)  pass
+  L-WORDS  BLOCK     0 finding(s)  pass
+  L-LBI    BLOCK     0 finding(s)  pass
+  L-TIME   BLOCK     0 finding(s)  pass
+  L-REQ    BLOCK     0 finding(s)  pass
+  L-TAG    BLOCK     0 finding(s)  pass
+  L-BIX    BLOCK     0 finding(s)  pass
+  L-MED    BLOCK     0 finding(s)  pass
+--- L-REQ review items (not findings): 3
+  L2896: expression f_ctxH(HTF_P, FVG_MIN, DISP_MULT) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L2897: expression f_ctxS(HTF_P) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L2898: expression f_ctxS(HTF_P) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+Pine-reality checks (BUILD_PLAN §1) on apex/APEX_ULTIMATE.pine (step S20)
+  section markers: present | logical lines: 5376 | functions/methods: 226 (5 history-dependent: f_structure, f_htfFvg, f_ctxS, f_ctxH, f_changedT) | globals: 1018
+  diff-aware blocking: off (every line blocks)
+  plot counts: 22 of 64 (22 calls; 0 with a series colour) | transient parity plots: 0 of 0 (limit for step S20)
+  RC-PLOT     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-GLOB     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-HIST     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-COLL     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-DRAW     0 finding(s): 0 blocking, 0 reported (inherited lines) | 31 review item(s)  pass
+--- review items (not findings): 31, first 8 shown
+  RC-DRAW L6977: line.new: x "xEnd" not resolved to bar_index (+ N <= 500), f_x() or a getter; confirm by review
+  RC-DRAW L6979: box.new: x "xEnd" not resolved to bar_index (+ N <= 500), f_x() or a getter; confirm by review
+  RC-DRAW L6985: line.new: x "xEnd" not resolved to bar_index (+ N <= 500), f_x() or a getter; confirm by review
+  RC-DRAW L6987: box.new: x "xEnd" not resolved to bar_index (+ N <= 500), f_x() or a getter; confirm by review
+  RC-DRAW L6992: label.new: x "xo" not resolved to bar_index (+ N <= 500), f_x() or a getter; confirm by review
+  RC-DRAW L6993: label.set_xy: x "xo" not resolved to bar_index (+ N <= 500), f_x() or a getter; confirm by review
+  RC-DRAW L7007: label.new: x "xl" not resolved to bar_index (+ N <= 500), f_x() or a getter; confirm by review
+  RC-DRAW L7008: label.set_xy: x "xl" not resolved to bar_index (+ N <= 500), f_x() or a getter; confirm by review
+plot rows: L6827 alertcondition=1, L6828 alertcondition=1, L6829 alertcondition=1, L6830 alertcondition=1, L6831 alertcondition=1, L6832 alertcondition=1, L6833 alertcondition=1, L6834 alertcondition=1, L7555 plot=1, L7558 plot=1, L7559 plot=1, L7560 plot=1, L7561 plot=1, L7562 plot=1, L7563 plot=1, L7566 plot=1, L7567 plot=1, L7572 plot=1, L7573 plot=1, L7574 plot=1, L7577 plot=1, L7579 plot=1
+RESULT: PASS (no blocking finding)
+G3: PASS
+```
+### G4 smoke (PineTS)
+- G4 runs: one at a time (G4_JOBS=1)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 192346 ms | 14 plots | 4635 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL side −1/0/+1 [K2·L4]:6271, Target ▲ price [L1]:5526, Target ▼ price [L1]:5994, Dist ▲ ATR [L2]:5526, Dist ▼ ATR [L2]:5994, Draw Score ▲ [K2·L4]:5043, Draw Score ▼ [K2·L4]:5534, Reach ▲ H [K4·L4, na until calibrated]:0, Reach ▼ H [K4·L4, na until calibrated]:0, Range q10 at H [L2]:5099, Range q90 at H [L2]:5099, Range coverage [R]:2252, Vol percentile [L2]:5758, K4 gate on [—]:6271
+  |   live drawings at end: {"labels":1,"lines":0,"boxes":1,"linefills":0,"polylines":0,"tables":0}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 6cf2af8f63acb2bea5041d13fb80977d9d344fe05724ec3ccf7e147c69ecf60d | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 192346 ms = 30.67 ms/bar (machine-dependent, not a TradingView figure) | 14 plots | 4635 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL side −1/0/+1 [K2·L4]"]
+  pass  core plot "DOL side −1/0/+1 [K2·L4]" non-na on 5758/5758 bars after warm-up (100.00 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Target ▲ price [L1]" (not core): non-na 5079/5758 after warm-up
+  info  plot "Target ▼ price [L1]" (not core): non-na 5596/5758 after warm-up
+  info  plot "Dist ▲ ATR [L2]" (not core): non-na 5079/5758 after warm-up
+  info  plot "Dist ▼ ATR [L2]" (not core): non-na 5596/5758 after warm-up
+  info  plot "Draw Score ▲ [K2·L4]" (not core): non-na 5043/5758 after warm-up
+  info  plot "Draw Score ▼ [K2·L4]" (not core): non-na 5534/5758 after warm-up
+  info  plot "Reach ▲ H [K4·L4, na until calibrated]" (not core): non-na 0/5758 after warm-up
+  info  plot "Reach ▼ H [K4·L4, na until calibrated]" (not core): non-na 0/5758 after warm-up
+  info  plot "Range q10 at H [L2]" (not core): non-na 5099/5758 after warm-up
+  info  plot "Range q90 at H [L2]" (not core): non-na 5099/5758 after warm-up
+  info  plot "Range coverage [R]" (not core): non-na 2252/5758 after warm-up
+  info  plot "Vol percentile [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "K4 gate on [—]" (not core): non-na 5758/5758 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":0,"boxes":1,"linefills":0,"polylines":0,"tables":0} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 184944 ms | 14 plots | 3829 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL side −1/0/+1 [K2·L4]:8000, Target ▲ price [L1]:7533, Target ▼ price [L1]:7683, Dist ▲ ATR [L2]:7533, Dist ▼ ATR [L2]:7683, Draw Score ▲ [K2·L4]:7053, Draw Score ▼ [K2·L4]:7190, Reach ▲ H [K4·L4, na until calibrated]:0, Reach ▼ H [K4·L4, na until calibrated]:0, Range q10 at H [L2]:6828, Range q90 at H [L2]:6828, Range coverage [R]:4021, Vol percentile [L2]:7487, K4 gate on [—]:8000
+  |   live drawings at end: {"labels":1,"lines":1,"boxes":0,"linefills":0,"polylines":0,"tables":0}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 6cf2af8f63acb2bea5041d13fb80977d9d344fe05724ec3ccf7e147c69ecf60d | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 184944 ms = 23.12 ms/bar (machine-dependent, not a TradingView figure) | 14 plots | 3829 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL side −1/0/+1 [K2·L4]"]
+  pass  core plot "DOL side −1/0/+1 [K2·L4]" non-na on 7487/7487 bars after warm-up (100.00 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Target ▲ price [L1]" (not core): non-na 7094/7487 after warm-up
+  info  plot "Target ▼ price [L1]" (not core): non-na 7247/7487 after warm-up
+  info  plot "Dist ▲ ATR [L2]" (not core): non-na 7094/7487 after warm-up
+  info  plot "Dist ▼ ATR [L2]" (not core): non-na 7247/7487 after warm-up
+  info  plot "Draw Score ▲ [K2·L4]" (not core): non-na 7053/7487 after warm-up
+  info  plot "Draw Score ▼ [K2·L4]" (not core): non-na 7190/7487 after warm-up
+  info  plot "Reach ▲ H [K4·L4, na until calibrated]" (not core): non-na 0/7487 after warm-up
+  info  plot "Reach ▼ H [K4·L4, na until calibrated]" (not core): non-na 0/7487 after warm-up
+  info  plot "Range q10 at H [L2]" (not core): non-na 6828/7487 after warm-up
+  info  plot "Range q90 at H [L2]" (not core): non-na 6828/7487 after warm-up
+  info  plot "Range coverage [R]" (not core): non-na 4021/7487 after warm-up
+  info  plot "Vol percentile [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "K4 gate on [—]" (not core): non-na 7487/7487 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":1,"boxes":0,"linefills":0,"polylines":0,"tables":0} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 268466 ms | 14 plots | 4523 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL side −1/0/+1 [K2·L4]:8000, Target ▲ price [L1]:6988, Target ▼ price [L1]:6990, Dist ▲ ATR [L2]:6988, Dist ▼ ATR [L2]:6990, Draw Score ▲ [K2·L4]:6623, Draw Score ▼ [K2·L4]:6707, Reach ▲ H [K4·L4, na until calibrated]:0, Reach ▼ H [K4·L4, na until calibrated]:0, Range q10 at H [L2]:6826, Range q90 at H [L2]:6826, Range coverage [R]:4075, Vol percentile [L2]:7487, K4 gate on [—]:8000
+  |   live drawings at end: {"labels":1,"lines":1,"boxes":0,"linefills":0,"polylines":0,"tables":0}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 6cf2af8f63acb2bea5041d13fb80977d9d344fe05724ec3ccf7e147c69ecf60d | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 268466 ms = 33.56 ms/bar (machine-dependent, not a TradingView figure) | 14 plots | 4523 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL side −1/0/+1 [K2·L4]"]
+  pass  core plot "DOL side −1/0/+1 [K2·L4]" non-na on 7487/7487 bars after warm-up (100.00 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Target ▲ price [L1]" (not core): non-na 6697/7487 after warm-up
+  info  plot "Target ▼ price [L1]" (not core): non-na 6732/7487 after warm-up
+  info  plot "Dist ▲ ATR [L2]" (not core): non-na 6697/7487 after warm-up
+  info  plot "Dist ▼ ATR [L2]" (not core): non-na 6732/7487 after warm-up
+  info  plot "Draw Score ▲ [K2·L4]" (not core): non-na 6623/7487 after warm-up
+  info  plot "Draw Score ▼ [K2·L4]" (not core): non-na 6707/7487 after warm-up
+  info  plot "Reach ▲ H [K4·L4, na until calibrated]" (not core): non-na 0/7487 after warm-up
+  info  plot "Reach ▼ H [K4·L4, na until calibrated]" (not core): non-na 0/7487 after warm-up
+  info  plot "Range q10 at H [L2]" (not core): non-na 6826/7487 after warm-up
+  info  plot "Range q90 at H [L2]" (not core): non-na 6826/7487 after warm-up
+  info  plot "Range coverage [R]" (not core): non-na 4075/7487 after warm-up
+  info  plot "Vol percentile [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "K4 gate on [—]" (not core): non-na 7487/7487 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":1,"boxes":0,"linefills":0,"polylines":0,"tables":0} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+```
+[NQ60] self-test --with-live: exit 0, controls OK 12, FAIL 0 (need 12/12)
+[NQ60] prefix (6 cuts over the last 500 bars, --alerts, --lower apex/validation/data/NQ_5m.csv.gz@5): exit 0
+  | prefix test: full N=6271, prefixes 5771, 5861, 5938, 6028, 6104, 6195, excluding the last 0 bar(s) of each prefix
+  |   full run: 242112 ms, 14 plots
+  |   prefix 5771 (2026-03-16T22:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/5771 | Target ▲ price [L1]: 0/5771 | Target ▼ price [L1]: 0/5771 | Dist ▲ ATR [L2]: 0/5771 | Dist ▼ ATR [L2]: 0/5771 | Draw Score ▲ [K2·L4]: 0/5771 | Draw Score ▼ [K2·L4]: 0/5771 | Reach ▲ H [K4·L4, na until calibrated]: 0/5771 | Reach ▼ H [K4·L4, na until calibrated]: 0/5771 | Range q10 at H [L2]: 0/5771 | Range q90 at H [L2]: 0/5771 | Range coverage [R]: 0/5771 | Vol percentile [L2]: 0/5771 | K4 gate on [—]: 0/5771 | alerts differ: 0 keys, 0 with message
+  |   prefix 5861 (2026-03-20T18:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/5861 | Target ▲ price [L1]: 0/5861 | Target ▼ price [L1]: 0/5861 | Dist ▲ ATR [L2]: 0/5861 | Dist ▼ ATR [L2]: 0/5861 | Draw Score ▲ [K2·L4]: 0/5861 | Draw Score ▼ [K2·L4]: 0/5861 | Reach ▲ H [K4·L4, na until calibrated]: 0/5861 | Reach ▼ H [K4·L4, na until calibrated]: 0/5861 | Range q10 at H [L2]: 0/5861 | Range q90 at H [L2]: 0/5861 | Range coverage [R]: 0/5861 | Vol percentile [L2]: 0/5861 | K4 gate on [—]: 0/5861 | alerts differ: 0 keys, 0 with message
+  |   prefix 5938 (2026-03-26T03:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/5938 | Target ▲ price [L1]: 0/5938 | Target ▼ price [L1]: 0/5938 | Dist ▲ ATR [L2]: 0/5938 | Dist ▼ ATR [L2]: 0/5938 | Draw Score ▲ [K2·L4]: 0/5938 | Draw Score ▼ [K2·L4]: 0/5938 | Reach ▲ H [K4·L4, na until calibrated]: 0/5938 | Reach ▼ H [K4·L4, na until calibrated]: 0/5938 | Range q10 at H [L2]: 0/5938 | Range q90 at H [L2]: 0/5938 | Range coverage [R]: 0/5938 | Vol percentile [L2]: 0/5938 | K4 gate on [—]: 0/5938 | alerts differ: 0 keys, 0 with message
+  |   prefix 6028 (2026-04-01T01:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/6028 | Target ▲ price [L1]: 0/6028 | Target ▼ price [L1]: 0/6028 | Dist ▲ ATR [L2]: 0/6028 | Dist ▼ ATR [L2]: 0/6028 | Draw Score ▲ [K2·L4]: 0/6028 | Draw Score ▼ [K2·L4]: 0/6028 | Reach ▲ H [K4·L4, na until calibrated]: 0/6028 | Reach ▼ H [K4·L4, na until calibrated]: 0/6028 | Range q10 at H [L2]: 0/6028 | Range q90 at H [L2]: 0/6028 | Range coverage [R]: 0/6028 | Vol percentile [L2]: 0/6028 | K4 gate on [—]: 0/6028 | alerts differ: 0 keys, 0 with message
+  |   prefix 6104 (2026-04-06T15:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/6104 | Target ▲ price [L1]: 0/6104 | Target ▼ price [L1]: 0/6104 | Dist ▲ ATR [L2]: 0/6104 | Dist ▼ ATR [L2]: 0/6104 | Draw Score ▲ [K2·L4]: 0/6104 | Draw Score ▼ [K2·L4]: 0/6104 | Reach ▲ H [K4·L4, na until calibrated]: 0/6104 | Reach ▼ H [K4·L4, na until calibrated]: 0/6104 | Range q10 at H [L2]: 0/6104 | Range q90 at H [L2]: 0/6104 | Range coverage [R]: 0/6104 | Vol percentile [L2]: 0/6104 | K4 gate on [—]: 0/6104 | alerts differ: 0 keys, 0 with message
+  |   prefix 6195 (2026-04-10T14:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/6195 | Target ▲ price [L1]: 0/6195 | Target ▼ price [L1]: 0/6195 | Dist ▲ ATR [L2]: 0/6195 | Dist ▼ ATR [L2]: 0/6195 | Draw Score ▲ [K2·L4]: 0/6195 | Draw Score ▼ [K2·L4]: 0/6195 | Reach ▲ H [K4·L4, na until calibrated]: 0/6195 | Reach ▼ H [K4·L4, na until calibrated]: 0/6195 | Range q10 at H [L2]: 0/6195 | Range q90 at H [L2]: 0/6195 | Range coverage [R]: 0/6195 | Vol percentile [L2]: 0/6195 | K4 gate on [—]: 0/6195 | alerts differ: 0 keys, 0 with message
+  | wrote apex/APEX_TESTS/phase5/out/S20_prefix_NQ60.json
+  | RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+[GC60] self-test --with-live: exit 0, controls OK 12, FAIL 0 (need 12/12)
+[GC60] prefix (6 cuts over the last 500 bars, --alerts, --lower apex/validation/data/GC_5m.csv.gz@5): exit 0
+  | prefix test: full N=1087, prefixes 587, 677, 754, 844, 920, 1011, excluding the last 0 bar(s) of each prefix
+  |   full run: 49498 ms, 14 plots
+  |   prefix 587 (2026-02-25T04:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/587 | Target ▲ price [L1]: 0/587 | Target ▼ price [L1]: 0/587 | Dist ▲ ATR [L2]: 0/587 | Dist ▼ ATR [L2]: 0/587 | Draw Score ▲ [K2·L4]: 0/587 | Draw Score ▼ [K2·L4]: 0/587 | Reach ▲ H [K4·L4, na until calibrated]: 0/587 | Reach ▼ H [K4·L4, na until calibrated]: 0/587 | Range q10 at H [L2]: 0/587 | Range q90 at H [L2]: 0/587 | Range coverage [R]: 0/587 | Vol percentile [L2]: 0/587 | K4 gate on [—]: 0/587 | alerts differ: 0 keys, 0 with message
+  |   prefix 677 (2026-03-03T02:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/677 | Target ▲ price [L1]: 0/677 | Target ▼ price [L1]: 0/677 | Dist ▲ ATR [L2]: 0/677 | Dist ▼ ATR [L2]: 0/677 | Draw Score ▲ [K2·L4]: 0/677 | Draw Score ▼ [K2·L4]: 0/677 | Reach ▲ H [K4·L4, na until calibrated]: 0/677 | Reach ▼ H [K4·L4, na until calibrated]: 0/677 | Range q10 at H [L2]: 0/677 | Range q90 at H [L2]: 0/677 | Range coverage [R]: 0/677 | Vol percentile [L2]: 0/677 | K4 gate on [—]: 0/677 | alerts differ: 0 keys, 0 with message
+  |   prefix 754 (2026-03-06T10:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/754 | Target ▲ price [L1]: 0/754 | Target ▼ price [L1]: 0/754 | Dist ▲ ATR [L2]: 0/754 | Dist ▼ ATR [L2]: 0/754 | Draw Score ▲ [K2·L4]: 0/754 | Draw Score ▼ [K2·L4]: 0/754 | Reach ▲ H [K4·L4, na until calibrated]: 0/754 | Reach ▼ H [K4·L4, na until calibrated]: 0/754 | Range q10 at H [L2]: 0/754 | Range q90 at H [L2]: 0/754 | Range coverage [R]: 0/754 | Vol percentile [L2]: 0/754 | K4 gate on [—]: 0/754 | alerts differ: 0 keys, 0 with message
+  |   prefix 844 (2026-03-12T07:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/844 | Target ▲ price [L1]: 0/844 | Target ▼ price [L1]: 0/844 | Dist ▲ ATR [L2]: 0/844 | Dist ▼ ATR [L2]: 0/844 | Draw Score ▲ [K2·L4]: 0/844 | Draw Score ▼ [K2·L4]: 0/844 | Reach ▲ H [K4·L4, na until calibrated]: 0/844 | Reach ▼ H [K4·L4, na until calibrated]: 0/844 | Range q10 at H [L2]: 0/844 | Range q90 at H [L2]: 0/844 | Range coverage [R]: 0/844 | Vol percentile [L2]: 0/844 | K4 gate on [—]: 0/844 | alerts differ: 0 keys, 0 with message
+  |   prefix 920 (2026-03-17T14:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/920 | Target ▲ price [L1]: 0/920 | Target ▼ price [L1]: 0/920 | Dist ▲ ATR [L2]: 0/920 | Dist ▼ ATR [L2]: 0/920 | Draw Score ▲ [K2·L4]: 0/920 | Draw Score ▼ [K2·L4]: 0/920 | Reach ▲ H [K4·L4, na until calibrated]: 0/920 | Reach ▼ H [K4·L4, na until calibrated]: 0/920 | Range q10 at H [L2]: 0/920 | Range q90 at H [L2]: 0/920 | Range coverage [R]: 0/920 | Vol percentile [L2]: 0/920 | K4 gate on [—]: 0/920 | alerts differ: 0 keys, 0 with message
+  |   prefix 1011 (2026-03-23T13:00:00Z): IDENTICAL | DOL side −1/0/+1 [K2·L4]: 0/1011 | Target ▲ price [L1]: 0/1011 | Target ▼ price [L1]: 0/1011 | Dist ▲ ATR [L2]: 0/1011 | Dist ▼ ATR [L2]: 0/1011 | Draw Score ▲ [K2·L4]: 0/1011 | Draw Score ▼ [K2·L4]: 0/1011 | Reach ▲ H [K4·L4, na until calibrated]: 0/1011 | Reach ▼ H [K4·L4, na until calibrated]: 0/1011 | Range q10 at H [L2]: 0/1011 | Range q90 at H [L2]: 0/1011 | Range coverage [R]: 0/1011 | Vol percentile [L2]: 0/1011 | K4 gate on [—]: 0/1011 | alerts differ: 0 keys, 0 with message
+  | wrote apex/APEX_TESTS/phase5/out/S20_prefix_GC60.json
+  | RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+G5: PASS
+```
+### Milestone gate (start-point parity, OFFLINE_TOOLCHAIN T5; R-67 mode: ARCH §20.2 R-67, R-68, R-31)
+```
+probe `apex/APEX_TESTS/phase5/probes/S20_t5_probe.pine` sha256 `ceb4b5688a91b0648771d43f8d8dfdea1dbb4b5c5685de5c49ab3267299d4d4d`; evaluator python Python 3.13.18; work dir /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/t5_ms_S20; 1 runs at a time
+classes: attributed targets "Target ▲ price [L1],Target ▼ price [L1],DOL side −1/0/+1 [K2·L4]@side:Target ▲ price [L1]/Target ▼ price [L1]"; tail-only "t5 vState,Vol percentile [L2],Range q10 at H [L2]@m20,Range q90 at H [L2]@m20,Range coverage [R]@m20,t5 m20 q10H@m20,t5 m20 q50H@m20,t5 m20 q90H@m20,t5 m20 M_Hg@m20,t5 m20 EM_H@m20,t5 m20 coneCode@m20,t5 m20 nHPack@m20,t5 m20 covPack@m20,t5 m20 FQS@m20,t5 k4On@notrun,t5 reachUp@notrun,t5 reachDn@notrun"; seed-law "Dist ▲ ATR [L2]@Target ▲ price [L1]/atr14,Dist ▼ ATR [L2]@Target ▼ price [L1]/atr14"; 2H = 120; skips 250,1000,1009; controls PC-1,PC-3,PC-5,PC-HD5,PC-HD7,PC-HD8,D1,D2,PC-HOLD1
+hook patch `apex/APEX_TESTS/phase5/t5/t5_hooks.py` sha256 `57e2f94ba32c68b876ee49923c92a87bab65ab4ad2c163249eb2c165c9b9f9fd`
+/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/t5_ms_S20/hooked.pine sha256 0de5fee95300701a8cfd1faaac100ff075c81b981ef515d167b62b890ecc4901 (7 hook insertions into apex/APEX_ULTIMATE.pine sha256 6cf2af8f63acb2bea5041d13fb80977d9d344fe05724ec3ccf7e147c69ecf60d)
+ok d1 (D1, +2/-1), d2 (D2, +1/-1), hd5 (PC-HD5, +3/-2), hd7c16 (PC-HD7, +1/-1), hd8 (PC-HD8, +1/-1), hold1 (PC-HOLD1, +4/-0), pc1 (PC-1, +1/-1), pc3 (PC-3, +5/-0), pc5 (PC-5, +1/-1), unmod (UNMOD, +0/-0), unmodc16 (UNMOD-C16, +1/-1)
+runs: 0 to run, 80 reused (80 in all)
+  d1_NQ60_s0: OK PineTS 0.13.1 | 6271 bars | 178703 ms | 1000 plots | 4635 alert events | 0 runtime warnings
+  d1_NQ60_s250: OK PineTS 0.13.1 | 6021 bars | 179893 ms | 1000 plots | 4467 alert events | 0 runtime warnings
+  d1_NQ60_s1000: OK PineTS 0.13.1 | 5271 bars | 148580 ms | 1000 plots | 3931 alert events | 0 runtime warnings
+  d1_NQ60_s1009: OK PineTS 0.13.1 | 5262 bars | 159657 ms | 1000 plots | 3926 alert events | 0 runtime warnings
+  d1_ES5_s0: OK PineTS 0.13.1 | 16786 bars | 483177 ms | 1000 plots | 7836 alert events | 0 runtime warnings
+  d1_ES5_s250: OK PineTS 0.13.1 | 16536 bars | 470924 ms | 1000 plots | 7713 alert events | 0 runtime warnings
+  d1_ES5_s1000: OK PineTS 0.13.1 | 15786 bars | 442300 ms | 1000 plots | 7370 alert events | 0 runtime warnings
+  d1_ES5_s1009: OK PineTS 0.13.1 | 15777 bars | 419814 ms | 1000 plots | 7365 alert events | 0 runtime warnings
+  d2_NQ60_s0: OK PineTS 0.13.1 | 6271 bars | 173492 ms | 1000 plots | 4587 alert events | 0 runtime warnings
+  d2_NQ60_s250: OK PineTS 0.13.1 | 6021 bars | 168088 ms | 1000 plots | 4418 alert events | 0 runtime warnings
+  d2_NQ60_s1000: OK PineTS 0.13.1 | 5271 bars | 150016 ms | 1000 plots | 3897 alert events | 0 runtime warnings
+  d2_NQ60_s1009: OK PineTS 0.13.1 | 5262 bars | 150218 ms | 1000 plots | 3866 alert events | 0 runtime warnings
+  d2_ES5_s0: OK PineTS 0.13.1 | 16786 bars | 450609 ms | 1000 plots | 7727 alert events | 0 runtime warnings
+  d2_ES5_s250: OK PineTS 0.13.1 | 16536 bars | 583646 ms | 1000 plots | 7610 alert events | 0 runtime warnings
+  d2_ES5_s1000: OK PineTS 0.13.1 | 15786 bars | 577812 ms | 1000 plots | 7269 alert events | 0 runtime warnings
+  d2_ES5_s1009: OK PineTS 0.13.1 | 15777 bars | 592126 ms | 1000 plots | 7275 alert events | 0 runtime warnings
+  hd5_NQ60_s0: OK PineTS 0.13.1 | 6271 bars | 174304 ms | 1000 plots | 4568 alert events | 0 runtime warnings
+  hd5_NQ60_s250: OK PineTS 0.13.1 | 6021 bars | 176551 ms | 1000 plots | 4394 alert events | 0 runtime warnings
+  hd5_NQ60_s1000: OK PineTS 0.13.1 | 5271 bars | 159967 ms | 1000 plots | 3942 alert events | 0 runtime warnings
+  hd5_NQ60_s1009: OK PineTS 0.13.1 | 5262 bars | 163533 ms | 1000 plots | 3932 alert events | 0 runtime warnings
+  hd5_ES5_s0: OK PineTS 0.13.1 | 16786 bars | 590044 ms | 1000 plots | 7708 alert events | 0 runtime warnings
+  hd5_ES5_s250: OK PineTS 0.13.1 | 16536 bars | 522559 ms | 1000 plots | 7562 alert events | 0 runtime warnings
+  hd5_ES5_s1000: OK PineTS 0.13.1 | 15786 bars | 509073 ms | 1000 plots | 7252 alert events | 0 runtime warnings
+  hd5_ES5_s1009: OK PineTS 0.13.1 | 15777 bars | 519744 ms | 1000 plots | 7247 alert events | 0 runtime warnings
+  hd7c16_NQ60_s0: OK PineTS 0.13.1 | 6271 bars | 174087 ms | 1000 plots | 4594 alert events | 0 runtime warnings
+  hd7c16_NQ60_s250: OK PineTS 0.13.1 | 6021 bars | 162351 ms | 1000 plots | 4425 alert events | 0 runtime warnings
+  hd7c16_NQ60_s1000: OK PineTS 0.13.1 | 5271 bars | 142258 ms | 1000 plots | 3892 alert events | 0 runtime warnings
+  hd7c16_NQ60_s1009: OK PineTS 0.13.1 | 5262 bars | 133679 ms | 1000 plots | 3881 alert events | 0 runtime warnings
+  hd8_NQ60_s0: OK PineTS 0.13.1 | 6271 bars | 174356 ms | 1000 plots | 4663 alert events | 0 runtime warnings
+  hd8_NQ60_s250: OK PineTS 0.13.1 | 6021 bars | 167158 ms | 1000 plots | 4472 alert events | 0 runtime warnings
+  hd8_NQ60_s1000: OK PineTS 0.13.1 | 5271 bars | 155652 ms | 1000 plots | 3941 alert events | 0 runtime warnings
+  hd8_NQ60_s1009: OK PineTS 0.13.1 | 5262 bars | 162453 ms | 1000 plots | 3926 alert events | 0 runtime warnings
+  hd8_ES5_s0: OK PineTS 0.13.1 | 16786 bars | 619473 ms | 1000 plots | 7851 alert events | 0 runtime warnings
+  hd8_ES5_s250: OK PineTS 0.13.1 | 16536 bars | 694342 ms | 1000 plots | 7714 alert events | 0 runtime warnings
+  hd8_ES5_s1000: OK PineTS 0.13.1 | 15786 bars | 660300 ms | 1000 plots | 7376 alert events | 0 runtime warnings
+  hd8_ES5_s1009: OK PineTS 0.13.1 | 15777 bars | 657919 ms | 1000 plots | 7371 alert events | 0 runtime warnings
+  hold1_NQ60_s0: OK PineTS 0.13.1 | 6271 bars | 193426 ms | 1000 plots | 4635 alert events | 0 runtime warnings
+  hold1_NQ60_s250: OK PineTS 0.13.1 | 6021 bars | 192427 ms | 1000 plots | 4467 alert events | 0 runtime warnings
+  hold1_NQ60_s1000: OK PineTS 0.13.1 | 5271 bars | 175846 ms | 1000 plots | 3937 alert events | 0 runtime warnings
+  hold1_NQ60_s1009: OK PineTS 0.13.1 | 5262 bars | 184220 ms | 1000 plots | 3926 alert events | 0 runtime warnings
+  hold1_ES5_s0: OK PineTS 0.13.1 | 16786 bars | 652787 ms | 1000 plots | 7836 alert events | 0 runtime warnings
+  hold1_ES5_s250: OK PineTS 0.13.1 | 16536 bars | 789283 ms | 1000 plots | 7716 alert events | 0 runtime warnings
+  hold1_ES5_s1000: OK PineTS 0.13.1 | 15786 bars | 612285 ms | 1000 plots | 7375 alert events | 0 runtime warnings
+  hold1_ES5_s1009: OK PineTS 0.13.1 | 15777 bars | 646169 ms | 1000 plots | 7370 alert events | 0 runtime warnings
+  pc1_NQ60_s0: OK PineTS 0.13.1 | 6271 bars | 227647 ms | 1000 plots | 4635 alert events | 0 runtime warnings
+  pc1_NQ60_s250: OK PineTS 0.13.1 | 6021 bars | 198203 ms | 1000 plots | 4467 alert events | 0 runtime warnings
+  pc1_NQ60_s1000: OK PineTS 0.13.1 | 5271 bars | 174843 ms | 1000 plots | 3937 alert events | 0 runtime warnings
+  pc1_NQ60_s1009: OK PineTS 0.13.1 | 5262 bars | 189243 ms | 1000 plots | 3926 alert events | 0 runtime warnings
+  pc1_ES5_s0: OK PineTS 0.13.1 | 16786 bars | 671484 ms | 1000 plots | 7837 alert events | 0 runtime warnings
+  pc1_ES5_s250: OK PineTS 0.13.1 | 16536 bars | 740449 ms | 1000 plots | 7718 alert events | 0 runtime warnings
+  pc1_ES5_s1000: OK PineTS 0.13.1 | 15786 bars | 700297 ms | 1000 plots | 7378 alert events | 0 runtime warnings
+  pc1_ES5_s1009: OK PineTS 0.13.1 | 15777 bars | 684475 ms | 1000 plots | 7369 alert events | 0 runtime warnings
+  pc3_NQ60_s0: OK PineTS 0.13.1 | 6271 bars | 229149 ms | 1000 plots | 4636 alert events | 0 runtime warnings
+  pc3_NQ60_s250: OK PineTS 0.13.1 | 6021 bars | 220359 ms | 1000 plots | 4467 alert events | 0 runtime warnings
+  pc3_NQ60_s1000: OK PineTS 0.13.1 | 5271 bars | 192495 ms | 1000 plots | 3937 alert events | 0 runtime warnings
+  pc3_NQ60_s1009: OK PineTS 0.13.1 | 5262 bars | 197579 ms | 1000 plots | 3931 alert events | 0 runtime warnings
+  pc3_ES5_s0: OK PineTS 0.13.1 | 16786 bars | 684529 ms | 1000 plots | 7837 alert events | 0 runtime warnings
+  pc3_ES5_s250: OK PineTS 0.13.1 | 16536 bars | 623057 ms | 1000 plots | 7721 alert events | 0 runtime warnings
+  pc3_ES5_s1000: OK PineTS 0.13.1 | 15786 bars | 554956 ms | 1000 plots | 7376 alert events | 0 runtime warnings
+  pc3_ES5_s1009: OK PineTS 0.13.1 | 15777 bars | 479097 ms | 1000 plots | 7371 alert events | 0 runtime warnings
+  pc5_NQ60_s0: OK PineTS 0.13.1 | 6271 bars | 207770 ms | 1000 plots | 4635 alert events | 0 runtime warnings
+  pc5_NQ60_s250: OK PineTS 0.13.1 | 6021 bars | 194018 ms | 1000 plots | 4467 alert events | 0 runtime warnings
+  pc5_NQ60_s1000: OK PineTS 0.13.1 | 5271 bars | 152940 ms | 1000 plots | 3937 alert events | 0 runtime warnings
+  pc5_NQ60_s1009: OK PineTS 0.13.1 | 5262 bars | 156475 ms | 1000 plots | 3926 alert events | 0 runtime warnings
+  pc5_ES5_s0: OK PineTS 0.13.1 | 16786 bars | 740543 ms | 1000 plots | 7837 alert events | 0 runtime warnings
+  pc5_ES5_s250: OK PineTS 0.13.1 | 16536 bars | 751666 ms | 1000 plots | 7717 alert events | 0 runtime warnings
+  pc5_ES5_s1000: OK PineTS 0.13.1 | 15786 bars | 730232 ms | 1000 plots | 7376 alert events | 0 runtime warnings
+  pc5_ES5_s1009: OK PineTS 0.13.1 | 15777 bars | 674182 ms | 1000 plots | 7370 alert events | 0 runtime warnings
+  unmod_NQ60_s0: OK PineTS 0.13.1 | 6271 bars | 182675 ms | 1000 plots | 4635 alert events | 0 runtime warnings
+  unmod_NQ60_s250: OK PineTS 0.13.1 | 6021 bars | 183735 ms | 1000 plots | 4467 alert events | 0 runtime warnings
+  unmod_NQ60_s1000: OK PineTS 0.13.1 | 5271 bars | 170200 ms | 1000 plots | 3937 alert events | 0 runtime warnings
+  unmod_NQ60_s1009: OK PineTS 0.13.1 | 5262 bars | 165724 ms | 1000 plots | 3926 alert events | 0 runtime warnings
+  unmod_ES5_s0: OK PineTS 0.13.1 | 16786 bars | 505243 ms | 1000 plots | 7836 alert events | 0 runtime warnings
+  unmod_ES5_s250: OK PineTS 0.13.1 | 16536 bars | 744210 ms | 1000 plots | 7716 alert events | 0 runtime warnings
+  unmod_ES5_s1000: OK PineTS 0.13.1 | 15786 bars | 661527 ms | 1000 plots | 7375 alert events | 0 runtime warnings
+  unmod_ES5_s1009: OK PineTS 0.13.1 | 15777 bars | 756382 ms | 1000 plots | 7370 alert events | 0 runtime warnings
+  unmodc16_NQ60_s0: OK PineTS 0.13.1 | 6271 bars | 167428 ms | 1000 plots | 4621 alert events | 0 runtime warnings
+  unmodc16_NQ60_s250: OK PineTS 0.13.1 | 6021 bars | 157778 ms | 1000 plots | 4453 alert events | 0 runtime warnings
+  unmodc16_NQ60_s1000: OK PineTS 0.13.1 | 5271 bars | 139783 ms | 1000 plots | 3923 alert events | 0 runtime warnings
+  unmodc16_NQ60_s1009: OK PineTS 0.13.1 | 5262 bars | 137990 ms | 1000 plots | 3912 alert events | 0 runtime warnings
+Control stage (ARCH §20.2 R-67; VALIDATION_PLAN DEV-50, DEV-52): every control must FAIL and be exercised
+  D1      (d1) NQ60  skip 250   verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.1831 % -> not detected
+  D1      (d1) NQ60  skip 1000  verdict PASS new unattributed {'Target ▲ price [L1]': 3, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 3} unatt btc 73 cap 0.6086 % -> DETECTED
+  D1      (d1) NQ60  skip 1009  verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.4953 % -> not detected
+  D1      (d1) ES5   skip 250   verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 11, 'DOL side −1/0/+1 [K2·L4]': 1} unatt btc 0 cap 0.0 % -> DETECTED
+  D1      (d1) ES5   skip 1000  verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 23, 'DOL side −1/0/+1 [K2·L4]': 1} unatt btc 0 cap 0.1522 % -> DETECTED
+  D1      (d1) ES5   skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 23, 'DOL side −1/0/+1 [K2·L4]': 1} unatt btc 0 cap 0.1015 % -> DETECTED
+  D1: FAILS (as required); detected at ['NQ60 s1000', 'ES5 s250', 'ES5 s1000', 'ES5 s1009']; selection inputs differ from the twin on 115 bar(s)
+  D2      (d2) NQ60  skip 250   verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.1831 % -> not detected
+  D2      (d2) NQ60  skip 1000  verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.3994 % -> not detected
+  D2      (d2) NQ60  skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 45, 'Target ▼ price [L1]': 53, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 5203 cap 10.3829 % -> DETECTED
+  D2      (d2) ES5   skip 250   verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.0 % -> not detected
+  D2      (d2) ES5   skip 1000  verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.1585 % -> not detected
+  D2      (d2) ES5   skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 935, 'Target ▼ price [L1]': 946, 'DOL side −1/0/+1 [K2·L4]': 36} unatt btc 15711 cap 0.1396 % -> DETECTED
+  D2: FAILS (as required); detected at ['NQ60 s1009', 'ES5 s1009']; selection inputs differ from the twin on 9907 bar(s)
+  PC-HD5  (hd5) NQ60  skip 250   verdict FAIL new unattributed {'Target ▲ price [L1]': 1, 'Target ▼ price [L1]': 7, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 212 cap 0.283 % -> DETECTED
+  PC-HD5  (hd5) NQ60  skip 1000  verdict FAIL new unattributed {'Target ▲ price [L1]': 8, 'Target ▼ price [L1]': 19, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 3271 cap 1.027 % -> DETECTED
+  PC-HD5  (hd5) NQ60  skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 8, 'Target ▼ price [L1]': 19, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 3262 cap 1.1621 % -> DETECTED
+  PC-HD5  (hd5) ES5   skip 250   verdict FAIL new unattributed {'Target ▲ price [L1]': 14, 'Target ▼ price [L1]': 33, 'DOL side −1/0/+1 [K2·L4]': 9} unatt btc 6572 cap 0.0242 % -> DETECTED
+  PC-HD5  (hd5) ES5   skip 1000  verdict FAIL new unattributed {'Target ▲ price [L1]': 9, 'Target ▼ price [L1]': 61, 'DOL side −1/0/+1 [K2·L4]': 23} unatt btc 5822 cap 0.1522 % -> DETECTED
+  PC-HD5  (hd5) ES5   skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 9, 'Target ▼ price [L1]': 61, 'DOL side −1/0/+1 [K2·L4]': 23} unatt btc 5813 cap 0.1015 % -> DETECTED
+  PC-HD5: FAILS (as required); detected at ['NQ60 s250', 'NQ60 s1000', 'NQ60 s1009', 'ES5 s250', 'ES5 s1000', 'ES5 s1009']; selection inputs differ from the twin on 8808 bar(s)
+  PC-HD7  (hd7c16) NQ60  skip 250   verdict FAIL new unattributed {'Target ▲ price [L1]': 3, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 777 cap 0.1997 % -> DETECTED
+  PC-HD7  (hd7c16) NQ60  skip 1000  verdict FAIL new unattributed {'Target ▲ price [L1]': 7, 'Target ▼ price [L1]': 3, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 168 cap 0.3233 % -> DETECTED
+  PC-HD7  (hd7c16) NQ60  skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 7, 'Target ▼ price [L1]': 3, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 159 cap 0.5525 % -> DETECTED
+  PC-HD7: FAILS (as required); detected at ['NQ60 s250', 'NQ60 s1000', 'NQ60 s1009']; selection inputs differ from the twin on 1391 bar(s)
+  PC-HD8  (hd8) NQ60  skip 250   verdict PASS new unattributed {'Target ▲ price [L1]': 1, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 96 cap 1.215 % -> DETECTED
+  PC-HD8  (hd8) NQ60  skip 1000  verdict FAIL new unattributed {'Target ▲ price [L1]': 32, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 473 cap 2.4154 % -> DETECTED
+  PC-HD8  (hd8) NQ60  skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 10, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 236 cap 2.7434 % -> DETECTED
+  PC-HD8  (hd8) ES5   skip 250   verdict FAIL new unattributed {'Target ▲ price [L1]': 72, 'Target ▼ price [L1]': 27, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 784 cap 0.0545 % -> DETECTED
+  PC-HD8  (hd8) ES5   skip 1000  verdict FAIL new unattributed {'Target ▲ price [L1]': 33, 'Target ▼ price [L1]': 112, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 104 cap 0.2409 % -> DETECTED
+  PC-HD8  (hd8) ES5   skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 24, 'Target ▼ price [L1]': 112, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 95 cap 0.1776 % -> DETECTED
+  PC-HD8: FAILS (as required); detected at ['NQ60 s250', 'NQ60 s1000', 'NQ60 s1009', 'ES5 s250', 'ES5 s1000', 'ES5 s1009']; selection inputs differ from the twin on 1263 bar(s)
+  PC-HOLD1 (hold1) NQ60  skip 250   verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.1831 % -> DETECTED
+  PC-HOLD1 (hold1) NQ60  skip 1000  verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.3614 % -> DETECTED
+  PC-HOLD1 (hold1) NQ60  skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.4953 % -> DETECTED
+  PC-HOLD1 (hold1) ES5   skip 250   verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.0 % -> DETECTED
+  PC-HOLD1 (hold1) ES5   skip 1000  verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.1522 % -> DETECTED
+  PC-HOLD1 (hold1) ES5   skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.1015 % -> DETECTED
+  PC-HOLD1: FAILS (as required); detected at ['NQ60 s250', 'NQ60 s1000', 'NQ60 s1009', 'ES5 s250', 'ES5 s1000', 'ES5 s1009']; selection inputs differ from the twin on 9 bar(s); must be detected at ['NQ60 s1009', 'ES5 s1009'] (missed none); not detected (recorded, not a miss): none; named clause 'DOL side −1/0/+1 [K2·L4]' with ['Target ▲ price [L1]', 'Target ▼ price [L1]'] agreeing (pairs detected otherwise: none)
+  PC-1    (pc1) NQ60  skip 250   verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 3, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.2497 % -> DETECTED
+  PC-1    (pc1) NQ60  skip 1000  verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 3, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.4374 % -> DETECTED
+  PC-1    (pc1) NQ60  skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 3, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.5144 % -> DETECTED
+  PC-1    (pc1) ES5   skip 250   verdict FAIL new unattributed {'Target ▲ price [L1]': 5, 'Target ▼ price [L1]': 21, 'DOL side −1/0/+1 [K2·L4]': 28} unatt btc 11805 cap 0.0 % -> DETECTED
+  PC-1    (pc1) ES5   skip 1000  verdict FAIL new unattributed {'Target ▲ price [L1]': 2, 'Target ▼ price [L1]': 9, 'DOL side −1/0/+1 [K2·L4]': 11} unatt btc 11055 cap 0.1522 % -> DETECTED
+  PC-1    (pc1) ES5   skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 10, 'Target ▼ price [L1]': 19, 'DOL side −1/0/+1 [K2·L4]': 10} unatt btc 15124 cap 0.1015 % -> DETECTED
+  PC-1: FAILS (as required); detected at ['NQ60 s250', 'NQ60 s1000', 'NQ60 s1009', 'ES5 s250', 'ES5 s1000', 'ES5 s1009']; selection inputs differ from the twin on 439 bar(s)
+  PC-3    (pc3) NQ60  skip 250   verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.1831 % -> not detected
+  PC-3    (pc3) NQ60  skip 1000  verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.3614 % -> not detected
+  PC-3    (pc3) NQ60  skip 1009  verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.4953 % -> not detected
+  PC-3    (pc3) ES5   skip 250   verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 2, 'DOL side −1/0/+1 [K2·L4]': 2} unatt btc 0 cap 0.0 % -> DETECTED
+  PC-3    (pc3) ES5   skip 1000  verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.1522 % -> not detected
+  PC-3    (pc3) ES5   skip 1009  verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.0698 % -> not detected
+  PC-3: FAILS (as required); detected at ['ES5 s250']; selection inputs differ from the twin on 67 bar(s)
+  PC-5    (pc5) NQ60  skip 250   verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.1831 % -> not detected
+  PC-5    (pc5) NQ60  skip 1000  verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.3614 % -> not detected
+  PC-5    (pc5) NQ60  skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 1, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.5144 % -> DETECTED
+  PC-5    (pc5) ES5   skip 250   verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.0 % -> not detected
+  PC-5    (pc5) ES5   skip 1000  verdict PASS new unattributed {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0, 'DOL side −1/0/+1 [K2·L4]': 0} unatt btc 0 cap 0.1522 % -> not detected
+  PC-5    (pc5) ES5   skip 1009  verdict FAIL new unattributed {'Target ▲ price [L1]': 7, 'Target ▼ price [L1]': 9, 'DOL side −1/0/+1 [K2·L4]': 19} unatt btc 15122 cap 0.1015 % -> DETECTED
+  PC-5: FAILS (as required); detected at ['NQ60 s1009', 'ES5 s1009']; selection inputs differ from the twin on 313 bar(s)
+Unmodified copy (read after the control stage)
+  NQ60  skip 250   target    'Target ▲ price [L1]': PASS tail 100.0 % dis 24 btc 56 by {'W': 13, 'P': 11} unatt 0 (btc 0, eps []) cap 0.1831 % | break-evens (R-103, reported): n_L 6021, nonW 11, cap n_L >= 563, tail n_L >= 1004
+  NQ60  skip 250   target    'Target ▼ price [L1]': PASS tail 100.0 % dis 42 btc 42 by {'W': 13, 'P': 29} unatt 0 (btc 0, eps []) cap 0.4827 % | break-evens (R-103, reported): n_L 6021, nonW 29, cap n_L >= 1463, tail n_L >= 1022
+  NQ60  skip 250   R-148     'DOL side −1/0/+1 [K2·L4]': PASS tail 100.0 % dis 53 btc 64 by {'W': 13, 'P': 34, 'R7': 5, 'H-carry': 1} unatt 0 (btc 0, eps []) cap 0.6658 % | break-evens (R-103, reported): n_L 6021, nonW 40, cap n_L >= 2013, tail n_L >= 1034
+  NQ60  skip 250   seed-law  'Dist ▲ ATR [L2]': PASS tail 100.0 % dis 248 btc 276 by {'tgt:W': 13, 'tgt:P': 11, 'seed': 224} unatt 0 (btc 0, eps []) n* 282 | break-evens (R-103, reported): n_L 6021, nonW 235, tail n_L >= 1246
+  NQ60  skip 250   seed-law  'Dist ▼ ATR [L2]': PASS tail 100.0 % dis 260 btc 282 by {'tgt:W': 13, 'tgt:P': 29, 'seed': 218} unatt 0 (btc 0, eps []) n* 282 | break-evens (R-103, reported): n_L 6021, nonW 247, tail n_L >= 1259
+  NQ60  skip 250   tail-only 't5 vState': PASS tail 100.0 % dis 271 btc 840 btc 840 episodes 4 (longest 250)
+  NQ60  skip 250   tail-only 'Vol percentile [L2]': PASS tail 100.0 % dis 532 btc 1051 btc 1051 episodes 14 (longest 394)
+  NQ60  skip 250   tail-only (m20) 'Range q10 at H [L2]': NOT RUN tail 32.6 % dis 4029 btc 6021 btc 6021 episodes 59 (longest 2216) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (m20) 'Range q90 at H [L2]': NOT RUN tail 32.6 % dis 4029 btc 6021 btc 6021 episodes 59 (longest 2216) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (m20) 'Range coverage [R]': NOT RUN tail 27.3 % dis 1955 btc 6021 btc 6021 episodes 3 (longest 1059) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (m20) 't5 m20 q10H': NOT RUN tail 32.6 % dis 3947 btc 6021 btc 6021 episodes 116 (longest 396) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (m20) 't5 m20 q50H': NOT RUN tail 32.6 % dis 3947 btc 6021 btc 6021 episodes 116 (longest 396) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (m20) 't5 m20 q90H': NOT RUN tail 32.6 % dis 3947 btc 6021 btc 6021 episodes 116 (longest 396) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (m20) 't5 m20 M_Hg': NOT RUN tail 32.6 % dis 3947 btc 6021 btc 6021 episodes 116 (longest 396) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (m20) 't5 m20 EM_H': NOT RUN tail 32.6 % dis 3022 btc 6021 btc 6021 episodes 115 (longest 282) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (m20) 't5 m20 coneCode': NOT RUN tail 95.8 % dis 727 btc 5248 btc 5248 episodes 37 (longest 250) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (m20) 't5 m20 nHPack': NOT RUN tail 0.0 % dis 5698 btc 6021 btc 6021 episodes 1 (longest 5698) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (m20) 't5 m20 covPack': NOT RUN tail 0.0 % dis 4617 btc 6021 btc 6021 episodes 1 (longest 4617) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (m20) 't5 m20 FQS': NOT RUN tail 26.7 % dis 5355 btc 6021 btc 6021 episodes 21 (longest 2893) | tail FAIL reported; NOT RUN: at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   tail-only (notrun) 't5 k4On': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  NQ60  skip 250   tail-only (notrun) 't5 reachUp': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  NQ60  skip 250   tail-only (notrun) 't5 reachDn': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  NQ60  skip 250   U objects [('eject', 32, 15.013, 14.344), ('eject', 36, 15.287, 14.771), ('eject', 108, 15.318, 14.521), ('eject', 111, 15.553, 13.502), ('eject', 130, 15.179, 10.599), ('eject', 331, 15.197, 13.103)] | max nsN 22 rN 28 | later chart pre-start inputs 0 | records without pass flag 0 | keeper price mismatches 0 | layout R-93 | unit max rel 1.3e-12/1.2e-12
+  NQ60  skip 250   M20 length condition (R-106 item 8): NOT RUN (H 60, W_g 1980, N_cov·S + H 1560; rings at the tail start [1510, 1376, 1383], full from later bar None for None bars): at the tail start (later bar 5021) the k = H rings hold [1510, 1376, 1383] of W_g = 1980
+  NQ60  skip 250   pair verdict: PASS (M20 NOT RUN: lowest M20 tail agreement 0.0 %, last differing later bar 6020; R7 coverage NOT RUN on 5 plot bar(s): DOL side −1/0/+1 [K2·L4] 5)
+  NQ60  skip 1000  target    'Target ▲ price [L1]': PASS tail 100.0 % dis 32 btc 52 by {'W': 13, 'P': 16, 'S': 2, 'R7': 1} unatt 0 (btc 0, eps []) cap 0.3614 % | break-evens (R-103, reported): n_L 5271, nonW 19, cap n_L >= 963, tail n_L >= 1012
+  NQ60  skip 1000  target    'Target ▼ price [L1]': PASS tail 100.0 % dis 26 btc 50 by {'W': 13, 'P': 5, 'S': 2, 'R7': 6} unatt 0 (btc 0, eps []) cap 0.2472 % | break-evens (R-103, reported): n_L 5271, nonW 13, cap n_L >= 663, tail n_L >= 1006
+  NQ60  skip 1000  R-148     'DOL side −1/0/+1 [K2·L4]': PASS tail 100.0 % dis 18 btc 48 by {'W': 13, 'P': 1, 'S': 2, 'R7': 1, 'H': 1} unatt 0 (btc 0, eps []) cap 0.0951 % | break-evens (R-103, reported): n_L 5271, nonW 5, cap n_L >= 263, tail n_L >= 1000
+  NQ60  skip 1000  seed-law  'Dist ▲ ATR [L2]': PASS tail 100.0 % dis 239 btc 273 by {'tgt:W': 13, 'tgt:P': 16, 'tgt:S': 2, 'tgt:R7': 1, 'seed': 207} unatt 0 (btc 0, eps []) n* 273 | break-evens (R-103, reported): n_L 5271, nonW 226, tail n_L >= 1235
+  NQ60  skip 1000  seed-law  'Dist ▼ ATR [L2]': PASS tail 100.0 % dis 271 btc 273 by {'tgt:W': 13, 'tgt:P': 5, 'tgt:S': 2, 'tgt:R7': 6, 'seed': 245} unatt 0 (btc 0, eps []) n* 273 | break-evens (R-103, reported): n_L 5271, nonW 258, tail n_L >= 1251
+  NQ60  skip 1000  tail-only 't5 vState': PASS tail 100.0 % dis 670 btc 696 btc 696 episodes 3 (longest 646)
+  NQ60  skip 1000  tail-only 'Vol percentile [L2]': PASS tail 100.0 % dis 896 btc 1009 btc 1009 episodes 25 (longest 768)
+  NQ60  skip 1000  tail-only (m20) 'Range q10 at H [L2]': NOT RUN tail 0.0 % dis 5099 btc 5271 btc 5271 episodes 1 (longest 5099) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (m20) 'Range q90 at H [L2]': NOT RUN tail 0.0 % dis 5099 btc 5271 btc 5271 episodes 1 (longest 5099) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (m20) 'Range coverage [R]': NOT RUN tail 0.0 % dis 2252 btc 5271 btc 5271 episodes 1 (longest 2252) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (m20) 't5 m20 q10H': NOT RUN tail 0.0 % dis 5256 btc 5271 btc 5271 episodes 2 (longest 5250) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (m20) 't5 m20 q50H': NOT RUN tail 0.0 % dis 5256 btc 5271 btc 5271 episodes 2 (longest 5250) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (m20) 't5 m20 q90H': NOT RUN tail 0.0 % dis 5256 btc 5271 btc 5271 episodes 2 (longest 5250) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (m20) 't5 m20 M_Hg': NOT RUN tail 0.0 % dis 5253 btc 5271 btc 5271 episodes 3 (longest 3441) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (m20) 't5 m20 EM_H': NOT RUN tail 0.0 % dis 4083 btc 5271 btc 5271 episodes 58 (longest 2883) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (m20) 't5 m20 coneCode': NOT RUN tail 26.9 % dis 2629 btc 5271 btc 5271 episodes 88 (longest 1000) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (m20) 't5 m20 nHPack': NOT RUN tail 0.0 % dis 5271 btc 5271 btc 5271 episodes 1 (longest 5271) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (m20) 't5 m20 covPack': NOT RUN tail 0.0 % dis 4617 btc 5271 btc 5271 episodes 1 (longest 4617) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (m20) 't5 m20 FQS': NOT RUN tail 0.0 % dis 5271 btc 5271 btc 5271 episodes 1 (longest 5271) | tail FAIL reported; NOT RUN: at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  tail-only (notrun) 't5 k4On': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  NQ60  skip 1000  tail-only (notrun) 't5 reachUp': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  NQ60  skip 1000  tail-only (notrun) 't5 reachDn': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  NQ60  skip 1000  U objects [('eject', 22, 15.588, 14.554), ('eject', 22, 15.413, 14.39), ('eject', 23, 15.144, 14.312), ('eject', 25, 15.094, 14.825), ('eject', 61, 15.132, 9.782), ('eject', 165, 15.072, 11.683)] | max nsN 22 rN 28 | later chart pre-start inputs 0 | records without pass flag 0 | keeper price mismatches 0 | layout R-93 | unit max rel 1.3e-12/1.2e-12
+  NQ60  skip 1000  M20 length condition (R-106 item 8): NOT RUN (H 60, W_g 1980, N_cov·S + H 1560; rings at the tail start [1125, 1140, 1254], full from later bar None for None bars): at the tail start (later bar 4271) the k = H rings hold [1125, 1140, 1254] of W_g = 1980
+  NQ60  skip 1000  pair verdict: PASS (M20 NOT RUN: lowest M20 tail agreement 0.0 %, last differing later bar 5270; R7 coverage NOT RUN on 15 plot bar(s): Target ▲ price [L1] 1, Target ▼ price [L1] 6, DOL side −1/0/+1 [K2·L4] 1, Dist ▲ ATR [L2] 1, Dist ▼ ATR [L2] 6)
+  NQ60  skip 1009  target    'Target ▲ price [L1]': PASS tail 100.0 % dis 39 btc 64 by {'W': 13, 'P': 26} unatt 0 (btc 0, eps []) cap 0.4953 % | break-evens (R-103, reported): n_L 5262, nonW 26, cap n_L >= 1313, tail n_L >= 1019
+  NQ60  skip 1009  target    'Target ▼ price [L1]': PASS tail 100.0 % dis 19 btc 19 by {'W': 13, 'P': 6} unatt 0 (btc 0, eps []) cap 0.1143 % | break-evens (R-103, reported): n_L 5262, nonW 6, cap n_L >= 313, tail n_L >= 1000
+  NQ60  skip 1009  R-148     'DOL side −1/0/+1 [K2·L4]': PASS tail 100.0 % dis 33 btc 64 by {'W': 13, 'P': 17, 'R7': 3} unatt 0 (btc 0, eps []) cap 0.381 % | break-evens (R-103, reported): n_L 5262, nonW 20, cap n_L >= 1013, tail n_L >= 1013
+  NQ60  skip 1009  seed-law  'Dist ▲ ATR [L2]': PASS tail 100.0 % dis 193 btc 209 by {'tgt:W': 13, 'tgt:P': 26, 'seed': 154} unatt 0 (btc 0, eps []) n* 209 | break-evens (R-103, reported): n_L 5262, nonW 180, tail n_L >= 1185
+  NQ60  skip 1009  seed-law  'Dist ▼ ATR [L2]': PASS tail 100.0 % dis 207 btc 208 by {'tgt:W': 13, 'tgt:P': 6, 'seed': 188} unatt 0 (btc 0, eps []) n* 209 | break-evens (R-103, reported): n_L 5262, nonW 194, tail n_L >= 1187
+  NQ60  skip 1009  tail-only 't5 vState': PASS tail 100.0 % dis 665 btc 688 btc 688 episodes 3 (longest 640)
+  NQ60  skip 1009  tail-only 'Vol percentile [L2]': PASS tail 100.0 % dis 896 btc 1000 btc 1000 episodes 31 (longest 759)
+  NQ60  skip 1009  tail-only (m20) 'Range q10 at H [L2]': NOT RUN tail 0.0 % dis 5099 btc 5262 btc 5262 episodes 1 (longest 5099) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (m20) 'Range q90 at H [L2]': NOT RUN tail 0.0 % dis 5099 btc 5262 btc 5262 episodes 1 (longest 5099) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (m20) 'Range coverage [R]': NOT RUN tail 0.0 % dis 2252 btc 5262 btc 5262 episodes 1 (longest 2252) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (m20) 't5 m20 q10H': NOT RUN tail 0.0 % dis 5250 btc 5262 btc 5262 episodes 1 (longest 5250) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (m20) 't5 m20 q50H': NOT RUN tail 0.0 % dis 5250 btc 5262 btc 5262 episodes 1 (longest 5250) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (m20) 't5 m20 q90H': NOT RUN tail 0.0 % dis 5250 btc 5262 btc 5262 episodes 1 (longest 5250) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (m20) 't5 m20 M_Hg': NOT RUN tail 0.0 % dis 5250 btc 5262 btc 5262 episodes 1 (longest 5250) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (m20) 't5 m20 EM_H': NOT RUN tail 0.0 % dis 4019 btc 5262 btc 5262 episodes 58 (longest 2883) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (m20) 't5 m20 coneCode': NOT RUN tail 26.9 % dis 2647 btc 5262 btc 5262 episodes 88 (longest 1009) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (m20) 't5 m20 nHPack': NOT RUN tail 0.0 % dis 5262 btc 5262 btc 5262 episodes 1 (longest 5262) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (m20) 't5 m20 covPack': NOT RUN tail 0.0 % dis 4617 btc 5262 btc 5262 episodes 1 (longest 4617) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (m20) 't5 m20 FQS': NOT RUN tail 0.0 % dis 5262 btc 5262 btc 5262 episodes 1 (longest 5262) | tail FAIL reported; NOT RUN: at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  tail-only (notrun) 't5 k4On': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  NQ60  skip 1009  tail-only (notrun) 't5 reachUp': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  NQ60  skip 1009  tail-only (notrun) 't5 reachDn': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  NQ60  skip 1009  U objects [('eject', 156, 15.072, 11.683), ('eject', 169, 15.058, 10.0), ('eject', 175, 15.637, 9.314), ('eject', 193, 15.034, 8.475), ('eject', 224, 15.744, 14.689), ('eject', 238, 15.331, 14.377)] | max nsN 22 rN 28 | later chart pre-start inputs 0 | records without pass flag 0 | keeper price mismatches 0 | layout R-93 | unit max rel 1.3e-12/1.2e-12
+  NQ60  skip 1009  M20 length condition (R-106 item 8): NOT RUN (H 60, W_g 1980, N_cov·S + H 1560; rings at the tail start [1116, 1140, 1254], full from later bar None for None bars): at the tail start (later bar 4262) the k = H rings hold [1116, 1140, 1254] of W_g = 1980
+  NQ60  skip 1009  pair verdict: PASS (M20 NOT RUN: lowest M20 tail agreement 0.0 %, last differing later bar 5261; R7 coverage NOT RUN on 3 plot bar(s): DOL side −1/0/+1 [K2·L4] 3)
+  ES5   skip 250   target    'Target ▲ price [L1]': PASS tail 100.0 % dis 7 btc 7 by {'W': 7} unatt 0 (btc 0, eps []) cap 0.0 % | break-evens (R-103, reported): n_L 16536, nonW 0, cap n_L >= 13, tail n_L >= 1000
+  ES5   skip 250   target    'Target ▼ price [L1]': PASS tail 100.0 % dis 38 btc 194 by {'W': 13, 'P': 16, 'U': 9} unatt 0 (btc 0, eps []) cap 0.1513 % | break-evens (R-103, reported): n_L 16536, nonW 25, cap n_L >= 1263, tail n_L >= 1018
+  ES5   skip 250   R-148     'DOL side −1/0/+1 [K2·L4]': PASS tail 100.0 % dis 33 btc 196 by {'W': 13, 'P': 4, 'H': 11, 'U': 5} unatt 0 (btc 0, eps []) cap 0.121 % | break-evens (R-103, reported): n_L 16536, nonW 20, cap n_L >= 1013, tail n_L >= 1013
+  ES5   skip 250   seed-law  'Dist ▲ ATR [L2]': PASS tail 100.0 % dis 222 btc 276 by {'tgt:W': 7, 'seed': 215} unatt 0 (btc 0, eps []) n* 287 | break-evens (R-103, reported): n_L 16536, nonW 215, tail n_L >= 1256
+  ES5   skip 250   seed-law  'Dist ▼ ATR [L2]': PASS tail 100.0 % dis 283 btc 287 by {'tgt:W': 13, 'tgt:P': 16, 'seed': 245, 'tgt:U': 9} unatt 0 (btc 0, eps []) n* 287 | break-evens (R-103, reported): n_L 16536, nonW 270, tail n_L >= 1267
+  ES5   skip 250   tail-only 't5 vState': PASS tail 100.0 % dis 351 btc 5501 btc 5501 episodes 19 (longest 262)
+  ES5   skip 250   tail-only 'Vol percentile [L2]': PASS tail 100.0 % dis 4283 btc 6020 btc 6020 episodes 325 (longest 250)
+  ES5   skip 250   tail-only (m20) 'Range q10 at H [L2]': PASS tail 100.0 % dis 5622 btc 6945 btc 6945 episodes 16 (longest 5066)
+  ES5   skip 250   tail-only (m20) 'Range q90 at H [L2]': PASS tail 100.0 % dis 5622 btc 6945 btc 6945 episodes 16 (longest 5066)
+  ES5   skip 250   tail-only (m20) 'Range coverage [R]': PASS tail 100.0 % dis 3509 btc 7556 btc 7556 episodes 4 (longest 1857)
+  ES5   skip 250   tail-only (m20) 't5 m20 q10H': PASS tail 100.0 % dis 6150 btc 6945 btc 6945 episodes 17 (longest 5536)
+  ES5   skip 250   tail-only (m20) 't5 m20 q50H': PASS tail 100.0 % dis 5908 btc 6945 btc 6945 episodes 31 (longest 1287)
+  ES5   skip 250   tail-only (m20) 't5 m20 q90H': PASS tail 100.0 % dis 6150 btc 6945 btc 6945 episodes 17 (longest 5536)
+  ES5   skip 250   tail-only (m20) 't5 m20 M_Hg': PASS tail 100.0 % dis 6148 btc 6945 btc 6945 episodes 19 (longest 5532)
+  ES5   skip 250   tail-only (m20) 't5 m20 EM_H': PASS tail 100.0 % dis 4660 btc 6945 btc 6945 episodes 22 (longest 3659)
+  ES5   skip 250   tail-only (m20) 't5 m20 coneCode': PASS tail 100.0 % dis 795 btc 5275 btc 5275 episodes 17 (longest 250)
+  ES5   skip 250   tail-only (m20) 't5 m20 nHPack': PASS tail 100.0 % dis 6642 btc 6965 btc 6965 episodes 1 (longest 6642)
+  ES5   skip 250   tail-only (m20) 't5 m20 covPack': PASS tail 100.0 % dis 5548 btc 7556 btc 7556 episodes 1 (longest 5548)
+  ES5   skip 250   tail-only (m20) 't5 m20 FQS': PASS tail 100.0 % dis 6970 btc 7556 btc 7556 episodes 5 (longest 5323)
+  ES5   skip 250   tail-only (notrun) 't5 k4On': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  ES5   skip 250   tail-only (notrun) 't5 reachUp': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  ES5   skip 250   tail-only (notrun) 't5 reachDn': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  ES5   skip 250   U objects [('eject', 100, 15.677, 14.724), ('eject', 102, 15.34, 13.479), ('eject', 108, 15.164, 11.575), ('eject', 109, 15.486, 11.561), ('eject', 132, 28.722, 14.012), ('eject', 151, 15.391, 5.802)] | max nsN 16 rN 25 | later chart pre-start inputs 0 | records without pass flag 0 | keeper price mismatches 0 | layout R-93 | unit max rel 2.5e-11/3.3e-11
+  ES5   skip 250   M20 length condition (R-106 item 8): BINDS (H 60, W_g 1980, N_cov·S + H 1560; rings at the tail start [1980, 1980, 1980], full from later bar 6965 for 8571 bars)
+  ES5   skip 250   pair verdict: PASS
+  ES5   skip 1000  target    'Target ▲ price [L1]': PASS tail 100.0 % dis 37 btc 88 by {'W': 13, 'P': 24} unatt 0 (btc 0, eps []) cap 0.1522 % | break-evens (R-103, reported): n_L 15786, nonW 24, cap n_L >= 1213, tail n_L >= 1017
+  ES5   skip 1000  target    'Target ▼ price [L1]': PASS tail 100.0 % dis 87 btc 2303 by {'W': 13, 'P': 74} unatt 0 (btc 0, eps []) cap 0.4692 % | break-evens (R-103, reported): n_L 15786, nonW 74, cap n_L >= 3713, tail n_L >= 3277
+  ES5   skip 1000  R-148     'DOL side −1/0/+1 [K2·L4]': PASS tail 100.0 % dis 71 btc 2303 by {'W': 13, 'P': 57, 'H-carry': 1} unatt 0 (btc 0, eps []) cap 0.3677 % | break-evens (R-103, reported): n_L 15786, nonW 58, cap n_L >= 2913, tail n_L >= 2376
+  ES5   skip 1000  seed-law  'Dist ▲ ATR [L2]': PASS tail 100.0 % dis 196 btc 247 by {'tgt:W': 13, 'tgt:P': 24, 'seed': 159} unatt 0 (btc 0, eps []) n* 248 | break-evens (R-103, reported): n_L 15786, nonW 183, tail n_L >= 1207
+  ES5   skip 1000  seed-law  'Dist ▼ ATR [L2]': PASS tail 100.0 % dis 286 btc 2303 by {'tgt:W': 13, 'tgt:P': 74, 'seed': 199} unatt 0 (btc 0, eps []) n* 248 | break-evens (R-103, reported): n_L 15786, nonW 273, tail n_L >= 3277
+  ES5   skip 1000  tail-only 't5 vState': PASS tail 100.0 % dis 1233 btc 5989 btc 5989 episodes 40 (longest 996)
+  ES5   skip 1000  tail-only 'Vol percentile [L2]': PASS tail 100.0 % dis 5453 btc 6131 btc 6131 episodes 211 (longest 542)
+  ES5   skip 1000  tail-only (m20) 'Range q10 at H [L2]': PASS tail 100.0 % dis 6360 btc 6898 btc 6898 episodes 12 (longest 5990)
+  ES5   skip 1000  tail-only (m20) 'Range q90 at H [L2]': PASS tail 100.0 % dis 6360 btc 6898 btc 6898 episodes 12 (longest 5990)
+  ES5   skip 1000  tail-only (m20) 'Range coverage [R]': PASS tail 100.0 % dis 5176 btc 8165 btc 8165 episodes 3 (longest 3917)
+  ES5   skip 1000  tail-only (m20) 't5 m20 q10H': PASS tail 100.0 % dis 6532 btc 6898 btc 6898 episodes 12 (longest 6162)
+  ES5   skip 1000  tail-only (m20) 't5 m20 q50H': PASS tail 100.0 % dis 6529 btc 6898 btc 6898 episodes 15 (longest 6162)
+  ES5   skip 1000  tail-only (m20) 't5 m20 q90H': PASS tail 100.0 % dis 6532 btc 6898 btc 6898 episodes 12 (longest 6162)
+  ES5   skip 1000  tail-only (m20) 't5 m20 M_Hg': PASS tail 100.0 % dis 6532 btc 6898 btc 6898 episodes 12 (longest 6162)
+  ES5   skip 1000  tail-only (m20) 't5 m20 EM_H': PASS tail 100.0 % dis 5360 btc 6898 btc 6898 episodes 16 (longest 4587)
+  ES5   skip 1000  tail-only (m20) 't5 m20 coneCode': PASS tail 100.0 % dis 3027 btc 5271 btc 5271 episodes 34 (longest 1000)
+  ES5   skip 1000  tail-only (m20) 't5 m20 nHPack': PASS tail 100.0 % dis 6898 btc 6898 btc 6898 episodes 1 (longest 6898)
+  ES5   skip 1000  tail-only (m20) 't5 m20 covPack': PASS tail 100.0 % dis 6902 btc 8165 btc 8165 episodes 2 (longest 4052)
+  ES5   skip 1000  tail-only (m20) 't5 m20 FQS': PASS tail 100.0 % dis 8129 btc 8165 btc 8165 episodes 5 (longest 5073)
+  ES5   skip 1000  tail-only (notrun) 't5 k4On': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  ES5   skip 1000  tail-only (notrun) 't5 reachUp': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  ES5   skip 1000  tail-only (notrun) 't5 reachDn': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  ES5   skip 1000  U objects [('eject', 125, 15.516, 14.65), ('eject', 135, 15.377, 14.568), ('eject', 231, 15.14, 14.292), ('eject', 232, 15.096, 14.253), ('eject', 421, 15.249, 14.869), ('eject', 467, 15.252, 14.934)] | max nsN 16 rN 25 | later chart pre-start inputs 0 | records without pass flag 0 | keeper price mismatches 0 | layout R-93 | unit max rel 2.5e-11/2.2e-11
+  ES5   skip 1000  M20 length condition (R-106 item 8): BINDS (H 60, W_g 1980, N_cov·S + H 1560; rings at the tail start [1980, 1980, 1980], full from later bar 6898 for 7888 bars)
+  ES5   skip 1000  pair verdict: PASS
+  ES5   skip 1009  target    'Target ▲ price [L1]': PASS tail 100.0 % dis 29 btc 79 by {'W': 13, 'P': 16} unatt 0 (btc 0, eps []) cap 0.1015 % | break-evens (R-103, reported): n_L 15777, nonW 16, cap n_L >= 813, tail n_L >= 1009
+  ES5   skip 1009  target    'Target ▼ price [L1]': PASS tail 100.0 % dis 78 btc 2294 by {'W': 13, 'P': 65} unatt 0 (btc 0, eps []) cap 0.4123 % | break-evens (R-103, reported): n_L 15777, nonW 65, cap n_L >= 3263, tail n_L >= 3268
+  ES5   skip 1009  R-148     'DOL side −1/0/+1 [K2·L4]': PASS tail 100.0 % dis 64 btc 2294 by {'W': 13, 'P': 50, 'H-carry': 1} unatt 0 (btc 0, eps []) cap 0.3235 % | break-evens (R-103, reported): n_L 15777, nonW 51, cap n_L >= 2563, tail n_L >= 2367
+  ES5   skip 1009  seed-law  'Dist ▲ ATR [L2]': PASS tail 100.0 % dis 201 btc 252 by {'tgt:W': 13, 'tgt:P': 16, 'seed': 172} unatt 0 (btc 0, eps []) n* 259 | break-evens (R-103, reported): n_L 15777, nonW 188, tail n_L >= 1212
+  ES5   skip 1009  seed-law  'Dist ▼ ATR [L2]': PASS tail 100.0 % dis 298 btc 2294 by {'tgt:W': 13, 'tgt:P': 65, 'seed': 220} unatt 0 (btc 0, eps []) n* 259 | break-evens (R-103, reported): n_L 15777, nonW 285, tail n_L >= 3268
+  ES5   skip 1009  tail-only 't5 vState': PASS tail 100.0 % dis 1245 btc 5980 btc 5980 episodes 40 (longest 1008)
+  ES5   skip 1009  tail-only 'Vol percentile [L2]': PASS tail 100.0 % dis 5455 btc 6122 btc 6122 episodes 215 (longest 533)
+  ES5   skip 1009  tail-only (m20) 'Range q10 at H [L2]': PASS tail 100.0 % dis 6360 btc 6889 btc 6889 episodes 12 (longest 5990)
+  ES5   skip 1009  tail-only (m20) 'Range q90 at H [L2]': PASS tail 100.0 % dis 6360 btc 6889 btc 6889 episodes 12 (longest 5990)
+  ES5   skip 1009  tail-only (m20) 'Range coverage [R]': PASS tail 100.0 % dis 5176 btc 8156 btc 8156 episodes 3 (longest 3907)
+  ES5   skip 1009  tail-only (m20) 't5 m20 q10H': PASS tail 100.0 % dis 6523 btc 6889 btc 6889 episodes 12 (longest 6153)
+  ES5   skip 1009  tail-only (m20) 't5 m20 q50H': PASS tail 100.0 % dis 6520 btc 6889 btc 6889 episodes 15 (longest 6153)
+  ES5   skip 1009  tail-only (m20) 't5 m20 q90H': PASS tail 100.0 % dis 6523 btc 6889 btc 6889 episodes 12 (longest 6153)
+  ES5   skip 1009  tail-only (m20) 't5 m20 M_Hg': PASS tail 100.0 % dis 6522 btc 6889 btc 6889 episodes 13 (longest 6092)
+  ES5   skip 1009  tail-only (m20) 't5 m20 EM_H': PASS tail 100.0 % dis 5371 btc 6889 btc 6889 episodes 17 (longest 4526)
+  ES5   skip 1009  tail-only (m20) 't5 m20 coneCode': PASS tail 100.0 % dis 3051 btc 5262 btc 5262 episodes 33 (longest 1009)
+  ES5   skip 1009  tail-only (m20) 't5 m20 nHPack': PASS tail 100.0 % dis 6889 btc 6889 btc 6889 episodes 1 (longest 6889)
+  ES5   skip 1009  tail-only (m20) 't5 m20 covPack': PASS tail 100.0 % dis 6902 btc 8156 btc 8156 episodes 2 (longest 4052)
+  ES5   skip 1009  tail-only (m20) 't5 m20 FQS': PASS tail 100.0 % dis 8120 btc 8156 btc 8156 episodes 5 (longest 5064)
+  ES5   skip 1009  tail-only (notrun) 't5 k4On': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  ES5   skip 1009  tail-only (notrun) 't5 reachUp': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  ES5   skip 1009  tail-only (notrun) 't5 reachDn': NOT RUN tail 100.0 % dis 0 btc 0 btc 0 episodes 0 (longest 0) | tail PASS reported; NOT RUN: R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset
+  ES5   skip 1009  U objects [('eject', 116, 15.515, 14.65), ('eject', 126, 15.377, 14.568), ('eject', 191, 15.012, 8.93), ('eject', 191, 15.489, 9.213), ('eject', 412, 15.195, 14.869), ('eject', 458, 15.207, 14.934)] | max nsN 16 rN 25 | later chart pre-start inputs 0 | records without pass flag 0 | keeper price mismatches 0 | layout R-93 | unit max rel 2.5e-11/2.5e-11
+  ES5   skip 1009  M20 length condition (R-106 item 8): BINDS (H 60, W_g 1980, N_cov·S + H 1560; rings at the tail start [1980, 1980, 1980], full from later bar 6889 for 7888 bars)
+  ES5   skip 1009  pair verdict: PASS
+  R-112: unmodified pairs with session-derived bars NOT RUN ("R7 coverage", never a pass; counted in each pair verdict): 3 (NQ60 s250, NQ60 s1000, NQ60 s1009)
+  M20 clause (R-106 item 8): 3 of 6 unmodified pair(s) bind; every binding pair's verdict is in its pair result
+T5 MILESTONE (R-67/R-68/R-31): PASS (unmodified pairs with the M20 class NOT RUN, DEV-56, never reported as PASS: 3 (NQ60 s250, NQ60 s1000, NQ60 s1009); the M20 clause binds on 3 pair(s))
+MILESTONE: PASS
+```
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S20.sh`, sha256 `2276334236ccd05810eeb34c57f21e98c32130e0d070b232681d2270d18258cb`)
+```
+== B1 static ==
+  ok    R-112: the single R7 call carries calc_bars_count = 100000, the only calc_bars_count in code
+  ok    R-112: var int r7From = na, assigned at one site
+  ok    R-112: the Detailed history-start sentence
+  ok    R-121: the slotStats comment
+  ok    dead code: f_Ac removed
+  ok    the 14 shipped plots in ARCH §13.6 order, no PARITY plot (14 plot() calls)
+  ok    8 alertconditions
+  ok    R-110 (S16): every alert line that names a level carries "formed <date>" (3 level lines, iFVG "gap formed"; tier-A and data-quality lines name no level)
+  ok    R-110 (S17): the first-bar sentence in the target tooltip
+  ok    R-110 (S18): the Detailed history-start sentence
+  ok    DEV-61: the header (69 lines) has no K4 "%" figure and no "calibrated probabilit" claim
+  ok    no never-shown word in a string literal
+  ok    volatility row in §13.1's form ("pct 54", an integer, [L2])
+  ok    R-79: the two counts are shown in one Debug row only (1)
+  note  inputs: 68 input.* calls (≈ 66 in ①-⑪ per §17.5 as amended by R-106); by group: G_QUICK 5, G_TF 4, G_LIQ 13, G_SHOW 12, G_DET 3, G_EVT 1, G_CONF 8, G_COL 5, G_ALR 8, G_ADV 9
+  ok    S20b: no T5 hook (t5R, t5RK, ran flags, f_t5hid, f_t5rec), no exportS12 / G_TEST, no S12P alert or its helpers in code
+  ok    S20b: every input has display = display.none (68 of 68)
+  ok    S20b: every input has a tooltip, or shares its inline row with one that has
+  ok    S20b / R-110: the header holds "no BUY/SELL signals: this indicator shows the draw on liquidity only (user decision 2026-12-16)" and "no machine-learning model; one on-chart calibration estimator (OE50)"
+  ok    S20b: the header has the licence line, the NOT RUN list and the request / plot / drawing ledgers
+  note  inputs with display = display.none 68, with a tooltip 65, with active = 14; numeric inputs with minval 2 of 2
+  ok    R-106: Look defaults to APEX (the Classic DOL look preset OFF)
+  ok    R-106: the bias table is OFF by default
+  ok    R-106: side colours Green / Red by default, with Blue / Red
+== runs ==
+  run NQ60_def: reused
+  run ES5_def: reused
+  run lad_5_Day: reused
+  run lad_5_Sca: reused
+  run lad_15_Day: reused
+  run lad_15_Sca: reused
+  run lad_60_Day: reused
+  run lad_60_Sca: reused
+  run lad_240_Day: reused
+  run lad_240_Sca: reused
+  run lad_1D_Day: reused
+  run lad_1D_Sca: reused
+  run NQ60_q: reused
+  run ES5_q: reused
+  run NQ60_eq20: reused
+  run NQ60_eq19: reused
+  run ES5_eq20: reused
+  run ES5_eq19: reused
+== B2-B5 ==
+-- B2 default chart
+  ok    NQ60_def: default inputs draw the DOL only (labels 1, lines 1, boxes 0, tables 0, polylines 0)
+  ok    NQ60_def: the data window holds the 14 shipped titles and nothing else (14)
+  ok    ES5_def: default inputs draw the DOL only (labels 1, lines 1, boxes 0, tables 0, polylines 0)
+  ok    ES5_def: the data window holds the 14 shipped titles and nothing else (14)
+-- B3 R-81 ladder
+  ok    chart 5 Day: rung 2, EXE row used (R-81 rule: rung 2, EXE used)
+  ok    chart 5 Sca: rung 0, EXE row N/A (R-81 rule: rung 0, EXE N/A)
+  ok    chart 15 Day: rung 2, EXE row used (R-81 rule: rung 2, EXE used)
+  ok    chart 15 Sca: rung 1, EXE row N/A (R-81 rule: rung 1, EXE N/A)
+  ok    chart 60 Day: rung 2, EXE row N/A (R-81 rule: rung 2, EXE N/A)
+  ok    chart 60 Sca: rung 2, EXE row N/A (R-81 rule: rung 2, EXE N/A)
+  ok    chart 240 Day: rung 3, EXE row N/A (R-81 rule: rung 3, EXE N/A)
+  ok    chart 240 Sca: rung 3, EXE row N/A (R-81 rule: rung 3, EXE N/A)
+  ok    chart 1D Day: rung 4, EXE row N/A (R-81 rule: rung 4, EXE N/A)
+  ok    chart 1D Sca: rung 4, EXE row N/A (R-81 rule: rung 4, EXE N/A)
+-- B4 R-82 q_k and R-79 counts (report)
+  note  NQ60_q: 3000 bars; rows read but stale or missing (q = 0 with the row in use): {'qH': 346, 'qS': 64, 'qE': 0}; on the 27 first bars after a weekend: {'qH': 3, 'qS': 2, 'qE': 0}
+  note  NQ60_q: R-79 on bars the engine skips: pivots 2, HTF / period events 0
+  note  ES5_q: 3000 bars; rows read but stale or missing (q = 0 with the row in use): {'qH': 3000, 'qS': 721, 'qE': 217}; on the 2 first bars after a weekend: {'qH': 2, 'qS': 0, 'qE': 0}
+  note  ES5_q: R-79 on bars the engine skips: pivots 3, HTF / period events 0
+-- B5 R-97 changed bars vs S19
+  note  NQ60: 6271 bars; eqCount / RC_EQ change on 0 bars, a shipped plot on 0; first cause on bar 441 (R-81 / R-82 rows), first change on bar None
+  ok    NQ60: the first change (bar None) has a cause on or before it (bar 441)
+  note  ES5: 8000 bars; eqCount / RC_EQ change on 0 bars, a shipped plot on 0; first cause on bar 5041 (R-97 window end), first change on bar None
+  ok    ES5: the first change (bar None) has a cause on or before it (bar 5041)
+== B6 DEV-62 planted run (NQ 1h without --lower) ==
+  run dev62_s0: reused
+  run dev62_s250: reused
+  ok    DEV-62: the pair without --lower is NOT RUN, never PASS (exit 3): NOT RUN | missing timeframe: meta missing_timeframes ['30']; meta missing_timeframes ['30']
+== B7 Draw Score ring class and the DS control stage (R-94, R-102..R-105) ==
+  ok ds1 (PC-DS1, +1/-1), ds2 (PC-DS2, +1/-1), ds3 (PC-DS3, +3/-3), ds4 (PC-DS4, +2/-1), ds5 (PC-DS5, +1/-1), ds6 (PC-DS6, +1/-1), unmod (UNMOD, +0/-0)
+  28 control-stage runs: 
+    DS control stage (ARCH §20.2 R-94): every control must be detected by its named clause; the twin must PASS
+      twin unmod  NQ60   skip 250   PASS (b 1013, derived: NONE: 513 + 500 (R-24)) failed [] sigma {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 0} DS diff >= b [0, 0] attributed [0, 0]
+      twin unmod  ES5F   skip 1000  PASS (b 1349, derived: RESEARCH: ES_5m.csv.gz's stated bound with skip >= 1000 (R-61)) failed [] sigma {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 53} DS diff >= b [485, 510] attributed [485, 510]
+      twin unmod  ES5F   skip 1009  PASS (b 1349, derived: RESEARCH: ES_5m.csv.gz's stated bound with skip >= 1000 (R-61)) failed [] sigma {'Target ▲ price [L1]': 0, 'Target ▼ price [L1]': 53} DS diff >= b [483, 508] attributed [483, 508]
+      PC-DS1  (ds1) NQ60   skip 250   FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 4019, 'Draw Score ▼ [K2·L4]': 4359}, 'later': {'Draw Score ▲ [K2·L4]': 3868, 'Draw Score ▼ [K2·L4]': 4184}} C4 {'Draw Score ▲ [K2·L4]': 3576, 'Draw Score ▼ [K2·L4]': 3852} new unattributed DS 4477 (reported; no Sigma in ring 4477: checker sentinel) -> DETECTED by C1
+      PC-DS1  (ds1) ES5F   skip 1000  FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 12496, 'Draw Score ▼ [K2·L4]': 12787}, 'later': {'Draw Score ▲ [K2·L4]': 12007, 'Draw Score ▼ [K2·L4]': 12291}} C4 {'Draw Score ▲ [K2·L4]': 11153, 'Draw Score ▼ [K2·L4]': 11424} new unattributed DS 11853 (reported; no Sigma in ring 10661: checker sentinel) -> DETECTED by C1
+      PC-DS1  (ds1) ES5F   skip 1009  FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 12496, 'Draw Score ▼ [K2·L4]': 12787}, 'later': {'Draw Score ▲ [K2·L4]': 11823, 'Draw Score ▼ [K2·L4]': 12143}} C4 {'Draw Score ▲ [K2·L4]': 11144, 'Draw Score ▼ [K2·L4]': 11415} new unattributed DS 11405 (reported; no Sigma in ring 10198: checker sentinel) -> DETECTED by C1
+      PC-DS1: FAILS (as required); detected at ['NQ60 s250', 'ES5F s1000', 'ES5F s1009']; by C1 at ['NQ60 s250', 'ES5F s1000', 'ES5F s1009']; DS / eta* differ from the twin on 109620 value(s) at bars >= b
+      PC-DS2  (ds2) NQ60   skip 250   FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 580, 'Draw Score ▼ [K2·L4]': 638}, 'later': {'Draw Score ▲ [K2·L4]': 563, 'Draw Score ▼ [K2·L4]': 624}} C4 {'Draw Score ▲ [K2·L4]': 470, 'Draw Score ▼ [K2·L4]': 508} new unattributed DS 0 (reported; no Sigma in ring 0: checker sentinel) -> DETECTED by C1
+      PC-DS2  (ds2) ES5F   skip 1000  FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 1644, 'Draw Score ▼ [K2·L4]': 1687}, 'later': {'Draw Score ▲ [K2·L4]': 1558, 'Draw Score ▼ [K2·L4]': 1567}} C4 {'Draw Score ▲ [K2·L4]': 1412, 'Draw Score ▼ [K2·L4]': 1419} new unattributed DS 791 (reported; no Sigma in ring 0: checker sentinel) -> DETECTED by C1
+      PC-DS2  (ds2) ES5F   skip 1009  FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 1644, 'Draw Score ▼ [K2·L4]': 1687}, 'later': {'Draw Score ▲ [K2·L4]': 1554, 'Draw Score ▼ [K2·L4]': 1556}} C4 {'Draw Score ▲ [K2·L4]': 1409, 'Draw Score ▼ [K2·L4]': 1417} new unattributed DS 790 (reported; no Sigma in ring 0: checker sentinel) -> DETECTED by C1
+      PC-DS2: FAILS (as required); detected at ['NQ60 s250', 'ES5F s1000', 'ES5F s1009']; by C1 at ['NQ60 s250', 'ES5F s1000', 'ES5F s1009']; DS / eta* differ from the twin on 13739 value(s) at bars >= b
+      PC-DS3  (ds3) NQ60   skip 250   FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 218, 'Draw Score ▼ [K2·L4]': 216}, 'later': {'Draw Score ▲ [K2·L4]': 206, 'Draw Score ▼ [K2·L4]': 207}} C4 {'Draw Score ▲ [K2·L4]': 206, 'Draw Score ▼ [K2·L4]': 207} new unattributed DS 0 (reported; no Sigma in ring 0: checker sentinel) -> DETECTED by C1
+      PC-DS3  (ds3) ES5F   skip 1000  FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 677, 'Draw Score ▼ [K2·L4]': 670}, 'later': {'Draw Score ▲ [K2·L4]': 653, 'Draw Score ▼ [K2·L4]': 616}} C4 {'Draw Score ▲ [K2·L4]': 630, 'Draw Score ▼ [K2·L4]': 602} new unattributed DS 745 (reported; no Sigma in ring 0: checker sentinel) -> DETECTED by C1
+      PC-DS3  (ds3) ES5F   skip 1009  FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 677, 'Draw Score ▼ [K2·L4]': 670}, 'later': {'Draw Score ▲ [K2·L4]': 651, 'Draw Score ▼ [K2·L4]': 616}} C4 {'Draw Score ▲ [K2·L4]': 630, 'Draw Score ▼ [K2·L4]': 602} new unattributed DS 742 (reported; no Sigma in ring 0: checker sentinel) -> DETECTED by C1
+      PC-DS3: FAILS (as required); detected at ['NQ60 s250', 'ES5F s1000', 'ES5F s1009']; by C1 at ['NQ60 s250', 'ES5F s1000', 'ES5F s1009']; DS / eta* differ from the twin on 5941 value(s) at bars >= b
+      PC-DS4  (ds4) ES5F   skip 1000  FAIL failed ['C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 0, 'Draw Score ▼ [K2·L4]': 0}, 'later': {'Draw Score ▲ [K2·L4]': 0, 'Draw Score ▼ [K2·L4]': 0}} C4 {'Draw Score ▲ [K2·L4]': 401, 'Draw Score ▼ [K2·L4]': 410} new unattributed DS 852 (reported; no Sigma in ring 190: checker sentinel) -> DETECTED by C4
+      PC-DS4  (ds4) ES5F   skip 1009  FAIL failed ['C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 0, 'Draw Score ▼ [K2·L4]': 0}, 'later': {'Draw Score ▲ [K2·L4]': 0, 'Draw Score ▼ [K2·L4]': 0}} C4 {'Draw Score ▲ [K2·L4]': 395, 'Draw Score ▼ [K2·L4]': 398} new unattributed DS 851 (reported; no Sigma in ring 189: checker sentinel) -> DETECTED by C4
+      PC-DS4: FAILS (as required); detected at ['ES5F s1000', 'ES5F s1009']; by C4 at ['ES5F s1000', 'ES5F s1009']; DS / eta* differ from the twin on 213143 value(s) at bars >= b
+      PC-DS5  (ds5) NQ60   skip 250   FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 1576, 'Draw Score ▼ [K2·L4]': 1698}, 'later': {'Draw Score ▲ [K2·L4]': 1326, 'Draw Score ▼ [K2·L4]': 1424}} C4 {'Draw Score ▲ [K2·L4]': 1354, 'Draw Score ▼ [K2·L4]': 1453} new unattributed DS 3163 (reported; no Sigma in ring 3163: checker sentinel) -> DETECTED by C1
+      PC-DS5  (ds5) ES5F   skip 1000  FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 4119, 'Draw Score ▼ [K2·L4]': 4263}, 'later': {'Draw Score ▲ [K2·L4]': 4094, 'Draw Score ▼ [K2·L4]': 4173}} C4 {'Draw Score ▲ [K2·L4]': 3554, 'Draw Score ▼ [K2·L4]': 3685} new unattributed DS 8336 (reported; no Sigma in ring 7516: checker sentinel) -> DETECTED by C1
+      PC-DS5  (ds5) ES5F   skip 1009  FAIL failed ['C1', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 4119, 'Draw Score ▼ [K2·L4]': 4263}, 'later': {'Draw Score ▲ [K2·L4]': 3982, 'Draw Score ▼ [K2·L4]': 4181}} C4 {'Draw Score ▲ [K2·L4]': 3551, 'Draw Score ▼ [K2·L4]': 3681} new unattributed DS 8433 (reported; no Sigma in ring 7559: checker sentinel) -> DETECTED by C1
+      PC-DS5: FAILS (as required); detected at ['NQ60 s250', 'ES5F s1000', 'ES5F s1009']; by C1 at ['NQ60 s250', 'ES5F s1000', 'ES5F s1009']; DS / eta* differ from the twin on 36550 value(s) at bars >= b
+      PC-DS6  (ds6) NQ60   skip 250   FAIL failed ['C3', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 0, 'Draw Score ▼ [K2·L4]': 0}, 'later': {'Draw Score ▲ [K2·L4]': 0, 'Draw Score ▼ [K2·L4]': 0}} C4 {'Draw Score ▲ [K2·L4]': 1375, 'Draw Score ▼ [K2·L4]': 1506} new unattributed DS 2405 (reported; no Sigma in ring 2405: checker sentinel) -> DETECTED by C4-target
+      PC-DS6  (ds6) ES5F   skip 1000  FAIL failed ['C3', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 0, 'Draw Score ▼ [K2·L4]': 0}, 'later': {'Draw Score ▲ [K2·L4]': 0, 'Draw Score ▼ [K2·L4]': 0}} C4 {'Draw Score ▲ [K2·L4]': 2979, 'Draw Score ▼ [K2·L4]': 3219} new unattributed DS 5754 (reported; no Sigma in ring 4909: checker sentinel) -> DETECTED by C4-target
+      PC-DS6  (ds6) ES5F   skip 1009  FAIL failed ['C3', 'C4'] C1 {'full': {'Draw Score ▲ [K2·L4]': 0, 'Draw Score ▼ [K2·L4]': 0}, 'later': {'Draw Score ▲ [K2·L4]': 0, 'Draw Score ▼ [K2·L4]': 0}} C4 {'Draw Score ▲ [K2·L4]': 2732, 'Draw Score ▼ [K2·L4]': 2879} new unattributed DS 5253 (reported; no Sigma in ring 4490: checker sentinel) -> DETECTED by C4-target
+      PC-DS6: FAILS (as required); detected at ['NQ60 s250', 'ES5F s1000', 'ES5F s1009']; by C4-target at ['NQ60 s250', 'ES5F s1000', 'ES5F s1009']; DS / eta* differ from the twin on 48876 value(s) at bars >= b
+    R-94 DS CONTROL STAGE: PASS
+  ok    B7: every DS control FAILS by its named clause; the unmodified copy's ring class PASSES every pair
+== B8 R-121 array.median fixture (report only) ==
+  note  PineTS array.median([1, na, 3]) = 2 (2 expected from PineTS's source; the TradingView value is read at user compile checkpoint 3; APEX does not depend on it while L-MED passes)
+== B9 S20b identity proof: S20a vs this file vs the hooked copy (whole NQ 1h and ES 5m) ==
+  run idA_NQ60: reused
+  run idB_NQ60: reused
+  run idA_ES5: reused
+  run idB_ES5: reused
+  ok    B9: the milestone's unmodified copy is this file's hooked copy (sha256 0de5fee95300…)
+  ok    NQ60: S20a and S20b run the same 6271 bars
+  ok    NQ60: S20a vs S20b: the 14 shipped plots equal on all 6271 bars (64367 non-na values)
+  ok    NQ60: S20a vs S20b: the 4635 alert events equal
+  ok    NQ60: S20a vs S20b: the final drawings equal (labels 1, lines 0, boxes 1, linefills 0, polylines 0, tables 0)
+  ok    NQ60: S20b and hooked copy + probe run the same 6271 bars
+  ok    NQ60: S20b vs hooked copy + probe: the 14 shipped plots equal on all 6271 bars (64367 non-na values)
+  ok    NQ60: S20b vs hooked copy + probe: the 4635 alert events equal
+  ok    ES5: S20a and S20b run the same 16786 bars
+  ok    ES5: S20a vs S20b: the 14 shipped plots equal on all 16786 bars (188217 non-na values)
+  ok    ES5: S20a vs S20b: the 7836 alert events equal
+  ok    ES5: S20a vs S20b: the final drawings equal (labels 1, lines 0, boxes 1, linefills 0, polylines 0, tables 0)
+  ok    ES5: S20b and hooked copy + probe run the same 16786 bars
+  ok    ES5: S20b vs hooked copy + probe: the 14 shipped plots equal on all 16786 bars (188217 non-na values)
+  ok    ES5: S20b vs hooked copy + probe: the 7836 alert events equal
+== B10 R-96 exact titles on the milestone's unmodified runs (start_point_check.load_run) ==
+  ok    unmod_NQ60_s0.json: 6271 bars, all 506 R-96 titles, load_run rebuilt R-93's tuples; selection slots equal the t5 rows (24641 non-none slot-bars; wS by rule: swing 520, FVG 3785, wT0 20336, none 0); near sets equal (max 18 of 32); 3611 decision records equal (max 28 per bar, rules {'1': 3274, '2': 7, '3': 330}); ran flags, η*, engine (6258 engine bars), ETA50 and units equal
+  ok    unmod_ES5_s0.json: 16786 bars, all 506 R-96 titles, load_run rebuilt R-93's tuples; selection slots equal the t5 rows (65414 non-none slot-bars; wS by rule: swing 28104, FVG 20669, wT0 16641, none 0); near sets equal (max 12 of 32); 1657 decision records equal (max 25 per bar, rules {'1': 1099, '2': 6, '3': 552}); ran flags, η*, engine (16773 engine bars), ETA50 and units equal
+S20 BEHAVIOURAL (S20a + S20b): PASS
+B: PASS
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+- `apex/validation/data/NQ_5m.csv.gz` sha256 `7f346d7125f659caf95f5b71ed669436c4ff3b6c73da55da795bdded2cdc72a5`
+- `apex/validation/data/BTC_15m.csv.gz` sha256 `f2560b145909d201bff3f15fd6172fb1457c7df354412f621ef4e1e2babf9417`
+- `apex/validation/data/GC_5m.csv.gz` sha256 `cad66268742c24be606ed263970c60579f27a4992f48de36badb82b783217e1a`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=PASS MS=PASS B=PASS
+- G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S20.pine` sha256 `6cf2af8f63acb2bea5041d13fb80977d9d344fe05724ec3ccf7e147c69ecf60d`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
+- **S20 GATE: PASS**

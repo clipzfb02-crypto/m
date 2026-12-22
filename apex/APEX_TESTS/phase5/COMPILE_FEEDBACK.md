@@ -27,3 +27,21 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
 ## Compile checkpoint 2 (S16, commit 8f09bad)
 
 - 2026-12-18 ~20:45 UTC: the user compiled the S16 file on fbcharts (Pine Script): **"No errors"**. Checkpoint 2 CLOSED.
+
+## Checkpoint 3 (after S20, the release candidate; file sha256 6cf2af8f…, 7,583 lines)
+
+- Requested from the user 2026-12-22 (S20b step writer). The file is `apex/APEX_ULTIMATE.pine` at the S20b commit (the same as `apex/APEX_TESTS/phase5/snapshots/S20.pine`; the S20b gate passed on it on 2026-12-22). Phase 6 claims nothing about TradingView until this checkpoint is done (BUILD_PLAN S20 "Acceptance").
+- New since checkpoint 2 (S16): the hold on the shown target (S17), the Clean "DOL only" default with the Classic and Detailed views (S17, S18), the Debug view (S19), and the S20 hardening (the new header, every input hidden from the status line, the test hooks removed). 14 data-window plots and 8 `alertcondition`s; no test plot is left.
+- **Checklist (do them in order; report what you see, with line numbers for any message):**
+  1. **Compile.** Paste the file into the Pine Editor, save and add it to a chart. Report every red error and yellow warning, or "no errors". Watch for "too many local variables": the offline count is 1,018 top-level declarations against a limit of 1,000 (the S16 file, 984, compiled). Only this compile can tell. If it appears, report it; the fix is in the code.
+  2. **Default chart.** 1h chart of NQ1! or ES1!, default settings: you should see only the DOL target (one line or box) and its label. Nothing else.
+  3. **Phone width.** Shrink the window to phone width: the label's last line reads "not a trade signal".
+  4. **Bar Replay.** Replay from about 200 bars back to the end. Compare the target and label with a fresh load. Report any bar where they differ.
+  5. **One live alert.** Create the alert "APEX DOL new target". When it fires, compare its text with the chart after a reload.
+  6. **Profiler.** 1m chart with about 20,000 bars: open the Pine Profiler and report the total time and the three slowest lines.
+  7. **Reload.** Hover the target and note its "formed" time. Reload later (next day is best). A target that formed before the chart's first bar may change; that is expected (R-69). Report what changed.
+  8. **Heikin-Ashi.** Switch to Heikin-Ashi: the target gives way to "● non-standard chart: DOL off; use standard candles or bars [L1]". Switch back: it returns.
+  9. **Session history (R-112).** 1h chart, Display = Detailed: read the line about where session highs and lows start, with Opening Range Off and OR15, and again a day later.
+  10. **Short ones (optional):** the EXE row of the Bias table on a 1h chart with Day Trading (expected "N/A"); whether any warning names `f_window` or `high[k]` / `low[k]` (none expected); on NQ1! whether the tooltip has the line "Continuous futures: use the chart's back-adjustment setting." (R-115); the value of `plot(array.median(array.from(1.0, na, 3.0)))` on any chart (PineTS gives 2; APEX does not depend on it).
+  11. **Licence.** The file has no licence (STEP_LOG S0 D2). Tell us which one you want, if any.
+- No report yet.

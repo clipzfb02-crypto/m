@@ -37,11 +37,15 @@
 #               VALIDATION_PLAN DEV-50, DEV-52): t5/mk_controls.py builds the unmodified copy, the planted
 #               controls of field 13 and their twins in $T5_MS_DIR (default $SCR/t5_ms_S<k>); run_pinets.mjs runs each
 #               on the full NQ 1h and ES 5m files (the datasets of the manifest) from bar 0 and from every skip, with
-#               the probe of field 12 appended ($T5_JOBS runs at a time, default 3; a run whose script, probe, tool,
+#               the probe of field 12 appended ($T5_JOBS runs at a time, default 3, each with a V8 heap of $T5_HEAP_MB MB,
+#               default 11000: the S20b probe's whole-ES 5m runs exceed 8 GB; a run whose script, probe, tool,
 #               arguments and data files (SHA-256) are unchanged is reused); then t5/t5_eval.py milestone (python -I, $T5_PY, default the
 #               apexvenv) runs the control stage first (every control FAILS and is exercised, every twin PASSES) and
 #               then reads the unmodified copy's verdict: attributed targets (field 7), tail-only plots (8), seed-law
 #               plots (10), 2H (6). Output: out/S<k>_ms.txt, out/S<k>_t5.txt, out/S<k>_t5.json
+#               Field 14 (optional, from S20b; ARCH §20.2 R-151): a hook patch (t5/t5_hooks.py). When set, it writes a
+#               scratch copy of the file with the T5 probe hooks ($T5_MS_DIR/hooked.pine) and mk_controls.py builds the
+#               unmodified copy and the controls from that copy; the shipped file holds no hooks.
 #   B           behavioural/S<k>.sh when it exists (the step card's behavioural acceptance)
 #   G6 record   on PASS: copy the file to snapshots/S<k>.pine and append the gate log (with SHA-256 of the script,
 #               the gate tools and the data) to STEP_LOG.md; on FAIL: append the log marked FAILED (rollback rule).
@@ -72,7 +76,7 @@ mkdir -p "$OUT" "$P5/snapshots"
 # ---- step configuration (largest step <= K in gate_steps.conf; of several lines for that step, the last) ----
 CONF=$(awk -F'|' -v k="$K" '/^S[0-9]+\|/ { s = substr($1, 2) + 0; if (s <= k && s >= best) { best = s; line = $0 } } BEGIN { best = -1 } END { print line }' "$CONFF")
 [ -n "$CONF" ] || { echo "no gate_steps.conf line for step <= $K" >&2; exit 2; }
-IFS='|' read -r C_STEP C_CORE C_WARM C_G5 C_MS C_2H C_MSS C_MST C_MSR C_SEED C_SKIPS C_PROBE C_CTRL <<< "$CONF"
+IFS='|' read -r C_STEP C_CORE C_WARM C_G5 C_MS C_2H C_MSS C_MST C_MSR C_SEED C_SKIPS C_PROBE C_CTRL C_HOOK <<< "$CONF"
 G5ON=$([ -n "$C_G5" ] && echo 1 || echo 0); [ -n "$G5F" ] && G5ON=$G5F
 MSON=${C_MS:-0}; [ -n "$MSF" ] && MSON=$MSF
 # the previous step's snapshot; from S16 the latest earlier one (R-106 removed S13-S15, so S16's baseline is S12)
@@ -92,7 +96,7 @@ say ""
 say "- file: \`$PINE\` sha256 \`$(sha $PINE)\` ($(wc -l < $PINE) lines); G2 baseline \`$BASE\` sha256 \`$(sha $BASE)\`"
 say "- git HEAD \`$(git rev-parse --short HEAD)\`; config line ($CONFF): \`$CONF\`"
 say "- tools: node $(node --version), PineTS $(node -e "console.log(require('./$VP/node_modules/pinets/package.json').version)" 2>/dev/null || echo '?'), validator $(node -e "console.log(require('./$VP/node_modules/pinescript-v6-validator/package.json').version)" 2>/dev/null || echo '?')"
-for f in $P5/step_gate.sh $P5/lint_apex.sh $P5/lint_selftest.sh $P5/reality_apex.mjs $P5/gate_eval.mjs $P5/compare_runs.mjs $VP/validate.cjs $VP/run_pinets.mjs $VP/repaint_test.mjs dev-notes/tools/pine_parse.sh $P5/t5/t5_eval.py $P5/t5/mk_controls.py; do
+for f in $P5/step_gate.sh $P5/lint_apex.sh $P5/lint_selftest.sh $P5/reality_apex.mjs $P5/gate_eval.mjs $P5/compare_runs.mjs $VP/validate.cjs $VP/run_pinets.mjs $VP/repaint_test.mjs dev-notes/tools/pine_parse.sh $P5/t5/t5_eval.py $P5/t5/mk_controls.py $P5/t5/t5_hooks.py; do
   say "  - \`$f\` sha256 \`$(sha $f)\`"; done
 say ""
 
@@ -181,7 +185,7 @@ else say "not required for S${K} (step card; gate_steps.conf names no G5 signals
 if [ "$MSON" = 1 ] && [ -n "${C_SKIPS:-}" ]; then
   # R-67 mode: probe-appended runs of the unmodified copy and the planted controls, then t5_eval.py milestone
   say "### Milestone gate (start-point parity, OFFLINE_TOOLCHAIN T5; R-67 mode: ARCH §20.2 R-67, R-68, R-31)"
-  T5PY=${T5_PY:-$SCR/apexvenv/bin/python}; T5J=${T5_JOBS:-3}; MSD=${T5_MS_DIR:-$SCR/t5_ms_S$K}
+  T5PY=${T5_PY:-$SCR/apexvenv/bin/python}; T5J=${T5_JOBS:-3}; T5HEAP=${T5_HEAP_MB:-11000}; MSD=${T5_MS_DIR:-$SCR/t5_ms_S$K}
   MSO=$OUT/S${K}_ms.txt; : > $MSO; ms=PASS
   if [ -z "${C_2H:-}" ] || [ -z "${C_PROBE:-}" ] || [ ! -f "${C_PROBE:-/nonexistent}" ] || [ -z "${C_CTRL:-}" ] || [ -n "${C_MSR:-}" ] || [ ! -x "$T5PY" ]; then
     echo "R-67 mode needs 2H (field 6), the probe file (12), the controls (13), no reported class (9) and the venv python $T5PY" >> $MSO; ms=FAIL
@@ -189,7 +193,13 @@ if [ "$MSON" = 1 ] && [ -n "${C_SKIPS:-}" ]; then
     echo "probe \`$C_PROBE\` sha256 \`$(sha $C_PROBE)\`; evaluator python $($T5PY --version 2>&1); work dir $MSD; $T5J runs at a time" >> $MSO
     echo "classes: attributed targets \"$C_MSS\"; tail-only \"${C_MST:-}\"; seed-law \"${C_SEED:-}\"; 2H = $C_2H; skips $C_SKIPS; controls $C_CTRL" >> $MSO
     mkdir -p "$MSD/runs"
-    "$T5PY" -I $P5/t5/mk_controls.py --base $PINE --out "$MSD" --controls "$C_CTRL" >> $MSO 2>&1 || ms=FAIL
+    MSBASE=$PINE
+    if [ -n "${C_HOOK:-}" ]; then
+      # R-151: the T5 hooks are a test-time patch; the controls and the unmodified copy are built from the hooked copy
+      echo "hook patch \`$C_HOOK\` sha256 \`$(sha $C_HOOK)\`" >> $MSO
+      "$T5PY" -I "$C_HOOK" --base $PINE --out "$MSD/hooked.pine" >> $MSO 2>&1 && MSBASE="$MSD/hooked.pine" || ms=FAIL
+    fi
+    [ "$ms" = PASS ] && { "$T5PY" -I $P5/t5/mk_controls.py --base "$MSBASE" --out "$MSD" --controls "$C_CTRL" >> $MSO 2>&1 || ms=FAIL; }
   fi
   if [ "$ms" = PASS ]; then
     # one job per variant x dataset x {0, skips}: "variant dataset skip"
@@ -214,7 +224,7 @@ for v, c in sorted(m["variants"].items()):
       key=$(printf '%s\n' "$(sha $f)" "$(sha $C_PROBE)" "$(sha $VP/run_pinets.mjs)" "${DA[*]} ${SK[*]}" "${DSH[@]}" | sha256sum | awk '{print $1}')
       if [ -f "$o.json" ] && [ -f "$o.key" ] && [ "$(cat $o.key)" = "$key" ] && grep -q '^OK PineTS' "$o.log" 2>/dev/null; then nreuse=$((nreuse + 1)); continue; fi
       rm -f "$o.json" "$o.key"
-      echo "node $VP/run_pinets.mjs --script $f --append $C_PROBE ${DA[*]} ${SK[*]} --out $o.json > $o.log 2>&1 && echo $key > $o.key" >> "$MSD/jobs.txt"
+      echo "NODE_OPTIONS=--max-old-space-size=$T5HEAP node $VP/run_pinets.mjs --script $f --append $C_PROBE ${DA[*]} ${SK[*]} --out $o.json > $o.log 2>&1 && echo $key > $o.key" >> "$MSD/jobs.txt"
       nrun=$((nrun + 1))
     done <<< "$JOBS"
     echo "runs: $nrun to run, $nreuse reused ($(printf '%s\n' "$JOBS" | wc -l) in all)" >> $MSO
