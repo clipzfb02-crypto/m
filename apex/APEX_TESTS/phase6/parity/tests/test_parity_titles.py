@@ -383,6 +383,13 @@ class TestHoldPending(Base):
 class TestCoverage(Base):
     """An exported title without a mapping is listed and blocks PASS."""
 
+    @classmethod
+    def fixture(cls):
+        cls.setUpClass()
+        t = cls("small")
+        t.setUp()
+        return t
+
     def small(self):
         """A map with one title and a run that agrees: PASS, so that only the coverage rule can change the verdict."""
         m = {"series": [{"id": "atr14", "module": "M02", "kind": "float", "r": "atr14", "p": "t5 atr14"}], "overlay": None,
@@ -413,6 +420,61 @@ class TestCoverage(Base):
         P.plots["x"] = [0] * N
         P.plots["t5 atr14"] = [v + 1 for v in P.plots["t5 atr14"]]
         self.assertEqual(PA.compare_runs(P, R, m)["x_par"], PA.FAIL)
+
+    def test_out_of_scope_entry_does_not_cover_a_title(self):
+        """Verifier: moving a compared row out of scope would silence it; its title must read as unmapped."""
+        m = copy.deepcopy(self.map)
+        next(e for e in m["series"] if e["id"] == "hCh")["scope"] = "OUT OF SCOPE (x)"
+        self.assertEqual(PA.coverage(m, self.contract)["unmapped"], ["t5 hCh"])
+        rep = self.compare(m)
+        self.assertEqual((rep["unmapped_p_plots"], rep["contract_unmapped"]), (["t5 hCh"], ["t5 hCh"]))
+        self.assertTrue(rep["pass_blocked_by"])
+
+    def test_short_sutp_run_is_not_a_pass(self):
+        """Verifier: a SUT-P run that stopped early, or that skips a bar, agrees on every bar it has."""
+        c = {"data_window_plots": ["t5 atr14"]}
+        for keep in (range(N - 4), [i for i in range(N) if i != 5]):
+            m, P, R = self.small()
+            P = PA.Side("P", len(keep), times=[TIMES[i] for i in keep], alerts=[], drawings={},
+                        plots={"t5 atr14": [P.plots["t5 atr14"][i] for i in keep]})
+            rep = PA.compare_runs(P, R, m, contract=c)
+            self.assertEqual((rep["x_par"], rep["bars"]["r_missing_in_p"]), (PA.INCOMPLETE, N - len(keep)))
+        m, P, R = self.small()
+        self.assertEqual(PA.compare_runs(P, R, m, contract=c, warmup=3)["x_par"], PA.PASS)      # the warm-up is no gap
+
+    def test_skipped_title_check_blocks_pass(self):
+        m, P, R = self.small()
+        rep = PA.compare_runs(P, R, m, title_check=False)
+        self.assertEqual(rep["x_par"], PA.INCOMPLETE)
+        self.assertIn("--contract none", rep["pass_blocked_by"][0])
+        with tempfile.TemporaryDirectory() as d:                        # and from the command line
+            f = {}
+            for k, v in (("m", {**m, "overlays": {}}), ("p", {"times": TIMES, "plots": P.plots, "alerts": [], "meta": {}}),
+                         ("r", {"records": R.records, "plots": {}, "meta": {}, "times": TIMES})):
+                f[k] = os.path.join(d, k + ".json")
+                with open(f[k], "w", encoding="utf-8") as fh:
+                    json.dump(v, fh)
+            o = os.path.join(d, "o.json")
+            self.assertEqual(PA.main(["compare", "--map", f["m"], "--p", f["p"], "--r", f["r"], "--contract", "none",
+                                      "--out", o]), 3)
+            with open(o, encoding="utf-8") as fh:
+                self.assertIn("title check was skipped", json.load(fh)["runs"][0]["pass_blocked_by"][0])
+
+    def test_extra_high_digit_of_a_packed_code_is_seen(self):
+        """Verifier: a seventh dqCode digit or newMask bit was dropped by every digit row."""
+        for t, add in (("t5 dqCode", 4 ** 6), ("t5 newMask", 2 ** 6), ("t5 gateBits", 2 ** 6)):
+            self.setUp()
+            self.assertEqual(self.fails(self.compare()), [])
+            self.p[t][4] += add
+            self.assertEqual(len(self.fails(self.compare())), 6, t)
+
+    def test_probe_titles_of_assigned_and_indented_plots(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "x.pine")
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write('p1 = plot(close, "a")\nplot p2 = plot(open, "b")\n  plot(high, "c")\n// p3 = plot(low, "no")\n'
+                         'x = f_plot(1, "no")\n')
+            self.assertEqual(PA.probe_file_titles(f), ["a", "b", "c"])
 
     def test_real_map_names_every_title(self):
         cov = PA.coverage(self.map, self.contract, PA.probe_file_titles(PROBE))
@@ -473,6 +535,38 @@ class TestCoverage(Base):
     def test_duplicate_contract_title_is_an_input_error(self):
         with self.assertRaises(PA.ParityError):
             PA.contract_titles({"data_window_plots": ["a"], "probe_titles": {"g": ["a"]}})
+
+
+class TestLaterStart(unittest.TestCase):
+    """Verifier: a SUT-P run made with run_pinets.mjs --skip. SUT-R starts there too and keeps the HTF history (ECR-1)."""
+
+    @staticmethod
+    def candles(n=150):
+        out, p = [], 20000.0
+        for i in range(n):
+            q = p + ((i * 37) % 23 - 11) * 1.5
+            out.append({"openTime": T0 + i * 300_000, "closeTime": T0 + (i + 1) * 300_000, "open": p, "high": max(p, q) + 2.0,
+                        "low": min(p, q) - 2.0, "close": q, "volume": 100.0 + i % 7})
+            p = q
+        return out
+
+    def test_side_starts_at_skip_with_history(self):
+        c = self.candles()
+        full, late = (PA.sutr_side(c, {"tf": "5", "symbol": "NQ", **kw}) for kw in ({}, {"skip": 50}))
+        cut = PA.sutr_side(c[50:], {"tf": "5", "symbol": "NQ"})
+        self.assertEqual((late.n, late.times, late.meta["skip"]), (100, [x["openTime"] for x in c[50:]], 50))
+        self.assertTrue(all(len(v) == 100 for v in late.htf.values()))
+        same = lambda a, b: all(PA.nv(x) == PA.nv(y) for x, y in zip(a, b))
+        self.assertTrue(same(late.htf["m13_t1E"], full.htf["m13_t1E"][50:]))
+        self.assertFalse(same(late.htf["m13_t1E"], cut.htf["m13_t1E"]))          # a cut file has lost the first periods
+
+    def test_different_starts_are_an_input_error(self):
+        m, P, R = TestCoverage.small(TestCoverage.fixture())
+        P.meta, R.meta = {"skip": 250}, {"skip": 0}
+        with self.assertRaisesRegex(PA.ParityError, "skip 250 vs 0"):
+            PA.compare_runs(P, R, m)
+        R.meta = {"skip": 250}
+        self.assertEqual(PA.compare_runs(P, R, m, contract={"data_window_plots": ["t5 atr14"]})["x_par"], PA.PASS)
 
 
 class TestPinetsFile(unittest.TestCase):

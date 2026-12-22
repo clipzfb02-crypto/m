@@ -504,6 +504,100 @@ class TestPcHold1(unittest.TestCase):
         self.assertEqual(r["outputs"]["dolSide"]["replay"]["mismatch_bars"], {"earlier": 0, "later": 1})
 
 
+class TestVerifierRound(unittest.TestCase):
+    """Adversarial cases of the independent verifier (2026-12-22). Each one read as clean, PASS or "detected" before."""
+
+    KW = {"identity": False, "w_cal": 10}
+
+    def world(self, *lv, **kw):
+        return World(list(lv) or [Lv("X", 1, 98.0, 11), Lv("Y", -1, 92.0, 12)], n=700, d=40, H=10, **kw).sim()
+
+    def test_stale_prior_of_the_held_target(self):
+        """The engine keeps the held target's prior of an old bar, decides on it and exports it: the replay's decisions
+        agree with the engine's, so only the prior-against-distance check sees it."""
+        w = self.world(Lv("X", 1, 98.0, 11), Lv("Y", -1, 93.5, 12, e=(60, 10**9), l=(60, 10**9)))
+        self.assertEqual(w.replay().mismatch, {})
+        self.assertEqual(w.E["t5 dolWhy"][61], 5)                       # Y replaces X on the second bar
+        v = World([Lv("X", 1, 98.0, 11)], n=700, d=40, H=10).sim()      # an engine that never lets Y replace X
+        for t in range(60, 700):
+            for tag in ("cM", "Cd", "Td"):
+                v.E[f"t5 {tag} hid"][t] = w.levels[1].hid
+            v.E["t5 cM pPrior"][t] = v.E["t5 rivP"][t] = prior(1.5)
+            v.E["t5 cM dAtr"][t], v.E["t5 rivSide"][t], v.E["t5 nsDn"][t] = 1.5, -1, 1
+            v.E["t5 riv keyTk"][t], v.E["t5 riv kind"][t], v.E["t5 riv formT"][t] = 12, 1, w.levels[1].formT
+            for f in ("t5 nkD0", "t5 nqD0"):
+                v.E[f][t] = w.E[f][t]
+            v.E["t5 Pv pPrior"][t] = v.E["t5 T pPrior"][t] = prior(1.0)      # stale: X is 3 ATR away
+        bad = v.replay().mismatch
+        self.assertEqual(sorted(bad), list(range(60, 700)))
+        self.assertTrue(all(x.endswith("the exported priors do not fall with the distance") for b in bad.values() for x in b))
+
+    def test_wrong_distance_of_the_shown_target(self):
+        for f in ("t5 T dAtr", "t5 Pv dAtr"):
+            w = self.world()
+            w.E[f][100] += 0.01
+            self.assertEqual(w.replay().mismatch[100], [f"{f[3:].split()[0]}: the exported d is not the near price's distance"])
+            w.E[f][100] = None
+            self.assertEqual(w.replay().mismatch[100], [f"{f[3:].split()[0]}: no prior or distance exported for a live target"])
+
+    def test_priors_tie_only_beyond_the_clamp(self):
+        """§8.2 reads d clamped to [0.25, 6]: 0.05 and 0.2 ATR have one prior, 0.5 and 0.6 ATR must not rise."""
+        w = self.world(Lv("X", 1, 95.5, 11), Lv("Y", -1, 94.25, 12))
+        w.E["t5 cM pPrior"][100] = w.E["t5 cP pPrior"][100] + 0.01      # Y is farther (0.75 against 0.5) and "likelier"
+        self.assertTrue(any("do not fall" in x for x in w.replay().mismatch[100]))
+        r = w.replay()
+        r.rec = dict(r.rec, **{"t5 T dAtr": [0.05] * 700, "t5 cP dAtr": [0.2] * 700, "t5 cM dAtr": [None] * 700,
+                               "t5 Pv hid": [None] * 700})
+        r.dist = lambda side, tick, t: 0.05
+        bad = []
+        r.rec["t5 Pv dAtr"] = [0.05] * 700
+        r._prior_checks(99, bad)
+        self.assertEqual(bad, [])
+
+    def test_a_dead_engine_is_not_a_pass(self):
+        w = self.world()
+        self.assertEqual(w.check(**self.KW)["verdict"], "PASS")
+        for rec in (w.E, w.L):
+            n = len(rec["engine"])
+            for k in ("engine", "t5 czSide", "dolSide", "t5 hCh", "t5 dolWhy"):
+                rec[k] = [0] * n
+            for k in ("t5 T hid", "t5 T price", "t5 dolP1", "t5 hStartB"):
+                rec[k] = [None] * n
+        r = w.check(**self.KW)
+        self.assertEqual((r["verdict"], r["failed"]), ("FAIL", ["dolSide"]))
+        self.assertEqual(r["outputs"]["dolSide"]["replay"]["runs"]["later"]["first"][0]["what"],
+                         ["no engine bar in the run: nothing was replayed"])
+
+    def test_no_target_ever_shown_is_incomplete(self):
+        r = World([], n=700, d=40, H=10).sim().check(**self.KW)
+        self.assertEqual((r["verdict"], r["incomplete"]),
+                         ("INCOMPLETE", ["neither run ever shows a target: the shown-target class compared nothing"]))
+
+    def test_a_copy_that_never_ran_the_class_is_no_evidence(self):
+        w = self.world()
+        w.L["t5 hCh"][100] += 1
+        ctl = w.check(**self.KW)
+        self.assertEqual(ctl["failed"], ["dolSide"])
+        v = copy.deepcopy(w)
+        v.L.pop("t5 rivP")
+        out = S.control_outcome(ctl, v.check(**self.KW))
+        self.assertEqual((out["detected"], out["not_run_in_clean"]), (False, ["dolSide"]))
+        self.assertTrue(out["status"].startswith("NOT DETECTED"))
+        self.assertTrue(S.control_outcome(ctl, self.world().check(**self.KW))["detected"])
+
+    def test_control_and_copy_graded_alike(self):
+        w = self.world()
+        a = w.check(**self.KW)
+        for kw in ({"tail": 100}, {"min_agree": 0.5}, {"hold": "r19"}, {"whole_file": False}):
+            with self.assertRaises(S.InputError, msg=kw):
+                S.control_outcome(w.check(**{**self.KW, **kw}), a)
+
+    def test_r19_never_passes_an_r142_build(self):
+        r = self.world().check(hold="r19", **self.KW)
+        self.assertEqual(r["verdict"], "INCOMPLETE")
+        self.assertIn("superseded rule", r["incomplete"][0])
+
+
 class TestNotRun(unittest.TestCase):
     def test_sutr_without_the_hold_is_not_run_never_pass(self):
         """A run without the hold fields (SUT-R before R-142): NOT RUN with DEV-73's cause, verdict INCOMPLETE."""

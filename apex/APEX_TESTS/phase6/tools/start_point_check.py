@@ -2717,6 +2717,12 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
     if identity and ident["k4On"]["status"] == "NOT RUN":
         incomplete.append("K4 identity NOT RUN (" + ident["k4On"]["why_not_run"] + "; DEV-48: never counted as passed)")
     if not legacy:
+        if hold == "r19" and any("t5 hCh" in r_.rec for r_ in (e, lt)):
+            incomplete.append("the run exports R-142's hold but --hold r19 graded it by the superseded rule (DEV-73: not "
+                              "a P6-S1 verdict)")
+        if hold == "r142" and not hold_gap and not any(
+                x["holds_started"] for x in rep["dolSide"]["replay"]["runs"].values()):
+            incomplete.append("neither run ever shows a target: the shown-target class compared nothing")
         if rep["dolSide"].get("status") == NOT_RUN:
             incomplete.append(f"shown target and DOL side NOT RUN ({rep['dolSide']['cause']}; DEV-73 / DEV-74: never "
                               f"counted as passed)")
@@ -2760,6 +2766,12 @@ def control_outcome(control: Mapping[str, Any], clean: Mapping[str, Any]) -> Dic
     for k in ("offset", "compared_from", "compared_to"):
         if control["params"][k] != clean["params"][k]:
             raise InputError(f"the control and the unmodified copy differ in {k}: not the same file and skip")
+    for k in ("H", "mode", "tail", "min_agree", "tol", "W_cal", "range_needed", "whole_file"):
+        if control["params"].get(k) != clean["params"].get(k):
+            raise InputError(f"the control and the unmodified copy were graded with different {k}")
+    for k in ("rule_in_force", "hold_rule"):
+        if control.get(k) != clean.get(k):
+            raise InputError(f"the control and the unmodified copy were graded by a different {k}")
     new: Dict[str, List[int]] = {}
     for name, s in control["outputs"]["targets"]["series"].items():
         cl = clean["outputs"]["targets"]["series"].get(name)
@@ -2777,8 +2789,11 @@ def control_outcome(control: Mapping[str, Any], clean: Mapping[str, Any]) -> Dic
             new[name] = extra
     rc = ((control["outputs"].get("dolSide") or {}).get("replay") or {}).get("mismatch_bars")
     rb = ((clean["outputs"].get("dolSide") or {}).get("replay") or {}).get("mismatch_bars")
-    new_clauses = [f for f in control["failed"] if f not in clean["failed"]] if control["verdict"] == "FAIL" else []
-    replay_new = bool(rc) and any(int(rc[k] or 0) > int((rb or {}).get(k) or 0) for k in rc)
+    # a clause or replay that the unmodified copy never evaluated (NOT RUN) says nothing on what the plant changed
+    blind = [k for k, v in clean["outputs"].items() if v.get("status") == NOT_RUN]
+    new_clauses = ([f for f in control["failed"] if f not in clean["failed"] and f not in blind]
+                   if control["verdict"] == "FAIL" else [])
+    replay_new = bool(rc) and bool(rb) and any(int(rc[k] or 0) > int(rb.get(k) or 0) for k in rc)
     detected = bool(new_clauses) or bool(new) or replay_new
     inherited = control["verdict"] == "FAIL" and not detected
     return {"detected": detected, "control_verdict": control["verdict"], "clean_verdict": clean["verdict"],
@@ -2786,8 +2801,9 @@ def control_outcome(control: Mapping[str, Any], clean: Mapping[str, Any]) -> Dic
             "new_unattributed_n": {k: len(v) for k, v in new.items()},
             "newly_failed_clauses": new_clauses, "new_hold_replay_mismatch": replay_new,
             "status": ("FAILS (detected)" if detected else
-                       "NOT DETECTED (it fails only the clauses that its unmodified copy fails too: no evidence)" if inherited else
+                       "NOT DETECTED (it fails only clauses that its unmodified copy fails too or never ran: no evidence)" if inherited else
                        "PASSES (not detected: stop and return to the architect; the rule is not widened)"),
+            "not_run_in_clean": blind,
             "hold_replay_mismatch_bars": rc,
             "clean_hold_replay_mismatch_bars": rb,
             "clean_passes": clean["verdict"] == "PASS"}

@@ -19,6 +19,11 @@ COMPARED, never read as inputs (DEV-74): the shown key and side, hCh, dolWhy, th
 themselves checked: c_σ = T_σ while T_σ is unflagged (the replay's own flag set), else the nearest unflagged in-band
 member of the near set (both priors fall strictly with d, F-30, so nearest = most likely; R-150 as reviewed), and
 F-30b's c = the nearest in-band member (R-93).
+The exported priors and distances the replay reads are checked too, because an engine that decides on a wrong prior and
+exports the same wrong prior would otherwise replay clean (R-142: every prior is the E10 cache of this bar): d of the shown
+target, now and as the previous bar's target, is its near price's distance; and on one bar the priors of the previous
+target, the shown one, c₊ and c₋ never rise with d clamped to [0.25, 6], and are equal where it is equal (§8.2: one curve
+and one cell per bar). A run with no engine bar is a mismatch: it replays nothing.
 After a bar with a mismatch the replay takes the exported state and goes on, so one planted error is one mismatch.
 """
 from __future__ import annotations
@@ -174,6 +179,28 @@ class HoldReplay:
             bad.append(f"{name}: the exported d is not the near price's distance")
         return K, float(p), float(d)
 
+    def _prior_checks(self, t: int, bad: List[str]) -> None:
+        """d and pPrior of the four exported targets of bar t, against the near sets and against each other."""
+        pts: List[Tuple[float, float, str]] = []
+        held = (self.key[t - 1], self.side[t - 1]) if t else (None, 0)
+        for tag, key, side, own in (("Pv", *held, True), ("T", self.key[t], self.side[t], True),
+                                    ("cP", _int(self.v("t5 cP hid", t)), 1, False), ("cM", _int(self.v("t5 cM hid", t)), -1, False)):
+            near = self.near(side, t) if side else None
+            if key is None or near is None or key not in near:   # not live on t: its last values are not this bar's
+                continue
+            p, d = self.v(f"t5 {tag} pPrior", t), self.v(f"t5 {tag} dAtr", t)
+            if _na(p) or _na(d):
+                if own:                                          # a candidate's na is reported by _candidate
+                    bad.append(f"{tag}: no prior or distance exported for a live target")
+                continue
+            if own and not abs(self.dist(side, near[key], t) - float(d)) <= 1e-6:
+                bad.append(f"{tag}: the exported d is not the near price's distance")
+            pts.append((min(BAND[1], max(BAND[0], float(d))), float(p), tag))
+        pts.sort()
+        for (d0, p0, a), (d1, p1, b) in zip(pts, pts[1:]):
+            if p1 - p0 > P_TIE and d1 - d0 > P_TIE or abs(p1 - p0) > P_TIE and d0 == d1:
+                bad.append(f"{a} / {b}: the exported priors do not fall with the distance")
+
     def run(self) -> "HoldReplay":
         if self._done:
             return self
@@ -223,6 +250,7 @@ class HoldReplay:
                         ended34 = _na(d) or not 0 <= float(d) <= RETAIN_HI     # its d is out: 3 or 4, not separable here
             hw, lw = -math.inf, math.inf
             cands = [x for x in ((self._candidate(1, t, bad), 1), (self._candidate(-1, t, bad), -1)) if x[0] is not None]
+            self._prior_checks(t, bad)
             alts: List[Tuple[Optional[int], int, int, int]] = []       # admissible (key, side, hCh, code); first = the rule's
             rival: Optional[Tuple[Tuple[int, float, float], int]] = None
             started = False
@@ -314,6 +342,8 @@ class HoldReplay:
                 self.starts.add(t)
                 k = WHY.get(why, str(why))
                 self.causes[k] = self.causes.get(k, 0) + 1
+        if self.n and not self.counts["engine_bars"]:
+            self.mismatch.setdefault(self.n - 1, []).append("no engine bar in the run: nothing was replayed")
         return self
 
     def report(self) -> Dict[str, Any]:

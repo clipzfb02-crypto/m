@@ -9,7 +9,7 @@
 
 Files: `parity.py` (library + CLI), `title_map_sutr.json` (title map),
 `tests/test_parity.py` (stdlib unittest, 32 tests: the comparison rules, triage, families, CLI) and
-`tests/test_parity_titles.py` (27 tests: title coverage, probe layout, slot families, R-148 hold rows, adversarial
+`tests/test_parity_titles.py` (34 tests: title coverage, probe layout, slot families, R-148 hold rows, adversarial
 cases).
 
 ## Comparison rules (VP §1.2, DEV-37/38/51/56/57)
@@ -58,8 +58,16 @@ INCOMPLETE (`pass_blocked_by`), and a difference still reads FAIL:
 - a title of the contract that no map entry names;
 - a title of the contract that the SUT-P run does not export.
 
+A title that only an out-of-scope entry names counts as unmapped, because such an entry compares nothing. A packed code with
+more digits than its map entry is a difference, not a dropped digit.
+
 The contract is `apex/validation/stress/contracts/apex.json` (`data_window_plots` + `probe_titles`), read only.
-`--contract FILE` names another one, `--contract none` skips the last two lists, and `--overlay` does not use them.
+`--contract FILE` names another one, `--contract none` skips the last two lists and so blocks PASS, and `--overlay` does not
+use them.
+
+**Later start.** For a SUT-P file made with `run_pinets.mjs --skip K`, give the whole file as `--candles`: the in-process
+SUT-R then starts at bar K and keeps the higher-timeframe history before it (ECR-1). Two runs whose `skip` differ are an
+input error. A SUT-R run on candles cut at K has lost that history and differs for this reason alone.
 
 ## Title map (`title_map_sutr.json`)
 
@@ -182,7 +190,8 @@ on exactly one bar.
 - **Drawings** are compared only when the SUT-P run was made with `run_pinets.mjs --drawings` (else counts only: NOT
   RUN). This was not exercised on a PineTS run of the S20 file.
 - **Coverage is part of the verdict.** SUT-P bars after the warm-up without a
-  SUT-R bar (`bars.p_unmatched`) turn a PASS into INCOMPLETE; VP-C4 is
+  SUT-R bar (`bars.p_unmatched`), or SUT-R bars from the first compared one on that SUT-P lacks (`bars.r_missing_in_p`:
+  a run that stopped early), turn a PASS into INCOMPLETE; VP-C4 is
   INCOMPLETE while any manifest scenario was not compared or a run lacks the
   check_stress verdict comparison. Label text is compared on its first 80
   characters only (run_stress.mjs export limit; stated in each report).

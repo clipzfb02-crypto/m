@@ -7,7 +7,7 @@
 | `tests/test_start_point_adversarial.py` | 23 adversarial cases written by the independent verifier (round 2, 2026-12-11): S after U, P on j − 2 only, the U cause on a later object with the same key ticks, units off by 2e-9, decision and near-set counts beyond their slots, unreadable (na) fields, one-side overflow, the cap at exactly 2 %, Swept lag at the episode edges, a seed-law break on n* − 1 | — |
 | `tests/test_start_point_dol.py` | 31 unit tests of the DEV-56 / DEV-57 classes on synthetic pairs (G6, 2026-12-18): the R-19 hold step (2 bars, nothing shown, shown side without T, no leading side), the replay, each of (i) / (ii) / (iii) failing alone, the equal-target `leadSide` case, the cap (a W-anchored hold on j ≥ 13 counts) and NOT APPLICABLE, the struck clauses, the M20 binding boundary (N_cov·S + H − 1 vs + H bars) and NOT RUN, "PASS (M20 NOT RUN)" (exit 4, never PASS) and `aggregate`, the PC-CZ1 analogue on skips 250 / 1,000 / 1,009, R-119's floor, the title map, the CLI | — |
 | `hold_replay.py` | library: a free-running replay of R-142's shown-target hold for one run, from its own probe export (ARCH R-142, R-144, R-148, R-150) | ARCH §20.2; VP DEV-73…DEV-75 |
-| `tests/test_start_point_hold.py` | 36 tests of the R-142 class: each R-148 condition failing alone and in either run, PC-HOLD1 on a pair whose clean twin passes, a failing twin as no evidence, engine gaps, FAST, planted delta / N_hold / flag defects, missing fields (NOT RUN), the S20 titles and unpacking, the CLI | — |
+| `tests/test_start_point_hold.py` | 44 tests of the R-142 class: each R-148 condition failing alone and in either run, PC-HOLD1 on a pair whose clean twin passes, a failing twin as no evidence, engine gaps, FAST, planted delta / N_hold / flag defects, missing fields (NOT RUN), the independent verifier's cases (`TestVerifierRound`), the S20 titles and unpacking, the CLI | — |
 | `tests/test_start_point_ring.py` | 19 unit tests of the DEV-53 ring class and the ETA50 verdict on synthetic pairs (critic round 2, 2026-12-11): the brute force against a naive one in both count forms, Σ from attributed target slots, a W slot or a seed residue in d not in Σ (C4 fails), partial Σ, C1 / C2 detecting a wrong DS / η*, the carry on non-engine bars, the count form from meta, `--ds-from`, the flattened probe export round trip, the CLI flags | — |
 
 **Preparation only.** VALIDATION_PLAN is frozen (`../prereg.sha256`) and P6-S1 is a pre-registered statistic. Do not
@@ -93,6 +93,12 @@ DEV-55), and `replay`: no replay mismatch on any bar of either run. `hold_replay
 compares (key, side, `hCh`, `dolWhy`, start bar, rival). After a mismatch it goes on from the exported state, so one
 planted error is one mismatch.
 
+The replay reads the engine's priors, so it also checks them (verifier, 2026-12-22): d of the shown and of the previous
+target must be its near price's distance, and on one bar the priors of the previous target, the shown one, c₊ and c₋ must
+not rise with d clamped to [0.25, 6] (§8.2: one curve and one cell per bar). Without this an engine that decides on a stale
+prior and exports it replays clean. The size of a prior is still not recomputed: the contract has no `priorCell` or `lvr`
+title, so a curve that is wrong but falling is not caught here (`dol_hold_eval.py` recomputes it, DEV-74).
+
 | # | Reading where the text is silent |
 |---|---|
 | SP-38 | The replay is itself a gate: a mismatch anywhere fails `dolSide`, also where the runs agree. This is what makes PC-HOLD1 FAIL when its planted `hCh` changes no shown key |
@@ -104,8 +110,13 @@ DEV-66's rate under R-142: the share of compared bars whose shown side differs, 
 tail counts, and the bars where the two targets lie on opposite sides of the close. It is report-only; `--tf` and
 `--dataset` label it.
 
+**Nothing compared is not a PASS.** A run with no engine bar fails the replay gate. A pair in which neither run ever shows a
+target is INCOMPLETE, and so is a run that exports `t5 hCh` but is graded with `--hold r19`.
+
 **Planted control.** PC-HOLD1 (`hCh` off by one on one bar) must FAIL. `--clean` counts as detection only what the
-unmodified copy does not show: a newly failed clause, a new unattributed bar at j ≥ 13, or more replay mismatch bars.
+unmodified copy does not show: a newly failed clause, a new unattributed bar at j ≥ 13, or more replay mismatch bars. A
+class that is NOT RUN in the copy is no evidence (`not_run_in_clean`), and reports graded with different settings (H, mode,
+tail, tolerances, W_cal, whole-file, rule, `--hold`) are an input error.
 
 **S20 probe, synthetic walk (2026-12-22; plumbing, not a P6-S1 result).** SUT-P files written by the S20 probe load as
 they are (`t5 …` titles; H, W_cal and the R-93 tuples are read from the plots). A pair at skips 0 and 250 on 2,000
