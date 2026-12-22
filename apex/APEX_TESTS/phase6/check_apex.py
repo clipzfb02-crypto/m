@@ -30,6 +30,7 @@ import argparse
 import copy
 import datetime as dt
 import importlib.util
+import inspect
 import json
 import math
 import os
@@ -2279,12 +2280,15 @@ def x_par(r, ctx):
     try:
         with open(os.path.join(STRESS, "contracts", "apex.json"), encoding="utf-8") as f:
             contract = json.load(f)
-        rep = mod.compare_runs(mod.load_side(P.res, "SUT-P"), mod.load_side(R.res, "SUT-R"), mod.load_map(), contract=contract)
+        kw = {"contract": contract} if "contract" in inspect.signature(mod.compare_runs).parameters else {}
+        rep = mod.compare_runs(mod.load_side(P.res, "SUT-P"), mod.load_side(R.res, "SUT-R"), mod.load_map(), **kw)
     except (OSError, getattr(mod, "ParityError", OSError)) as ex:
         return verdict(NOTRUN, f"parity could not compare the two results: {ex}")
     st_ = {PASS: PASS, FAIL: FAIL, INCOMPLETE: PARTIAL}.get(rep.get("x_par"), NOTRUN)
     bad = [x["id"] for x in rep["series"] if x.get("verdict") == FAIL]
-    why = "; ".join(rep.get("pass_blocked_by") or [])
+    why = "; ".join((rep.get("pass_blocked_by") or []) + ([] if kw else ["the contract's titles were not checked by parity.py"]))
+    if st_ == PASS and not kw:
+        st_ = PARTIAL
     why = (f"{len(bad)} series differ: {', '.join(bad[:8])}" + ("; " + why if why else "")) if bad else why
     return verdict(st_, None if st_ == PASS else why or f"parity verdict {rep.get('x_par')}", bars=rep.get("bars"),
                    alerts=(rep.get("alerts") or {}).get("verdict"), drawings=(rep.get("drawings") or {}).get("verdict"))
