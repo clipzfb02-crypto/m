@@ -182,10 +182,10 @@ def main():
         print(f'| {n} | {nb} | ' + ', '.join(f'{k} {v}' for k, v in mx.items()) + ' | ' + ', '.join(f'{k} {v}' for k, v in CAPS.items()) + f' | {"PASS" if ok else "FAIL"} |')
     close('T10 objects per bar', allok)
     if a.b9:
-        print('\n#### T10 (behavioural/S20.sh B9 runs, back to back, whole NQ 1h and ES 5m)\n')
-        t10 = True
+        print('\n#### T10 (behavioural/S20.sh B9 runs, whole NQ 1h and ES 5m)\n')
+        t10, b2b = True, True
         for ds in ('NQ60', 'ES5'):
-            row, msb = [], {}
+            row, msb, end = [], {}, {}
             for tag, lab in (('idA', 'S20a'), ('idB', 'RC')):
                 p = os.path.join(a.b9, f'{tag}_{ds}.json')
                 if not os.path.exists(p):
@@ -199,18 +199,21 @@ def main():
                 n = len(d['times'])
                 dr = {k: len(v) for k, v in (d.get('drawings') or {}).items() if v}
                 msb[lab] = d["meta"]["ms"] / n
+                end[lab] = os.path.getmtime(p)
                 ok_dr = all(dr.get(k, 0) <= c for k, c in CAPS.items())
                 t10 &= ok_dr
                 row.append(f'{lab} {n} bars, {msb[lab]:.2f} ms/bar, drawings at end {dr} ({"within" if ok_dr else "OVER"} budget)')
             if len(msb) == 2:
                 ratio = msb['RC'] / msb['S20a']
                 t10 &= ratio <= 2.0
-                row.append(f'ratio RC / S20a {ratio:.2f} (need <= 2)')
+                gap = abs(end['RC'] - end['S20a']) / 3600
+                b2b &= gap <= 1.0   # S20a's runs are cached: their time may come from another day and another machine load
+                row.append(f'ratio RC / S20a {ratio:.2f} (need <= 2)' + ('' if gap <= 1.0 else f'; the two runs ended {gap:.0f} h apart'))
             else:
                 t10 = False
             print(f'- {ds}: ' + '; '.join(row))
         close('T10 cost proxy', t10, " (drawings at the end within the ARCH §16.3 budget; PineTS ms/bar within 2x of the "
-              'previous commit, back to back; a regression proxy only, not a TradingView figure)')
+              'previous commit' + (', back to back' if b2b else '; the back-to-back condition is NOT RUN for this pair') + '; a regression proxy only, not a TradingView figure)')
     print(f'\nRC REPORT: {"PASS" if not bad else "FAIL " + ", ".join(bad)}')
     return 1 if bad else 0
 

@@ -30,14 +30,14 @@
 //  K4 reach estimate after the on-chart gate, R realised record (always with
 //  n), or an L1/L2 measurement.
 //  Evidence levels: L1 observed, L2 derived, L3 defined event, L4 model-derived
-//  interpretation; every label, tooltip, alert and data-window title carries its
-//  tag, and L5 (discretionary hypothesis) is never shown as fact. The percent
-//  sign is printed only by f_fmtProb (K4, with ± and the horizon) and f_fmtR
+//  interpretation; every label, chart tooltip, alert and data-window title
+//  carries its tag, and L5 (discretionary hypothesis) is never shown as fact. The
+//  percent sign is printed only by f_fmtProb (K4, with ± and the horizon) and f_fmtR
 //  (R, with n); distances, ranks, scores and percentiles never carry it. The K4
 //  Reach plots are na until the gate (k4On) passes on this chart, and no
 //  held-out result for K4 is reported yet (VALIDATION_PLAN DEV-61).
 //
-//  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
+//  NOT RUN: this build has not been compiled on TradingView. Bar Replay,
 //  realtime alert delivery and the Pine Profiler have not been run. The offline
 //  checks (pinescript-v6-validator, pynescript parse, PineTS 0.13.1 runs on local
 //  data, the T1-T10 dry run in RC_RESULTS.md) are not a TradingView compile and
@@ -51,9 +51,10 @@
 //  refresh only). Every request.security() reads [1]-offset series with
 //  lookahead_on and never requests a timeframe below the chart's; the one
 //  lower-timeframe request (R7) is read only in the confirmed-bar block. The
-//  only live element is the opt-in provisional sweep (OFF), never written to
-//  state and always tagged "live · provisional". Targets depend on the loaded
-//  history: a level formed before the chart's first bar is not known (R-69).
+//  live elements are two: the feed notice (realtime only, while the feed is late)
+//  and the opt-in provisional sweep (OFF). Neither is written to state; both are
+//  always tagged "live · provisional". Targets depend on the loaded history: a
+//  level formed before the chart's first bar is not known (R-69).
 //
 // ── Ledgers (re-counted at S20) ───────────────────────────────────────────────
 //  Requests (ARCH §16.1, R-29, R-97; itemised in §08; lint L-REQ): 8 unique
@@ -340,8 +341,8 @@ const int    TPL_CRYPTO = 3           // crypto: 24x7, no scheduled break; slots
 const int    TPL_EQ     = 4           // RTH-only equity: overnight Mon-Thu 16:00 -> 09:30 ET; weekend Fri 16:00 -> Mon 09:30
 const string TZ_NY      = "America/New_York"
 const string TZ_UTC     = "Etc/UTC"
-// Sessions: ids 1-6 = Asia, London, NY AM, NY PM, custom, opening range (array index id - 1; sessIn bit id - 1; the
-// tens digit of the finalisation code). Each runs on its home zone's local dates, [S, E) with E after S on the same
+// Sessions: ids 1-6 = Asia, London, NY AM, NY PM, custom, opening range (array index id - 1; the tens
+// digit of the finalisation code). Each runs on its home zone's local dates, [S, E) with E after S on the same
 // date. The custom session and the opening range are OFF by default.
 const int    N_SESS     = 6
 // Opening range OR15 / OR30 (DOL T5; FEATURE_REGISTRY SES-06; OPTIONAL-OFF): the first 15 or 30 minutes of the New
@@ -425,7 +426,6 @@ const int   VOL_SAME   = 19           // 19 consecutive equalities = 20 identica
 const float VOL_ZERO   = 0.10         // zero-volume share over 100 bars above 10%: wV halved
 const int   WV_FROM    = 99           // wV = 0 (INSUFFICIENT) before bar 99, when both windows are full (R-34)
 const int   RVOL_MIN   = 10           // RVOL needs >= 10 stored sessions in the slot (row 108)
-const float THIN_RVOL  = 0.3          // THIN: RVOL <= 0.3 (row 109; a doc-08 design value, REGISTRY RI-12)
 // M16 Regime Engine (ARCH §3.1 row 16; MATH F-43; REGISTRY VOL-06, VOL-07): descriptive only, weight 0. Q_reg = 1 once
 // the tercile has been unchanged for ceil(H/6) bars, else QREG_LO; the label reads "abnormal" for ceil(H/4) bars after
 // a shock bar (RI-8).
@@ -479,7 +479,6 @@ const int   FX_NEFF   = 30            // FC-04 cone n_eff = size(R_{H,g})/H
 const int   FX_EMH    = 31            // FC-05 EM_H, price
 const int   FX_COV    = 32            // FC-06 live coverage ĉ (R; na until the coverage n_eff reaches 25)
 const int   FX_CAL4   = 33            // CAL-04 K4 gate on, 1 / 0 (written by M21 at E2; INSUFFICIENT before the gate has run)
-const int   FX_N      = 34
 
 // M17 DOL Ranking (S10; ARCH §8.2-§8.5, §12.4, §13.2; MATH F-28-F-35, F-30b; DOL §8-§10; §20.2 R-14-R-24, R-37, R-62,
 // R-63). The RESEARCH cell is E3 B.7's 5m-like curve, side term 0: η = PR_B0 + PR_B1·ln d̃ + PR_B2·(ln d̃)² + PR_BL·lvr
@@ -950,17 +949,13 @@ bool   hCust   = str.startswith(hIn, "5 ") or str.startswith(hIn, "10 ")
 bool   hFell   = hCust and styleIn != "Custom"
 int    H       = hIn == "Auto" ? (styleIn == "Day Trading" and chSec >= 900 and chSec <= 1800 ? 20 : 60) : hFell ? 20 : str.startswith(hIn, "5 ") ? 5 : str.startswith(hIn, "10 ") ? 10 : int(str.tonumber(hIn))
 // per-H constants (ARCH §17.3): S_p = max(1, round(H/12)); W_g = 33·H; W_cal = max(10,000, 1,300·S_p); d_app = 0.33·H^0.57
-// (the Approaching guard for an na prior, R-17); the
-// p₀ crossing at 0.5, 0.42156·√H (ARCH §20.2 R-37). W_blk is derived in M21 (S12) and the cone anchors in M20 (S11), their readers.
+// (the Approaching guard for an na prior, R-17). W_blk is derived in M21 (S12) and the cone anchors in M20 (S11), their readers.
 // N_cov = ⌈25·H/S_p⌉, the coverage ring of M20 (rounded up: FORECAST FI-2; ≤ 334 origins at H = 40, ARCH §6.4).
-// H_P0X is the exact product 0.6744897501960817·σ₁·√H; M20's EM_H fallback uses R-37's literal 0.42156·√H (§01
-// EM_FB_K, as the references do), so H_P0X keeps no reader (S11 C4).
 int    H_SP    = math.max(1, math.round(H / 12.0))
 int    H_WG    = 33 * H
 int    H_NCOV  = math.ceil(25.0 * H / H_SP)
 int    H_WCAL  = math.max(10000, 1300 * H_SP)
 float  H_DAPP  = 0.33 * math.pow(H, 0.57)
-float  H_P0X   = 0.6744897501960817 * SIGMA1 * math.sqrt(H)
 // FAST 1 bar, BALANCED 2 (MATH F-30b n_ch; ARCH §8.3 display stability)
 bool   modeFast = modeIn == "FAST"
 int    N_CH     = modeFast ? 1 : 2
@@ -980,8 +975,6 @@ int    sessTpl = switch sessTplIn
     "Equity" => TPL_EQ
     "None"   => TPL_NONE
     => tplAuto
-// The chart runs on the CME calendar (halts, weekend, THIN_WINDOW): Auto on a CME futures symbol, or the CME override
-bool   isCmeFut = sessTpl == TPL_CME
 // Home zone of the slot index: New York, or UTC on the crypto template (E4 tod_bucket)
 string tplTz    = sessTpl == TPL_CRYPTO ? TZ_UTC : TZ_NY
 // Sessions run on intraday charts up to 1 h (§01 SESS_MAXSEC; ARCH §20.2 R-11)
@@ -1580,7 +1573,7 @@ type M21State
     array<float> bTerm              // per slot and variance group: [S_g², S_g·N_g, N_g²] added to Q at its close
     array<float> acc                // the window accumulator of the 142 statistics
     array<float> Q                  // per variance group: Σ S_g², Σ S_g·N_g, Σ N_g² over the closed blocks
-    array<float> shift              // oeShift[7]: OE50 per bucket after the weighted PAV (0 until the first update)
+    array<float> shift              // OE50 shift per bucket, 7 after the weighted PAV (0 until the first update)
     array<bool>  k4G                // clause (g) per bucket, of the last gate evaluation
     array<float> nbG                // n_b per bucket, of the last gate evaluation (the K4 interval)
     int    head    = 0              // slot of the oldest block
@@ -2416,7 +2409,7 @@ f_calPav(array<float> v, array<float> w) =>
 // M15: the registry snapshot rows of M01-M14, M16-M18, M20 and M21 (FEATURE_REGISTRY §10.3 ● rows; index order = §01
 // FX_*), each with its id, name, redundancy group, value type and level. Called once, by the var declaration in §11.
 f_fxBuild() =>
-    array<Feat> r = array.new<Feat>()   // cap 34 (FX_N)
+    array<Feat> r = array.new<Feat>()   // cap 34 (the FX_ rows)
     r.push(Feat.new("NRM-02", "A = ATR14", "RG-1", "meas.", 2))
     r.push(Feat.new("NRM-03", "ATR100", "RG-1", "meas.", 2))
     r.push(Feat.new("NRM-05", "lvr", "RG-1", "meas.", 2))
@@ -2481,9 +2474,6 @@ method isPoint(Liq this) =>
 method nearEdge(Liq this) =>
     this.side == 1 ? this.bottom : this.top
 
-method distance(Liq this, float px) =>
-    this.side == 1 ? this.bottom - px : px - this.top
-
 // Trade-through (DOL §2; ARCH §6.2): high > P on the buy side, low < P on the sell side; an exact equal is a touch, not
 // a hit. A zone is traded through at its near edge P the same way (DOL AI-17: no touch exemption, the committed target
 // included). S8 replaced v2's interim test (zones reached on a touch).
@@ -2493,14 +2483,6 @@ method tradedBy(Liq this, float hi, float lo) =>
 // Touch (ARCH §6.2 row 4/5 → 6): within one tick of P without trading through it.
 method touchedBy(Liq this, float hi, float lo, float tick) =>
     this.side == 1 ? hi >= this.price - tick and hi <= this.price : lo <= this.price + tick and lo >= this.price
-
-method tag(Liq this) =>
-    string t = f_levelName(this.kind, this.src, f_has(this.rc, RC_BREAKER))
-    if this.eqCount > 0
-        t += " · EQx" + str.tostring(this.eqCount + 1)
-    if this.touches > 0
-        t += " · T" + str.tostring(this.touches)
-    t
 
 // ── Structure machines (M03 on the chart, M13 rows through f_structure) ─────────────────────────────────────────
 // Per bar: testI / testS against the references registered on earlier bars, then regI / regS this bar's pivots
@@ -2856,7 +2838,6 @@ int dqA    = na(atr14) ? (bar_index < 13 ? DQ_INSUFFICIENT : DQ_MISSING) : atr14
 int dqAbar = na(atr100) ? (bar_index < 99 ? DQ_INSUFFICIENT : DQ_MISSING) : atr100 > 0 ? DQ_VALID : DQ_INVALID
 // Subsystem states, worst reason wins: the price data and its unit (required; WARMING until bar 513), and the chart
 // type (a non-standard chart turns the DOL off, R-111).
-int dqData  = math.max(f_dqSub(dqOHLC, true), f_dqSub(dqA, true), warm ? DQ_OK : DQ_WARMING)
 int dqChart = stdChart ? DQ_OK : DQ_BLOCKED
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -3058,15 +3039,13 @@ bool m12OK   = dqOHLC == DQ_VALID
 
 // ── Session instances of the bar's local date and bar-open membership (MATH F-23; E8 A1, D.2) ─────────────────────
 // [S, E) per session from timestamp() of the bar's own local date in the session's home zone (§04 f_sessBounds: the
-// local close date for a bar that opens after that date's instance ended); na for a session that is off. sessIn sets
-// bit id - 1 when the bar opens inside [S, E) of session id (A1 membership: the DST check).
+// local close date for a bar that opens after that date's instance ended); na for a session that is off.
 [sS1, sE1] = f_sessBounds(time, tcB, "Asia/Tokyo", sMin1, eMin1)
 [sS2, sE2] = f_sessBounds(time, tcB, "Europe/London", sMin2, eMin2)
 [sS3, sE3] = f_sessBounds(time, tcB, TZ_NY, sMin3, eMin3)
 [sS4, sE4] = f_sessBounds(time, tcB, TZ_NY, sMin4, eMin4)
 [sS5, sE5] = f_sessBounds(time, tcB, tzCust, sMin5, eMin5)
 [sS6, sE6] = f_sessBounds(time, tcB, TZ_NY, sMin6, eMin6)
-int sessIn = (not na(sS1) and time >= sS1 and time < sE1 ? 1 : 0) + (not na(sS2) and time >= sS2 and time < sE2 ? 2 : 0) + (not na(sS3) and time >= sS3 and time < sE3 ? 4 : 0) + (not na(sS4) and time >= sS4 and time < sE4 ? 8 : 0) + (not na(sS5) and time >= sS5 and time < sE5 ? 16 : 0) + (not na(sS6) and time >= sS6 and time < sE6 ? 32 : 0)
 
 // ── Slot index and THIN_WINDOW (MATH F-17, F-24; E4 tod_bucket; E12 C3) ───────────────────────────────────────────
 // slotIdx: the bar's open in 30-minute slots of the template's home zone (60-minute slots on a 1H chart; na above 1H,
@@ -3074,16 +3053,14 @@ int sessIn = (not na(sS1) and time >= sS1 and time < sE1 ? 1 : 0) + (not na(sS2)
 int  slotIdx = sessTpl != TPL_NONE and timeframe.isintraday and chSec <= 3600 ? math.floor((hour(time, tplTz) * 60 + minute(time, tplTz)) / (chSec == 3600 ? 60 : 30)) : na
 int  etMin   = hour(time, TZ_NY) * 60 + minute(time, TZ_NY)
 bool thinWin = sessTpl == TPL_CME and etMin >= THIN_FROM and etMin < THIN_TO
-// No template (ARCH §20.2 R-42, R-28): slotIdx and the break plan are na and THIN_WINDOW is off (R-106 removed M22's gap
-// risk, which read it). tdIdx: the bar's trading day (§04 f_tdIdx).
-bool noTpl   = sessTpl == TPL_NONE
+// No template (sessTpl == TPL_NONE; ARCH §20.2 R-42, R-28): slotIdx and the break plan are na and THIN_WINDOW is off.
+// tdIdx: the bar's trading day (§04 f_tdIdx).
 int  tdIdx   = f_tdIdx(sessTpl, time)
 
 // ── Scheduled-break plan (MATH F-24, F-58; ARCH §11.2, §20.2 R-26; §04 f_brkPlan) ─────────────────────────────────
 // The breaks that end at or after this bar's close (one in progress at the close gets k = 0) and reopen inside
 // (t, t + H]: their bar offsets k (brkK[], nearest first, at most 3) and types (brkType[]: 1 HALT, 2 WEEKEND,
-// 3 OVERNIGHT), and their count brkN. Crypto: none (brkN 0). No template: na throughout (gap risk INCOMPLETE). brkT
-// packs the three types for the data window.
+// 3 OVERNIGHT), and their count brkN. Crypto: none (brkN 0). No template: na throughout (gap risk INCOMPLETE).
 var array<int> brkK    = array.new<int>()   // cap 3 (BRK_LIST)
 var array<int> brkType = array.new<int>()   // cap 3 (BRK_LIST)
 // the break cache of f_brkPlan: the template breaks not yet ended, in time order, and the next day to scan
@@ -3094,10 +3071,6 @@ var array<int> brkCNx  = array.new<int>(1, na)   // cap 1
 [brkN0, brkDone] = f_brkPlan(sessTpl, tcB, tfMs, H, brkK, brkType, brkCS, brkCE, brkCT, brkCNx)
 bool brkOK = sessTpl != TPL_NONE and brkDone
 int  brkN  = brkOK ? brkN0 : na
-int  brkK1 = brkOK and brkK.size() > 0 ? brkK.get(0) : na
-int  brkK2 = brkOK and brkK.size() > 1 ? brkK.get(1) : na
-int  brkK3 = brkOK and brkK.size() > 2 ? brkK.get(2) : na
-int  brkT  = brkOK ? 100 * (brkType.size() > 0 ? brkType.get(0) : 0) + 10 * (brkType.size() > 1 ? brkType.get(1) : 0) + (brkType.size() > 2 ? brkType.get(2) : 0) : na
 
 // ── Event state (ARCH §11.3; MATH F-25) ──────────────────────────────────────────────────────────────────────────
 // For the decision bar [time, time_close), the worst event code (2 POOR, 1 MARGINAL, 0 none; FX_EVT reads it). evList:
@@ -3233,7 +3206,7 @@ bool  hysA     = hysIn == "Hys-A"
 // Feed weight by syminfo.type / syminfo.volumetype; wV = 0 with no volume over 50 bars or constant volume (100-bar
 // stdev 0, or 20 identical values in a row), halved when more than 10% of the last 100 bars have zero volume, and 0
 // (INSUFFICIENT) before bar 99 and on a bar whose volume is na; the windows read nz(volume) (R-34). RVOL = volume /
-// the median of the slot's stored mean volumes once >= 10 sessions are stored (R-33); THIN = RVOL <= 0.3.
+// the median of the slot's stored mean volumes once >= 10 sessions are stored (R-33); THIN is RVOL <= 0.3 (row 109, RI-12): no reader, so no variable (S20b).
 float wFeed   = syminfo.type == "futures" ? WF_FUT : syminfo.volumetype == "tick" or syminfo.type == "forex" ? WF_TICK : syminfo.type == "index" or syminfo.type == "economic" or syminfo.type == "fundamental" ? WF_NONE : WF_OTHER
 float volZ    = nz(volume)
 bool  noVol   = math.sum(volZ, VOL_SUM_N) == 0
@@ -3246,7 +3219,6 @@ float wV      = bar_index < WV_FROM or na(volume) ? 0.0 : noVol or constV ? 0.0 
 // as warm is in §07, so §13 reads only the flag (the volume subsystem's WARMING) and never compares bar_index (L-BIX).
 bool  vWarm   = bar_index >= WV_FROM
 float rvol    = vSlotN >= RVOL_MIN and vSlotMd > 0 ? volume / vSlotMd : na
-int   thinFlag = na(rvol) ? na : rvol <= THIN_RVOL ? 1 : 0
 
 // ── Calendar-level print bars (display anchors only) ─────────────────────────
 // Running extremes of each D / W period, reset when the request's own time[1] changes (so the periods are R4 / R5's,
@@ -3311,7 +3283,7 @@ var array<label> ghostL = array.new<label>()        // cap 13
 var M09State   s09   = M09State.new(lastSeen = array.new<int>(SLOT_WARM + 1, 0))   // cap 6 (lastSeen)
 var M11State   s11   = M11State.new(bH = array.new<float>(), bL = array.new<float>(), bO = array.new<float>(), bC = array.new<float>(), bV = array.new<float>())   // cap 1440 each (AUC_CAP)
 var M16State   s16   = M16State.new()
-var array<Feat> fxReg = f_fxBuild()                 // cap 34 (FX_N), built on bar 0
+var array<Feat> fxReg = f_fxBuild()                 // cap 34, built on bar 0
 
 // M17 (ARCH §3.1 row 17, §8; S10): the module state; T₊ / T₋ (bestUp / bestDn: the committed targets as of the last
 // engine bar); the rank-1 eligible candidates c₊ / c₋ (R-23, R-93); leadSide (F-31); the Draw Score ring, one slot per
@@ -3810,7 +3782,7 @@ method aucStep(M11State this, int day, float w) =>
 
 // E9 · M16 (ARCH §3.1 row 16, §4.2 E9; MATH F-43; FEATURE_REGISTRY VOL-06, VOL-07): the regime-change event (the
 // Hys-B state changed between two states, WARMUP excluded), the tercile age and Q_reg, and the regime label: Hys-B
-// state · TRD-01 state (none while INSUFFICIENT) · "abnormal" while shockAge < ceil(H/4) (RI-8). Descriptive only.
+// state · TRD-01 state (none while INSUFFICIENT) · "abnormal" while the last shock is < ceil(H/4) bars old (RI-8). Descriptive only.
 method regStep(M16State this, int vs, int g, int trS, int shAge, int h) =>
     this.chg   := vs != this.vPrev and vs >= 0 and this.vPrev >= 0
     this.vPrev := vs
@@ -5491,7 +5463,6 @@ int    alHeld       = 0
 string alBundle     = ""
 // PARITY S7 assert values of this engine bar (§13 E7; na on a bar the engine skips)
 int  dbgDup  = na
-int  dbgMrg  = na
 int  dbgArr  = na
 int  dbgDead = na
 // PARITY S8: duplicate keys over lqPool, imPark and lqWatch after E6 (invariant 2; na on a bar the engine skips)
@@ -6073,7 +6044,6 @@ if barstate.isconfirmed and dataOK
                     dbgDup += 1
                 if lac != 0 and la.insBar != bar_index and lb.insBar != bar_index and f_mClass(lb.kind) == lac and math.abs(la.price - lb.price) <= i2Tol
                     s04.mLater += 1
-    dbgMrg  := s04.vMerge
     dbgArr  := 0
     for e in lqReg
         if e.confBar == bar_index and (e.src == SRC_PD or e.src == SRC_PW or e.src == SRC_PM or e.src == SRC_HTF or e.src == SRC_STF) and (e.side == 1 ? high > e.price : low < e.price)
@@ -6134,7 +6104,7 @@ if barstate.isconfirmed and dataOK
     int shAgeNow = na(s09.lastShock) ? na : bar_index - s09.lastShock
     s16.regStep(vNow, terc, s08.trS, shAgeNow, H)
     // DQ-06: the six subsystem states of R-106 item 12 (ARCH §6.3; BUILD_PLAN S16), slot order j = 0…5:
-    // price (S3's dqData less its warm-up part: OHLC and A), volatility (WARMING while warm is false or vState is
+    // price (OHLC and A, without the warm-up), volatility (WARMING while warm is false or vState is
     // WARMUP; §07's warm flag, so §13 never compares bar_index with 513), chart type (dqChart: BLOCKED off a standard
     // chart), events (DEGRADED when the list is EMPTY or STALE, "event risk unknown"; R-131), volume (DEGRADED when
     // unavailable: feed weight 0, na volume or the 50-bar sum 0, R-74; else WARMING until §10's vWarm, bar 99; else OK)
@@ -6730,12 +6700,11 @@ if barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
         ftNeither := 1.0 - ftUp - f_raceH(m17.dDn, m17.dUp, SIGMA1, 0.0, H)
 
 // ── M21 interfaces (BUILD_PLAN S12; ARCH §3.1 row 21, §10.3-§10.5): read-only, as of the last engine bar ──────────────
-// oeShift[7] (OE50 per bucket; f_shift returns 0 with the level learner Off), driftFired, calN / calDeff (the current
+// driftFired, calN / calDeff (the current
 // window after this bar's eviction, AC-4), the gate clauses of the last evaluation (ON tolerances) and k4On. Reach per
 // side (ARCH §13.6 Reach note, §10.5 S12-3): p_disp when that side's target exists, k4On holds and clause (g) holds for
 // b(d̃); else na; never K3. k4HalfUp / k4HalfDn: the K4 interval at the Reach value with n_b and deff of the last gate
 // evaluation (F-53), na where Reach is na. §17 plots Reach per side and the DOL label's line 3 reads them (S17).
-array<float> oeShift = m21.shift
 bool  driftFired = m21.drift
 float calN       = m21.acc.get(CI_N)
 float calV       = f_calVar(m21.G, m21.Q.get(0), m21.Q.get(1), m21.Q.get(2), m21.acc.get(CI_S), calN)
@@ -6758,36 +6727,30 @@ float k4HalfDn   = f_calHalf(reachDn, m21.nbG.get(nz(bktDn, 1) - 1), m21.deffG)
 
 // ── M03 / M08 / M18 interfaces: read-only views of the engine state as of the last engine bar ─────────────────────
 // s_str is a structure state, not a forecast (ARCH §3.1 row 18; MATH F-09: its 20-bar hit rate is 2.1-3.7 pp below
-// the drift baseline, E7 Q6) and trState is descriptive (F-21). Their consumers are display and the bias table (§16),
+// the drift baseline, E7 Q6) and the trend state s08.trS is descriptive (F-21). Their consumers are display and the bias table (§16),
 // with weight 0 (S5 card: behavioural/S5.sh B1 checks the readers; R-106 removed the BALANCED abstention that read A_c).
 int   sStr    = s03s.b
 float protH   = sStr == -1 ? s03s.pH : na
 float protL   = sStr == 1 ? s03s.pL : na
-int   trState = s08.trS
 // The engine ran on this bar, so the machines' event fields (brk, lvl, rc) belong to it. On a bar it skips (the
 // realtime bar before its close, a bar without valid data) they still hold the last engine bar's events.
 bool  e4Ran   = barstate.isconfirmed and dataOK
 
 // ── M09 / M10 / M11 / M16 / M15 interfaces (BUILD_PLAN S9; ARCH §3.1 rows 09-11, 15-16): read-only, weight 0 ──────
-// pctDs, pctRaw, π (volPi), the tercile terc, wV, rvol and thinFlag are the §10 series of this bar; vState, shockAge,
-// the regime label and event, Q_reg, the auction estimate and the registry snapshot fxReg are the engine state as of
+// pctDs, pctRaw, π (volPi), the tercile terc, wV and rvol are the §10 series of this bar; vState,
+// the regime label (s16.lbl) and event, Q_reg, the auction estimate and the registry snapshot fxReg are the engine state as of
 // the last engine bar. vState is descriptive context, read by no selection rule (R-106).
 int    vState    = s09.warm ? s09.hs : VS_WARMUP
-int    shockAge  = na(s09.lastShock) ? na : bar_index - s09.lastShock
-string regimeLbl = s16.lbl
 
 // ── M20 interfaces (BUILD_PLAN S11; ARCH §3.1 row 20, §9): read-only, as of the last engine bar (the bars the engine
 // skips hold them, R-38). coneStatus uses SUT-R's ConeStatus numbering (§01 CS_*: NONE 0, U0 1, PROVISIONAL 2,
 // NORMAL 3), not R-87's text codes 0-5 (S11 C6; the start-point checker's --cone-allowed default). nEffH is the
-// cone's n_eff of g_t (na while g is na); EM_H is in price (A·M_{H,g}, or the labelled model A·0.42156·√H while
-// emModel); M_Hg in ATR14 units; covHat the shown ĉ (na below the coverage n_eff 25); fqs is K1 0-100. coneQ(k, τ)
+// cone's n_eff of g_t (na while g is na); EM_H (m20.emH) is in price (A·M_{H,g}, or the labelled model A·0.42156·√H while
+// m20.emModel); M_{H,g} (m20.mHg) in ATR14 units; covHat the shown ĉ (na below the coverage n_eff 25); fqs is K1 0-100. coneQ(k, τ)
 // (§12) reads the last-bar cone table. No module reads these in the engine: M21 takes no M20 input (ARCH §3.1 row 21)
 // and M22 / M23 are REMOVED by R-106.
 int   coneStatus = m20.st
 float nEffH      = na(m20.g) ? na : m20.nT / float(H)
-float EM_H       = m20.emH
-bool  emModel    = m20.emModel
-float M_Hg       = m20.mHg
 float covHat     = m20.cNeff >= COV_NEFF ? m20.cHat : na
 float fqs        = m20.fqs
 // The last-bar cone table (ARCH §4.3 V1, §16.4): once per last confirmed bar, on the V1 trigger, from the rings as the
