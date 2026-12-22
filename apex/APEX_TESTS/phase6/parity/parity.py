@@ -469,7 +469,7 @@ def _derive(fn: list, c: Dict[str, list], e: dict, tmap: dict, n: int) -> list:
         return [None if _tup(v) is None else cal_key(v[0], v[1], v[2]) for v in main]
     if name == "tq":
         return [None if _tup(v) is None else sq_key(v[6], v[0], v[4], v[5], m) for v, m in zip(main, c["mintick"])]
-    if name in ("members", "nearq", "dec4"):                # None = SUT-R's own overflow
+    if name in ("members", "nkeys", "nearq", "dec4"):                # None = SUT-R's own overflow
         out = []
         for i, v in enumerate(main):
             v = nv(v)
@@ -477,6 +477,8 @@ def _derive(fn: list, c: Dict[str, list], e: dict, tmap: dict, n: int) -> list:
                 out.append(OVERFLOW)
             elif name == "members":
                 out.append(tuple(v))
+            elif name == "nkeys":                           # the packed key of each member, as "tkey" for one object
+                out.append(tuple(cal_key(*x) for x in v))
             elif name == "nearq":
                 out.append(tuple(sq_key(m[0], m[1], m[2], m[3], c["mintick"][i]) for m in v))
             else:
@@ -516,6 +518,10 @@ def p_column(P: Side, e: dict) -> Tuple[Optional[list], List[str]]:
     if missing:
         return None, missing
     cols, cnt, w = [P.plots[t] for t in ts], P.plots[sl["n"]], len(sl["f"] or [""])
+    if sl.get("codes"):                                     # SUT-P's own numbers of an enumeration -> ARCH's (one to one)
+        f, tr = sl["codes"]["f"], sl["codes"]["to"]
+        j0 = sl["f"].index(f)
+        cols = [[None if nv(x) is None else tr.get(str(int(x)), -1) for x in c] if j % w == j0 else c for j, c in enumerate(cols)]
     out: List[Any] = []
     for i in range(P.n):
         n = nv(cnt[i])

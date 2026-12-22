@@ -111,6 +111,65 @@ class TestValidLevel(unittest.TestCase):
                 self.assertEqual(self.row(**edit)[:2], (M.FAIL, 1))
 
 
+class TestR159Controls(unittest.TestCase):
+    """R-159's three values through the real map entries: equal columns pass, one planted bar fails."""
+    MAP = M.load_map(os.path.join(HERE, "..", "title_map_sutr.json"), None, None)
+
+    def series(self, i, p, r):
+        e = next(x for x in self.MAP["series"] if x["id"] == i)
+        n = len(p)
+        x = M._series_row(M.Side("P", n, plots={e["p"]: p}), M.Side("R", n, records={e["r"]: r}), e, None, [(k, k, k) for k in range(n)], None, M.Residuals(), self.MAP)
+        return x["verdict"], x["ndiff"]
+
+    def r7(self, i, p, r):
+        e = next(x for x in self.MAP["vp_r7"]["series"] if x["id"] == i)
+        R = M.Side("R", len(p))
+        R.htf = {e["r"]: r}
+        out = M.compare_vp_r7(M.Side("P", len(p), plots={e["p"]: p}), R, {"vp_r7": {"series": [e]}}, [(k, k, k) for k in range(len(p))])
+        return out["rows"][0]["verdict"], out["rows"][0]["ndiff"]
+
+    def test_wt0_one_bar_off(self):
+        t, h = 1770195600000, 3600000
+        for i in ("Tu.wT0", "Td.wT0", "Cu.wT0", "Cd.wT0", "Ku.wT0", "Kd.wT0", "dolT.wT0"):
+            self.assertEqual(self.series(i, [t, t, None], [t, t, None]), (M.PASS, 0), i)
+            self.assertEqual(self.series(i, [t, t + h, None], [t, t, None]), (M.FAIL, 1), i)
+            self.assertEqual(self.series(i, [t, t, None], [t, None, None]), (M.FAIL, 1), i)
+
+    def test_flag_flipped_on_an_equal_print(self):
+        # pivot high 100; the row highs after it are 99, 100 (equal: still unswept), 100.25 (swept)
+        keep = [int(max([99.0, 100.0, 100.25][:k + 1]) <= 100.0) for k in range(3)]
+        flip = [int(max([99.0, 100.0, 100.25][:k + 1]) < 100.0) for k in range(3)]
+        for i in ("R1.H.hV", "R1.H.lV", "R2.S.hV", "R2.S.lV"):
+            self.assertEqual(self.r7(i, keep, keep), (M.PASS, 0), i)
+            self.assertEqual(self.r7(i, flip, keep), (M.FAIL, 1), i)
+
+    def test_dinc_in_a_state_that_is_not_live(self):
+        d, st = [1.5, 1.25, 0.5, 0.75], [4, 5, 7, 11]
+        want = [x if s in (4, 5, 6, 11) else None for x, s in zip(d, st)]
+        for i in ("dIncUp", "dIncDn"):
+            self.assertEqual(self.series(i, want, want), (M.PASS, 0), i)
+            self.assertEqual(self.series(i, d, want), (M.FAIL, 1), i)
+
+
+class TestCodesAndKeys(unittest.TestCase):
+    """The session numbers and the packed near-set keys are rewritten one to one; a wrong member still differs."""
+    SL = {"t": "s.{k}.{f}", "f": ["id", "H"], "k": 2, "n": "n", "codes": {"f": "id", "to": {"1": 3, "2": 4}}}
+
+    def test_session_codes(self):
+        P = M.Side("P", 2, plots={"n": [2, 1], "s.0.id": [1, 7], "s.0.H": [10.0, 9.0], "s.1.id": [2, None], "s.1.H": [11.0, None]})
+        col, _ = M.p_column(P, {"p_slots": self.SL})
+        self.assertTrue(M.same("set", col[0], ((4, 11.0), (3, 10.0))))
+        self.assertFalse(M.same("set", col[0], ((4, 10.0), (3, 11.0))))
+        self.assertEqual(col[1], ((-1, 9.0),))                                  # an unknown number equals no code of ARCH
+
+    def test_near_keys(self):
+        a, b = (0, 78845, 1770163200000), (3, 79002, 1769461200000)
+        got = M._derive(["nkeys"], {"nk": [(a, b), None, ()]}, {"r": "nk"}, {}, 3)
+        self.assertEqual(got[1:], [M.OVERFLOW, ()])
+        self.assertTrue(M.same("set", (M.cal_key(*b), M.cal_key(*a)), got[0]))
+        self.assertFalse(M.same("set", (M.cal_key(*b), M.cal_key(0, 78846, a[2])), got[0]))
+
+
 @unittest.skipUnless(os.path.isfile(NODE), "node not found: the read-only proof was NOT run")
 class TestReadOnly(unittest.TestCase):
     def test_every_output_is_identical_with_and_without_it(self):

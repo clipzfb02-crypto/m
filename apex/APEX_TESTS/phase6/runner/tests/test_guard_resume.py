@@ -9,6 +9,7 @@ import argparse
 import gzip
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -360,6 +361,30 @@ class TestDev2(TmpMixin, unittest.TestCase):
         self.assertTrue(all(h.startswith(("VP-R3/", "VP-C3/P/run/", "stress/P/")) for h in hooked), hooked)
         for h in hooked:
             self.assertIn("R-151/hooked-copy", ts[h].deps, h)
+
+    def test_second_probe_runs(self):
+        """DEV-89: each stress scenario and each parity dataset once more with p2_probe.pine, on the shipped script, before
+        the parity step that reads it."""
+        ctx = ctx_for(self.tmp)
+        tasks = R.build_tasks(ctx)
+        ts = {t.id: t for t in tasks}
+        p1 = {i[len("stress/P/"):] for i in ts if re.match(r"stress/P/[^/]+/run/S", i)}
+        p2 = {i[len("stress/P2/"):] for i in ts if re.match(r"stress/P2/[^/]+/run/S", i)}
+        self.assertTrue(p1)
+        self.assertEqual(p1, p2)
+        self.assertEqual({i.rsplit("/", 1)[1] for i in ts if i.startswith("VP-C3/P2/run/")}, {"NQ_1h", "ES_5m", "GC_1h", "BTC_1h_last20000"})
+        for i, t in ts.items():
+            if re.match(r"(stress/P2|VP-C3/P2)/.*run/", i):
+                self.assertNotIn(ctx.vars["HOOKED"], t.cmd, i)
+                self.assertIn(ctx.pine, t.cmd, i)
+                self.assertTrue(ctx.paths["PROBE2"] in t.cmd or "p2_apex" in t.cmd[t.cmd.index("--contract") + 1], i)
+        for d in ("NQ_1h", "ES_5m", "GC_1h", "BTC_1h"):
+            t = ts["VP-C3/data/compare/" + d]
+            self.assertIn(t.cmd[t.cmd.index("--p2") + 1], ts["VP-C3/P2/run/" + (d + "_last20000" if d[0] == "B" else d)].outputs)
+        parts = [t for i, t in ts.items() if i.startswith("plugin/parity/part/")]
+        self.assertTrue(parts)
+        read = {d for t in parts for d in list(t.after) + list(t.soft_after)}
+        self.assertTrue({"stress/P2/" + x for x in p2} <= read)
 
 
 class TestHoldAndRt(TmpMixin, unittest.TestCase):

@@ -29,6 +29,10 @@ T0 = 1767571200000
 TIMES = [T0 + 300000 * i for i in range(N)]
 ENG = [0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1]                      # bars 0, 1 and 7 are not engine bars
 TICK = 0.25
+# Fields SUT-R exports for the parity rows only (DEV-90; `sutr_engine.PARITY_FIELDS`). world() is a run without them, so their
+# rows must read NOT RUN here; test_probe2.py compares them on a real pair of runs.
+LATER = {"coneStyle", "coneText", "coneCap", "coneStatusRaw", "calDisc", "qReg", "m03rc", "r7From", "r7k", "ringN", "apprUp", "apprDn", "pCUp", "pCDn", "dIncUp",
+         "dIncDn", "nkUp", "nkDn", "decPx", "dolTWT0", "dolTConfT"} | {f"{x}{s}{f}" for x in "TCK" for s in "ud" for f in ("WT0", "Ce", "ConfT")}
 
 
 def contract():
@@ -231,7 +235,7 @@ class TestLayout(Base):
         p2 = {e["id"] for e in self.map["series"] if e.get("p_src")}           # DEV-89: their titles are the second run's
         self.assertFalse([i for i in by.get("title-map miss (SUT-P)", []) if i not in p2])
         for e in self.map["series"]:                            # the only rows not compared are the declared gaps
-            if e.get("p") and not e.get("p_src") and e.get("scope", "IN") == "IN" and e["r"] and not (e.get("r_title") or "").startswith("_p"):
+            if e.get("p") and not e.get("p_src") and e.get("scope", "IN") == "IN" and e["r"] and e["r"] not in LATER and not (e.get("r_title") or "").startswith("_p"):
                 st = [x["status"] for x in rep["series"] if x["id"].split(".")[0] == e["id"].split(".")[0]]
                 self.assertIn("compared", st, e["id"])
         self.assertNotEqual(rep["x_par"], PA.PASS)              # outputs SUT-R does not export stay NOT RUN
@@ -271,7 +275,7 @@ class TestLayout(Base):
         rep = self.compare()
         for i in ("coneCode.style", "coneCode.text", "coneCode.cap", "coneCode.stRaw", "flags.apprUp", "flags.apprDn", "Tu.wT0",
                   "nkUp", "t5DecPx", "m03rc", "qReg", "r7From", "calDisc", "ringN"):
-            self.assertEqual((row(rep, i)["verdict"], row(rep, i)["status"]), (PA.NOT_RUN, "no SUT-R field"), i)
+            self.assertEqual((row(rep, i)["verdict"], row(rep, i)["status"]), (PA.NOT_RUN, "title-map miss (SUT-R)"), i)
 
     def test_engine_mask(self):
         """Off the engine bars SUT-P must be na: a value there is a difference, SUT-R's kept value is not."""

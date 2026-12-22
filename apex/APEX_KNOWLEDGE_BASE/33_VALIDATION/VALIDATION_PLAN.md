@@ -2097,3 +2097,15 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Why it is not weaker:** 77 rows that could not be compared now can be. Seven rows leave the count because no such value exists, by a ruling and by name. The held form compares every bar, not only events. No tolerance changes. Controls that must FAIL: a level one tick off, missing on either side, shown by SUT-R outside its state, a changed state on either side; a second run that differs in one plot value, alert, drawing or bar; an unlisted NOT APPLICABLE row (`parity/tests/test_probe2.py`).
 - **Time:** 2026-12-22, before the real run.
 - **Results seen:** no Phase 6 result. One synthetic 900-bar comparison was seen before R-158: every row with values on both sides agreed on every bar, and four rows differed in how they show "no valid value". Read-only proof on synthetic bars: plots, colors, alerts, warnings and drawings identical with and without the probe.
+
+### DEV-90 · Every parity row has both sides (R-159; follow-up to DEV-89; §1.2, §3.2 VP-R7, §4.2 X-PAR; AC-3, AC-4)
+
+- **Old:** 46 X-PAR and VP-C3 rows and 24 VP-R7 rows had no SUT-R field and read NOT RUN. ARCH did not define `wT0` of a chart swing or chart FVG, R1's and R2's unswept flags, or `dInc`.
+- **New:**
+  - The title map names SUT-R's parity fields (`phase6/ref/README.md`, "Parity export"). SUT-R's author wrote them from ARCH without reading the script.
+  - **R-159:** `wT0` of a chart swing or chart FVG is `formT` and is compared on every bar. No row compares `wT1` of these two kinds. The unswept flags are compared in the held form. `dInc` is the distance of the previous engine bar's target while it is in the pool in state 4, 5, 6 or 11, else na.
+  - Two rewrites of layout, each one to one: the probe's session instance number becomes ARCH's SRC code (an unknown number equals none), and SUT-R's near-set members are packed with the key formula that the S20 probe uses for the same set.
+- **Reason:** VP-C3, VP-R7 and X-PAR need both sides of every row.
+- **Why it is not weaker:** rows go from NOT RUN to compared, with no tolerance changed and none removed. Controls that must FAIL: `wT0` one bar off or missing, a flag flipped on an equal print, `dInc` present in a state that is not live, a wrong session, a near-set member one tick off (`parity/tests/test_probe2.py`).
+- **Time:** 2026-12-22, before the real run.
+- **Results seen:** no Phase 6 result. Two synthetic pairs (900 bars, and stress scenario S48b): of the rows with a counterpart, all 350 and 49 agree. Before R-159 the seven `wT0` rows differed on the first pair in the one form that R-159 (a) rules on.
