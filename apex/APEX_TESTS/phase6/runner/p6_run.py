@@ -57,9 +57,10 @@ NOT_RUN, NOT_BUILT, USER, DONE = "NOT RUN", "NOT BUILT", "USER", "DONE"
 OOS = "OUT OF SCOPE (DEV-56)"
 DRY = "DRY RUN"
 PASS_K4 = "PASS (K4 NOT RUN)"
-PASSING = (PASS, PASS_K4)
+PASS_AMENDED = "PASS (amended rule only)"       # DEV-66 / DEV-72: counts for VP-R3, never for AC-5 without the user
+PASSING = (PASS, PASS_K4, PASS_AMENDED)
 EXIT_OK, EXIT_NOT_PASSED, EXIT_USAGE, EXIT_ABORT, EXIT_DRY, EXIT_BUSY, EXIT_SIGNAL = 0, 1, 2, 3, 4, 5, 130
-STATUS_ORDER = [FAIL, ERROR, NOT_BUILT, NOT_RUN, USER, PASS_K4, PASS, DONE]
+STATUS_ORDER = [FAIL, ERROR, NOT_BUILT, NOT_RUN, USER, PASS_AMENDED, PASS_K4, PASS, DONE]
 
 
 class Abort(Exception):
@@ -1326,16 +1327,27 @@ def ev_start_point(ctx, t, rc, log):
         return ERROR, f"start_point_check rc {rc} (input error) or no report: {msg}", {}
     rep = load_json(p)
     v, inc = rep.get("verdict"), list(rep.get("incomplete") or [])
-    det = {"verdict": v, "failed": rep.get("failed"), "incomplete": inc}
+    pr = rep.get("pre_results") or {}
+    two = pr.get("status")
+    det = {"verdict": v, "failed": rep.get("failed"), "incomplete": inc,
+           "pre_results": {"status": two, "failed": pr.get("failed"), "not_run": pr.get("not_run")}}
+
+    def both(st, why):                                   # DEV-66: no pass without the pre-results reading beside it
+        if two not in (PASS, FAIL, NOT_RUN):
+            return NOT_RUN, f"{why}; but the report has no pre-results reading (DEV-66)", det
+        if two == FAIL:
+            return PASS_AMENDED, (f"{PASS_AMENDED}: {why}; the pre-results rule fails on {', '.join(pr.get('failed') or [])} "
+                                  "(DEV-66; AC-5 needs the user's recorded acceptance, DEV-72)"), det
+        return st, f"{why}; pre-results rule {two}", det
     if v == "PASS":
-        return PASS, "PASS under the amended rule (DEV-66's pre-results reading is a separate row)", det
+        return both(PASS, "PASS under the amended rule")
     if isinstance(v, str) and v.startswith("PASS ("):
         return NOT_RUN, f"{v}: a labelled verdict is never a plain PASS, and the runner does not check the label's conditions (DEV-56, DEV-64, DEV-66, DEV-72)", det
     if v == "FAIL":
         return FAIL, "failed: " + ", ".join(rep.get("failed") or []), det
     k4_only = inc and all(x.startswith("K4 identity NOT RUN") for x in inc)
     if k4_only and not truthy(t.eval.get("k4_required")):
-        return PASS_K4, "PASS (K4 NOT RUN): the K4 identity does not bind on this pair (DEV-54)", det
+        return both(PASS_K4, "PASS (K4 NOT RUN): the K4 identity does not bind on this pair (DEV-54)")
     return NOT_RUN, "INCOMPLETE: " + "; ".join(inc), det
 
 
@@ -1704,6 +1716,22 @@ def in_pack(ctx, t, done):
                 os.remove(f)
                 n += 1
     return DONE, f"{n} result file(s) packed as .json.gz (their hashes above are those of the unpacked files)", {}, []
+
+
+def in_pre_results(ctx, t, done):
+    """DEV-66: both readings of every P6-S1 pair in one table (a report row; the labels count on the pairs' own rows)."""
+    rows, lack = {}, []
+    for d in t.deps:
+        x = (done.get(d) or {}).get("details") or {}
+        two = (x.get("pre_results") or {}).get("status")
+        rows[d] = {"amended": x.get("verdict"), "pre_results": two, "pre_results_failed": (x.get("pre_results") or {}).get("failed")}
+        if not x.get("verdict") or not two:
+            lack.append(d)
+    only = [d for d, x in rows.items() if x["pre_results"] == FAIL and (done.get(d) or {}).get("status") == PASS_AMENDED]
+    det = {"pairs": rows, "amended_rule_only": only}
+    if lack or not rows:
+        return NOT_RUN, f"{len(lack)} of {len(rows)} pair(s) have no two readings: {', '.join(lack[:4])}", det, []
+    return PASS, f"{len(rows)} pair(s) reported under both rules; {len(only)} pass only under the amended rule", det, []
 
 
 def in_vp7_reports(ctx, t, done):
@@ -2220,7 +2248,7 @@ def apply_dev62(t, res, done):
         miss |= set((done.get(d) or {}).get("dev62") or [])
     if miss:
         res = dict(res, dev62=sorted(miss, key=str))
-        if res["status"] in (PASS, PASS_K4):
+        if res["status"] in PASSING:
             res.update(status=NOT_RUN, reason=f"missing timeframe {', '.join(res['dev62'])} in a run this row reads (DEV-62); otherwise {res.get('reason')}")
     return res
 
@@ -2344,7 +2372,7 @@ def _agg(statuses):
     if not s:
         return None
     for k in STATUS_ORDER:
-        if k in s and k not in (PASS, PASS_K4):
+        if k in s and k not in (PASS, PASS_K4):          # a labelled pass keeps its label (DEV-72)
             return k
     return PASS
 
@@ -2371,7 +2399,7 @@ def family_rows(ctx, results):
         if scope == "IN":
             agg = _agg([s for _, s, _ in tests])
             unsel = ctx.only and fid not in ctx.only and fid in (getattr(ctx, "registered", None) or ())
-            if unsel and agg in (None, PASS, PASS_K4):
+            if unsel and agg in (None, *PASSING):
                 # rows that ran only as dependencies of a selected family are a subset of this family: never a pass
                 agg, why = f"{NOT_RUN} (not selected by --only)", ("tests registered but not selected; never counted as a pass" if not tests else
                                                                    f"only {len(tests)} dependency row(s) ran ({', '.join(i for i, _, _ in tests)}); never counted as a pass")
@@ -2425,7 +2453,7 @@ def ac_rows(ctx, fam_rows):
             ok_nr = set(a.get("not_run_ok") or [])
             bad = {f: s for f, s in sts.items() if s != PASS and f not in ok_nr}
             listed = [f for f in ok_nr if sts.get(f) != PASS]
-            if any(s == FAIL for s in bad.values()):
+            if any(s in (FAIL, PASS_AMENDED) for s in bad.values()):      # DEV-72: AC-5 = FAIL until the user accepts
                 st = FAIL
             elif bad:
                 st = "NOT PASSED"
@@ -2537,9 +2565,9 @@ def cmd_sutr_pair(argv):
     ap.add_argument("--out", required=True)
     ap.add_argument("--manifest", default=os.path.join(ROOT, "apex/validation/stress/out/manifest.json"))
     a = ap.parse_args(argv)
-    sys.path[:0] = [os.path.join(ROOT, "apex/APEX_TESTS/phase6/ref"), os.path.join(ROOT, "apex/APEX_TESTS/phase6/tools")]
+    sys.path[:0] = [os.path.join(ROOT, "apex/APEX_TESTS/phase6", x) for x in ("ref", "ref/tests", "tools")]
     import sutr_engine  # noqa: E402
-    import start_point_check as S  # noqa: E402
+    import run_plain as RP_  # noqa: E402  (the real SUT-R pairs are dumped by the same writer)
     man = load_json(a.manifest)
     sc = next((s for s in man["scenarios"] if s["id"] == a.scenario), None)
     if sc is None or not _is_synth(sc):
@@ -2549,7 +2577,7 @@ def cmd_sutr_pair(argv):
     os.makedirs(a.out, exist_ok=True)
     for skip in (0, a.skip):
         out = sutr_engine.run(bars, sc, skip=skip)
-        S.sutr_dump(out, skip, path=os.path.join(a.out, f"dry_R_s{skip}.json.gz"), candles=bars)
+        RP_.write_dump(out, bars, skip, os.path.join(a.out, f"dry_R_s{skip}.json.gz"))      # with the R-148 hold titles
         print(f"SUT-R {a.scenario} skip {skip}: {out['meta'].get('n')} bars -> dry_R_s{skip}.json.gz")
     return 0
 

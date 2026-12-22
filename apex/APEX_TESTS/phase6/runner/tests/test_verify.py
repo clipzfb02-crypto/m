@@ -202,18 +202,68 @@ class TestStartPoint(TmpMixin, unittest.TestCase):
             self.assertEqual(st, R.NOT_RUN)
             self.assertIn(v, why)
 
+    def rows(self, suite, ctx):
+        return {f"f/{f['id']}": {"id": f"f/{f['id']}", "families": [f["id"]], "status": R.PASS, "step": False, "mode": "run", "details": {}} for f in suite["families"]}
+
+    def ac5(self, ctx, res):
+        fam = R.family_rows(ctx, res)
+        return (next(r for r in fam if r["family"] == "VP-R3")["status"], next(r for r in R.ac_rows(ctx, fam) if r["ac"] == "AC-5")["status"])
+
     def test_dev66_rows_keep_ac5_from_a_plain_pass(self):
         suite = load_suite()
         ctx = ctx_for(self.tmp, suite=suite, pine=S11)
-        ts = [t for t in R.build_tasks(ctx) if t.id.startswith("VP-R3/DEV-66/")]
-        self.assertEqual({t.preset[0] for t in ts}, {R.NOT_BUILT})
-        self.assertEqual(len(ts), 2)
-        res = {f"f/{f['id']}": {"id": f"f/{f['id']}", "families": [f["id"]], "status": R.PASS, "step": False, "mode": "run", "details": {}} for f in suite["families"]}
-        ac5 = lambda: next(r for r in R.ac_rows(ctx, R.family_rows(ctx, res)) if r["ac"] == "AC-5")["status"]
-        self.assertEqual(ac5(), R.PASS)
-        for t in ts:
-            res[t.id] = R.execute(ctx, t, {})
-        self.assertNotEqual(ac5(), R.PASS)
+        ts = {t.id: t for t in R.build_tasks(ctx) if t.id.startswith("VP-R3/DEV-66/")}
+        self.assertEqual(set(ts), {"VP-R3/DEV-66/pre-results-reading", "VP-R3/DEV-66/blind-controls"})
+        self.assertEqual(ts["VP-R3/DEV-66/blind-controls"].preset[0], R.NOT_BUILT)      # needs a session that has not read the evaluators
+        for t in ts.values():
+            res = self.rows(suite, ctx)
+            self.assertEqual(self.ac5(ctx, res), (R.PASS, R.PASS))
+            res[t.id] = R.execute(ctx, t, {})                                        # no pair ran
+            self.assertNotIn(res[t.id]["status"], R.PASSING)
+            self.assertNotEqual(self.ac5(ctx, res)[1], R.PASS)
+
+    def test_the_amended_label_passes_vp_r3_and_fails_ac5(self):
+        """DEV-72: the label counts for VP-R3, keeps its name, and AC-5 = FAIL without the user's acceptance."""
+        suite = load_suite()
+        ctx = ctx_for(self.tmp, suite=suite, pine=S11)
+        p = dump(os.path.join(self.tmp, "r.json"), {"verdict": "PASS", "pre_results": {"status": "FAIL", "failed": ["tgtDn"]}})
+        st, why, det = R.ev_start_point(None, task("x", eval={"report": p}), 5, None)
+        self.assertEqual(st, R.PASS_AMENDED)
+        self.assertIn("tgtDn", why)
+        res = self.rows(suite, ctx)
+        res["pair"] = {"id": "pair", "families": ["VP-R3"], "status": st, "step": False, "mode": "run", "details": det}
+        self.assertEqual(self.ac5(ctx, res), (R.PASS_AMENDED, R.FAIL))
+        res["pair"]["status"] = R.FAIL
+        self.assertEqual(self.ac5(ctx, res), (R.FAIL, R.FAIL))
+        self.assertEqual(R._agg([R.PASS_AMENDED, R.NOT_RUN]), R.NOT_RUN)
+
+    def test_the_table_of_both_readings(self):
+        ctx = ctx_for(self.tmp, pine=S11)
+        t = next(t for t in R.build_tasks(ctx) if t.id == "VP-R3/DEV-66/pre-results-reading")
+        ids = {x.id for x in R.build_tasks(ctx)}
+        self.assertEqual(len(t.soft_after), 16)                                      # 9 SUT-P and 7 SUT-R pairs (DEV-54)
+        self.assertLessEqual(set(t.soft_after), ids)
+        row = lambda two, st: {"status": st, "mode": "run", "details": {"verdict": "PASS", "pre_results": {"status": two}}}
+        done = {d: row("PASS", R.PASS) for d in t.soft_after}
+        done[t.soft_after[3]] = row("FAIL", R.PASS_AMENDED)
+        r = R.execute(ctx, t, done)
+        self.assertEqual((r["status"], r["details"]["amended_rule_only"]), (R.PASS, [t.soft_after[3]]))
+        done[t.soft_after[0]] = {"status": R.FAIL, "mode": "run", "details": {"verdict": None}}
+        self.assertEqual(R.execute(ctx, t, done)["status"], R.NOT_RUN)
+
+    def test_sut_p_pairs_get_what_the_checker_needs(self):
+        """run_pinets.mjs writes no OHLC, and the cap is read only when the full run covers the plan's N (DEV-54, DEV-55)."""
+        want = {"ES_5m": 16786, "NQL_1h": 17488, "BTC_1h_last20000": 20000, "BTC_1h": 86469, "NQ_1h": 6271}
+        n = 0
+        for t in R.build_tasks(ctx_for(self.tmp, pine=S11)):
+            if t.cmd and any(str(x).endswith("start_point_check.py") for x in t.cmd):
+                n += 1
+                c = [str(x) for x in t.cmd]
+                ds = next(k for k in sorted(want, key=len, reverse=True) if k in t.id)
+                self.assertEqual(int(c[c.index("--file-rows") + 1]), want[ds], t.id)
+                if "/R/check/" not in t.id:
+                    self.assertIn(ds.replace("_last20000", ""), c[c.index("--ohlc") + 1], t.id)
+        self.assertEqual(n, 9 + 7 + 3)
 
 
 if __name__ == "__main__":

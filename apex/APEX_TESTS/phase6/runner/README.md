@@ -47,6 +47,7 @@ directory holds:
 | status | meaning | counts as a pass? |
 |---|---|---|
 | PASS | the VP pass rule held | yes |
+| PASS (amended rule only) | start_point_check passes DEV-50/52/56's rule but not the pre-results reading (DEV-66) | yes for VP-R3, no for AC-5 (DEV-72) |
 | PASS (K4 NOT RUN) | start_point_check was INCOMPLETE only because of the K4 identity, on a pair where DEV-54 says K4 does not bind | yes (DEV-54) |
 | FAIL | the pass rule failed | no |
 | ERROR | harness error, missing report, crash | no |
@@ -251,7 +252,7 @@ and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at t
 ## Honest limitations (updated 2026-12-22)
 
 1. **Absent inputs.** The R-120 evaluator and its EURUSD replay (G11, DEV-65) are read by file pattern; without them the
-   row is NOT RUN. Rows that need the hold rule in the SUT-R twin read "SUT-R hold pending" (DEV-73) until the twin has it.
+   row is NOT RUN. The SUT-R twin has the hold rule (1.3-r142); a dump without it still reads "SUT-R hold pending" (DEV-73).
 2. **`pine_parse.sh` is NOT RUN.** It needs `dev-notes/venv/bin/python` (pynescript), which is absent in this checkout.
    The runner checks for it first, because the script would otherwise create `dev-notes/runs/parse.*`.
 3. **SUT-R V-ALERTS is NOT RUN**, because the SUT-R alert switches are a dict keyed by class number and cannot be set
@@ -260,10 +261,11 @@ and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at t
    run has been recorded. It needs the machine to itself. The 2.5 GB of a check_apex part and the 3.0 GB of a parity part
    and of a BTC 1h start-point check are also declared, not measured on files of that size. So are the 8.5 GB of the two
    VP-R4 runs: the two-runs rule was measured at 600 and 1,500 bars, not at 6,270.
-5. **Reporting additions not implemented.** The DEV-63, DEV-64 and DEV-66 additions are not done (per-run confidence
-   intervals, flake re-run, the extra per-family fields). The header carries the DEV-62 fields only. For DEV-66 this blocks
-   AC-5: start_point_check.py gives the amended rule only, and the three blind controls do not exist. The two rows
-   `VP-R3/DEV-66/*` are NOT BUILT, so VP-R3 and AC-5 cannot PASS until both are there.
+5. **Reporting additions.** The DEV-63 and DEV-64 additions are not done (per-run confidence intervals, flake re-run, the
+   extra per-family fields). For DEV-66, both readings of every start-point pair are reported: a pair that passes only
+   the amended rule gets "PASS (amended rule only)", which counts for VP-R3 and leaves AC-5 at FAIL (DEV-72), and a report
+   without the second reading is NOT RUN. The three blind controls do not exist, so `VP-R3/DEV-66/blind-controls` is
+   NOT BUILT and VP-R3 and AC-5 cannot PASS. They need a session that has not read the evaluators.
 6. **Shared output folder.** selftest.py (VP-0d) and the R10 controls write into `apex/validation/stress/out/results/`,
    because their CLIs fix that path. All other stress output goes to the run directory.
 7. **VP-R4 runs the full history on every tick** (about 97 and 313 full runs of 6,270 bars). A container stop loses the whole

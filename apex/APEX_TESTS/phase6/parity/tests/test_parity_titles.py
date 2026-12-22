@@ -78,8 +78,8 @@ def world():
     p["t5 m20 WG"], p["t5 m20 S"], p["t5 m20 Ncov"] = [1980] * N, [5] * N, [300] * N
     p["t5 ruleset"] = [93] * N
     p["t5 unit"], p["t5 rankViol"] = [0 if e else None for e in ENG], [0 if e else None for e in ENG]
-    singles = {"calW": "CAL_W", "calWblk": "CAL_WBLK", "mHg": "m20 M_Hg", "fqs": "m20 FQS", "q10H": "m20 q10H", "q50H": "m20 q50H",
-               "q90H": "m20 q90H", "emH": "m20 EM_H", "calN": "s12 n", "calK": "s12 k", "calS": "s12 S", "calV": "s12 V",
+    singles = {"calW": "CAL_W", "calWblk": "CAL_WBLK", "mHg": "m20 M_Hg", "fqs": "m20 FQS", "q10Ring": "m20 q10H", "q50Ring": "m20 q50H",
+               "q90Ring": "m20 q90H", "emH": "m20 EM_H", "calN": "s12 n", "calK": "s12 k", "calS": "s12 S", "calV": "s12 V",
                "calG": "s12 G", "calDeff": "s12 deff", "nBlk": "s12 nBlk", "pDispUp": "pDispUp", "pDispDn": "pDispDn",
                "nPool": "nPool", "vState": "vState", "terc": "terc", "leadSide": "leadSide", "r67ChUp": "chUp", "r67ChDn": "chDn"}
     for j, (rn, t) in enumerate(singles.items()):
@@ -280,6 +280,37 @@ class TestLayout(Base):
         self.assertEqual(self.p["t5 Pv hid"][6], UP.hid())      # the change bar shows the old target
         self.assertEqual(self.p["t5 Pv hid"][7], DN.hid())      # bar 7 is not an engine bar
         self.plant("t5 Pv hid", 7, UP.hid(), ["dolPv.hid"])
+
+
+    def test_an_ended_target_has_no_prior(self):
+        """H-10: on the bar where the target of t-1 was reached or removed SUT-P still prints its last prior and
+        distance and SUT-R has none. That, and only that, is read as na."""
+        ids = ["dolPvDAtr", "dolPvPPrior"]
+        for i in ids:
+            self.r[i][6] = None
+        self.assertNotEqual(self.p["t5 T hid"][6], self.p["t5 Pv hid"][6])
+        for why, want in ((2, []), (3, []), (4, ids), (5, ids), (0, ids)):      # left the band / outranked: still in the pool
+            self.p["t5 dolWhy"][6] = self.r["dolWhy"][6] = why
+            rep = self.compare()
+            self.assertEqual(sorted(set(self.fails(rep)) & set(ids)), want, why)
+            self.assertEqual(row(rep, ids[0])["ended_bars"], 0 if want else 1)
+        self.p["t5 dolWhy"][6] = self.r["dolWhy"][6] = 2
+        self.r["dolPvPPrior"][6] = 0.7                                         # SUT-R has a value: it is compared
+        self.p["t5 Pv pPrior"][6] = 0.8
+        self.assertIn("dolPvPPrior", self.fails(self.compare()))
+        self.r["dolPvPPrior"][6] = None
+        keep, self.p["t5 T hid"][6] = self.p["t5 T hid"][6], self.p["t5 Pv hid"][6]      # SUT-P still shows the target
+        self.assertIn("dolPvPPrior", self.fails(self.compare()))
+        self.p["t5 T hid"][6] = keep
+        del self.p["t5 dolWhy"]                                                # without SUT-P's own evidence: a difference
+        self.assertIn("dolPvPPrior", self.fails(self.compare()))
+
+    def test_ring_quantile_is_not_the_displayed_band(self):
+        """ARCH R-87: the probe exports the ring's quantile; the band (na in NONE) has no SUT-P title."""
+        self.r["q10H"] = [None] * N
+        rep = self.compare()
+        self.assertEqual((row(rep, "q10H")["verdict"], row(rep, "band.q10")["verdict"]), (PA.PASS, PA.NOT_RUN))
+        self.plant("t5 m20 q10H", 3, 99.0, ["q10H"])
 
 
 class TestSlots(Base):

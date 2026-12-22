@@ -848,6 +848,11 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
              src="ARCH §20.2 R-93 / R-148: (near set of +1, of -1) with keys, ((src, kind, state, price), key) each"),
     RecField("hold", "", PERSIST, "E16", HX.snapshot, None, plot=False,
              src="ARCH §20.2 R-148 / R-150, DEV-75 / DEV-76: sutr_hold.SNAP_FIELDS tuple"),
+    # ARCH §20.2 R-87: q10H / q50H / q90H are the displayed band (na in NONE); the tercile ring's own quantiles
+    # are separate (M20OutX.q10T.., forecast AF-6): na while the tercile is na or its ring is empty, whatever the status
+    RecField("q10Ring", "", PERSIST, "E12", lambda c, e, b, o: float(getattr(o.m20, "q10T", NaN)), plot=False, src="ARCH §20.2 R-87"),
+    RecField("q50Ring", "", PERSIST, "E12", lambda c, e, b, o: float(getattr(o.m20, "q50T", NaN)), plot=False, src="ARCH §20.2 R-87"),
+    RecField("q90Ring", "", PERSIST, "E12", lambda c, e, b, o: float(getattr(o.m20, "q90T", NaN)), plot=False, src="ARCH §20.2 R-87"),
 )
 RECORD_BY_NAME = {f.name: f for f in RECORD_FIELDS}
 

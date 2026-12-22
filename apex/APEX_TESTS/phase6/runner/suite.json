@@ -2698,6 +2698,10 @@
     "10000",
     "--prior-static",
     "none",
+    "--ohlc",
+    "{ds_path}",
+    "--file-rows",
+    "{ds_bars}",
     "--out",
     "{OUTD}/start/PC_clean_{ds}.report.json",
     "--quiet"
@@ -2759,6 +2763,10 @@
     "10000",
     "--prior-static",
     "none",
+    "--ohlc",
+    "{ds_path}",
+    "--file-rows",
+    "{ds_bars}",
     "--out",
     "{OUTD}/start/PC_hold1_{ds}.report.json",
     "--quiet",
@@ -2818,6 +2826,10 @@
     "10000",
     "--prior-static",
     "{ds_prior}",
+    "--ohlc",
+    "{ds_path}",
+    "--file-rows",
+    "{ds_bars}",
     "--out",
     "{OUTD}/start/PC_hold1_{ds}.report.json",
     "--quiet",
@@ -3009,6 +3021,16 @@
     "10000",
     "--prior-static",
     "{ds_prior}",
+    "--ohlc",
+    "{ds_path}",
+    "--file-rows",
+    "{ds_bars}",
+    "--sut",
+    "SUT-P",
+    "--dataset",
+    "{ds}",
+    "--tf",
+    "{ds_tf}",
     "--out",
     "{OUTD}/start/P_{ds}_s{skip}.report.json",
     "--quiet"
@@ -3187,49 +3209,70 @@
       "base": "ES_5m_s0",
       "skip": 5000,
       "prior": "research",
-      "k4": false
+      "k4": false,
+      "ds": "ES_5m",
+      "rows": "16786",
+      "tf": "5"
      },
      {
       "pair": "ES_5m_s5003",
       "base": "ES_5m_s0",
       "skip": 5003,
       "prior": "research",
-      "k4": false
+      "k4": false,
+      "ds": "ES_5m",
+      "rows": "16786",
+      "tf": "5"
      },
      {
       "pair": "NQL_1h_s5000",
       "base": "NQL_1h_s0",
       "skip": 5000,
       "prior": "none",
-      "k4": false
+      "k4": false,
+      "ds": "NQL_1h",
+      "rows": "17488",
+      "tf": "60"
      },
      {
       "pair": "NQL_1h_s5003",
       "base": "NQL_1h_s0",
       "skip": 5003,
       "prior": "none",
-      "k4": false
+      "k4": false,
+      "ds": "NQL_1h",
+      "rows": "17488",
+      "tf": "60"
      },
      {
       "pair": "BTC_1h_s5000",
       "base": "BTC_1h_s0",
       "skip": 5000,
       "prior": "none",
-      "k4": true
+      "k4": true,
+      "ds": "BTC_1h",
+      "rows": "86469",
+      "tf": "60"
      },
      {
       "pair": "BTC_1h_s5003",
       "base": "BTC_1h_s0",
       "skip": 5003,
       "prior": "none",
-      "k4": true
+      "k4": true,
+      "ds": "BTC_1h",
+      "rows": "86469",
+      "tf": "60"
      },
      {
       "pair": "BTC_1h_s20000",
       "base": "BTC_1h_s0",
       "skip": 20000,
       "prior": "none",
-      "k4": true
+      "k4": true,
+      "ds": "BTC_1h",
+      "rows": "86469",
+      "tf": "60"
      }
     ]
    },
@@ -3253,6 +3296,14 @@
     "10000",
     "--prior-static",
     "{pair_prior}",
+    "--file-rows",
+    "{pair_rows}",
+    "--sut",
+    "SUT-R",
+    "--dataset",
+    "{pair_ds}",
+    "--tf",
+    "{pair_tf}",
     "--out",
     "{OUTD}/start/R_{pair}.report.json",
     "--quiet"
@@ -3296,11 +3347,26 @@
    "id": "VP-R3/DEV-66/pre-results-reading",
    "family": "VP-R3",
    "stage": 5,
-   "preset": [
-    "NOT BUILT",
-    "start_point_check.py reports the amended rule only; DEV-66 asks for the pre-results reading (ii) beside it, and a pair that passes only under (i) is \"PASS (amended rule only)\", never a plain PASS (DEV-72: AC-5 then needs the user's recorded acceptance)"
-   ],
-   "dry": "run"
+   "dry": "run",
+   "internal": "pre_results",
+   "soft_after": [
+    "VP-R3/P/check/ES_5m/250",
+    "VP-R3/P/check/ES_5m/1000",
+    "VP-R3/P/check/ES_5m/1009",
+    "VP-R3/P/check/NQL_1h/250",
+    "VP-R3/P/check/NQL_1h/1000",
+    "VP-R3/P/check/NQL_1h/1009",
+    "VP-R3/P/check/BTC_1h_last20000/250",
+    "VP-R3/P/check/BTC_1h_last20000/1000",
+    "VP-R3/P/check/BTC_1h_last20000/1009",
+    "VP-R3/R/check/ES_5m_s5000",
+    "VP-R3/R/check/ES_5m_s5003",
+    "VP-R3/R/check/NQL_1h_s5000",
+    "VP-R3/R/check/NQL_1h_s5003",
+    "VP-R3/R/check/BTC_1h_s5000",
+    "VP-R3/R/check/BTC_1h_s5003",
+    "VP-R3/R/check/BTC_1h_s20000"
+   ]
   },
   {
    "id": "VP-R3/DEV-66/blind-controls",
@@ -3370,6 +3436,8 @@
     "10000",
     "--prior-static",
     "none",
+    "--ohlc",
+    "{PLUMB_JSON}",
     "--out",
     "{OUTD}/start/dry_P.report.json",
     "--quiet"

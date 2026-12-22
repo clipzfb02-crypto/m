@@ -654,6 +654,27 @@ def compare_series(P: Side, R: Side, tmap: dict, pairs: List[Tuple[int, int, int
     return rows
 
 
+PV_TITLES = ("t5 dolWhy", "t5 T hid", "t5 Pv hid")
+
+
+def pv_live(P: Side, pv: list, rv: list, pairs) -> Tuple[list, int]:
+    """The prior and distance of the target shown at t-1 (R-148 "t5 Pv ..."), on the bar where that target ended (hold
+    note H-10). An object that left the pool has no prior or distance: SUT-R gives na, SUT-P still prints the values the
+    object held last. SUT-P's value is read as na only where SUT-R has none AND SUT-P's own exports say the hold ended
+    because the target was reached (dolWhy 2) or removed (3), and another object, or none, is shown. Any other
+    difference, a missing title included, stays a difference. Returns (column, number of bars read that way)."""
+    cols = [P.plot(t) for t in PV_TITLES]
+    if any(c is None for c in cols):
+        return pv, 0
+    why, shown, prev = cols
+    out, k = list(pv), 0
+    for _, i, j in pairs:
+        if nv(rv[j]) is None and nv(pv[i]) is not None and nv(why[i]) in (2, 3) and nv(prev[i]) is not None and nv(shown[i]) != nv(prev[i]):
+            out[i] = None
+            k += 1
+    return out, k
+
+
 def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], res: Residuals, tmap: dict) -> dict:
     out = {"id": e["id"], "module": e["module"], "kind": e["kind"], "p": e.get("p"), "r": e.get("r"),
            "p_fixed": bool(e.get("p_fixed", False)), "vp_c3": bool(e.get("vp_c3", False))}
@@ -684,6 +705,8 @@ def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], 
                     note="SUT-P run has no plot titled " + ", ".join(repr(t) for t in pmiss[:4]) +
                          (f" and {len(pmiss) - 4} more" if len(pmiss) > 4 else ""))
     kind = e["kind"]
+    if e.get("mask") == "pvLive":
+        pv, out["ended_bars"] = pv_live(P, pv, rv, pairs)
     diffs = [(b, i, j) for b, i, j in pairs if not same(kind, pv[i], rv[j])]
     rawv = _apply(r_column(raw, e, tmap)[0], tf, "R") if (raw is not None and diffs) else None
     counts: Counter = Counter()

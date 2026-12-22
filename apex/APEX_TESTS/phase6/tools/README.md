@@ -2,7 +2,7 @@
 
 | File | What it does | Contract |
 |---|---|---|
-| `start_point_check.py` | the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5), version 3.1. **In force (rule `dev56`):** R-67 typed provenance attribution for the target prices; R-68 seed-law class for the ATR-unit distances with R-119's floored reading reported beside it; the shown target and "DOL side" under R-142 with R-148's "hold phase (R-142)" cause (`--hold r19` = the superseded R-19 reading); the M20 class with its binding rule and "PASS (M20 NOT RUN)"; Vol percentile (and Hys-B) tail-only; R-94's ring class for Draw Score and the ETA50 verdict; K4; marker event, state, stop and CRR′ OUT OF SCOPE. **Legacy (`--legacy`, history only):** R-65 / DEV-49 attribution for marker event, state, stop and CRR′ with DEV-50's Markers clause | ARCH §20.2 R-19, R-67, R-68, R-93, R-94, R-119; VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-50, DEV-52…DEV-57 (DEV-49 superseded; DEV-50's Markers clause void); §1.3 as amended by DEV-47 and DEV-56 |
+| `start_point_check.py` | the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5), version 3.2. **In force (rule `dev56`):** R-67 typed provenance attribution for the target prices; R-68 seed-law class for the ATR-unit distances with R-119's floored reading reported beside it; the shown target and "DOL side" under R-142 with R-148's "hold phase (R-142)" cause (`--hold r19` = the superseded R-19 reading); the M20 class with its binding rule and "PASS (M20 NOT RUN)"; Vol percentile (and Hys-B) tail-only; R-94's ring class for Draw Score and the ETA50 verdict; K4; marker event, state, stop and CRR′ OUT OF SCOPE. **Legacy (`--legacy`, history only):** R-65 / DEV-49 attribution for marker event, state, stop and CRR′ with DEV-50's Markers clause | ARCH §20.2 R-19, R-67, R-68, R-93, R-94, R-119; VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-50, DEV-52…DEV-57 (DEV-49 superseded; DEV-50's Markers clause void); §1.3 as amended by DEV-47 and DEV-56 |
 | `tests/test_start_point_check.py` | 120 unit tests on hand-built synthetic records and bar series: every attribution branch and its boundaries, the planted-control analogues, the CLI | — |
 | `tests/test_start_point_adversarial.py` | 23 adversarial cases written by the independent verifier (round 2, 2026-12-11): S after U, P on j − 2 only, the U cause on a later object with the same key ticks, units off by 2e-9, decision and near-set counts beyond their slots, unreadable (na) fields, one-side overflow, the cap at exactly 2 %, Swept lag at the episode edges, a seed-law break on n* − 1 | — |
 | `tests/test_start_point_dol.py` | 31 unit tests of the DEV-56 / DEV-57 classes on synthetic pairs (G6, 2026-12-18): the R-19 hold step (2 bars, nothing shown, shown side without T, no leading side), the replay, each of (i) / (ii) / (iii) failing alone, the equal-target `leadSide` case, the cap (a W-anchored hold on j ≥ 13 counts) and NOT APPLICABLE, the struck clauses, the M20 binding boundary (N_cov·S + H − 1 vs + H bars) and NOT RUN, "PASS (M20 NOT RUN)" (exit 4, never PASS) and `aggregate`, the PC-CZ1 analogue on skips 250 / 1,000 / 1,009, R-119's floor, the title map, the CLI | — |
@@ -56,7 +56,16 @@ Exit codes:
 | 1 | FAIL: a gated check failed |
 | 2 | input error |
 | 3 | INCOMPLETE: nothing failed, but a precondition is not met, the K4 identity is NOT RUN or the DOL side cap is NOT APPLICABLE (not a whole-file pair, DEV-55), so the run cannot pass |
-| 4 | PASS (M20 NOT RUN): nothing failed and the only unmet item is the M20 clause's binding condition (DEV-56). Never reported as PASS |
+| 4 | PASS (M20 NOT RUN): nothing failed and the only unmet item is the M20 clause's binding condition (DEV-56). Never reported as PASS. The same code covers "PASS (M20 NOT RUN; amended rule only)" |
+| 5 | PASS (amended rule only): the amended rule passes and the pre-results reading below fails (DEV-66). Never reported as PASS; AC-5 stays FAIL on it (DEV-72) |
+
+**Two readings (3.2, DEV-66).** `verdict` is reading (i), the rule in force. `pre_results` is reading (ii), the rule as it
+stood before the 2026-12 results: the same pair with no attribution. Every target price, ATR distance, the shown target
+and its side need at least 98 % agreement in the tail, and every disagreement gone within 2·H bars. Draw Score needs its
+strict identity on the tail, and K4 follows DEV-48. An item that did not run makes the reading NOT RUN, never PASS.
+`reported` is the label to use. DEV-56 added the shown target and its side after DEV-50, so counting them in reading (ii)
+is the stricter choice. Reading (ii) never turns a FAIL of reading (i) into anything else. Tests:
+`tests/test_start_point_readings.py`.
 
 With `--clean` (a planted control, see below) the codes are: 0 = the control FAILS as R-67 requires (detected),
 1 = not detected (it passes: stop and return to the architect; or it fails only as its unmodified copy does: no
@@ -439,8 +448,8 @@ The report is strict JSON (NaN is written as `null`). It holds:
 - **CR-3 (notes):** copy SP-16 … SP-30 into `../ref/notes/start_point.md`, whose ECR-2 and target-placeholder
   entries are now done.
 - **G6 open items (DEV-56 / DEV-57):** (a) closed: the S20 probe's titles are built in;
-  (b) the runner must map exit 4 ("PASS (M20 NOT RUN)") and the "M20 NOT RUN" / "DOL side cap NOT
-  APPLICABLE" `incomplete` items (never PASS), and pass `--whole-file` / `--file-rows` and `--sut`; (c) DEV-55's
+  (b) closed: the runner maps exits 4 and 5 and the `incomplete` items, and passes `--ohlc`, `--file-rows` (the N of
+  DEV-54's binding pairs) and `--sut`; (c) DEV-55's
   NOT APPLICABLE reading of the target tail and cap on non-whole-file pairs is not applied to the target series
   (only to the DOL side cap, as the G6 task asks); (d) `test_start_point_check.py`'s three CLI tests call the
   default rule on pre-DEV-56 fixtures, which is why `auto` keeps the legacy fallback (SP-37): passing `--legacy`

@@ -82,6 +82,7 @@ null. The map names all 1,000 contract titles; the 986 of them that the probe pl
 | `r_fn` | how the SUT-P value is derived from SUT-R fields when the two layouts differ (packed level key, `sq` code, packed counts, a constant of the probe) |
 | `digits [div, base]` | one digit of a packed SUT-P code (`t5 flags`, `t5 m20 coneCode`): each digit is a row of its own, so a digit SUT-R does not export stays NOT RUN |
 | `mask: "engine"` | SUT-P plots na off the engine bars, SUT-R keeps the last value: SUT-R is masked with its own engine flag |
+| `mask: "pvLive"` | "t5 Pv pPrior" / "t5 Pv dAtr" on the bar where the target of t−1 ended (hold note H-10): SUT-R has none, SUT-P prints the last stored value. Read as na only when SUT-P's own `dolWhy` is 2 or 3 and it shows another object; the count is `ended_bars` |
 | `hold` | an R-148 hold row |
 | `r_title` | a provisional SUT-R plot title (`_p …`), no SUT-P title exists |
 
@@ -178,6 +179,32 @@ without a SUT-R field, 45 without a SUT-P title). The RAW re-run resolves none o
 
 All other R-148 hold fields agree on all 2,400 bars. PC-HOLD1 (one planted bar) differs from the clean run in `t5 hCh`
 on exactly one bar.
+
+### Integration proof (2026-12-22, `.pine` sha256 `1dc279c5...`, synthetic only, not a Phase 6 result)
+
+The first two rows of the table above are now settled in the map. `q10H..q90H` compare with SUT-R's ring quantiles
+(`q10Ring..`), and the displayed band has rows of its own (`band.q10..`, NOT RUN, no SUT-P title). `dolPv*` uses `pvLive`.
+Every scenario is 5m, and later start = bars dropped from the front of walk 1.
+
+| Scenario | Bars | FAIL rows, 513-bar warm-up (the contract's) | FAIL rows, no warm-up |
+|---|---|---|---|
+| a: walk 1, BALANCED | 2,000 | `calS` (140 bars), alerts | + 12 rows on bars 0-12 |
+| b: seed 20261222, FAST | 2,000 | `calS` (73), alerts | + 12 rows on bars 0-12 |
+| c: walk 1 from bar 150 | 1,850 | `calS` (60), alerts | + 12 rows on bars 0-12, `newMask.EXE` on bar 6 |
+| d: walk 1 from bar 250 | 1,750 | alerts | **99 rows**, target rows on bars 14-194 |
+
+In a, b and c every compared hold field agrees on every bar of both windows. Classes (VP 1.2; only (c) may remain):
+
+- **(a) SUT-P, scenario d.** ARCH R-79: "Session trackers take engine bars only". The script feeds them every valid bar,
+  so NY PM's high includes bar 11, before the first engine bar (13): 20,233.5 against 20,217.25. The shown target
+  differs. Smallest case: `parity/fixtures/r79_tracker_before_engine.csv` (20 bars, NQ 5m); first difference at bar 14, `Target ▲ price [L1]`.
+  The warm-up window hides it.
+- **(d) alert texts.** ARCH has no table of level names (`BSL` / `Swing H`, `BEAR FVG` / `BEFVG`, `ASIA H` / `Asia H`).
+- **Not in the PineTS register, so not yet (c):** `str.tostring(x, format.mintick)` prints 19968.75 as "19968.8" at
+  mintick 0.25. `calS` differs by up to 5.2e-9 with |S| up to 55, probably PineTS's rounding of stored sums (not proven).
+  With names and price digits removed, a, b and c have the same alerts on the same bars.
+- **Export convention, inside the warm-up:** SUT-P's calibration, gate and `atrE` exports are 0 before the first engine
+  bar where SUT-R has na, and SUT-P sets the EXE event flag on a bar before it.
 
 ## Limitations (honest)
 

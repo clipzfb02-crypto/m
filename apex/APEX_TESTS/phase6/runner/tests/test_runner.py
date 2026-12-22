@@ -374,9 +374,11 @@ class TestEvaluators(TmpMixin, unittest.TestCase):
         return R.ev_start_point(None, self._t(report=p, **ev), 0, None)
 
     def test_start_point(self):
-        self.assertEqual(self._sp({"verdict": "PASS"})[0], R.PASS)
+        two = {"pre_results": {"status": "PASS", "failed": [], "not_run": []}}
+        self.assertEqual(self._sp({"verdict": "PASS", **two})[0], R.PASS)
+        self.assertEqual(self._sp({"verdict": "PASS"})[0], R.NOT_RUN)                      # DEV-66: both readings or no pass
         self.assertEqual(self._sp({"verdict": "FAIL", "failed": ["K1"]})[0], R.FAIL)
-        k4 = {"verdict": "INCOMPLETE", "incomplete": ["K4 identity NOT RUN: no prior static"]}
+        k4 = {"verdict": "INCOMPLETE", "incomplete": ["K4 identity NOT RUN: no prior static"], "pre_results": {"status": "NOT RUN"}}
         self.assertEqual(self._sp(k4, k4_required="False")[0], R.PASS_K4)
         self.assertEqual(self._sp(k4, k4_required="True")[0], R.NOT_RUN)     # BTC 1h: K4 must pass (DEV-54)
         other = {"verdict": "INCOMPLETE", "incomplete": ["K4 identity NOT RUN", "K2 window short"]}

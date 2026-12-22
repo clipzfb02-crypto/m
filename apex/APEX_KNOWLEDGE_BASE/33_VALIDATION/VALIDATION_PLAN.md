@@ -1942,3 +1942,21 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Reason:** the bound alone leaves c_σ's rank among the unflagged objects unchecked on about half of the flagged side-bars (synthetic walk 1: F-30b's c flagged on 634 of 1,263). PC-HOLD8 PASSES the replay of S17b commit 4f69c33 on walk 1 (0 disagreements) and FAILS the revised replay (347 candidate disagreements). The unmodified file (sha a018b714) PASSES the revised replay with 0 disagreements on the four synthetic walks (BALANCED and FAST) and on NQ 1h, GC 1h, BTC 1h and ES 5m. No threshold, tolerance or gate of this plan changes.
 - **Time:** 2026-12-20.
 - **Results seen:** no Phase 6 result. The control counts come from generated walks (DATA_TOUCH §5 item 4); the real-file runs are the S17 acceptance's replay equality checks (equality only, no rate).
+
+### DEV-77 · Alert texts: wording clarifications from the verifier of the S16 rulings (DEV-57 VP-H3 (d) and §1.3 probe; DEV-58 keys and held mask; §1.3 alert class bitmask; ARCH §20.2 R-122…R-139)
+
+- **Old:**
+  - **VP-H3 (d)** (DEV-57, kept by DEV-59): "every alert message on a bar whose worst subsystem (R-106 item 12) is not OK ends with that subsystem's words; no message carries the feed's words."
+  - **§1.3 Probe** (DEV-57, part): "per side, M06's selected destination with a flag for an object ranked at t−1, and the shown target's trade-through destination (0 when none)".
+  - **Keys** (DEV-58, part): "classes 9-12 and 15, (side, level key)".
+  - **Masks:** "alert class bitmask and level key of the bar" (§1.3) and "the bar's per-class held mask" (DEV-58), with no bit order given.
+  - **Printed numbers in alert messages:** no text says how an exact rounding tie is compared.
+- **New** (each states what the ruling of 2026-12-18 already fixes):
+  1. **VP-H3 (d):** "every line of the bundled `alert()` (ARCH R-123) on a bar whose worst subsystem (R-106 item 12) is not OK ends with that subsystem's words; no message carries the feed's words." The opt-in provisional line (R-138: live bar, no suffix) and the eight constant `alertcondition` messages (R-139) carry no suffix, so clause (d) does not apply to them. All their other checks stand.
+  2. **§1.3 Probe:** "…, and the trade-through destinations of both sides' targets of t−1 (`bestToUp` / `bestToDn`, 0 when none)". Class 9 reads the side σ(t−1), the DOL side of the previous engine bar (R-125). Its firing condition stays DEV-73's and DEV-74's (the first one-tick trade-through of the shown target's near price, at most once per object, R-144); the destinations are exported for the check of the other classes and are not that condition.
+  3. **Keys:** class 9, (σ(t−1), the key of T_σ(t−1)); classes 10-12, (side, `selKind`, `selTk`, `selFt`) of M06's selected event of that side; class 15, (side, the inverted FVG's `formT`). An FVG inverts once, so R1 never holds class 15 (R-132). Classes 8, 13 and 14 stand.
+  4. **Masks:** bit (class − 8) in both masks: 8 → 1, 9 → 2, 10 → 4, 11 → 8, 12 → 16, 13 → 32, 14 → 64, 15 → 128. Both are 0 on a bar that is not an engine bar (R-129). The class mask is gated by `stdChart` (R-111); the held mask is not (R-127).
+  5. **Message comparison:** a printed price or ATR value that lies exactly halfway between two printable values may differ by one step between SUT-P and SUT-R. It is reported as "rounding tie" and is not a failure (R-137). Any other difference stays a failure.
+- **Reason:** the verifier of the S16 rulings found five places where this plan's words are looser than, or predate, the rulings they check, and routed them here ("vp_routes"). No rule, threshold, tolerance or control changes: items 1-4 name what is checked, and item 5 names the one case in which the two printed texts have no documented common value (Pine's rounding of ties is DOCS-SILENT).
+- **Time:** 2026-12-22.
+- **Results seen:** no Phase 6 result.

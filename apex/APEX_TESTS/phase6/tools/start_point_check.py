@@ -127,7 +127,7 @@ from sutr_types import (ConeStatus, KD_RNG_H, KD_RNG_L, LIFE_ZONE_KINDS, Mode, R
 
 from hold_replay import HoldReplay, missing_titles, required_titles  # noqa: E402  (R-142 replay)
 
-TOOL_VERSION = "3.1"
+TOOL_VERSION = "3.2"
 RULE = ("ARCH §20.2 R-65 / VALIDATION_PLAN DEV-49 (P6-S1 as amended by DEV-3; §1.3 as amended by DEV-47); "
         "targets ARCH §20.2 R-67 / R-68 / R-93 (DEV-50 as corrected by DEV-52); DEV-48 / R-39 for K4; VP W9 for "
         "Draw Score")
@@ -2445,6 +2445,48 @@ def aggregate_m20(reports: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
             "pass": bool(per) and all(g["pass"] for g in per.values())}
 
 
+AMENDED_ONLY = "PASS (amended rule only)"          # DEV-66's label for a pair that passes only under rule (i)
+
+
+def pre_results_reading(c: "Comparison", rep: Mapping[str, Any], pre: Mapping[str, Any], ident: Mapping[str, Any]
+                        ) -> Dict[str, Any]:
+    """DEV-66 reading (ii), the pre-results rule: §3.4 with DEV-3, DEV-48 and DEV-49 as written, before DEV-50. No
+    disagreement is attributed: every target plot (prices, ATR-unit distances, the shown target and its side) needs
+    >= 98% agreement on the tail and its last disagreement within 2·H bars of the later start; Draw Score is identical
+    on the tail; K4 is identical where DEV-48 lets it bind. M20 and the tail-only plots have no clause there.
+    The attributed classes, the caps, the replay gate and R-94's ring class are never read here."""
+    ser: Dict[str, Any] = {}
+    not_run: List[str] = []
+    for out in ("targets", "dolSide"):
+        v = rep[out]
+        if v.get("status") == NOT_RUN:
+            not_run.append(f"shown target NOT RUN ({v['cause']})")
+            continue
+        for f, s in v["series"].items():
+            ser[f] = {"tail_agree_pct": s["tail_agree_pct"], "tail_mismatches": s["tail_mismatches"],
+                      "bars_to_converge": s["bars_to_converge_all"], "mismatches": s["mismatches"],
+                      "pass": bool(s["tail_pass"] and s["bars_to_converge_all"] <= c.two_h)}
+    for f, s in _identity(c, DS_FIELDS).items():
+        ser[f] = {"tail_agree_pct": s["tail_agree_pct"], "tail_mismatches": s["tail_mismatches"], "pass": s["identical"]}
+    k4 = ident["k4On"]["status"]
+    if k4 == "NOT RUN":
+        not_run.append(f"K4 identity NOT RUN ({ident['k4On']['why_not_run']}; DEV-48)")
+    if pre["length_met"] is not True:
+        not_run.append("the P6-S1 length precondition is not met or not checked")
+    if not pre["tail_full"]:
+        not_run.append("tail window not full")
+    failed = [f for f, s in ser.items() if not s["pass"]] + ([K4_FIELD] if k4 == "FAIL" else [])
+    return {"rule": "DEV-66 (ii): §3.4 with DEV-3, DEV-48, DEV-49; no disagreement attributed", "series": ser, "k4On": k4,
+            "failed": failed, "not_run": not_run, "status": "FAIL" if failed else (NOT_RUN if not_run else "PASS")}
+
+
+def reported_verdict(verdict: str, pre_results: Optional[Mapping[str, Any]]) -> str:
+    """DEV-66: a pair that passes under (i) and fails under (ii) carries the label, never a plain PASS."""
+    if pre_results is None or pre_results["status"] != "FAIL":
+        return verdict
+    return {"PASS": AMENDED_ONLY, M20_NOT_RUN: "PASS (M20 NOT RUN; amended rule only)"}.get(verdict, verdict)
+
+
 def resolve_rule(rule: str, e: Run, lt: Run) -> Tuple[str, Optional[str]]:
     """'dev56' or 'legacy'. 'auto' reads DEV-56 whenever either run exports the DOL side or leadSide; a pair with
     neither is graded by the superseded DEV-49 / DEV-50 rule and labelled so (SP-37, kept for the pre-DEV-56 fixtures;
@@ -2735,6 +2777,7 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
     verdict = "FAIL" if failed else ("INCOMPLETE" if incomplete else "PASS")
     if verdict == "INCOMPLETE" and all(x.startswith("M20 NOT RUN") for x in incomplete):
         verdict = M20_NOT_RUN
+    readings = pre_results_reading(c, rep, pre, ident) if identity and not legacy else None
 
     return {"tool": "start_point_check", "version": TOOL_VERSION, "rule": RULE if legacy else RULE_DEV56,
             "rule_in_force": "legacy" if legacy else "dev56", "hold_rule": None if legacy else hold, "m20": m20,
@@ -2751,7 +2794,8 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
                        "T0": None if c._r67 is None else c._r67.T0, "ring": ring, "eta50": eta50,
                        "ds_from": ds_from, "whole_file": whole_file, "sut": sut},
             "preconditions": pre, "outputs": rep, "identity": ident, "report_only": extra_rep,
-            "failed": failed, "incomplete": incomplete, "notes": notes, "verdict": verdict}
+            "failed": failed, "incomplete": incomplete, "notes": notes, "verdict": verdict,
+            "pre_results": readings, "reported": reported_verdict(verdict, readings)}
 
 
 def control_outcome(control: Mapping[str, Any], clean: Mapping[str, Any]) -> Dict[str, Any]:
@@ -2903,7 +2947,12 @@ def summary(r: Mapping[str, Any]) -> str:
                      f"{m['agree_pct_min']}% | last differing j {m['last_differing_j']}")
     for note in r.get("notes") or ():
         lines.append(f"  note     {note}")
-    lines.append(f"VERDICT {r['verdict']}" + (f" | failed: {', '.join(r['failed'])}" if r["failed"] else "")
+    q = r.get("pre_results")
+    if q:
+        lines.append(f"  reading (ii) pre-results rule (DEV-66): {q['status']}"
+                     + (f" | failed: {', '.join(q['failed'])}" if q["failed"] else "")
+                     + (f" | {'; '.join(q['not_run'])}" if q["not_run"] else ""))
+    lines.append(f"VERDICT {r.get('reported', r['verdict'])}" + (f" | failed: {', '.join(r['failed'])}" if r["failed"] else "")
                  + (f" | incomplete: {'; '.join(r['incomplete'])}" if r["incomplete"] else ""))
     if r.get("control"):
         c = r["control"]
@@ -2917,7 +2966,8 @@ def _ints(s: Optional[str]) -> Optional[frozenset]:
     return None if s is None else frozenset(int(x) for x in s.split(",") if x.strip())
 
 
-EXIT = {"PASS": 0, "FAIL": 1, "INCOMPLETE": 3, M20_NOT_RUN: 4}
+EXIT = {"PASS": 0, "FAIL": 1, "INCOMPLETE": 3, M20_NOT_RUN: 4, AMENDED_ONLY: 5,
+        "PASS (M20 NOT RUN; amended rule only)": 4}
 
 
 def main_aggregate(argv: Sequence[str]) -> int:
@@ -3049,7 +3099,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(summary(r))
     if a.clean:
         return 0 if r["control"]["detected"] else 1
-    return EXIT[r["verdict"]]
+    return EXIT[r["reported"]]
 
 
 if __name__ == "__main__":
