@@ -1173,7 +1173,7 @@ ent("OT", "main", "D1/D2/D4a/D4b", "PineTS harness (OFFLINE_TOOLCHAIN T1-T10) on
     "(run_pinets.mjs header comment and buildSeries)", "DESC",
     "apex/research/OFFLINE_TOOLCHAIN.md §4.3 (BTC 1h row), §7 commands; apex/validation/pine/README.md",
     ["LAB", "DERIVED"], "harness controls and v2 baselines; nothing fitted.")
-ent("P5", "main", "D1/D2/D4b", "Phase 5 step gate G4/G5 and behavioural checks (run_pinets on NQ 1h full, ES 5m and BTC "
+ent("P5", "main", "D1/D2/D3/D4a/D4b", "Phase 5 step gate G4/G5 and behavioural checks (run_pinets on NQ 1h full, ES 5m and BTC "
     "1h --bars 8000); Phase 5 Python references (ref/*.py) run on the file named on the command line",
     "G4 and S1: BTC 1h --bars 8000 = the first 8,000 bars (2012-01-01 -> 2012-11-29; read, unused for D4b); references "
     "and their tests on NQ 1h, ES 5m and BTC 1h: BTC whole, from bar 120,000 (after 2025-01-07) and 2025-2026", "DESC",
@@ -1182,7 +1182,10 @@ ent("P5", "main", "D1/D2/D4b", "Phase 5 step gate G4/G5 and behavioural checks (
     "ref/ref_s3_atr.py:84-88, 716; ref/ref_s4_htf_levels.py:814-816; ref/tests/test_ref_s3_atr.py:421; "
     "ref/tests/test_ref_s4_htf_levels.py:261, 311-312, 366", ["LAB", "DERIVED"],
     "build gates compare runs for equality and coverage; BUILD_PLAN and VALIDATION_PLAN 2.3 forbid choosing a value on "
-    "outcomes. Phase 5 is still running: its STEP_LOG is the record.")
+    "outcomes. Phase 5 is still running: its STEP_LOG is the record. Real-data outcome statistics were computed here as readouts and equality checks "
+    "(2026-12-22 pass, DATA_TOUCH section 9): ledger hit rate (STEP_LOG.md:4943-4945), cone coverage (ref/ref_s11_cone.py:"
+    "1493; behavioural/S11.sh:256-294), M21 probe hit rate (ref/ref_s12_calib.py:1462, 2139; BTC 1h, 4h and 1D whole "
+    "files), sweep outcome shares (behavioural/S8.sh:276-290), a 3-bar reach count (STEP_LOG.md:2917-2924).")
 ent("P6", "prep", "D1/D2/D4a/D4b/D8s", "Phase 6 preparation: VP-0c harness controls (control probes, no APEX script) on "
     "NQ 1h, GC 1h, ES 5m, BTC 1h; VP-0d stress self-test (planted defects)", "whole files (self-test mode)", "DESC",
     "apex/APEX_TESTS/phase6/vp0/run_vp0_controls.sh, VP0_CONTROLS.md", ["LAB", "DERIVED", "STUDY_CME", "STUDY_BTC1H"],
@@ -1216,6 +1219,31 @@ ent("KBDOC", "main", "D5/X-MGC/X-SIL", "FM1 bar-clock stretch: every *_1m.csv.gz
     "bar spacing only: no price column is read and nothing is fitted. The result (share of stretched 60-bar windows on "
     "the median 1m series) supports R-117's disclosure sentence, which carries no number and changes no engine rule. "
     "Judgment call recorded in DATA_TOUCH section 8: counted as DECIDE, X-SIL would become FITTED.")
+
+# ---- 2026-12-22: the entries the unresolved readers of that day needed (DATA_TOUCH section 9)
+ent("P5", "main", "D1", "Phase 5 S11 coverage acceptance criterion on NQ 1h", "data-lab NQ 1h whole (2025-03-21.."
+    "2026-04-15)", "DECIDE",
+    "apex/APEX_TESTS/phase5/ref/ref_s11_cone.py:123-128 (coverage at H = 60 outside 3 pp); behavioural/S11.sh:256, 289 "
+    "(gated at H = 20); STEP_LOG.md:17870-17875", ["LAB"],
+    "judgment call: where the build's coverage criterion is applied was settled with the real-data figure in view. No "
+    "parameter of the indicator was chosen. D1 was already FITTED, so no class changes.")
+ent("KB", "K8", "D1/D2/D3/D4a/D4b", "K8 signal-engineering tests T1-T4 and their red team: CME 1h/5m, BTC 1h",
+    "BTC 1h 2017-01-01 -> 2025-01-07 23:59 (23 bars after the cut); other files whole or as in the dataset table", "DECIDE",
+    K + "K8_signal_bt_data/t1_persistence.py:30-36; t2_rc_spa.py, r10_redteam.py:70-75, 141; "
+    "apex/APEX_KNOWLEDGE_BASE/31_SIGNAL_ENGINEERING/SIGNAL_ENGINEERING.md:50-53", ["LAB", "DERIVED"],
+    "conservative: the tests are outcome-free or re-test stored E16 pickles, and their verdicts informed the signal-"
+    "engineering design choices; every window listed was already FITTED.")
+ent("P6", "main", "D1/D2/D4a/D4b/D6/D8r/D8s", "Phase 6 preparation code: SUT-R unit suites and smoke runs (NQ, ES, BTC, "
+    "EURUSD, GOOG fixtures and stress scenarios), parity, runner, shard, RT, simulator and start-point tools",
+    "BTC 1h: the first 2,000-2,500 bars (2012) in the hard-coded fixtures; the last 5,000 bars in test_calibration.py; "
+    "whole files or a command-line selection in run_plain.py, the runner, parity and rt --data-lab", "DESC",
+    "apex/APEX_TESTS/phase6/ref/tests/test_calibration.py:133, 515, 630; run_plain.py:212-224; smoke_foundation.py:131-137; "
+    "test_foundation.py:678, 776, 946-972 (NQ, ES, NQ 4h/1D, EURUSD, GOOG); runner/suite.json; shard/bootstrap.sh "
+    "(builds every data file, checks sha256)", ["LAB", "DERIVED", "STUDY_CME", "STUDY_BTC1H", "NQL_RAW"],
+    "equality and conformance checks that fit nothing, and data builds. The SUT-R suites and smoke runs print no reach, "
+    "hit-rate, coverage or calibration value on real data. test_calibration.py computes M21 probe outcomes on real data "
+    "to compare them bit for bit; run_plain.py --dump / --stream-dir can store them. rt.py --data-lab and the runner's "
+    "real run are Phase 6 itself; no stored output of such a run was found.")
 
 # ================================================================================================ resolutions
 # Every file the scan flags as able to reach a candidate-fresh source (CANDIDATE_FRESH files or a data-lab id with rows
@@ -1377,6 +1405,262 @@ res("apex/APEX_KNOWLEDGE_BASE/12_VOLATILITY/checks/shock_rule_rates.py", "POST",
     "BTC 1h whole file and BTC 5m from 2023-01-01 (141, 150-151)")
 res("apex/APEX_KNOWLEDGE_BASE/13_MOMENTUM_AND_TREND/checks/er20_state_definitions.py", "POST", "D4b", "KBDOC main",
     "BTC 1h, last 60,000 bars (134-138)")
+
+
+# ---- 2026-12-22 (DATA_TOUCH section 9): knowledge-base scripts, Phase 5 and Phase 6 preparation code
+kb = K
+p5 = "apex/APEX_TESTS/phase5/"
+p6 = "apex/APEX_TESTS/phase6/"
+res(kb + "K3_machine_learning/redteam_R10/r10_l8_l7.py", 'POST', 'D4b', 'KB K3',
+    'L7 AUC from out/t1_BTC_1h.json, computed on data-lab BTC 1h to the end of the file (98-101; k3lib.py:22, 30)')
+res(kb + "K3_machine_learning/redteam_R10/r10_t2_nan.py", 'NO-POST', '-', 'E15',
+    'reads only E15 pickles rows15_*.pkl (15-16; t2_online.py:18), built from the study file that ends 2025-01-07 (e15data.py:70-160)')
+res(kb + "K4_asset_classes/r10/r10_provenance.py", 'READ-UNUSED', 'D4b', 'KB K4',
+    'reads out/t1_scale_atlas.csv and drops its BTC row before any count (12-14); the only data load is EURUSD_D (23)')
+res(kb + "K5_macro_news/r10_checks.py", 'POST', 'D4b', 'KB K5',
+    't4.returns("BTC") (131-132) with START, END = 2025-03-21, 2026-04-15 (t4_corr.py:33, 42-43)')
+res(kb + "K7_risk_math/r10_checks.py", 'POST', 'D4b', 'KB K7',
+    'BTC 1h from 2015-01-01 with no end date (155-159); coin-flip bracket net/gross R on it')
+res(kb + "K8_signal_bt_data/t1_persistence.py", 'POST', 'D4b', 'KB K8',
+    'BTC_1h end "2025-01-07 23:59" includes the 23 bars of 2025-01-07 after the cut (36)')
+res(kb + "K8_signal_bt_data/t1b_posthoc_crossing.py", 'POST', 'D4b', 'KB K8',
+    'loops over t1_persistence.DATASETS (12, 16), the same BTC end')
+res(kb + "K8_signal_bt_data/r10_redteam.py", 'POST', 'D4b', 'KB K8',
+    'r2_r3 loads every T1.DATASETS row, same BTC end (70-75)')
+res(KBC + "36_APEX_ARCHITECTURE/checks/r142_dol_hold_sim.py", 'NO-POST', '-', 'KBDOC main',
+    'synthetic random walks only (docstring 1-5: no D1-D10 window is read; nq_walk); the flag comes from SYMBOL_PRESETS names')
+res(p5 + "behavioural/S2.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'every BTC run takes --bars 8000 or 3000, the first bars of 2012 (lines 46); the file is read whole, then cut')
+res(p5 + "behavioural/S4.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'every BTC run takes --bars 8000 or 3000, the first bars of 2012 (lines 174, 218); the file is read whole, then cut')
+res(p5 + "behavioural/S5.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'every BTC run takes --bars 8000 or 3000, the first bars of 2012 (lines 174, 205, 208); the file is read whole, then cut')
+res(p5 + "behavioural/S6.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'every BTC run takes --bars 8000 or 3000, the first bars of 2012 (lines 206, 253); the file is read whole, then cut')
+res(p5 + "behavioural/S7.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'every BTC run takes --bars 8000 or 3000, the first bars of 2012 (lines 166, 220); the file is read whole, then cut')
+res(p5 + "behavioural/S9.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'every BTC run takes --bars 8000 or 3000, the first bars of 2012 (lines 168); the file is read whole, then cut')
+res(p5 + "behavioural/S10.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'every BTC run takes --bars 8000 or 3000, the first bars of 2012 (lines 168); the file is read whole, then cut')
+res(p5 + "behavioural/S11.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'every BTC run takes --bars 8000 or 3000, the first bars of 2012 (lines 153, 178); the file is read whole, then cut')
+res(p5 + "behavioural/S17.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'every BTC run takes --bars 8000 or 3000, the first bars of 2012 (lines 116, 251); the file is read whole, then cut')
+res(p5 + "behavioural/S18.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'every BTC run takes --bars 8000 or 3000, the first bars of 2012 (lines 289); the file is read whole, then cut')
+res(p5 + "behavioural/S19.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'every BTC run takes --bars 8000 or 3000, the first bars of 2012 (lines 118); the file is read whole, then cut')
+res(p5 + "behavioural/S8.sh", 'READ-UNUSED', 'D4b', 'P5 main',
+    'BTC: --bars 8000 (166) and rows 34,953-42,953, from 2016-01-01 (169): all before the cut')
+res(p5 + "behavioural/S3.sh", 'POST', 'D4b', 'P5 main',
+    'BTC 1h --skip 122206 = the last 8,000 bars (135, 142, 149)')
+res(p5 + "behavioural/S12.sh", 'POST', 'D4b', 'P5 main',
+    'BTC 1D whole file in the stress run (195); BTC 4h capped (201)')
+res(p5 + "rc/rc_tests.sh", 'POST', 'D4b', 'P5 main',
+    'repaint_test.mjs self-test on the whole BTC 1h file (55)')
+res(p5 + "ref/ref_s6_sessions.py", 'POST', 'D4b', 'P5 main',
+    '--data is a command-line argument and loads through refcommon.load (1030, 1220); preparation runs used BTC 1h past the cut')
+res(p5 + "ref/ref_s9_vol.py", 'POST', 'D4b', 'P5 main',
+    '--data is a command-line argument and loads through refcommon.load (1150, 1172); preparation runs used BTC 1h past the cut')
+res(p5 + "ref/ref_s10_prior.py", 'POST', 'D4b', 'P5 main',
+    '--data is a command-line argument and loads through refcommon.load (1902, 1926); preparation runs used BTC 1h past the cut')
+res(p5 + "ref/ref_s11_cone.py", 'POST', 'D4b', 'P5 main',
+    '--data is a command-line argument and loads through refcommon.load (1362, 1383); preparation runs used BTC 1h past the cut')
+res(p5 + "ref/ref_s12_calib.py", 'POST', 'D4b', 'P5 main',
+    '--data is a command-line argument and loads through refcommon.load (2078, 2100); preparation runs used BTC 1h past the cut')
+res(p5 + "ref/ref_s13_risk.py", 'POST', 'D4b', 'P5 main',
+    '--data is a command-line argument and loads through refcommon.load (1450, 1494); preparation runs used BTC 1h past the cut')
+res(p5 + "ref/ref_s15_o7.py", 'POST', 'D4b', 'P5 main',
+    '--data is a command-line argument and loads through refcommon.load (1507, 1521); preparation runs used BTC 1h past the cut')
+res(p5 + "ref/tests/test_ref_s5_structure.py", 'READ-UNUSED', 'D4b', 'P5 main',
+    'BTC 1h only as --bars 3000 --skip 500, 2012 (653)')
+res(p5 + "ref/tests/test_ref_s9_vol.py", 'READ-UNUSED', 'D4b', 'P5 main',
+    'BTC 1h only with bars=8000, 2012 (500)')
+res(p5 + "ref/tests/test_ref_s11_cone.py", 'READ-UNUSED', 'D4b', 'P5 main',
+    'BTC 1h only with bars=8000, 2012 (687, 778)')
+res(p5 + "ref/tests/test_ref_s13_risk.py", 'READ-UNUSED', 'D4b', 'P5 main',
+    'BTC 1h only with bars 3000, 1500, 1000, 2012 (584, 688, 923, 934)')
+res(p5 + "ref/tests/test_ref_s6_sessions.py", 'NO-POST', '-', 'P5 main',
+    'every data load names NQ or ES (487-660); BTC appears as a preset name (370)')
+res(p5 + "ref/tests/test_ref_s10_prior.py", 'NO-POST', '-', 'P5 main',
+    'every data load names NQ_1h or ES_5m (595-711, 791, 1005, 1088, 1097-1130)')
+res(p5 + "ref/tests/test_ref_s15_o7.py", 'NO-POST', '-', 'P5 main',
+    'every data load is NQ_1h (304, 460, 508, 660, 678)')
+res(p5 + "ref/tests/test_ref_s15_o7_verify.py", 'NO-POST', '-', 'P5 main',
+    'every data load is NQ_1h or ES_5m (309, 461, 548-573)')
+res(p5 + "ref/tests/test_ref_s12_calib.py", 'POST', 'D4b', 'P5 main',
+    'rc.load("BTC_1D") whole, then compute with calibration (453-457)')
+res(p5 + "t5/r96_check.py", 'POST', 'D4b', 'P5 main',
+    '--data chart files are command-line arguments (253); not shown to exclude BTC')
+res(p5 + "t5/t5_eval.py", 'POST', 'D4b', 'P5 main',
+    'pair mode loads any --data chart file (2026); not shown to exclude BTC')
+res(p5 + "t5/test_t5_eval.py", 'NO-POST', '-', 'P5 main',
+    'tiny synthetic charts written to a temp folder (862, 1580-1595)')
+res(p5 + "t5/test_t5_hooks.py", 'NO-POST', '-', 'P5 main',
+    'synthetic runs; the only repository file read is contracts/apex.json (30)')
+res(p6 + "ref/sutr_engine.py", 'POST', 'D4b', 'P6 main',
+    "library: loads the scenario's lower-timeframe files whole (1035-1052); rows come from the caller")
+res(p6 + "ref/apex_ref.py", 'POST', 'D4b', 'P6 main',
+    're-exports sutr_engine.run (14); the data is whatever its caller passes')
+res(p6 + "ref/sutr_vpdx.py", 'POST', 'D4b', 'P6 main',
+    'export mixin in front of sutr_engine (278-305); the data is whatever its caller passes')
+res(p6 + "ref/tests/run_plain.py", 'POST', 'D4b', 'P6 main',
+    'rc.load(--data) whole, then --last/--since (212-224); usage lines name BTC past the cut (8, 12)')
+res(p6 + "ref/tests/r120_replay.py", 'POST', 'D4b', 'P6 main',
+    'the pinned controls read EURUSD only, but --spec chooses the pairs (850-865, 797)')
+res(p6 + "ref/tests/smoke_foundation.py", 'READ-UNUSED', 'D4b', 'P6 main',
+    'BTC 1h read whole, cut to the first 2,000 bars before use (36, 131-137)')
+res(p6 + "ref/tests/smoke_calibration.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (245, 277-279); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_lifecycle.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (191-199); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_liquidity.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (354-362); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_ranking.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (170-178); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_signal.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (286-292); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_structure.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (198, 226-227); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_sutr_debug.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (167, 198-200); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_sutr_forecast.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (241, 279-281); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_sutr_htf.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (147, 172); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_sutr_risk.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (179-181); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_sutr_sessions.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (192, 220); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_sutr_visual.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (252, 283-285); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/smoke_sutr_volatility.py", 'POST', 'D4b', 'P6 main',
+    'data file and --bars are command-line arguments (259, 297-299); defaults stop at bar 2,000, other arguments were not logged')
+res(p6 + "ref/tests/test_calibration.py", 'POST', 'D4b', 'P6 main',
+    'check("BTC", "1h", skip=-5000) = the last 5,000 bars (630, 515); probe outcomes compared bit for bit, nothing printed')
+res(p6 + "ref/tests/test_sutr_htf.py", 'READ-UNUSED', 'D4b', 'P6 main',
+    'BTC 1h only with bars 2,000 or 2,500, 2012 (449, 478)')
+res(p6 + "ref/tests/test_sutr_sessions.py", 'READ-UNUSED', 'D4b', 'P6 main',
+    'BTC 1h only with bars 2,000 or 2,500, 2012 (705, 748)')
+res(p6 + "ref/tests/test_sutr_risk.py", 'READ-UNUSED', 'D4b', 'P6 main',
+    'BTC 1h only with bars 2,000 or 2,500, 2012 (453, 552)')
+res(p6 + "ref/tests/test_sutr_volatility.py", 'READ-UNUSED', 'D4b', 'P6 main',
+    'BTC 1h only with bars 2,000 or 2,500, 2012 (486, 528)')
+res(p6 + "ref/tests/test_engine_plain.py", 'NO-POST', '-', 'P6 main',
+    'data loads are NQ_1h and ES_5m (61, 157, 252, 291-316)')
+res(p6 + "ref/tests/test_engine_verify.py", 'NO-POST', '-', 'P6 main',
+    'the data load is NQ_1h (76)')
+res(p6 + "ref/tests/test_engine_scaffold.py", 'NO-POST', '-', 'P6 main',
+    'synthetic frames; BTC is the preset name only (329-352)')
+res(p6 + "ref/tests/test_foundation.py", 'NO-POST', '-', 'P6 main',
+    'data loads are NQ, ES, EURUSD 1h and GOOG 1D (678, 776, 946-972); no BTC file')
+res(p6 + "ref/tests/test_structure.py", 'NO-POST', '-', 'P6 main',
+    '_check loads NQ 1h and ES 5m only (898, 950-956)')
+res(p6 + "ref/tests/test_sutr_debug.py", 'NO-POST', '-', 'P6 main',
+    'the data load is ES 5m (631)')
+res(p6 + "ref/tests/test_sutr_forecast.py", 'NO-POST', '-', 'P6 main',
+    'ref_crosscheck loads NQ and ES only (306, 346-358)')
+res(p6 + "ref/tests/test_sutr_visual.py", 'NO-POST', '-', 'P6 main',
+    'the data load is NQ 1h (349)')
+res(p6 + "ref/tests/test_r106_engine.py", 'NO-POST', '-', 'P6 main',
+    'the data load is NQ 1h (196)')
+res(p6 + "ref/tests/test_types.py", 'NO-POST', '-', 'P6 main',
+    'no data load; BTC is the preset name (442-483)')
+res(p6 + "ref/tests/test_hold.py", 'NO-POST', '-', 'P6 main',
+    'synthetic rigs only (3-7, imports 9-31); no data-lab load')
+res(p6 + "ref/tests/test_hold_verify.py", 'NO-POST', '-', 'P6 main',
+    'synthetic rigs only (10, imports 12-28, 316); no data-lab load')
+res(p6 + "ref/tests/hold_proof.py", 'NO-POST', '-', 'P6 main',
+    'R-149 synthetic walks; reads only the run files it writes (99)')
+res(p6 + "ref/tests/test_lifecycle.py", 'NO-POST', '-', 'P6 main',
+    'imports 10-23 are sutr modules only; synthetic fixtures, no loader is called')
+res(p6 + "ref/tests/test_liquidity.py", 'NO-POST', '-', 'P6 main',
+    'imports 10-26 are sutr modules only; synthetic fixtures (965), no loader is called')
+res(p6 + "ref/tests/test_ranking.py", 'NO-POST', '-', 'P6 main',
+    'imports 10-29; synthetic fixtures, no loader is called')
+res(p6 + "ref/tests/test_signal.py", 'NO-POST', '-', 'P6 main',
+    'imports 11-26; synthetic fixtures, no loader is called')
+res(p6 + "ref/tests/test_r106_alerts.py", 'NO-POST', '-', 'P6 main',
+    'imports 9-26; synthetic fixtures, no loader is called')
+res(p6 + "ref/tests/test_r67_export.py", 'NO-POST', '-', 'P6 main',
+    'synthetic walk with the BTC preset (50, 248); no data-lab load')
+res(p6 + "ref/tests/test_r94_export.py", 'NO-POST', '-', 'P6 main',
+    'synthetic walk (53, 131, 161); no data-lab load')
+res(p6 + "ref/tests/test_vpdx_export.py", 'NO-POST', '-', 'P6 main',
+    'synthetic walk (41, 138-140); reads only the dumps it writes (121)')
+res(p6 + "ref/tests/test_vpc3_export.py", 'NO-POST', '-', 'P6 main',
+    'synthetic walks and the 20-bar NQ parity fixture (34, 418); no BTC file')
+res(p6 + "ref/tests/r120_test_replay.py", 'NO-POST', '-', 'P6 main',
+    'synthetic files in a temporary APEX_DATA (575-590, 629); no data-lab load')
+res(p6 + "parity/parity.py", 'POST', 'D4b', 'P6 main',
+    'compare loads the --candles file of a run and recomputes SUT-R on it (1436-1449); used for BTC 1h datasets')
+res(p6 + "runner/p6_run.py", 'POST', 'D4b', 'P6 main',
+    'runs the registered commands, BTC 1h among them (suite.json); dry and family runs of preparation included VP-0c on BTC 1h')
+res(p6 + "runner/p6_steps.py", 'POST', 'D4b', 'P6 main',
+    'step helpers that run tools on the files they are handed (--tool, --data: 57-64, 97-107)')
+res(p6 + "runner/tests/test_runner.py", 'POST', 'D4b', 'P6 main',
+    'runs p6_run on the registry (193-206, 320); not shown to open no BTC file')
+res(p6 + "runner/tests/test_guard_resume.py", 'POST', 'D4b', 'P6 main',
+    'runs p6_run --dry-run, whose dry tasks include harness runs on data files (278)')
+res(p6 + "runner/tests/test_verify.py", 'POST', 'D4b', 'P6 main',
+    'builds the full task list, BTC_1h datasets included (298); not shown to open no BTC file')
+res(p6 + "shard/merge.py", 'POST', 'D4b', 'P6 main',
+    'joins shard runs; builds and runs the p6_run task list (199)')
+res(p6 + "shard/plan.py", 'POST', 'D4b', 'P6 main',
+    'builds the p6_run task list for a shard plan (140)')
+res(p6 + "shard/sim_split.py", 'POST', 'D4b', 'P6 main',
+    'passes its arguments to p6p1_sim.main (130), whose occupancy command reads a chosen data file')
+res(p6 + "shard/tests/merge_proof.py", 'POST', 'D4b', 'P6 main',
+    'runs merge.py join over a shard plan (66-69)')
+res(p6 + "shard/tests/test_shard.py", 'POST', 'D4b', 'P6 main',
+    'runs p6_run and merge.py; the loads seen are ES 5m (141-144), BTC not shown absent')
+res(p6 + "sim/p6p1_sim.py", 'POST', 'D4b', 'P6 main',
+    'occupancy --symbol/--tf/--bars runs SUT-R on a chosen data-lab file (262-289); the other commands are synthetic')
+res(p6 + "rt/rt.py", 'POST', 'D4b', 'P6 main',
+    '--data-lab allows any data-lab series (368, 243); no stored preparation output of it exists')
+res(p6 + "rt/rt_dol.py", 'POST', 'D4b', 'P6 main',
+    'reads SUT-R dumps of whatever data run_plain was given (3)')
+res(p6 + "tools/start_point_check.py", 'POST', 'D4b', 'P6 main',
+    'run files and --ohlc are command-line arguments (3045); the runner feeds it BTC runs')
+res(p6 + "sim/tests/test_sim.py", 'NO-POST', '-', 'P6 main',
+    'synthetic streams; occupancy appears only as hand-written JSON (306-359)')
+res(p6 + "rt/tests/test_rt.py", 'NO-POST', '-', 'P6 main',
+    'synthetic series; the data-lab path used is a file that does not exist, to test the refusal (488)')
+res(p6 + "rt/tests/test_rt_dol.py", 'NO-POST', '-', 'P6 main',
+    'synthetic; the data-lab path appears only in a refusal test (527)')
+res(p6 + "vpc2/vpc2.py", 'NO-POST', '-', 'P6 main',
+    'writes its own synthetic bars and refuses paths inside the data lab (18, 442, 664-673)')
+res(p6 + "vpc2/tests/test_vpc2.py", 'NO-POST', '-', 'P6 main',
+    'synthetic only (3); the data-lab path is used to test the refusal (262)')
+res(p6 + "vpd/tests/test_vpd.py", 'NO-POST', '-', 'P6 main',
+    'synthetic only (2); the data-lab path is used to test a refusal (592)')
+res(p6 + "vpd/tests/test_vpd_vpdx.py", 'NO-POST', '-', 'P6 main',
+    'synthetic only (2, 364-383)')
+res(p6 + "parity/tests/test_parity.py", 'NO-POST', '-', 'P6 main',
+    'hand-made reports; no data file is opened (384 names datasets)')
+res(p6 + "parity/tests/test_parity_r14.py", 'NO-POST', '-', 'P6 main',
+    'synthetic (3, imports 7-15); no data file is named or opened')
+res(p6 + "parity/tests/test_parity_r15.py", 'NO-POST', '-', 'P6 main',
+    'synthetic bars with the BTC preset (71)')
+res(p6 + "parity/tests/test_parity_titles.py", 'NO-POST', '-', 'P6 main',
+    'synthetic (2, imports 10-25); no data file is named or opened')
+res(p6 + "parity/tests/test_probe2.py", 'NO-POST', '-', 'P6 main',
+    'runs PineTS on a synthetic s.csv it writes (255)')
+res(p6 + "tools/tests/test_start_point_adversarial.py", 'NO-POST', '-', 'P6 main',
+    'synthetic run records and bars (lines 5, 31-41); no data-lab file is named or opened')
+res(p6 + "tools/tests/test_start_point_check.py", 'NO-POST', '-', 'P6 main',
+    'synthetic run records and bars (lines 4, 115); no data-lab file is named or opened')
+res(p6 + "tools/tests/test_start_point_dol.py", 'NO-POST', '-', 'P6 main',
+    'synthetic run records and bars (lines 5, 32); no data-lab file is named or opened')
+res(p6 + "tools/tests/test_start_point_hold.py", 'NO-POST', '-', 'P6 main',
+    'synthetic run records and bars (lines 5, 639); no data-lab file is named or opened')
+res(p6 + "tools/tests/test_start_point_readings.py", 'NO-POST', '-', 'P6 main',
+    'synthetic run records and bars (lines 3, 8-21); no data-lab file is named or opened')
+res(p6 + "tools/tests/test_start_point_ring.py", 'NO-POST', '-', 'P6 main',
+    'synthetic run records and bars (lines 5, 15-34); no data-lab file is named or opened')
+res(p6 + "tools/tests/test_start_point_store.py", 'NO-POST', '-', 'P6 main',
+    'synthetic run records and bars (lines 3, 8-25); no data-lab file is named or opened')
 
 
 # ================================================================================================ classification
