@@ -197,6 +197,8 @@ def arch_strings(path=ARCH_PATH):
         "line2_classic": grab(_row(txt, "R-146"), r'Classic reads "([^"]+)"'),
         "line3_other": grab(_row(txt, "R-146"), r'line 3 reads "([^"]+)"'),
         "hold_tip": grab(_row(txt, "R-147"), r'\*\*Tooltip\*\* \(Clean and Classic\): "([^"]+)"'),
+        # ARCH §17 L-PCT: the one whitelisted constant that names the cone band ("80% range"), a quantile definition (DEV-81)
+        "band_txt": grab(txt, r'\*\*one whitelisted `const string` in §01 that names the cone band\*\* \(e\.g\. `BAND_TXT = "([^"]+)"`'),
         "cone_tip": grab(_row(txt, "R-110"), "adds after §9\\.2's sentence: \"([^\"]+)\""),
         "cone_92": grab(r106, r'"(past coverage on this chart, not a promise)'),
         "nonstd_label": grab(_row(txt, "R-111"), r'grey label at the last close, "([^"]+)"'),
@@ -1267,14 +1269,21 @@ def x_k4(r, ctx):
                     if r.v(role, i) is not None:
                         bad.append({"bar": i, "plot": r.title(role), "value": r.v(role, i)})
         cl["reach_na_when_gate_off"] = clause(bad, n)
-    S = [(w, t) for w, t in r.strings() if "%" in t]
+    # DEV-81: ARCH's one whitelisted band name is taken out as a whole word, then every "%" left must be typed. An anchor that
+    # ARCH no longer carries gives None: nothing is taken out.
+    band = arch_strings()["band_txt"]
+    cut = re.compile(r"(?<![\w.,%±−+-])" + re.escape(band) + r"(?!\w)") if band else None
+    S = [(w, t, cut.sub("", t) if cut else t) for w, t in r.strings()]
+    named = sum(1 for _, t, u in S if t != u)
+    S = [(w, u) for w, _, u in S if "%" in u]
     bad = [{"where": w, "text": t[:100]} for w, t in S if "±" not in t and "n " not in t]
     loose = sum(1 for _, t in S if "±" not in t and "n " in t and not re.search(r"(^|[^A-Za-z])n [0-9]", t))
     cl["percent_typed"] = clause(bad, len(S), note="no rendered string carries '%'" if not S else None,
-                                 loose_n_matches=loose)
+                                 loose_n_matches=loose, band_names=named)
     if not S:
         cl["percent_typed"] = {"status": PASS, "checked": len(r.strings()), "violations": 0,
-                               "note": "no rendered string carries '%' (vacuous over the captured strings)"} \
+                               "band_names": named,
+                               "note": "no rendered string carries '%' outside the band name (vacuous over the captured strings)"} \
             if r.strings() else clause([], 0, nr="no rendered strings captured")
     return combine(cl)
 

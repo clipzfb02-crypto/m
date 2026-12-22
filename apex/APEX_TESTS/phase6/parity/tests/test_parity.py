@@ -304,7 +304,7 @@ class TestPlanted(unittest.TestCase):
         self.assertEqual(row(rep, "tgtUp")["classes"], {"b": 1})
         self.assertEqual(row(rep, "tgtUp")["verdict"], PA.FAIL)
         with self.assertRaises(PA.ParityError):
-            PA.Residuals({"named": [{"series": "x", "register": "R-14"}]})
+            PA.Residuals({"named": [{"series": "x", "register": "R-16"}]})
         with self.assertRaises(PA.ParityError):
             PA.Residuals({"triage": [{"series": "x", "class": "c", "note": "n"}]})
         with self.assertRaises(PA.ParityError):

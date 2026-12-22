@@ -25,7 +25,7 @@ cases).
 Every differing bar of every series is a residual and gets a class:
 
 - **(c)** PineTS divergence: either named in a `--residuals` file against the
-  register R-1..R-13 (OT §5, DEV-37), or resolved mechanically: SUT-R is
+  register R-1..R-15 (OT §5, DEV-37, DEV-83), or resolved mechanically: SUT-R is
   re-run with `sutr_engine.RAW_COMPARE` (all 21 keys raw) and the bar no longer
   differs (DEV-51 nine-digit comparison). Printed as `c:nine-digit comparison`.
   The re-run happens only when residuals exist.
@@ -206,7 +206,7 @@ In a, b and c every compared hold field agrees on every bar of both windows. Cla
   prices agree. In a scratch copy where sessions tie in SUT-R, all 14 to 25 such rows per scenario agree and no new row
   differs. The committed twin is unchanged: the architect rules.
 - **(d) alert texts.** ARCH has no table of level names (`BSL` / `Swing H`, `BEAR FVG` / `BEFVG`, `ASIA H` / `Asia H`).
-- **Not in the PineTS register, so not yet (c):** `str.tostring(x, format.mintick)` prints 19968.75 as "19968.8" at
+- **In the PineTS register since DEV-83 (R-14, R-15), class (c) once a residuals entry names them:** `str.tostring(x, format.mintick)` prints 19968.75 as "19968.8" at
   mintick 0.25. `calS` differs by up to 5.2e-9 with |S| up to 55, probably PineTS's rounding of stored sums (not proven).
   The stress scenarios show the same kind of difference: up to 2.3e-8 on NQ prices, and up to 1.4e-7 (30 rows: distances,
   priors, quantiles) on S33, whose prices are near 1.15.

@@ -695,7 +695,8 @@ def build_stress_tasks(ctx):
                                           cost=({"rate": "pinets_probe", "bars": n + (n - cut if cut else 0), "span": n} if not by_id[sid].get("ticks") or light else None),
                                           ram_gb=declared_ram({"rate": "pinets_probe", "span": n}), timeout_s=12 * 3600))
                     tasks.append(Task(id=pid + "/check", family=fam, stage=4, step=True, soft_after=runs, real=real,
-                                      cmd=[ctx.py, "-I", "check_stress.py", "--tag", tag_p, "--contract", cpath, "--results", res, "--only", only],
+                                      key_extra=[os.path.join(ctx.paths["STRESS"], "check_stress.py")],       # imported by the typed C2 (DEV-79)
+                                  cmd=[ctx.py, "-I", os.path.join(ctx.paths["TOOLS"], "check_stress_typed.py"), "--tag", tag_p, "--contract", cpath, "--results", res, "--only", only],
                                       cwd=ctx.paths["STRESS"], eval={"kind": "check_run"}, outputs=[os.path.join(res, tag_p, "summary.json")], timeout_s=24 * 3600,
                                       ram_gb=_check_ram(sum(int(by_id[i]["n_bars"]) * 2 for i in gids))))
         # ---- SUT-R
@@ -736,7 +737,8 @@ def build_stress_tasks(ctx):
                                                                     - (0 if light else int(by_id[i].get("repaint_cut") or 0)) for i in gids)},
                                   note=("contract template (no apex_py.json yet; DRY RUN plumbing)" if base_r != cr else None)))
                 tasks.append(Task(id=rid + "/check", family=fam, stage=4, step=True, after=[rid + "/run"], real=real,
-                                  cmd=[ctx.py, "-I", "check_stress.py", "--tag", tag_r, "--contract", con_r, "--results", res, "--only", only],
+                                  key_extra=[os.path.join(ctx.paths["STRESS"], "check_stress.py")],       # imported by the typed C2 (DEV-79)
+                                  cmd=[ctx.py, "-I", os.path.join(ctx.paths["TOOLS"], "check_stress_typed.py"), "--tag", tag_r, "--contract", con_r, "--results", res, "--only", only],
                                   cwd=ctx.paths["STRESS"], eval={"kind": "check_run"}, outputs=[os.path.join(res, tag_r, "summary.json")],
                                   ram_gb=_check_ram(tasks[-1].cost["bars"], 0.010)))
         # ---- verdicts read from the check summaries

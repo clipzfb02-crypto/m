@@ -99,6 +99,7 @@ def world():
     both("priorCell", [], [int(i > 3) for i in range(N)])
     p["t5 flags"] = [(r["leadSide"][i] + 1) + 3 * 1 + 6 * 0 + 12 * r["priorCell"][i] + 24 * r["warm"][i] if ENG[i] else None
                      for i in range(N)]
+    both("confirmed", ["_p confirmed"], [1] * N)                # DEV-78: the hook step's own plot
     for rn, own, probes, masked in (("k4On", "K4 gate on [—]", ["t5 k4On"], []),
                                     ("dolSide", "DOL side −1/0/+1 [K2·L4]", [], []),
                                     ("rangeQ10", "Range q10 at H [L2]", [], []), ("rangeQ90", "Range q90 at H [L2]", [], []),
@@ -514,7 +515,8 @@ class TestCoverage(Base):
                          dict.fromkeys(("unmapped", "map_only", "probe_unmapped", "probe_not_in_contract",
                                         "contract_not_in_probe", "probe_duplicates"), []))
         self.assertTrue(cov["complete"])
-        self.assertTrue(all(not (e.get("p") or "").startswith("_p") for e in self.map["series"]))
+        self.assertEqual([e["p"] for e in self.map["series"] if (e.get("p") or "").startswith("_p")],
+                         [self.contract["confirmed_plot"]])                                                 # DEV-78
 
     def test_every_removed_entry_is_noticed(self):
         """Dropping any one map entry leaves a contract title unnamed, except where a second entry reads the title."""
@@ -554,7 +556,7 @@ class TestCoverage(Base):
             o = os.path.join(d, "cov.json")
             self.assertEqual(PA.main(["coverage", "--probe", PROBE, "--out", o]), 0)
             with open(o, encoding="utf-8") as fh:
-                self.assertEqual(json.load(fh)["n_contract"], 1000)
+                self.assertEqual(json.load(fh)["n_contract"], 1001)
             c = copy.deepcopy(self.contract)
             c["probe_titles"]["new"] = ["t5 unknown"]
             cp = os.path.join(d, "c.json")

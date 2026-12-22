@@ -13,6 +13,7 @@
   "repaint_test.mjs": "apex/validation/pine/repaint_test.mjs",
   "run_stress.mjs": "apex/validation/stress/run_stress.mjs",
   "check_stress.py": "apex/validation/stress/check_stress.py",
+  "check_stress_typed.py": "apex/APEX_TESTS/phase6/tools/check_stress_typed.py",
   "make_stress.py": "apex/validation/stress/make_stress.py",
   "selftest.py": "apex/validation/stress/selftest.py",
   "run_python_ref.py": "apex/validation/stress/run_python_ref.py",

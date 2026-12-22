@@ -496,6 +496,18 @@ class TestXK4(unittest.TestCase):
     def test_planted_untyped_percent(self):
         self.assertEqual(st(ca.x_k4(self.run_(text="Reach 40%"), DEFAULT), "percent_typed"), FAIL)
 
+    def test_the_whitelisted_band_name(self):                       # DEV-81; ARCH §17 L-PCT
+        self.assertEqual(ca.arch_strings()["band_txt"], "80% range")
+        for text in ("80% range", "80% range · [R]", "H 60 · 80% range\nn 4000"):
+            v = ca.x_k4(self.run_(text=text), DEFAULT)
+            self.assertEqual((st(v, "percent_typed"), v["clauses"]["percent_typed"]["band_names"]), (PASS, 1), text)
+        self.assertEqual(st(ca.x_k4(self.run_(text="80% range · Reach 40% ± 6 (n 120)"), DEFAULT), "percent_typed"), PASS)
+
+    def test_planted_percent_beside_or_like_the_band_name(self):
+        for text in ("180% range", "80% ranges", "80 % range", "90% range", "80%", "80% chance", "1.80% range", "−80% range",
+                     "80% range · Reach 45%", "Reach 45%\n80% range"):
+            self.assertEqual(st(ca.x_k4(self.run_(text=text), DEFAULT), "percent_typed"), FAIL, text)
+
 
 class TestXWarm(unittest.TestCase):
     def run_(self, label=None, **kw):

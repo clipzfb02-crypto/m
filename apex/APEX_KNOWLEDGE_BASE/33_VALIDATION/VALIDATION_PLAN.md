@@ -1978,3 +1978,44 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Why it is not weaker:** SUT-P keeps every comparison it had (its displayed band is compared through "Range q10 / q90 at H"); SUT-R gains three fields; missing fields now block. The 98% rule, the tail and the binding condition are unchanged. SUT-P has no export of the band's median, which is listed as not compared.
 - **Time:** 2026-12-22.
 - **Results seen:** no Phase 6 result.
+
+### DEV-78 · The confirmed flag of the C7 replay check is a plot of the test-time copy (§4.1 C7; ARCH §20.2 R-151)
+
+- **Old:** `contracts/apex.json` names no `confirmed_plot`. `check_stress.py` then looks for "_p confirmed", which SUT-P does not have, and C7 fails with "emulation valid False".
+- **New:** the runner's hook step (`p6_steps.py hook`) adds one last line to the test-time copy, `plot(barstate.isconfirmed ? 1 : 0, "_p confirmed", …)`, and the contract names that title. The step still proves that the copy is the shipped file plus added lines only. Parity compares the plot with SUT-R's own confirmed flag.
+- **Reason:** the flag shows that the replayed bar was unconfirmed on every tick. `t5 engine` was not used: it also needs `dataOK`, so it can read 0 on a confirmed bar and would then hide a broken replay.
+- **Why it is not weaker:** C7's rule is unchanged, and the shipped script gains nothing. A run without the plot still fails C7.
+- **Time:** 2026-12-22.
+- **Results seen:** no Phase 6 result; C7's failure was seen on the synthetic dry run (S48b).
+
+### DEV-79 · C2 clause (b): times and packed identities get bounds of their own type (§4.1 C2)
+
+- **Old:** no plot may hold Inf or |v| > 1e12, whatever it means.
+- **New:** the contract lists, title by title, the plots that hold a millisecond time (`time_fields`) or a packed identity (`id_fields`, `quote_id_fields`). `phase6/tools/check_stress_typed.py` replaces the 1e12 bound for these plots only:
+  - **time:** finite, an integer, not after the close of its own bar, not earlier than 31 days before the first bar (a month bucket may open before the file);
+  - **`f_calKey` identity:** finite, an integer, below 2^53, a kind the engine has, its time inside the time bound, |price| ≤ 1e12;
+  - **`f_t5sq` identity:** finite, an integer, below 2^53, a source, kind and state the engine has;
+  - where the run also exports the parts, the identity must be the pack of its parts on every bar.
+  Every other plot keeps 1e12, and `check_stress.py` still judges everything else.
+- **Reason:** a time in 2026 is about 1.8e12 and a packed key about 5e13, so clause (b) rejected correct values of both SUTs.
+- **Why it is not weaker:** no plot is skipped and Inf is still rejected everywhere. The ceiling of the listed plots is higher than 1e12, because their correct values are; in exchange each value is held to its type. The new bounds catch a future time, seconds in place of milliseconds, a fraction, an unknown kind and a wrong pack, which the old bound did not test. Planted cases of each FAIL (`tools/tests/test_check_stress_typed.py`).
+- **Time:** 2026-12-22.
+- **Results seen:** no Phase 6 result. On the synthetic dry run, four SUT-P scenarios went from 113-117 violations to 0 with 247 typed plots checked, eight SUT-R scenarios from 8 to 0.
+
+### DEV-81 · X-K4 / VP-H2: ARCH's one whitelisted band name is not an untyped percentage (§4.2 X-K4; ARCH §17 L-PCT)
+
+- **Old:** every rendered string with "%" must also carry "±" or "n ".
+- **New:** the band name that ARCH's L-PCT rule whitelists ("80% range", read from ARCH, not typed in the tool) is first taken out as a whole word. Every "%" that is left must be typed as before. If the ARCH sentence is not found, nothing is taken out.
+- **Reason:** ARCH L-PCT allows this one constant because it names a quantile band, not a probability; the assertion contradicted it.
+- **Why it is not weaker:** one exact text is exempt. "180% range", "90% range", "80%", "80% ranges" and "80% range · Reach 45%" still FAIL. It is slightly stricter in one case: "±" or "n " must now stand beside a "%" other than the band's.
+- **Time:** 2026-12-22.
+- **Results seen:** no Phase 6 result; the clash was seen on the synthetic dry run.
+
+### DEV-83 · PineTS register: R-14 (`format.mintick`) and R-15 (stored numbers) (DEV-37; OFFLINE_TOOLCHAIN §5)
+
+- **Old:** the register ends at R-13, so a parity residual of either kind could not be named class (c).
+- **New:** two entries, both read from the source of PineTS 0.13.1. **R-14:** `str.tostring(x, format.mintick)` keeps max(0, −⌊log10(mintick)⌋) decimals, so 19968.75 prints "19968.8" at mintick 0.25. **R-15:** a stored number below 900,719.93 in magnitude is rounded to a grid of 1e-10. `parity.py` accepts the two ids.
+- **Reason:** both residuals appear on synthetic runs and are the tool's, not the script's.
+- **Why it is not weaker:** no tolerance changes and nothing is classified on its own. A residual becomes (c) only by a residuals entry that names the series and bars, as for R-1 to R-13, and R-15 may be named only for a value that reproduces with the storage rule (as in DEV-80).
+- **Time:** 2026-12-22.
+- **Results seen:** no Phase 6 result.

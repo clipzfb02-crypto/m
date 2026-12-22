@@ -15,7 +15,7 @@ run_python_ref.py result file, or a run_plain.py --dump file):
     (x, yloc, text). Label text is cut to 80 characters on both sides (run_stress.mjs keeps 80).
 
 Every residual is classified: (c) "nine-digit comparison" when SUT-R re-run with sutr_engine.RAW_COMPARE reproduces
-SUT-P's value on that bar (DEV-51, ARCH §20.2 R-72), counted per module; (c) R-1...R-13 when the residual is named in
+SUT-P's value on that bar (DEV-51, ARCH §20.2 R-72), counted per module; (c) R-1...R-15 when the residual is named in
 a --residuals file (OT §5 register, DEV-37/38); (a), (b) or (d) only from a --residuals triage entry, because that is
 a judgement against ARCH, not a mechanical test. Anything else is "unclassified" and fails X-PAR (§1.2: only (c) may
 remain, and it must be named).
@@ -65,7 +65,7 @@ SCHEMA = "p6-parity/1"
 TOL = 1e-9
 DRY_LABEL = "DRY RUN, not a Phase 6 result"
 C9 = "c:nine-digit comparison"
-REGISTER = tuple(f"R-{k}" for k in range(1, 14))           # OT §5 register R-1...R-13 (DEV-37)
+REGISTER = tuple(f"R-{k}" for k in range(1, 16))           # OT §5 register R-1...R-15 (DEV-37, DEV-83)
 EXACT = ("int", "state", "flag", "key")
 SLOT_KIND = "set"                                          # one multiset of members per bar (p_slots)
 OVERFLOW = ("overflow",)                                   # more members than slots: the set is unrecorded on both sides
@@ -543,6 +543,8 @@ def contract_titles(contract: dict) -> List[str]:
     out = list(contract.get("data_window_plots") or [])
     for g in (contract.get("probe_titles") or {}).values():
         out += list(g)
+    if contract.get("confirmed_plot") and contract["confirmed_plot"] not in out:       # DEV-78: the hook step's own plot
+        out.append(contract["confirmed_plot"])
     if len(out) != len(set(out)):
         raise ParityError("the contract names a title twice: " + ", ".join(sorted(t for t, k in Counter(out).items() if k > 1)))
     return out
@@ -574,7 +576,7 @@ def coverage(tmap: dict, contract: dict, probe: Optional[Sequence[str]] = None, 
                            "map_only": sorted(used - cs), "no_sutr_field": noR,
                            "no_sutp_title": sorted(e["id"] for e in tmap["series"] if not e.get("p") and
                                                    not e.get("p_slots") and e.get("scope", "IN") == "IN")}
-    own = set(contract.get("data_window_plots") or [])
+    own = set(contract.get("data_window_plots") or []) | {contract.get("confirmed_plot")}     # not in the probe file
     if probe is not None:
         out.update(n_probe=len(probe), probe_unmapped=sorted(set(probe) - used),
                    probe_not_in_contract=sorted(set(probe) - cs), contract_not_in_probe=sorted(cs - own - set(probe)),
@@ -601,7 +603,7 @@ class Residuals:
         self.named, self.triage = [], []
         for x in d.get("named") or []:
             if x.get("register") not in REGISTER:
-                raise ParityError(f"named residual {x}: register must be one of R-1...R-13 (OT §5, DEV-37)")
+                raise ParityError(f"named residual {x}: register must be one of R-1...R-15 (OT §5, DEV-37, DEV-83)")
             self.named.append(x)
         for x in d.get("triage") or []:
             if x.get("class") not in ("a", "b", "d"):

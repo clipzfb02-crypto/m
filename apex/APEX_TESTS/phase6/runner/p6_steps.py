@@ -32,6 +32,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 P6 = os.path.dirname(HERE)
 P5 = os.path.join(os.path.dirname(P6), "phase5")
 HOOK_TAG = "test-time patch t5_hooks.py; R-151"
+# DEV-78: the contract's confirmed_plot. One plot line at the end of the test-time copy, never in the shipped file.
+CONFIRMED_LINE = ('plot(barstate.isconfirmed ? 1 : 0, "_p confirmed", display = display.data_window)'
+                  '  // test-time patch p6_steps.py hook; DEV-78')
 
 
 def _sha(b):
@@ -101,6 +104,14 @@ def cmd_hook(argv):
     print((r.stdout + r.stderr).strip())
     if r.returncode != 0 or not os.path.isfile(a.out):
         return 2
+    t5 = open(a.out, encoding="utf-8").read()
+    if '"_p confirmed"' in t5:
+        os.remove(a.out)
+        print("hook: the base already has a plot named _p confirmed: refused")
+        return 1
+    tail = ("" if t5.endswith("\n") else "\n") + CONFIRMED_LINE + "\n"
+    with open(a.out, "w", encoding="utf-8", newline="") as f:
+        f.write(t5 + tail)
     base, hooked = open(a.base, "rb").read(), open(a.out, "rb").read()
     bl, hl = base.decode("utf-8").split("\n"), hooked.decode("utf-8").split("\n")
     # every base line is still there in its order, and every other line is new text (nothing removed, nothing changed)
@@ -116,6 +127,7 @@ def cmd_hook(argv):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     back = hooked.decode("utf-8")
+    back = back[:-len(tail)] if back.endswith(tail) else ""
     for _, _, ins, _ in reversed(mod.EDITS):
         if back.count(ins) != 1:
             back = ""
@@ -124,7 +136,7 @@ def cmd_hook(argv):
     tagged = sum(HOOK_TAG in x for x in added)
     ok = i == len(bl) and tagged > 0 and back.encode("utf-8") == base
     rep = {"ok": ok, "base": a.base, "base_sha256": _sha(base), "hooked_sha256": _sha(hooked), "lines_added": len(added),
-           "tagged_lines": tagged, "base_lines_matched": f"{i}/{len(bl)}", "undo_gives_base": back.encode("utf-8") == base,
+           "tagged_lines": tagged, "confirmed_plot": "_p confirmed", "base_lines_matched": f"{i}/{len(bl)}", "undo_gives_base": back.encode("utf-8") == base,
            "added": added, "t5_hooks_sha256": _sha(open(a.tool, "rb").read())}
     _write(a.json, json.dumps(rep, indent=1))
     print(json.dumps({k: v for k, v in rep.items() if k != "added"}))
