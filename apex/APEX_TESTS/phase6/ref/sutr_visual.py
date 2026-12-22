@@ -33,8 +33,9 @@ READINGS (each also in notes/r106_alerts.md)
         [bottom, top] over the same span, dashed border, transparency 92. Side colour: ▲ #00C853 (#2962FF under
         "Blue / Red"), ▼ #FF1744. The label sits at (x0 + 20, P).
   V-R3  Label lines (R-146): "DOL ▲ <name>"; "<d> ATR away [L2] · Draw Score <n>/100 (nearness vs recent targets, not
-        a chance) [K2·L4]" with DS of the shown target, or "… · Draw Score — (warms up) [K2·L4]" (SUT-R's words; with
-        A na the "<d> ATR away [L2] · " part goes); "PoT(<H>) <p> ±<h> [K4·L4]" while k4On and the bucket passes
+        a chance) [K2·L4]" with DS of the shown target, or "… · DS — (rank warms up)" (R-106 item 5, R-109; Classic
+        keeps SUT-R's words "Draw Score — (warms up) [K2·L4]", ARCH gives none there; with A na the "<d> ATR away
+        [L2] · " part goes); "PoT(<H>) <p> ±<h> [K4·L4]" while k4On and the bucket passes
         clause (g), only while the shown target is T of its side; where it would show for that T but another object is
         shown, "chance shown only for this side's nearest target [L1]"; then the status lines (V-R4), "live · provisional",
         the data-quality line, the tfWarn and hFell warnings; last "not a trade signal" (R-108). <name> is the
@@ -42,11 +43,12 @@ READINGS (each also in notes/r106_alerts.md)
   V-R4  Outcome line (R-147; _outcome_text): "previous: <old> …" from dolWhy on the engine bar of a change and the next
         2, on the label that shows at the time (the new target's, or the grey no-target label), also when the scope
         rules hold class 9 back. A change with cause 1 (a start after none) has no text in R-147, so it ends an older
-        line. Classic says "swept" for "reached" (BUILD_PLAN S18, R-144 "Classic shows Swept ✓"). Under "m17_hold" =
-        "r19" the old line "Reached ✓ [L1]" and class 9's old rule (sutr_signal.reach_event) stay.
+        line. Both looks say "reached" (R-144 as corrected, R-153). Under "m17_hold" = "r19" the old line "Reached ✓ [L1]" and class 9's old rule (sutr_signal.reach_event) stay.
   V-R5  The data-quality line shows in Clean only (Detailed and Debug carry the chip table instead), in item 12's
         words for the worst subsystem; the feed is OK offline. "live · provisional" shows while the ⑪ provisional
-        input is on and the last chart bar is unconfirmed (M25 has no M06Live; see notes, limitation L-3).
+        input is on and the last chart bar is unconfirmed (limitation L-3); while that bar has entered a shown ZONE
+        (state 7a, live_m06) it reads "Zone entered · live · provisional" (R-153). ARCH gives no exact first words for
+        a point level, so its tag stays bare.
   V-R6  tfWarn = not autoFit and the chart TF above the execution TF (style row's EXE, or the EXE input under
         Custom); hFell = RunContext.hNote not empty; its <hIn> is the Horizon input.
   V-R7  No target: the grey label "DOL: no target within 6 ATR [L2]" at (x0 + 20, C) with the status lines, no
@@ -85,6 +87,7 @@ for _p in (HERE, P5):
         sys.path.insert(0, _p)
 
 import ref_s11_cone as S11  # noqa: E402
+import sutr_lifecycle as LC  # noqa: E402  (state 7a on the live bar)
 import sutr_signal as SG  # noqa: E402  (format helpers, the class 9 rule and the item 12 words)
 import sutr_types as T  # noqa: E402
 from sutr_types import (  # noqa: E402
@@ -126,6 +129,7 @@ REACHED = "Reached ✓ [L1]"                 # only under scenario "m17_hold" = 
 OUTCOME = "previous: "                     # R-147's outcome line starts with this
 NOT_T = "chance shown only for this side's nearest target [L1]"        # R-146
 LIVE_PROV = "live · provisional"
+LIVE_ZONE = "Zone entered · " + LIVE_PROV                      # R-153, both looks
 # tooltip sentences, verbatim (R-107, R-109, R-94, item 5, R-115, R-69)
 TT_R107 = ("The nearer liquidity, not a direction call: in a test on prior-day highs and lows, the day's close moved "
            "toward the nearer one about half the time (E3 H1b) [L4]")
@@ -286,7 +290,7 @@ def events_m25(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -
         if hold.changed:
             old = hold.prevObj
             st.outcome = {"why": int(hold.why), "reason": int(hold.reason), "n": st.nEng, "bar": i,
-                          "name": "" if old is None else SG.base_name(old, ctx.tfSec)}
+                          "name": "" if old is None else SG.base_name(old)}
     elif st.prevShown is not None and m06 is not None:
         e = SG.reach_event(st.prevShown[0], st.prevShown[1], m06.events)
         if e is not None:
@@ -360,11 +364,11 @@ def tf_warn(ctx: RunContext) -> bool:
     return int(ctx.tfSec) > T.tf_seconds(exe)
 
 
-def _outcome_text(oc: Dict[str, Any], classic: bool) -> str:
+def _outcome_text(oc: Dict[str, Any]) -> str:
     """R-147's outcome line of one change of the shown target; "" for a start after none (cause 1)."""
     why, old = int(oc["why"]), oc["name"]
     if why == 2:
-        return f"{OUTCOME}{old} {'swept' if classic else 'reached'} ✓ [L1]"
+        return f"{OUTCOME}{old} reached ✓ [L1]"
     if why == 3:
         return f"{OUTCOME}{old} dropped ({RM_WORDS[int(oc['reason'])]}) [L1]"
     if why == 4:
@@ -388,7 +392,7 @@ def status_lines(ctx: RunContext, st: M25StateX, bo: BarOutputs, i: int) -> List
     out: List[str] = []
     if getattr(bo.m17, "hold", None) is not None:
         if st.outcome is not None and st.nEng - int(st.outcome["n"]) < REACHED_BARS:
-            t = _outcome_text(st.outcome, str(ctx.inputs.look).startswith("Classic"))
+            t = _outcome_text(st.outcome)
             if t:
                 out.append(t)
     elif st.reach is not None and st.nEng - int(st.reach["n"]) < REACHED_BARS:
@@ -437,7 +441,7 @@ def tooltip(ctx: RunContext, st: M25StateX, bo: BarOutputs, liq: Any, side: int,
     else:
         d = dist(float(other.price))
         dd = "" if isna(d) else f" · {SG.fmt_num(d, 1)} ATR [L2]"
-        tt.append(f"Other side {SG.arrow(-side)}: {SG.base_name(other, ctx.tfSec)} "
+        tt.append(f"Other side {SG.arrow(-side)}: {SG.base_name(other)} "
                   f"{SG.fmt_px(float(other.price), tick)} [L1]{dd}")
     w = st.lastWhy.get(side, 0)
     if hold is not None:                                 # R-147: the cause line reads dolWhy
@@ -528,9 +532,9 @@ def build_display(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutput
             d = dist(float(liq.price))
             ds, is_t = _shown_ds(m17, liq, side)
             ds_txt = (f"Draw Score {int(ds)}/100 (nearness vs recent targets, not a chance) [{f_tag(2, 4)}]"
-                      if ds is not None else f"Draw Score — (warms up) [{f_tag(2, 4)}]")
+                      if ds is not None else "DS — (rank warms up)")
             l2 = ds_txt if isna(d) else f"{SG.fmt_num(d, 1)} ATR away [{f_tag(0, 2)}] · {ds_txt}"
-            text = [f"DOL {SG.arrow(side)} {SG.base_name(liq, ctx.tfSec)}", l2]
+            text = [f"DOL {SG.arrow(side)} {SG.base_name(liq)}", l2]
             k4 = bool(m21r.k4On) if m21r is not None else False
             p3 = _line3(ctx, es, st, m17, k4, side, is_t, dist)
             if p3:
@@ -581,7 +585,7 @@ def _classic(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutputs, li
     p3 = _line3(ctx, es, st, m17, k4, side, is_t, dist)
     if p3 and p3 != NOT_T:
         l2 = p3
-    text = [f"Target: {SG.base_name(liq, ctx.tfSec)}", l2] + status + [NOT_SIGNAL]
+    text = [f"Target: {SG.base_name(liq)}", l2] + status + [NOT_SIGNAL]
     labels.append(_label(right, px, "\n".join(text), "classicLabel", side=side, style="label_left",
                          tooltip=tooltip(ctx, st, bo, liq, side, ds, C, dist, x0, p3 == NOT_T)))
     lines.append(_line(x0, C, right, px, "classicTether", side=side, style="dashed", transp=30, colour=col))
@@ -603,7 +607,7 @@ def _extras(ctx: RunContext, es: EngineState, m17: Any, shown: Any, x0: int, dis
             dd = "" if isna(d) else f" {SG.fmt_num(d, 1)} ATR"
             lines.append(_line(x0, px, x0 + EXTRA_DX, px, "targetExtra", side=s, style="dotted", width=1,
                                colour=side_colour(ctx, s)))
-            labels.append(_label(x0 + EXTRA_DX, px, f"{SG.base_name(liq, ctx.tfSec)} {SG.arrow(s)}{dd} · rank {r} of "
+            labels.append(_label(x0 + EXTRA_DX, px, f"{SG.base_name(liq)} {SG.arrow(s)}{dd} · rank {r} of "
                                  f"{len(keys)} [{f_tag(2, 4)}]", "targetExtraLabel", side=s))
 
 
@@ -687,6 +691,14 @@ def count_tables(ctx: RunContext, st: M25StateX) -> int:
     return n
 
 
+def _live_tag(ctx: RunContext, es: EngineState, bar: BarView) -> str:
+    """The ⑪ provisional tag on the unconfirmed bar (V-R5)."""
+    pv = getattr(es.m24, "prevShown", None)
+    if pv is None or not SG.is_zone_key(pv["key"]):
+        return LIVE_PROV
+    return LIVE_ZONE if LC.live_m06(ctx, es, bar).provSweepLive.get(int(pv["side"])) else LIVE_PROV
+
+
 def v23_m25(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> None:
     """V2: move the fixed-count objects to the anchored display model with setters (hidden = not exported); on the
     unconfirmed last bar with the ⑪ provisional input on, the DOL label shows "live · provisional" (V-R5).
@@ -703,7 +715,7 @@ def v23_m25(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> N
                     parts[2].startswith("PoT(") or parts[2] == NOT_T) else 2
                 if k < len(parts) and (parts[k] == REACHED or parts[k].startswith(OUTCOME)):
                     k += 1
-                parts.insert(min(k, len(parts) - 1), LIVE_PROV)
+                parts.insert(min(k, len(parts) - 1), _live_tag(ctx, es, bar))
                 o["text"] = "\n".join(parts)
     st.ops["setters"] += sum(len(v) for v in st.fixed.values())
     st.tables = count_tables(ctx, st)

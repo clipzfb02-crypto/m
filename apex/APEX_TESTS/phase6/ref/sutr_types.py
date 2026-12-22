@@ -380,8 +380,11 @@ ALERT_PRIORITY_SUTR: Tuple[AlertClass, ...] = (
 # these numbers, so the "larger key goes" ties of R-4 depend on them.
 KD_BSL, KD_SSL, KD_FVG_UP, KD_FVG_DN, KD_OB_UP, KD_OB_DN = range(6)
 KD_RNG_H, KD_RNG_L, KD_GAP = 8, 9, 10
-KIND_NAMES = {KD_BSL: "BSL", KD_SSL: "SSL", KD_FVG_UP: "BUFVG", KD_FVG_DN: "BEFVG", KD_OB_UP: "BUOB",
-              KD_OB_DN: "BEOB", KD_RNG_H: "Range H", KD_RNG_L: "Range L", KD_GAP: "GAP"}
+#: the kind part of the one level-name table (ARCH §20.2 R-155). KD_GAP has no entry there (OFF, never built here).
+KIND_NAMES = {KD_BSL: "BSL", KD_SSL: "SSL", KD_FVG_UP: "BULL FVG", KD_FVG_DN: "BEAR FVG", KD_OB_UP: "BULL OB",
+              KD_OB_DN: "BEAR OB", KD_RNG_H: "RANGE H", KD_RNG_L: "RANGE L", KD_GAP: "GAP"}
+#: a breaker (RC_BREAKER) by its kind (R-155)
+BREAKER_NAMES = {KD_OB_UP: "BULL BRK", KD_OB_DN: "BEAR BRK"}
 #: the merge class "zone" (DOL §3.3 "Zones (FVG, OB, GAP)"; ARCH §20.2 R-6, R-56): KD 2-5 and 10. Zones never merge
 #: with point levels. Never a "kind >= 2" test (R-56: the built S2 isArray() must not be reused once KD 8-10 exist).
 ZONE_KINDS = frozenset({KD_FVG_UP, KD_FVG_DN, KD_OB_UP, KD_OB_DN, KD_GAP})

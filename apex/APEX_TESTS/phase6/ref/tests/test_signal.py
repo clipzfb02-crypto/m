@@ -137,12 +137,30 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(S.tf_text(86_400), "D")
 
     def test_level_names(self):
-        self.assertEqual(S.level_name(liq(1, 120.0, src=T.SRC_PD), 3600), "PDH")
-        self.assertEqual(S.level_name(liq(-1, 80.0, src=T.SRC_ASIA), 3600), "Asia L")
-        self.assertEqual(S.level_name(liq(1, 120.0, src=T.SRC_HTF, tfSec=14_400), 3600), "4H swing H")
-        self.assertEqual(S.level_name(liq(1, 120.0, kind=T.KD_FVG_DN, tfSec=14_400), 3600), "4H BEFVG")
-        self.assertEqual(S.level_name(liq(1, 120.0, eq=1), 3600), "Swing H · EQx2")
-        self.assertEqual(S.level_name(None, 3600), "—")
+        # ARCH §20.2 R-155, the one name table, written out from the ruling: source -> (high, low)
+        table = {T.SRC_PM: ("PMH", "PML"), T.SRC_PW: ("PWH", "PWL"), T.SRC_PD: ("PDH", "PDL"),
+                 T.SRC_ASIA: ("ASIA H", "ASIA L"), T.SRC_LDN: ("LDN H", "LDN L"), T.SRC_NYAM: ("NY AM H", "NY AM L"),
+                 T.SRC_NYPM: ("NY PM H", "NY PM L"), T.SRC_CUSTOM: ("SESS H", "SESS L"),
+                 T.SRC_OR: ("OR15 H", "OR15 L"), T.SRC_HTF: ("HTF BSL", "HTF SSL"), T.SRC_STF: ("STF BSL", "STF SSL"),
+                 T.SRC_RANGE: ("RANGE H", "RANGE L"), T.SRC_SWING: ("BSL", "SSL")}
+        for src, names in table.items():
+            tf = 900 if src == T.SRC_OR else 14_400
+            self.assertEqual((S.level_name(liq(1, 120.0, src=src, tfSec=tf)), S.level_name(liq(-1, 80.0, src=src, tfSec=tf))),
+                             names)
+        zones = {T.KD_FVG_UP: "BULL FVG", T.KD_FVG_DN: "BEAR FVG", T.KD_OB_UP: "BULL OB", T.KD_OB_DN: "BEAR OB"}
+        for kind, name in zones.items():                         # the prefix follows the row, not the timeframe
+            self.assertEqual(S.level_name(liq(1, 120.0, src=T.SRC_IMB, kind=kind, tfSec=14_400)), name)
+            self.assertEqual(S.level_name(liq(1, 120.0, src=T.SRC_HTF, kind=kind, tfSec=14_400)), "HTF " + name)
+            self.assertEqual(S.key_name((kind, 1, 1)), name)
+        for kind, name in ((T.KD_OB_UP, "BULL BRK"), (T.KD_OB_DN, "BEAR BRK")):
+            x = liq(1, 120.0, src=T.SRC_IMB, kind=kind)
+            x.rc = T.RC_BREAKER
+            self.assertEqual(S.base_name(x), name)
+        self.assertEqual([S.key_name((k, 1, 1)) for k in (T.KD_BSL, T.KD_SSL, T.KD_RNG_H, T.KD_RNG_L)],
+                         ["BSL", "SSL", "RANGE H", "RANGE L"])
+        x = liq(1, 120.0, eq=1)
+        self.assertEqual((S.level_name(x), S.base_name(x)), ("BSL · EQx2", "BSL"))
+        self.assertEqual(S.level_name(None), "—")
 
 
 # ---------------------------------------------------------------------------------------------------------------------

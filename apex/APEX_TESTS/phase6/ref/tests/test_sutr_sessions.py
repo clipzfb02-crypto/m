@@ -60,7 +60,10 @@ def run_m12(ctx, m13=None):
     ctx.series.update(S)
     es = T.EngineState()
     es.m12 = SS.init_m12(ctx)
-    run = SS._run_mask(ctx)
+    run = np.asarray(ctx.confirmed, dtype=bool)          # the engine bars (sutr_engine: confirmed, dataOK, start gate)
+    for k in ("dataOK", "afterStart"):
+        if k in ctx.series:
+            run = run & (np.asarray(ctx.series[k], dtype=float) > 0)
     outs = {}
     for i in range(ctx.n):
         if not run[i]:
@@ -166,7 +169,7 @@ class TestMembershipSlotsThin(unittest.TestCase):
 
 class TestSessionLevels(unittest.TestCase):
     """Session H/L instances (MATH F-23; ARCH §15 rule 6: final on the first bar with time_close >= E; E8 B.2 APPROX
-    / R7; R-30 empty instances; AI-M1 engine gating)."""
+    / R7; R-30 empty instances; AI-M1 = R-154: every confirmed valid bar)."""
 
     def nyam_fixture(self):
         # 1h bars 10:00 .. 20:00 UTC on 2024-07-10 (EDT): NY AM [13:30, 16:00) UTC, NY PM [17:30, 20:00) UTC
@@ -253,13 +256,47 @@ class TestSessionLevels(unittest.TestCase):
         self.assertEqual([SS.ltf_minutes(tf, on30, or15=True) for tf in (60, 240, 30, 10)], [15, 15, 15, 5])
         self.assertEqual(SS.ltf_minutes(60, (), or15=False), 60)
 
-    def test_engine_gating(self):
-        # AI-M1: a non-engine bar (dataOK = 0) contributes nothing; the level finalises on the next engine bar
+    def test_bars_that_are_not_engine_bars_feed_the_tracker(self):
+        # R-154: a valid bar with dataOK = 0, or before the start gate (R-78), counts in the high and low. A level that
+        # finalises on such a bar is not delivered (step_m12 does not run there).
+        t, hi, lo = self.nyam_fixture()
+        base = [(i, lv.high, lv.low) for i, lv in levels(run_m12(ctx_of(frame(t, hi, lo)))[1], T.SRC_NYAM)]
+        self.assertEqual(len(base), 1)
+        fin = base[0][0]
+        for name in ("dataOK", "afterStart"):
+            for off, want in ((range(fin), base), ([fin], [])):
+                ctx = ctx_of(frame(t, hi, lo))
+                ok = np.ones(ctx.n)
+                ok[list(off)] = 0.0
+                ctx.series[name] = ok
+                S, outs, _ = run_m12(ctx)
+                self.assertEqual([(i, lv.high, lv.low) for i, lv in levels(outs, T.SRC_NYAM)], want, (name, off))
+                self.assertEqual(S["m12_finH_nyam"][fin], base[0][1])      # the finalisation itself does not move
+
+    def test_fixture_tracker_before_engine(self):
+        # parity/fixtures/r79_tracker_before_engine.csv (20 bars, NQ 5m from 14:50 New York; engine bars from 13 on).
+        # By hand from R-154: NY PM (13:30-16:00) ends with bar 13; the high of bars 0-13 is bar 11's 20,233.50 and the
+        # low bar 10's 20,178.25. Bar 13 is the first engine bar, so the level enters there and is the target on bar 14.
+        # The rule before R-154 gave 20,217.25 (bar 13 alone).
+        import csv
+        with open(os.path.join(HERE, "..", "..", "parity", "fixtures", "r79_tracker_before_engine.csv")) as f:
+            rows = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(f)]
+        for r in rows:
+            r["openTime"], r["closeTime"] = int(r["time"]), int(r["time"]) + 300_000
+        self.assertEqual((len(rows), max(r["high"] for r in rows[:14]), min(r["low"] for r in rows[:14])),
+                         (20, 20233.5, 20178.25))
+        for mode in ("BALANCED", "FAST"):
+            out = E.run(rows, {"symbol": "NQ", "tf": "5"}, inputs={"mode": mode})
+            p = out["plots"]
+            self.assertEqual(p["Target ▲ price [L1]"][14], 20233.5, mode)
+            self.assertEqual(p["DOL side −1/0/+1 [K2·L4]"][14], 1)
+
+    def test_invalid_bar_is_skipped(self):
+        # R-154: a bar with an na in OHLC contributes nothing; the level finalises on the next valid bar
         t, hi, lo = self.nyam_fixture()
         ctx = ctx_of(frame(t, hi, lo))
-        ok = np.ones(ctx.n)
-        ok[5] = 0.0
-        ctx.series["dataOK"] = ok
+        ctx.close = np.where(np.arange(ctx.n) == 5, np.nan, np.asarray(ctx.close, float))
+        ctx.series["dataOK"] = (np.arange(ctx.n) != 5).astype(float)
         S, outs, _ = run_m12(ctx)
         am = levels(outs, T.SRC_NYAM)
         self.assertEqual([(i, lv.high, lv.low) for i, lv in am], [(6, 104.0, 46.0)])

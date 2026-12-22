@@ -289,10 +289,9 @@ class TestAround(unittest.TestCase):
         self.assertNotEqual(o.etaStarShown, o.etaStarUp)
 
     def test_outcome_texts(self):
-        def f(why, reason=0, classic=False):
-            return V._outcome_text({"why": why, "reason": reason, "name": "PDH"}, classic)
+        def f(why, reason=0):                  # one text for both looks (R-153)
+            return V._outcome_text({"why": why, "reason": reason, "name": "PDH"})
         self.assertEqual(f(R.DW_REACHED), "previous: PDH reached ✓ [L1]")
-        self.assertEqual(f(R.DW_REACHED, classic=True), "previous: PDH swept ✓ [L1]")
         self.assertEqual(f(R.DW_REMOVED, R.RM_GAP), "previous: PDH dropped (data gap) [L1]")
         self.assertEqual(f(R.DW_REMOVED, R.RM_CROWDED), "previous: PDH dropped (too many levels nearby) [L1]")
         self.assertEqual(f(R.DW_REMOVED, R.RM_INVALID), "previous: PDH dropped (no longer valid) [L1]")
@@ -381,6 +380,15 @@ class TestExportAndReplay(unittest.TestCase):
         self.assertTrue(math.isnan(HX.pack_key(None)))
         self.assertEqual(HX.pack_key((3, 80000, 1_700_000_040_000)),
                          (80000 * 16 + 3) * 40_000_000 + 1_700_000_040_000 // 60_000)
+
+    def test_swept_levels_are_priced_in_their_lines(self):
+        # R-92: classes 10-12 name and price the level as shown at t-1, also one that only M06's watch list still holds
+        out = E.run(self.rows[:600], {"symbol": "NQ", "tf": "5"}, inputs={"alerts": {c: True for c in range(8, 16)}})
+        lines = [x for a in out["alerts"] if a["type"] == "alert" for x in a["message"].split("\n")]
+        for word in ("liquidity sweep", "reclaim", "accepted beyond"):
+            got = [x for x in lines if f" {word} · " in x]
+            self.assertTrue(got, word)
+            self.assertEqual([x for x in got if "n/a" in x], [])
 
     def test_r19_run_exports_no_hold(self):
         out = HP.run(self.rows[:400], "BALANCED", m17_hold="r19")

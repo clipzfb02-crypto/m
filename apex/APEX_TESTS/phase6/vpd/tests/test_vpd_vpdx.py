@@ -139,8 +139,20 @@ class TestSessionsD7(unittest.TestCase):
         self.assertEqual(s["errors_in_coverage"], 0)
         self.assertEqual(s["verified_in_coverage"], s["in_coverage"])     # R7 rows shipped from r7From
         self.assertGreater(s["in_coverage"], 50)
-        self.assertLessEqual(abs(s["aligned"] - s["nonaligned"]), 1)    # one partial first instance is apart
-        self.assertEqual(res["datasets"][0]["partial_first_instances"]["n"], 1)
+        self.assertEqual(s["aligned"], s["nonaligned"])
+        # R-154: a window that opens before the first engine bar is complete and is checked; only one that opens before
+        # the first bar is apart
+        self.assertEqual(row["partial_first_instances"]["n"], 0)
+        tm = run(d0).time
+        eng0 = int(tm[np.flatnonzero(run(d0).engine_mask())[0]])
+        tab = d0["vpdx"]["tables"]
+        rows = tab["sessions"]["rows"]
+        self.assertTrue(any(tm[0] <= x[2] < eng0 for x in rows))
+        x = rows[0]
+        d2 = dict(d0, vpdx=dict(d0["vpdx"], tables=dict(tab, sessions=dict(tab["sessions"], rows=[
+            (x[0], x[1], int(tm[0]) - 1800000, x[3], *x[4:])] + list(rows[1:])))))
+        row2 = V.family_vp_d7([run(d2)])["datasets"][0]
+        self.assertEqual((row2["partial_first_instances"]["n"], row2["sessions"]["levels"]), (1, s["levels"] - 1))
         self.assertEqual(s["exact_aligned_before_r7From"], s["exact_before_r7From"])
         d1 = V.synthetic_dump(3000, 20, 2, "gauss", vpdx=True, sess_defects=True)
         res = V.family_vp_d7([run(d1)])

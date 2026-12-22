@@ -78,8 +78,8 @@ RF-11 warmText (N0 counter): "warming up {bar_index}/513" while not warm (warm i
 RF-12 stdChart: scenario["chart_is_standard"] (R-47; REG DQ-04), default True; strings "false"/"0"/"no" read False.
 RF-13 Inputs.engineStart (ARCH §16.6 rung 6, "fixed-date engine start", default none; ARCH §20.2 R-78): Phase B
       only. An engine bar needs confirmed and dataOK and time >= start: series_m01 exports `afterStart` (1 from the
-      first bar whose open time is >= engineStart; 1 everywhere when unset), which sutr_engine's bar loop and
-      sutr_sessions._run_mask AND into the engine-bar test. Phase A series (ATR seeds, percentiles, the bar_index
+      first bar whose open time is >= engineStart; 1 everywhere when unset), which sutr_engine's bar loop ANDs into
+      the engine-bar test (the session trackers of M12 are fed before it too, R-154). Phase A series (ATR seeds, percentiles, the bar_index
       warm-up counter, HTF requests) run from the first loaded bar; engine rings fill from the first engine bar.
 RF-14 atrE (series and M02Out) goes through sutr_types.atr_e (R-53: max(A, ATR200), A while ATR200 is na); it equals
       ref_s3's "fallback" rule bit for bit (tested).

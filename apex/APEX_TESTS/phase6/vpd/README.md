@@ -196,11 +196,10 @@ Readings for the families that read the SUT-R vpd export (2026-12-18):
     L10, L11 and HOLE; zone kinds (FVG, OB) count only as watch rows. Shares are of all episodes, E6's denominator.
     "Within E6's range" is read as E6's cross-TF min-max of that share; whether a difference outside it "is
     explained by the candidate set" is a written reading, not automated (`pass_rule_reading`).
-23. **VP-D7 partial first instances.** A session window that opens before the run's first engine bar is outside
-    the checks and listed apart (`partial_first_instances`). SUT-R builds a session from engine bars only, so such
-    a window can be flagged EXACT (method GRID) while the bars before the first engine bar are missing; on the
-    synthetic walk one such window (14:30-17:00 UTC, first engine bar 16:00) would otherwise read as an EXACT level
-    on a straddled window.
+23. **VP-D7 partial first instances.** A session window that opens before the run's first bar is outside the
+    checks and listed apart (`partial_first_instances`): the chart lacks a part of it. Since ARCH §20.2 R-154 the
+    session trackers take every valid bar, so a window that opens between the first bar and the first engine bar is
+    complete and is checked like any other (it was listed apart while SUT-R fed them engine bars only).
 24. **VP-D7 reference and the before-r7From rule.** The reference H/L of [S, E) takes chart bars wholly inside the
     window and, for a chart bar that straddles S or E, the shipped R7 intrabars whose open lies in the window; with
     no intrabars for a straddling bar the window is unverifiable (counted). DEV-63 forbids EXACT before r7From; read

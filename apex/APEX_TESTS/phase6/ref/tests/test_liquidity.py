@@ -433,6 +433,19 @@ class TestM04Merge(unittest.TestCase):
         self.assertEqual((rl.src, rl.anchorBar, rl.formT), (T.SRC_RANGE, 0, tm(0)))
         self.assertIn(rl.key(), o.m04.inserted)
 
+    def test_merged_name_is_the_highest_source_and_a_tie_keeps_the_first(self):
+        # ARCH §20.2 R-155: PM, PW, PD, session, opening range, HTF swing, STF swing, dealing range, chart swing
+        sess = (T.SRC_ASIA, T.SRC_LDN, T.SRC_NYAM, T.SRC_NYPM, T.SRC_CUSTOM)
+        order = [(T.SRC_PM,), (T.SRC_PW,), (T.SRC_PD,), sess, (T.SRC_OR,), (T.SRC_HTF,), (T.SRC_STF,), (T.SRC_RANGE,),
+                 (T.SRC_SWING,)]
+        for i, hi in enumerate(order):
+            for a in hi:
+                for b in hi:
+                    self.assertEqual(L._display_src(a, b), a)                       # a tie: the one there first
+                for lo in order[i + 1:]:
+                    for b in lo:
+                        self.assertEqual((L._display_src(a, b), L._display_src(b, a)), (a, a))
+
     def test_eq_regions_off_keeps_the_merge(self):
         r = Rig(inputs={"sources": {"eqRegions": False}})
         r.step(5, pivots=[pv(1, 120.0, 0, 5)])

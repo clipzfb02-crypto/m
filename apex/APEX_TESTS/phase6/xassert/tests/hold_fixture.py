@@ -50,7 +50,7 @@ class Obj:
         return (self.tk * 16 + self.kind) * 40000000 + self.form_t // 60000
 
 
-NAMES = {0: "PDH", 1: "EQH", 2: "FVG", 3: "FVG"}
+NAMES = {0: "PDH", 1: "PDL", 2: "BULL FVG", 3: "BEAR FVG"}
 
 
 def world(n=420, seed=7, n_hold=2, plant=None, objs=None, path=None, skip=(), slope=0.0, class8_on=True, levels=True):
@@ -91,6 +91,7 @@ def world(n=420, seed=7, n_hold=2, plant=None, objs=None, path=None, skip=(), sl
     cur, hch, why, start, p1, chg = None, 0, 0, None, None, None
     fired = {c: [] for c in range(8, 16)}
     seen9, ann, late9 = set(), None, False
+    zone9 = {}                                      # (side, uid) of a shown target -> is it a zone (R-153)
     last_e, neng = None, 0
     alerts, dumps, ds_ser = [], {}, [None] * n
     shown_log = []
@@ -275,6 +276,8 @@ def world(n=420, seed=7, n_hold=2, plant=None, objs=None, path=None, skip=(), sl
             return not r1 and not r2
         lines = []
         k9 = (prev.side, prev.uid) if prev is not None else None
+        if prev is not None:
+            zone9[k9] = prev.zone
         fire9 = raw9 and k9 is not None and (k9 not in seen9 or plant == "class9_twice")
         if plant == "class9_twice" and not fire9:           # a reached zone traded through again
             z = next((x for x in pool if x.zone and x.live and (x.side, x.uid) in seen9
@@ -288,7 +291,8 @@ def world(n=420, seed=7, n_hold=2, plant=None, objs=None, path=None, skip=(), sl
             if scope(9, (k9, neng)):
                 fired[9].append((neng, (k9, neng)))
                 msk |= 2
-                lines.append(f"APEX DOL {'▲' if k9[0] == 1 else '▼'} target reached · NQ1! 1h · traded through [L3] · not a trade signal")
+                lines.append(f"APEX DOL {'▲' if k9[0] == 1 else '▼'} target reached · NQ1! 1h · "
+                             f"{'zone entered' if zone9[k9] else 'traded through'} [L3] · not a trade signal")
             else:
                 held |= 2
         kc = (cur.side, cur.uid) if cur is not None else None
@@ -356,7 +360,7 @@ def world(n=420, seed=7, n_hold=2, plant=None, objs=None, path=None, skip=(), sl
 world.last_rv = None
 COND = {
     8: ("APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · DOL side {{plot("DOL side −1/0/+1 [K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot("Target ▼ price [L1]")}} [L1] · not a trade signal'),
-    9: ("APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the previous bar was traded through [L3] · not a trade signal"),
+    9: ("APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the previous bar was traded through (a zone: entered) by one tick [L3] · not a trade signal"),
     10: ("APEX liquidity sweep", "APEX liquidity sweep · {{ticker}} {{interval}} · a nearby level was traded through and the bar closed back [L3] · not a trade signal"),
     11: ("APEX reclaim", "APEX reclaim · {{ticker}} {{interval}} · price closed back across a level it had closed beyond [L3] · not a trade signal"),
     12: ("APEX accepted beyond", "APEX accepted beyond · {{ticker}} {{interval}} · 3 closes beyond a level [L3] · not a trade signal"),

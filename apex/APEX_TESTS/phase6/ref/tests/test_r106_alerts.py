@@ -98,8 +98,8 @@ class TestParts(unittest.TestCase):
     def test_alertcondition_texts_r139(self):
         self.assertEqual(sorted(SG.ALERTCOND), list(range(8, 16)))
         self.assertEqual(SG.ALERTCOND[9], ("APEX DOL target reached", "APEX DOL target reached · {{ticker}} "
-                                           "{{interval}} · the target shown on the previous bar was traded through "
-                                           "[L3] · not a trade signal"))
+                                           "{{interval}} · the target shown on the previous bar was traded through (a "
+                                           "zone: entered) by one tick [L3] · not a trade signal"))
         self.assertEqual(SG.ALERTCOND[8][1], 'APEX DOL new target · {{ticker}} {{interval}} · DOL side {{plot("DOL '
                          'side −1/0/+1 [K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot('
                          '"Target ▼ price [L1]")}} [L1] · not a trade signal')
@@ -136,7 +136,7 @@ class TestClass8(unittest.TestCase):
     def test_sell_side_zone_word(self):
         z = liq(6853.5, -1, T.SRC_IMB, kind=T.KD_FVG_UP, lid=9, top=6853.5, bottom=6850.0)
         out = SG.m24_core(SG.M24StateX(), ain(1, z, close=6857.1))
-        self.assertTrue(bundle(out)[0].startswith("APEX DOL ▼ new target · NQ1! 1h · SSL 6853.50 · BUFVG formed "
+        self.assertTrue(bundle(out)[0].startswith("APEX DOL ▼ new target · NQ1! 1h · SSL 6853.50 · BULL FVG formed "
                                                   "2026-01-20 · 1.8 ATR [L2]"), bundle(out))
 
     def test_toggle_off_keeps_alertcondition(self):
@@ -193,6 +193,20 @@ class TestClass9(unittest.TestCase):
                                            "· traded through [L3] · not a trade signal"])
             self.assertEqual(out.reach["dest"], to)
             self.assertEqual(out.alMask & 2, 2)
+
+    def test_words_by_kind_r153(self):
+        # R-144 / R-153: M17's hold ends on its price; a zone (FVG, OB) is entered, a point level or an opening gap is
+        # traded through
+        for kind, words in ((T.KD_BSL, "traded through"), (T.KD_RNG_H, "traded through"), (T.KD_GAP, "traded through"),
+                            (T.KD_FVG_UP, "zone entered"), (T.KD_FVG_DN, "zone entered"), (T.KD_OB_UP, "zone entered"),
+                            (T.KD_OB_DN, "zone entered")):
+            x = liq(6901.25, 1, T.SRC_IMB, kind=kind)
+            st = SG.M24StateX()
+            SG.m24_core(st, ain(1, x, toggles={}))
+            a = ain(2, B, toggles={9: True})
+            a.hold = types.SimpleNamespace(reached=True, hitKey=x.key(), prevSide=1)
+            line, = bundle(SG.m24_core(st, a))
+            self.assertTrue(line.endswith(f"formed 2026-01-20 · {words} [L3] · not a trade signal"), line)
 
     def test_zone_midpoint(self):
         out = self._two(int(T.LiqState.CONSUMED))
@@ -401,6 +415,11 @@ class TestProvisional(unittest.TestCase):
         return types.SimpleNamespace(inputs=types.SimpleNamespace(provSweep=on), tfSec=300,
                                      sym=types.SimpleNamespace(ticker="MNQ1!", mintick=0.25))
 
+    def _shown(self, x):
+        st = SG.M24StateX()
+        SG.m24_core(st, ain(1, x))
+        return st
+
     def test_text_and_gate(self):
         st = SG.M24StateX()
         SG.m24_core(st, ain(1, A))
@@ -412,6 +431,15 @@ class TestProvisional(unittest.TestCase):
             "PROVISIONAL APEX DOL ▲ target traded through · MNQ1! 5m · BSL 6901.25 · PDH formed 2026-01-20 · bar not "
             "closed · live · provisional [L1] · not a trade signal"])
         self.assertEqual(out[0].freq, "once_per_bar")
+        # R-153: a zone is entered
+        z = liq(6901.25, 1, T.SRC_IMB, kind=T.KD_FVG_DN, lid=9, top=6905.0, bottom=6901.25)
+        st = SG.M24StateX()
+        SG.m24_core(st, ain(1, z))
+        es = types.SimpleNamespace(m24=st, m17=types.SimpleNamespace(bestUp=z, bestDn=None))
+        self.assertEqual([a.message for a in SG.live_m24(self._ctx(True), es, None, live)], [
+            "PROVISIONAL APEX DOL ▲ target zone entered · MNQ1! 5m · BSL 6901.25 · BEAR FVG formed 2026-01-20 · bar not "
+            "closed · live · provisional [L1] · not a trade signal"])
+        es = types.SimpleNamespace(m24=self._shown(A), m17=types.SimpleNamespace(bestUp=A, bestDn=None))
         self.assertEqual(SG.live_m24(self._ctx(False), es, None, live), [])
         self.assertEqual(SG.live_m24(self._ctx(True), es, None, T.M06Live()), [])
 
@@ -512,7 +540,7 @@ class TestM25(unittest.TestCase):
         self.assertEqual((bx["role"], bx["left"], bx["right"], bx["top"], bx["bottom"], bx["transp"], bx["style"],
                           bx["colour"]), ("targetZone", 3, 30, 98.0, 96.0, 92, "dashed", "#FF1744"))
         self.assertEqual(d["labels"][0]["text"],
-                         "DOL ▼ BUFVG\n1.0 ATR away [L2] · Draw Score — (warms up) [K2·L4]\nnot a trade signal")
+                         "DOL ▼ BULL FVG\n1.0 ATR away [L2] · DS — (rank warms up)\nnot a trade signal")
         self.assertIn(V.TT_ZONE, d["labels"][0]["tooltip"])
 
     def test_no_target_label(self):
@@ -576,6 +604,21 @@ class TestM25(unittest.TestCase):
         dr = self.finish(len(self.ctx.close) - 1)
         self.assertEqual(dr.labels[0]["text"].split("\n")[-2:], ["live · provisional", "not a trade signal"])
         self.assertIn(V.TT_PROV, dr.labels[0]["tooltip"])
+
+    def test_live_provisional_zone_entered(self):
+        # R-153: "Zone entered · live · provisional" once the unconfirmed bar is one tick inside the shown zone
+        self.ctx.inputs.provSweep = True
+        z = liq(103.5, 1, T.SRC_IMB, kind=T.KD_FVG_DN, top=106.0, bottom=103.5)
+        self.step(mk_bo(10, z))
+        self.es.m24 = types.SimpleNamespace(prevShown={"side": 1, "key": z.key()})
+        self.es.m17 = types.SimpleNamespace(bestUp=z, bestDn=None)
+        self.ctx.confirmed[-1] = False
+        for look in ("APEX", "Classic (v1 style)"):
+            self.ctx.inputs.look = look
+            self.step(mk_bo(10, z))
+            for hi, want in ((103.5, "live · provisional"), (103.75, "Zone entered · live · provisional")):
+                self.ctx.high[-1] = hi
+                self.assertIn(want, self.finish(len(self.ctx.close) - 1).labels[0]["text"].split("\n"), (look, hi))
 
     def test_live_provisional_order_item5(self):
         # item 5 order: ..., "Reached ✓ [L1]", "live · provisional", the data-quality line, ..., "not a trade signal"

@@ -158,18 +158,57 @@ def c2_defined(res, sc, con):
 LEVEL_RE = re.compile(r"^(?P<kind>[^:]+):.*?@\s*(?P<px>-?[0-9][0-9.,]*)")
 
 
-def c3_alerts(res):
+# APEX sends every class through one alert() call, one line per class event (ARCH §14, §20.2 R-122, R-138, R-153). C3's
+# subject is one alert, so such a message is split into its lines and each class is held to the same limits as a call site.
+APEX_LINE = re.compile(r"^(PROVISIONAL )?APEX\b")
+APEX_CLASSES = [(c, re.compile("^" + rx + r" · .+ · not a trade signal(?: · .+)?$")) for c, rx in (
+    ("8 new target", "APEX DOL (?P<g>[▲▼]) new target"),
+    ("9 target reached", "APEX DOL (?P<g>[▲▼]) target reached"),
+    ("10 liquidity sweep", "APEX (?P<g>[▲▼]) liquidity sweep"),
+    ("11 reclaim", "APEX (?P<g>[▲▼]) reclaim"),
+    ("12 accepted beyond", "APEX (?P<g>[▲▼]) accepted beyond"),
+    ("13 tier-A event ahead", "APEX tier-A event ahead"),
+    ("14 data quality warning", "APEX data quality warning"),
+    ("15 new iFVG", "APEX (?P<g>[▲▼]) new iFVG"),
+    ("16 provisional", "PROVISIONAL APEX DOL (?P<g>[▲▼]) target (?:traded through|zone entered)"))]
+
+
+def apex_line_class(line):
+    """(class, what may appear once a bar) of one line of an APEX message: the side for the classes with one event per
+    side and bar (R-122, R-124), the whole line for classes 13 and 14 (several events or subsystems). None: unknown."""
+    for c, rx in APEX_CLASSES:
+        m = rx.match(line)
+        if m:
+            return c, m.groupdict().get("g") or line
+    return None
+
+
+def c3_alerts(res, con=None):
     al = res["full"]["alerts"]
-    by = defaultdict(list)
-    for a in al:
-        by[(a["type"], a["id"])].append(a)
+    lines = {k: (a.get("message") or "").split("\n") for k, a in enumerate(al) if a["type"] == "alert"}
+    apex = str((con or {}).get("name") or "").startswith("APEX") or any(APEX_LINE.match(x) for v in lines.values() for x in v)
+    by, once, unparsed = defaultdict(list), defaultdict(int), []
+    calls = defaultdict(list)
+    for k, a in enumerate(al):
+        calls[(a["type"], a["id"])].append(a)
+        if not (apex and k in lines):
+            by[(a["type"], a["id"])].append(a)
+            continue
+        for x in lines[k]:
+            c = apex_line_class(x)
+            if c is None:                                          # never skipped: the class limits cannot be applied to it
+                unparsed.append({"bar": a["bar"], "text": x[:80]})
+                continue
+            by[("alert", "class " + c[0])].append({"bar": a["bar"], "message": x})
+            once[(c[0], c[1], a["bar"])] += 1
     # (a) same (type, id) twice on one bar
     dup_bar = []
-    for k, lst in by.items():
+    for k, lst in calls.items():
         seen = defaultdict(int)
         for a in lst:
             seen[a["bar"]] += 1
         dup_bar += [(k, b, c) for b, c in seen.items() if c > 1]
+    dup_bar += [(("alert", f"class {c}"), b, m) for (c, _, b), m in once.items() if m > 1]
     # (b) same level re-alerted within 10 bars (alert() only, messages naming '@ price')
     rep = []
     lev = defaultdict(list)
@@ -199,11 +238,13 @@ def c3_alerts(res):
     rep_kinds = defaultdict(int)
     for r in rep:
         rep_kinds[r["kind"]] += 1
-    bad = bool(dup_bar or rep or storms)
+    bad = bool(dup_bar or rep or storms or unparsed)
     return {"status": FAIL if bad else PASS, "n_alert_events": len(al), "same_bar_duplicates": len(dup_bar),
             "same_bar_examples": [f"{k[0]}:{k[1]} bar {b} x{c}" for k, b, c in dup_bar[:5]],
             "level_realerts_within_10": len(rep), "level_realerts_by_kind": dict(rep_kinds), "realert_examples": rep[:5],
-            "storm_alerts": storms, "n_level_alert_keys": len(lev)}
+            "storm_alerts": storms, "n_level_alert_keys": len(lev),
+            "alert_class_events": {k[1]: len(v) for k, v in sorted(by.items(), key=str) if str(k[1]).startswith("class ")} if apex else None,
+            "unparsed_lines": len(unparsed), "unparsed_examples": unparsed[:5]}
 
 
 def c4_target(res, sc, con, candles, tick):
@@ -449,7 +490,7 @@ def check_scenario(res, sc, con, data_dir):
         out["alignment"] = {"status": FAIL, "reason": f"{len(candles)} candles vs {len(res['full']['times'])} result bars"}
     tick = res.get("mintick") or sc.get("tick") or 0.0
     out["C2_defined"] = c2_defined(res, sc, con)
-    out["C3_alerts"] = c3_alerts(res)
+    out["C3_alerts"] = c3_alerts(res, con)
     out["C4_target_side"] = c4_target(res, sc, con, candles, tick)
     out["C5_bounds"] = c5_bounds(res, sc, con, candles, tick)
     if "C6_repaint" in sc["checks"]:
@@ -471,7 +512,8 @@ def reason(c, r):
     if c == "C3_alerts":
         st_ = ", ".join(f"{s['sample'][:40]!r} x{s['windows']} windows" for s in r.get("storm_alerts", []) if s["alert"].startswith("alert:"))
         return (f"same-bar duplicates {r['same_bar_duplicates']}; level re-alerts within 10 bars {r['level_realerts_within_10']} "
-                f"{r.get('level_realerts_by_kind')}; storms: {st_ or 'none (alert())'}")
+                f"{r.get('level_realerts_by_kind')}; storms: {st_ or 'none (alert())'}"
+                + (f"; lines of no known class: {r['unparsed_lines']} {r['unparsed_examples'][:2]}" if r.get("unparsed_lines") else ""))
     if c == "C4_target_side":
         return (f"integrity {r['a_integrity']} {r['a_bars']}; wrong side {r['b_wrong_side']} {r['b_bars']}; touched-still-active "
                 f"{r['c_touched_still_active']} {r['c_bars']}; beyond 50 ATR {r['d_beyond_50atr']} {r['d_bars']} (of {r['bars_with_target']} target bars)")

@@ -227,7 +227,10 @@ FAMILY_OF_BIT: Dict[int, str] = {
     RC_SRC_SESS: "session", RC_SRC_OR: "session", RC_SRC_RANGE: "range"}
 FAMILY_IMB = "imbalance"
 SESSION_SRCS = frozenset({SRC_ASIA, SRC_LDN, SRC_NYAM, SRC_NYPM, SRC_CUSTOM})
-_DISPLAY_RANK = {s: k for k, s in enumerate(SRC_DISPLAY_ORDER)}
+#: rank of a source when levels merge (ARCH §20.2 R-155): PM, PW, PD, session, opening range, HTF swing, STF swing,
+#: dealing range, chart swing. One rank for all sessions: between two of them neither is higher.
+_DISPLAY_RANK = {s: SRC_DISPLAY_ORDER.index(SRC_ASIA) if s in SESSION_SRCS else k
+                 for k, s in enumerate(SRC_DISPLAY_ORDER)}
 
 #: ARCH §17.2 "Liquidity sources ON" per style (R-L9). Keys are the internal switches; `htfStfSwings` of Inputs.sources
 #: maps onto htfSwings and stfSwings together.
@@ -530,8 +533,10 @@ def _find(lst: Sequence[Any], key: Key) -> Optional[Any]:
     return None
 
 
-def _display_src(a: int, b: int) -> int:
-    return a if _DISPLAY_RANK.get(a, 99) <= _DISPLAY_RANK.get(b, 99) else b
+def _display_src(old: int, new: int) -> int:
+    """ARCH §20.2 R-155: a merged level shows its highest source; on a tie (two sessions) the source that was there
+    first stays."""
+    return new if _DISPLAY_RANK.get(new, 99) < _DISPLAY_RANK.get(old, 99) else old
 
 
 def _src_bit(src: int) -> int:
@@ -858,7 +863,7 @@ class _Bar04:
         for bit in (RC_APPROX, RC_REENTRY):        # RC_REENTRY: a registry entrant on the merge path (R-4)
             if has_bit(rc_extra, bit):
                 j.rc = set_bit(j.rc, bit)
-        j.src = _display_src(src, j.src)
+        j.src = _display_src(j.src, src)
         if (j.price, j.top, j.bottom, j.oTop, j.oBot, j.anchorBar, j.eqCount, j.rc, j.src) != before:
             self.out.merged.append(j.key())     # a merge that changes no field is not counted (ARCH §20.2 R-4)
 

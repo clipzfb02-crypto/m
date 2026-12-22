@@ -6,9 +6,8 @@ Tests: `tests/test_hold.py`; proof: `tests/hold_proof.py`.
 
 ## Readings
 
-- **H-1 Class 9 words.** R-144 makes one hit rule for points and zones, but no ruling restates the alert's detail words
-  ("filled to its midpoint" belonged to the old zone rule). SUT-R writes "traded through [L3]" for both. The Phase 5
-  reference `phase5/ref/ref_s16_alerts.py` may still hold the old zone words.
+- **H-1 Class 9 words (closed by R-153).** One hit rule (R-144), two wordings: "zone entered [L3]" when the reached
+  target's kind is FVG, OB or breaker, "traded through [L3]" for a point level (`REACH_WORDS`, `is_zone_key`).
 - **H-2 `dolHit` is a key set** (AI-K28): the flag is kept under the frozen key (kind, keyTk, formT), so an object that
   leaves the registry and comes back under the same key is still "never shown again". A flag stored in the object would
   forget it. The two differ only on such a re-entry.
@@ -19,8 +18,7 @@ Tests: `tests/test_hold.py`; proof: `tests/hold_proof.py`.
 - **H-6 The margin** is compared with M17's operators: tv9 `round9(p_rival) >= round9(p_shown + 0.20)` by default, plain
   floats under `m17_compare` = "raw" (R-72).
 - **H-7 A start after none** (cause 1) has no text in R-147; it ends an older "previous: …" line.
-- **H-8 Classic says "swept"** where Clean says "reached" (BUILD_PLAN S18; R-144 "Classic shows Swept ✓"). R-147's own
-  line has "reached" only.
+- **H-8 Both looks say "reached"** (R-144 as corrected at the closeout, R-153); Classic said "swept" before.
 - **H-9 `hid`, `nq`, `nk`** use the packing that `phase6/tools/hold_replay.py` and the S20 probe's header state. ARCH does
   not define one (R-50: no hash), so the exact key fields are exported beside them.
 - **H-10 `t5 Pv pPrior` / `t5 Pv dAtr`** are na on a bar where the shown target of t−1 is no longer live in lqPool, because

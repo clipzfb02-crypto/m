@@ -473,33 +473,22 @@ def tf_text(tf_sec: int) -> str:
     return f"{tf_sec // 86_400}D"
 
 
-def tf_tag(tf_sec: int) -> str:
-    """Source timeframe in a level name (DOL §12.1 "4H swing H", "4H BUFVG")."""
-    if tf_sec < 3600:
-        return f"{tf_sec // 60}m"
-    if tf_sec < 86_400:
-        return f"{tf_sec // 3600}H"
-    if tf_sec == 86_400:
-        return "D"
-    if tf_sec == 604_800:
-        return "W"
-    return f"{tf_sec // 86_400}D"
+#: the session part of the one level-name table (ARCH §20.2 R-155); "SESS" is the custom session
+_SRC_PREFIX = {T.SRC_ASIA: "ASIA", T.SRC_LDN: "LDN", T.SRC_NYAM: "NY AM", T.SRC_NYPM: "NY PM", T.SRC_CUSTOM: "SESS"}
+_ROW_PREFIX = {T.SRC_HTF: "HTF ", T.SRC_STF: "STF "}
 
 
-_SRC_PREFIX = {T.SRC_ASIA: "Asia", T.SRC_LDN: "London", T.SRC_NYAM: "NY AM", T.SRC_NYPM: "NY PM",
-               T.SRC_CUSTOM: "Custom"}
-
-
-def level_name(liq: Any, chart_tf_sec: int) -> str:
-    """Target name from the display source and kind (DOL §12.1 field 1; SUT-R's mapping of its examples)."""
+def level_name(liq: Any) -> str:
+    """Target name (ARCH §20.2 R-155, the one name table) from the kind, the display source and the breaker bit, then
+    " · EQxN" (DOL §12.1 field 1) and " · approx"; base_name is the table's name alone."""
     if liq is None:
         return "—"
     hl = "H" if liq.side > 0 else "L"
-    src, kind = liq.src, liq.kind
+    src, kind, rc = liq.src, liq.kind, int(getattr(liq, "rc", 0))
     if kind in T.ZONE_KINDS:
-        base = T.KIND_NAMES.get(kind, "zone")
-        if int(liq.tfSec) > int(chart_tf_sec):
-            base = f"{tf_tag(int(liq.tfSec))} {base}"
+        base = T.BREAKER_NAMES[kind] if T.has_bit(rc, T.RC_BREAKER) and kind in T.BREAKER_NAMES else T.KIND_NAMES[kind]
+        if src == T.SRC_HTF:                                # a zone from the HTF row
+            base = "HTF " + base
     elif src == T.SRC_PD:
         base = "PD" + hl
     elif src == T.SRC_PW:
@@ -508,19 +497,17 @@ def level_name(liq: Any, chart_tf_sec: int) -> str:
         base = "PM" + hl
     elif src in _SRC_PREFIX:
         base = f"{_SRC_PREFIX[src]} {hl}"
-    elif src == T.SRC_OR:
+    elif src == T.SRC_OR:                                   # the input's text: "OR15 H"
         base = f"OR{max(1, int(liq.tfSec) // 60)} {hl}"
-    elif src in (T.SRC_HTF, T.SRC_STF):
-        base = f"{tf_tag(int(liq.tfSec))} swing {hl}"
-    elif src == T.SRC_RANGE or kind in (T.KD_RNG_H, T.KD_RNG_L):
-        base = f"Range {hl}"
-    elif src in (T.SRC_SWING, T.SRC_SWING_INT):
-        base = f"Swing {hl}"
+    elif src == T.SRC_RANGE:
+        base = f"RANGE {hl}"
+    elif src in (T.SRC_HTF, T.SRC_STF, T.SRC_SWING, T.SRC_SWING_INT):
+        base = _ROW_PREFIX.get(src, "") + liq_word(liq.side)
     else:
         base = T.KIND_NAMES.get(kind, "level")
     if getattr(liq, "eqCount", 0) > 0:
         base += f" · EQx{liq.eqCount + 1}"
-    if T.has_bit(int(getattr(liq, "rc", 0)), T.RC_APPROX):
+    if T.has_bit(rc, T.RC_APPROX):
         base += " · approx"
     return base
 
@@ -797,7 +784,7 @@ def snapshot(x: SigIn, s: int, cfg: SigCfg) -> Snap:
     Tp, I, C, A = float(tgt.price), float(pl.stop), float(x.close), float(x.atr)
     a_ok = pine_cmp(A, ">", 0.0, cfg.cmp)                             # R-72: A > 0 is an operator
     return Snap(side=s, key=tgt.key(), T=Tp, I=I, C=C, A=A, decBar=x.i, decT=x.time,
-                name=level_name(tgt, cfg.tfSec), a=abs(Tp - C) / A if a_ok else NaN,
+                name=level_name(tgt), a=abs(Tp - C) / A if a_ok else NaN,
                 b=abs(C - I) / A if a_ok else NaN, c=float(pl.c), S=abs(C - I), crrP=float(pl.crrP),
                 crrPfix=float(pl.crrPfix), costState=int(pl.costState), rrG=float(pl.rrG), rrN=float(pl.rrN),
                 be=float(pl.be), tradeState=int(pl.tradeState), rangeQ10=float(x.rangeQ10),
@@ -1060,7 +1047,9 @@ ALERT_DEFAULT_R106 = frozenset({9})                    # R-106 item 6: class 9 O
 #: states -> the detail words of the line. Under R-142/R-144 the reach is M17's own step 1 and the words are REACH_WORDS.
 REACH_DEST: Dict[int, str] = {int(LiqState.SWEPT): "traded through [L3]", int(LiqState.REJECTED): "traded through [L3]",
                               int(LiqState.CONSUMED): "filled to its midpoint [L3]"}
-REACH_WORDS = "traded through [L3]"                    # R-144: one hit rule, points and zones (notes/hold.md H-1)
+#: R-153: what the one hit rule of R-144 found, by "is the reached target a zone" (FVG, OB, breaker): a gap is entered, a
+#: point level is traded through. The rule that decides a reach is the same for both.
+REACH_WORDS: Dict[bool, str] = {False: "traded through", True: "zone entered"}
 #: classes 10-12 from M06's selected event per side (R-5, R-51, R-106 item 6): destination -> class
 LIFE_CLASS: Dict[int, int] = {int(LiqState.REJECTED): 10, int(LiqState.RECLAIMED): 11, int(LiqState.ACCEPTED): 12}
 #: R-122 words of classes 10-12: (name, ▲ detail, ▼ detail)
@@ -1083,7 +1072,8 @@ ALERTCOND: Dict[int, Tuple[str, str]] = {
                                '[K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot("Target ▼ '
                                'price [L1]")}} [L1] · not a trade signal'),
     9: ("APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the previous "
-                                   "bar was traded through [L3] · not a trade signal"),
+                                   "bar was traded through (a zone: entered) by one tick [L3] · not a trade "
+                                   "signal"),
     10: ("APEX liquidity sweep", "APEX liquidity sweep · {{ticker}} {{interval}} · a nearby level was traded through "
                                  "and the bar closed back [L3] · not a trade signal"),
     11: ("APEX reclaim", "APEX reclaim · {{ticker}} {{interval}} · price closed back across a level it had closed "
@@ -1128,10 +1118,10 @@ def fmt_clock(t_ms: int) -> str:
     return datetime.fromtimestamp(int(t_ms) / 1000.0, ET).strftime("%Y-%m-%d %H:%M")
 
 
-def base_name(liq: Any, chart_tf_sec: int) -> str:
+def base_name(liq: Any) -> str:
     """R-122 <name> = f_levelName(kind, src, brk): SUT-R's level_name without the " · EQxN" / " · approx" suffixes
     (they are not functions of kind, src and brk)."""
-    return level_name(liq, chart_tf_sec).split(" · ")[0]
+    return level_name(liq).split(" · ")[0]
 
 
 def liq_word(g: int) -> str:
@@ -1231,9 +1221,16 @@ def msg_new_target(g: int, sym: str, tf: str, px: str, name: str, date: str, d: 
     return f"{head} [L1] · {NOT_SIGNAL}" if d is None else f"{head} · {d} ATR [L2] · {NOT_SIGNAL}"
 
 
-def msg_reached(g: int, sym: str, tf: str, px: str, name: str, date: str, dest: Optional[int] = None) -> str:
+def is_zone_key(key: Key) -> bool:
+    """R-153: the kind of a key is a zone that is entered (FVG, OB, breaker); an opening gap follows the point rules."""
+    return int(key[0]) in T.LIFE_ZONE_KINDS
+
+
+def msg_reached(g: int, sym: str, tf: str, px: str, name: str, date: str, zone: bool, dest: Optional[int] = None) -> str:
+    """Class 9 (R-122, R-144, R-153). `dest` only under the superseded R-19 option."""
+    what = f"{REACH_WORDS[bool(zone)]} [L3]" if dest is None else REACH_DEST[int(dest)]
     return (f"APEX DOL {arrow(g)} target reached · {sym} {tf} · {liq_word(g)} {px} · {name} formed {date} · "
-            f"{REACH_WORDS if dest is None else REACH_DEST[int(dest)]} · {NOT_SIGNAL}")
+            f"{what} · {NOT_SIGNAL}")
 
 
 def msg_life(c: int, g: int, sym: str, tf: str, px: str, name: str, date: str) -> str:
@@ -1256,8 +1253,9 @@ def msg_ifvg(g: int, sym: str, tf: str, bot: str, top: str, date: str) -> str:
             f"{NOT_SIGNAL}")
 
 
-def msg_provisional(g: int, sym: str, tf: str, px: str, name: str, date: str) -> str:
-    return (f"PROVISIONAL APEX DOL {arrow(g)} target traded through · {sym} {tf} · {liq_word(g)} {px} · {name} formed "
+def msg_provisional(g: int, sym: str, tf: str, px: str, name: str, date: str, zone: bool) -> str:
+    """R-138 as amended by R-153."""
+    return (f"PROVISIONAL APEX DOL {arrow(g)} target {REACH_WORDS[bool(zone)]} · {sym} {tf} · {liq_word(g)} {px} · {name} formed "
             f"{date} · bar not closed · live · provisional [L1] · {NOT_SIGNAL}")
 
 
@@ -1366,14 +1364,14 @@ def candidates(st: M24StateX, a: AlertIn) -> Dict[int, List[Tuple[int, Tuple[Any
         sk = (g, tuple(liq.key()))
         if sk != st.ann8:
             cand[8].append((g, (8,) + sk, msg_new_target(
-                g, sym, tf, fmt_px(float(liq.price), tk), base_name(liq, a.tfSec), fmt_date(int(liq.formT)),
+                g, sym, tf, fmt_px(float(liq.price), tk), base_name(liq), fmt_date(int(liq.formT)),
                 dist_text(float(liq.price), a.close, a.atr, a.cmp))))
     # class 9: the shown target of t−1 was reached (R-144), whether or not class 8 announced it
     pv = reached_now(st, a)
     if pv is not None:
         g = int(pv["side"])
         cand[9].append((g, (9, g, tuple(pv["key"])), msg_reached(
-            g, sym, tf, fmt_px(pv["price"], tk), pv["name"], fmt_date(pv["formT"]), pv["dest"])))
+            g, sym, tf, fmt_px(pv["price"], tk), pv["name"], fmt_date(pv["formT"]), is_zone_key(pv["key"]), pv["dest"])))
     # classes 10-12: M06's ONE selected event per side (R-5), named and priced as shown at t−1 (R-92)
     for s in (1, -1):
         e = select_life_event(a.events, s)
@@ -1419,14 +1417,14 @@ def _remember(st: M24StateX, a: AlertIn) -> None:
         st.prevShown = None
     else:
         liq = a.shown
-        st.prevShown = {"side": int(a.shownSide), "key": tuple(liq.key()), "name": base_name(liq, a.tfSec),
+        st.prevShown = {"side": int(a.shownSide), "key": tuple(liq.key()), "name": base_name(liq),
                         "price": float(liq.price), "formT": int(liq.formT)}
     st.snap = {}
     for x in a.objects:
         k = tuple(x.key())
         st.snap[k] = (float(x.price), int(x.side))
         if hasattr(x, "src"):                           # Watch has no src: keep the name it had in the pool
-            st.names[k] = base_name(x, a.tfSec)
+            st.names[k] = base_name(x)
             st.names.move_to_end(k)
     while len(st.names) > NAME_CACHE:
         st.names.popitem(last=False)
@@ -1496,11 +1494,9 @@ def gather_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOu
         (m17.bestUp if side > 0 else m17.bestDn if side < 0 else None)
     if shown is not None and side == 0:                   # a target with no side field: its own side (fixtures)
         side = int(getattr(shown, "side", 0) or 0)
-    m04 = getattr(es, "m04", None)
-    objs: List[Any] = []
-    if m04 is not None:
-        for coll in ("lqPool", "imPark", "lqWatch"):
-            objs.extend(getattr(m04, coll, ()) or ())
+    objs: List[Any] = []                                  # the levels an event can name (R-92); lqWatch is M06's state
+    for owner, coll in (("m04", "lqPool"), ("m04", "imPark"), ("m06", "lqWatch")):
+        objs.extend(getattr(getattr(es, owner, None), coll, ()) or ())
     m07s = getattr(es, "m07", None)
     newz = []
     if bo.m07 is not None and bool(getattr(bo.m07, "newIfvg", False)) and m07s is not None:
@@ -1554,7 +1550,7 @@ def live_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, live: T.M06Li
     if best is None or tuple(best.key()) != tuple(pv["key"]):
         return []
     msg = msg_provisional(g, ctx.sym.ticker, tf_r122(ctx.tfSec), fmt_px(pv["price"], float(ctx.sym.mintick)),
-                          pv["name"], fmt_date(pv["formT"]))
+                          pv["name"], fmt_date(pv["formT"]), is_zone_key(pv["key"]))
     return [AlertEvent(type="alert", id="alert", message=msg, freq="once_per_bar",
                        classes=(int(AlertClass.PROVISIONAL_SWEEP),), keys=((int(AlertClass.PROVISIONAL_SWEEP), g,
                                                                             tuple(pv["key"])),))]

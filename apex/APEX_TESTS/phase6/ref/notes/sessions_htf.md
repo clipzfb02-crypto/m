@@ -84,7 +84,7 @@ M14 against `ref_s6_sessions.event_state`, using a synthetic weekly event list:
 - `evInH`;
 - `evList`.
 
-**Effect of reading AI-M1 (engine gating).** The engine-gated session levels differ from ref_s6's all-bar levels only where an instance finalises inside the 13-bar dataOK warm-up:
+**Superseded by R-154 (2026-12-22): the trackers now take every valid bar.** Effect of the earlier reading of AI-M1 (engine gating): the engine-gated session levels differ from ref_s6's all-bar levels only where an instance finalises inside the 13-bar dataOK warm-up:
 
 | Dataset | Gated levels | All-bar levels | Differing instances |
 |---|---|---|---|
@@ -106,7 +106,7 @@ Each reading is also an archIssue in the Phase 6 report.
 | AI-H6 | Events of a new period on a non-engine bar | They are lost, because E1 runs inside the engine block (§4.2). |
 | AI-H7 | "Last valid tuples" hold (§3.1 row 13) | With chart-aggregated data a `[1]` request is na only before its second HTF bar, so the hold is a no-op. The smoke counter `lvlHoldNa` is 0 on every run. |
 | AI-H8 | A TF the chart cannot aggregate | The row or level is "missing" (q why 5; the level stays na). Example: M on a W chart, because run_pinets builds M from "D*". S39 (BTC W) shows HTF M missing on all 459 bars. **Interface gap: R-L1.** |
-| AI-M1 | Session trackers inside or outside the engine block (§4.2 E1; §15 rule 1) | Engine state. Only engine bars (confirmed and dataOK) contribute, and the level finalises on the first engine bar with time_close ≥ E. ref_s6 runs on every bar; the two agree after the dataOK warm-up (see the counts above). |
+| AI-M1 | Session trackers inside or outside the engine block (§4.2 E1; §15 rule 1) | R-154: every confirmed bar with valid OHLC and time contributes, as in ref_s6, and the level finalises on the first such bar with time_close ≥ E; it is delivered only when that bar is an engine bar. |
 | AI-M2 | Sessions on long intraday charts | Delivered up to 7 h (ref_s6's limit: a longer bar can overlap the previous local date's instance). M04 turns them OFF above 1h (R-11). Asking for sessions explicitly between 7 h and 1 D raises NotImplementedError. Charts ≥ 1 D have no instance. |
 | AI-M3 | R7 ltfTf (§16.1 R7) | ltfTf = gcd(30, chart TF), because the NY boundaries fall on :30. R7 is unused when ltfTf equals the chart TF. The intrabars come from `ctx.lower(ltfTf)` or from a finer shipped TF aggregated with `ref_s6.aggregate_ltf`. Without them a straddled instance is APPROX (E8 B.2). On data-lab windows nothing is shipped, so NY AM and NY PM on 1h are APPROX (interface gap R-L2). |
 | AI-M4 | Which breaks fill brkK when the horizon holds more than 3 (§11.2 "≤ 3 terms") | The first three in time order; `brkN` (M12OutX) counts all of them. k is trading time measured from the entry bar's open = the decision bar's time_close (R-27), with the ahead rule "end" (R-26) and k ≤ H − 1 (R-66). The BALANCED shift of t + 2 belongs to M22. time_close = time + tf, as ref_s6 computes it. |
@@ -290,7 +290,7 @@ Both tests fail with p = 5.
 | R-V1 | HTF_AGE clock (AI-H3). Ages are calendar time, so the CME D row is stale on every Monday. This needs a ruling. |
 | R-V2 | Comparison mode. M13 uses nine-digit (tv9) comparisons: `rc.cmp9` for the FVG, `s4.new_period`, and ref_s5's pivots and machines at their "tv9" default. The other SUT-R providers default to raw with a tv9 switch (README AI-L18), and PineTS 0.13.1 does not round comparisons. The raw-comparison pivots and FVGs of V-c3 and V-c4 matched on every run (0 differences on tick-grid data). A scenario switch would make the providers uniform. |
 | R-V3 | AI-H8 and R-L1: an M row or level on a W chart is "missing". |
-| R-V4 | AI-M1: sessions are engine-gated, so they differ from ref_s6 during the dataOK warm-up, by design. |
+| R-V4 | AI-M1: closed by R-154; the trackers take every valid bar, as ref_s6 does. |
 | R-V5 | AI-E3: aheadA30 is not announced for an event between two closes more than 30 min apart (1h and above). This needs a ruling. |
 | R-V6 | AI-M7: BTC D bars read Asia; a ruling may prefer "other" on charts of 1 D and above. |
 | R-V7 | AI-M5 / AI-K27: a level confirmed at the roll instant counts in the new trading day. |

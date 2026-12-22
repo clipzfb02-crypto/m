@@ -970,11 +970,9 @@ Additivity proofs (no VP statistic computed):
   3 + 3, `test_sutr_visual` 15 + 22) fail with the identical FAIL/ERROR lists on that pre-SUTR-X worktree, so none
   comes from this export (they follow the R-106 G4/G5 output-set changes; fixed 2026-12-22).
 
-Observation for the owners of M12 (not changed here): `sutr_sessions` (ref_s6) builds a session from engine bars
-only, so a window that opens before the run's first engine bar is a partial instance. Seen on the synthetic walk:
-a 14:30-17:00 UTC session window on a 1h chart whose first engine bar is 16:00 was flagged EXACT (method GRID), the
-part it sees being grid-aligned, although the bars before 16:00 are missing. vpd keeps such windows out of the
-VP-D7 checks and lists them (vpd README open interpretation 23).
+Session trackers take every confirmed valid bar (ARCH §20.2 R-154), so only a window that opens before the chart's
+first bar is a partial instance; vpd keeps those out of the VP-D7 checks and lists them (vpd README open
+interpretation 23).
 
 ## Parity contract (VALIDATION_PLAN §1.2, OT T8 extended)
 

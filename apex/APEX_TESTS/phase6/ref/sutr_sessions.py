@@ -13,9 +13,9 @@ M12 (Session Engine)
     * sessIn: bit (sid - 1) per home-zone session whose window [S, E) holds the bar's OPEN (Asia 09:00-13:00
       Asia/Tokyo sid 1, London 07:00-10:00 Europe/London 2, NY AM 09:30-12:00 3 and NY PM 13:30-16:00
       America/New_York 4; per local date, zoneinfo, DST-correct; MATH F-23);
-    * session H/L instances (ref_s6.session_levels on the ENGINE bars, reading AI-M1): a straddling bar contributes
+    * session H/L instances (ref_s6.session_levels on every VALID bar, reading AI-M1): a straddling bar contributes
       its R7 intrabars inside [S, E) when the run ships them (ctx.lower), else its own high/low iff its open is in
-      [S, E) (APPROX); final on the first engine bar with time_close >= E (ARCH §15 rule 6); an instance with no
+      [S, E) (APPROX); final on the first valid bar with time_close >= E (ARCH §15 rule 6); an instance with no
       value finalises nothing and two instances finalising on one bar both finalise (R-30). Per session, the arrays
       m12_fin{H,L,S,E,X}[2]_<key> carry the value on its finalisation bar (X = method: 0 APPROX, 1 R7, 2 grid;
       slot "2" holds a second instance of the session final on the same bar, the earlier window first);
@@ -33,11 +33,11 @@ M14 (Intermarket & Events)
   The optional reference-symbol readout q_ref (R8) is OFF and NotImplemented when switched on (see sutr_htf).
 
 READINGS (also in notes/sessions_htf.md)
-  AI-M1 Session trackers are engine state (ARCH §4.2 E1 inside `if barstate.isconfirmed and dataOK`, §15 rule 1):
-        only engine bars contribute to an instance and the finalisation bar is the first ENGINE bar with
-        time_close >= E (R-79), time_close being ctx.closeTime (R-76; placed here, not by ref_s6's time + tf, and
-        the moves counted in m12_finMoved). ref_s6 runs on every bar; the two agree whenever every bar is an engine bar (after the
-        13-bar ATR warm-up of dataOK). Without a 'dataOK' series (unit fixtures) the confirmed bars are used.
+  AI-M1 Session trackers take every confirmed bar with valid OHLC and time (ARCH §20.2 R-154, which amends R-79):
+        neither the ATR part of dataOK nor the start gate (R-78) applies. The finalisation bar is the first such bar
+        with time_close >= E, time_close being ctx.closeTime (R-76; placed here, not by ref_s6's time + tf, and the
+        moves counted in m12_finMoved). step_m12 runs on engine bars only, so a level that finalises on a bar that is
+        not an engine bar is never delivered, hence not inserted (R-154, R-79's first bullet).
   AI-M2 Sessions are delivered on every intraday chart up to 7 h (ref_s6's limit: a longer bar could overlap the
         previous local date's instance); M04's source switch turns them OFF above 1h (R-11). Between 7 h and 1 day a
         session request raises NotImplementedError; on charts >= 1 day no instance exists (no level).
@@ -226,16 +226,11 @@ def break_offsets(t_ms: Any, tc_ms: Any, tf_min: int, H: int, template: Optional
     return res
 
 
-def _run_mask(ctx: RunContext) -> np.ndarray:
-    """AI-M1: the engine bars (confirmed and dataOK and time >= engineStart, R-78; the confirmed bars when no dataOK
-    series exists)."""
+def _tracker_mask(ctx: RunContext) -> np.ndarray:
+    """AI-M1, ARCH §20.2 R-154: the bars a session tracker takes: confirmed, with OHLC and time not na."""
     run = np.asarray(ctx.confirmed, dtype=bool).copy()
-    ok = ctx.series.get("dataOK")
-    if ok is not None:
-        run &= np.asarray(ok, dtype=float) > 0
-    aft = ctx.series.get("afterStart")
-    if aft is not None:
-        run &= np.asarray(aft, dtype=float) > 0
+    for x in (ctx.open, ctx.high, ctx.low, ctx.close, ctx.time):
+        run &= ~np.isnan(np.asarray(x, dtype=np.float64))
     return run
 
 
@@ -287,13 +282,13 @@ def series_m12(ctx: RunContext) -> Dict[str, np.ndarray]:
         raise NotImplementedError(f"M12 session H/L on a {tf_min}-minute chart: an intraday bar above 7 h can overlap "
                                   "the previous local date's instance (ref_s6); sessions are OFF above 1h (R-11)")
     if tf_min <= MAX_SESSION_TF_MIN:
-        run = _run_mask(ctx)
+        run = _tracker_mask(ctx)
         sub = np.flatnonzero(run)
         if len(sub):
             frame = pd.DataFrame({"time": t[sub], "high": np.asarray(ctx.high, float)[sub],
                                   "low": np.asarray(ctx.low, float)[sub]})
             _, inst = s6.session_levels(frame, tf_min, intrabars=_intrabars(ctx, tf_min))
-            # R-76 / R-79: the finalisation bar is the first engine bar whose time_close (the feed's close time,
+            # R-76 / R-154: the finalisation bar is the first valid bar whose time_close (the feed's close time,
             # ctx.closeTime) is >= E; ref_s6 places it with time + tf, so it is placed again here (AI-M4)
             tc_run = np.asarray(ctx.closeTime, dtype=np.int64)[sub]
             fins = []

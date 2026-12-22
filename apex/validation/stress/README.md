@@ -85,7 +85,7 @@ Conventions: times are epoch ms UTC labelled by bar open (the CME files are UTC:
 |---|---|
 | C1 run | no transpile/runtime error in the full, prefix and real-time runs |
 | C2 defined | always-defined plots finite after warm-up; no ±Inf or \|v\| > 1e12; bounded plots in range; jointly-defined plots all-na or all-finite |
-| C3 alerts | no (type,id) twice on one bar; no level alert (`kind: … @ price`) repeated within 10 bars; no (type,id) on ≥ 4 of 5 consecutive bars |
+| C3 alerts | no (type,id) twice on one bar; no level alert (`kind: … @ price`) repeated within 10 bars; no (type,id) on ≥ 4 of 5 consecutive bars. APEX sends all its classes through one `alert()` call: its text is split into lines, each class is held to the same limits, and a line of no known class fails |
 | C4 target side | zone integrity; buy-side target never closed through (close > top), sell-side never (close < bottom); a target traded through on bar *i* is not still active on *i+1*; \|price − close\| ≤ 50·max(ATR14, tick) |
 | C5 bounds | final drawings and projection plots finite and within [min low − 10 ATR, max high + 10 ATR] of the last 500 bars; drawing counts ≤ caps |
 | C6 repaint | prefix run (N − k bars) equals the full run on every common bar (signal plots and alert events), inside the calculation window if the contract declares one |

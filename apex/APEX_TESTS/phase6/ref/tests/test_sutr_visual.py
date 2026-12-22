@@ -201,7 +201,7 @@ class TestDisplay(unittest.TestCase):
         ctx = mk_ctx(40)
         d = self.run_bar(ctx, mk_es(ctx), 20, up=liq(103.5), dup=1.75, dsUp=None)
         self.assertEqual(self.lab(d, "dolLabel", 1)[0]["text"].split("\n")[1],
-                         "1.8 ATR away [L2] · Draw Score — (warms up) [K2·L4]")
+                         "1.8 ATR away [L2] · DS — (rank warms up)")
 
     def test_k4_reach_line(self):
         calls = []

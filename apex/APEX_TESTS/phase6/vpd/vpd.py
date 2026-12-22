@@ -1559,8 +1559,8 @@ def family_vp_d7(runs: List[Run]) -> Dict[str, Any]:
     """§3.5 VP-D7 as amended by DEV-63: per run k, r7From and the share of bars before it; each session level M12
     finalised (Asia, London, NY AM, NY PM) against a reference built from the dump's bars and the shipped R7
     intrabars (session_reference); 0 errors at or after r7From (every window when k = 1), and before r7From no EXACT
-    level on a window that straddles a chart bar. A window that opens before the run's first engine bar is a partial
-    instance (the engine's session frame starts there): it is counted and listed apart, outside the checks (README
+    level on a window that straddles a chart bar. A window that opens before the run's first bar is a partial
+    instance (the session trackers take every valid bar, ARCH §20.2 R-154, but nothing before the chart): it is counted and listed apart, outside the checks (README
     open interpretation 23). PD / PW / PM levels are checked the same way and reported apart."""
     res: Dict[str, Any] = {"vp": "§3.5 VP-D7; DEV-63 (R-112)", "datasets": []}
     for run in runs:
@@ -1582,8 +1582,7 @@ def family_vp_d7(runs: List[Run]) -> Dict[str, Any]:
             continue
         tm = run.time
         row["share_bars_before_r7From"] = 0.0 if k == 1 else (1.0 if r7 is None else float(np.mean(tm < r7)))
-        fe = np.flatnonzero(run.engine_mask())
-        t_eng0 = int(tm[fe[0]]) if fe.size else int(tm[0])
+        t_first = int(tm[0])
         partial: List[Dict[str, Any]] = []
         sess = {"levels": 0, "exact": 0, "approx": 0, "aligned": 0, "nonaligned": 0, "in_coverage": 0,
                 "before_coverage": 0, "exact_before_r7From": 0, "exact_aligned_before_r7From": 0,
@@ -1607,7 +1606,7 @@ def family_vp_d7(runs: List[Run]) -> Dict[str, Any]:
                 continue
             if src not in SESSION_SRCS:
                 continue
-            if S < t_eng0:
+            if S < t_first:
                 partial.append({"src": src, "startT": S, "endT": E, "start_utc": _utc(S), "high": H_, "low": L_,
                                 "exact": ex, "ref_verifiable": ref["verifiable"], "ref_aligned": ref["aligned"],
                                 "matches_ref": bool(ok) if ref["verifiable"] else None})
@@ -1641,7 +1640,7 @@ def family_vp_d7(runs: List[Run]) -> Dict[str, Any]:
                 sess["exact_errors_anywhere"] += 1
         row.update({"sessions": sess, "by_src": by_src, "period_levels": per, "error_examples": examples,
                     "partial_first_instances": {"n": len(partial), "exact": sum(1 for x in partial if x["exact"]),
-                                                "rows": partial[:5], "note": "window opens before the first engine "
+                                                "rows": partial[:5], "note": "window opens before the run's first "
                                                 "bar: outside the checks (open interpretation 23)"}})
         bad = []
         if sess["errors_in_coverage"]:
