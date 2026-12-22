@@ -28,6 +28,7 @@ import refcommon as rc  # noqa: E402
 import sutr_engine as E  # noqa: E402
 import sutr_sessions as SS  # noqa: E402
 import sutr_types as T  # noqa: E402
+import sutr_vpdx  # noqa: E402
 
 MIN = 60_000
 HOUR = 3_600_000
@@ -211,6 +212,91 @@ class TestSessionLevels(unittest.TestCase):
         pm = levels(outs, T.SRC_NYPM)
         self.assertEqual([(i, lv.high, lv.low, lv.exact) for i, lv in pm], [(9, 109.0, 41.0, True)])
         self.assertEqual(st.counts["approx"], 0)
+
+    def r112_run(self, n, first_rows=2, fine=False, start=None):
+        """n 1h bars; every bar's true high sits in its first half hour, so a straddled 09:30 / 13:30 New York bar shows
+        which source was used. first_rows = the intrabars of bar 0. Returns series_m12, bar times, highs, half-hour
+        highs and the instances {bar: (session, high, exact)}."""
+        t0 = start if start is not None else ms(2018, 1, 1)
+        t = t0 + np.arange(n, dtype=np.int64) * 60 * MIN
+        hi = 1000.0 + np.arange(n) % 97
+        half = hi - 10.0
+        ctx = ctx_of(frame(list(t), list(hi), [500.0] * n))
+        k = 6 if fine else 1                                            # 5m rows, six to a 30m intrabar
+        rows = []
+        for i in range(n):
+            for h in range(0 if i else 2 - first_rows, 2):
+                for m in range(k):
+                    rows.append({"openTime": int(t[i]) + (h * 30 + m * 5) * MIN, "high": half[i] if h else hi[i],
+                                 "low": 500.0})
+        ctx.lower = lambda tf: rows if tf == ("5" if fine else "30") else None
+        S = SS.series_m12(ctx)
+        fin = {}
+        for key in ("nyam", "nypm"):
+            for b in np.flatnonzero(~np.isnan(S[f"m12_finH_{key}"])):
+                fin[int(b), key] = (float(S[f"m12_finH_{key}"][b]), S[f"m12_finX_{key}"][b] >= s6.METHOD_LTF)
+        return S, t, hi, half, fin
+
+    def check_r112(self, S, t, hi, half, fin, first):
+        """`first` = the first covered chart bar: r7From names it, and the marks and values agree with it."""
+        self.assertTrue(np.all(np.isnan(S["m12_r7From"][:first])))
+        self.assertTrue(np.all(S["m12_r7From"][first:] == float(t[first])))
+        ny, seen = ZoneInfo("America/New_York"), set()
+        for (b, key), (h, exact) in fin.items():
+            e = 12 if key == "nyam" else 16
+            open_ = 9 if key == "nyam" else 13
+            s = b - (e - 1 - open_)                                      # the straddled bar; b closes at the end
+            self.assertEqual(dt.datetime.fromtimestamp(t[b] / 1000, ny).hour, e - 1)
+            if s < 0:
+                continue
+            self.assertEqual(exact, s >= first, (b, key))                # covered straddled bar <=> EXACT
+            want = max([half[s]] * int(exact) + list(hi[s + 1:b + 1]))        # uncovered: its open is before the start
+            self.assertEqual(h, want, (b, key))
+            seen.add("after" if s >= first else "before" if b < first else "across")
+        return seen
+
+    def test_r112_cap_before_across_after(self):
+        # the first covered bar is 50,000 bars before the end; it is placed inside NY AM, after its straddled bar
+        n = 50_061
+        start = ms(2024, 7, 10, 14) - 61 * 60 * MIN                      # bar 61 opens 10:00 New York (EDT)
+        S, t, hi, half, fin = self.r112_run(n, start=start)
+        self.assertEqual(self.check_r112(S, t, hi, half, fin, 61), {"before", "across", "after"})
+
+    def test_r112_counts(self):
+        for n, rows0, first in ((50_000, 2, 0), (50_001, 1, 1), (50_001, 2, 1)):     # 100,000; 100,001; 100,002 rows
+            start = ms(2024, 7, 10, 13)                                  # bar 0 is the straddled 09:00 New York bar
+            S, t, hi, half, fin = self.r112_run(n, rows0, start=start)
+            seen = self.check_r112(S, t, hi, half, fin, first)
+            self.assertEqual(seen, {"after"} if first == 0 else {"across", "after"}, (n, rows0))
+
+    def test_r112_partly_covered_bar(self):
+        # the oldest row dropped is the 09:00 half of bar 0: the 09:30 half is the whole in-session part, so no change
+        S, t, hi, half, fin = self.r112_run(50_000, 2, start=ms(2024, 7, 10, 13))
+        old = SS.R7_MAX_INTRABARS
+        try:
+            SS.R7_MAX_INTRABARS = 99_999                                 # the 09:00 half goes, the 09:30 half stays
+            S2, t, hi, half, fin2 = self.r112_run(50_000, 2, start=ms(2024, 7, 10, 13))
+        finally:
+            SS.R7_MAX_INTRABARS = old
+        self.assertEqual(fin, fin2)
+        np.testing.assert_array_equal(S["m12_r7From"], S2["m12_r7From"])
+
+    def test_r112_rows_counted_after_aggregation_and_up_to_the_last_bar(self):
+        old = SS.R7_MAX_INTRABARS
+        try:
+            SS.R7_MAX_INTRABARS = 200                                    # 100 chart bars at 30m = 1,200 rows of 5m
+            start = ms(2024, 7, 10, 14) - 61 * 60 * MIN
+            S, t, hi, half, fin = self.r112_run(161, fine=True, start=start)
+            self.check_r112(S, t, hi, half, fin, 61)
+            ctx = ctx_of(frame(list(t), list(hi), [500.0] * 161))
+            late = [{"openTime": int(x) + h * 30 * MIN, "high": 1.0, "low": 0.5} for x in
+                    list(t) + [int(t[-1]) + (j + 1) * 60 * MIN for j in range(50)] for h in (0, 1)]
+            ctx.lower = lambda tf: late if tf == "30" else None          # rows after the last chart bar do not count
+            self.assertEqual(SS.series_m12(ctx)["m12_r7From"][-1], float(t[61]))
+            cov = sutr_vpdx.r7_coverage(ctx)                             # the VP-D export reads the same cut
+            self.assertEqual((cov["r7From"], len(cov["_ltf"])), (int(t[61]), 200))
+        finally:
+            SS.R7_MAX_INTRABARS = old
 
     def test_ltf_from_finer_series(self):
         # a 5m series aggregated to 30m buckets (ref_s6.aggregate_ltf) when no 30m series is shipped

@@ -999,7 +999,7 @@ unrounded, times are epoch ms, codes are ARCH integers, flags are 0 / 1. A set i
 | `calDisc`, `calDiscBar` | probes discarded: total since the first bar; on this bar | persist; event | 0 | §4.2 E2 |
 | `qReg` | Q_reg: 1 once the tercile is unchanged for ⌈H/6⌉ bars, else (also without a tercile) 0.8 | persist | na | F-43 |
 | `m03rc` | M03 reason bits | event | 0 | R-73 |
-| `r7From` | `time` of the first chart bar with R7 intrabars, na before that bar; the first bar when k = 1 | series | na (no lower-TF bars supplied) | R-112 |
+| `r7From` | `time` of the first chart bar with R7 intrabars, na before that bar; the first bar when k = 1 | series | na (no lower-TF bars supplied) | R-112 (the last 100,000 intrabars, one cut for session H/L, marks and this field) |
 | `r7k` | chart TF / ltfTf; 1 above 1h, where no session is read | series | never | §16.1; R-112 |
 | `ringN` | #𝓡 after this bar's push | persist | 0 | F-33 |
 | `apprUp`, `apprDn` | Approaching(T₊), Approaching(T₋) | persist | 0 | §8.3; F-32 |

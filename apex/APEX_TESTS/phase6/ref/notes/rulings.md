@@ -37,6 +37,7 @@ No `sutr_*.py`, `.pine` or test file was changed with these rulings. Each line b
 | F-27 | `sutr_visual` line 2 of the DOL label | Before the ring holds data: "DS — (rank warms up)", ARCH's words. | R-106 item 5, R-109 |
 | F-28 | `sutr_liquidity.ZoneX.invTop` / `invBot`; `sutr_signal` class 15; `sutr_visual.LIVE_REACHED`, Classic line 2; `KIND_NAMES`, `_DISPLAY_RANK` | (a) Class 15 prints the inverted gap's own range. (b) "Traded through · live · provisional" for a point level. (c) An opening gap is "LEVEL"; imbalance and internal swings rank with the chart swing. (d) No change: a breaker is named by its kind, no breaker is built. (e) Classic: "Draw Score — (rank warms up)". | R-156 |
 | F-29 | `sutr_engine.PARITY_FIELDS`; `sutr_htf.series_m13`, `unswept`; `sutr_ranking` `selX`, `dInc`; `sutr_sessions` `m12_last*`, `m12_r7*` | Parity export for VP-C3, X-PAR and VP-R7: 46 record-only fields and the R1-R6 values in held form; no earlier value changes (README "Parity export"). | R-157, R-158, R-159 |
+| F-30 | `sutr_sessions._intrabars` (`R7_MAX_INTRABARS`) | The R7 cap reached only `r7From`; session H/L and the EXACT / APPROX marks read every shipped row. Now one cut serves all readers: the last 100,000 rows at ltfTf, up to the run's last chart bar. Runs with at most 100,000 intrabars are unchanged. | R-112 |
 
 ## Phase 5 (`apex/APEX_ULTIMATE.pine`)
 

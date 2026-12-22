@@ -44,7 +44,10 @@ READINGS (also in notes/sessions_htf.md)
   AI-M3 R7 ltfTf (ARCH §16.1 R7; §20.2 R-83 = R-29): the grid is 15 while OR15 is on, 30 while a :30 boundary is in
         use (NY AM), else 60, reduced to its gcd with the chart TF; when it equals the chart TF R7 is unused. The
         intrabars come from ctx.lower(ltfTf) or from a finer shipped TF aggregated to ltfTf (ref_s6.aggregate_ltf);
-        with none, a straddled instance is APPROX (E8 B.2 item 3, BUILD_PLAN S6 rollback).
+        with none, a straddled instance is APPROX (E8 B.2 item 3, BUILD_PLAN S6 rollback). Only the last 100,000
+        intrabars exist (R-112): a straddled chart bar without intrabars counts by its open with its own high and
+        low, and its instance is APPROX, also when other bars of the instance are covered (F-23, R-30: exactness is
+        per bar). A straddled bar that kept only part of its intrabars reads the ones it has (ARCH does not say).
   AI-M4 brkK / brkType hold the first three breaks of the horizon in time order (ARCH §11.2 "<= 3 terms", the
         nearest breaks carry the largest survival N(k)); brkN in M12OutX counts all. k counts trading time from the
         entry bar's open = the decision bar's time_close (R-27); the BALANCED entry t + 2 is M22's shift.
@@ -121,6 +124,7 @@ SESS_BUCKET = {"asia": SB_ASIA, "london": SB_LONDON, "nyam": SB_NY, "nypm": SB_N
 BRK_TYPE_NAME = {s6.BRK_HALT: "daily_halt", s6.BRK_WEEKEND: "weekend_holiday", s6.BRK_OVERNIGHT: "rth_overnight"}
 TEMPLATE_INPUT = {"CME": "CME", "FX": "FX", "crypto": "CRYPTO", "equity": "EQUITY"}   # ARCH §17.5 group 5
 MAX_SESSION_TF_MIN = 420        # AI-M2 (ref_s6.session_levels: intraday bars above 7 h are not supported)
+R7_MAX_INTRABARS = 100_000      # calc_bars_count of R7 (ARCH §16.1, §20.2 R-112)
 MAX_BREAKS = 3                  # AI-M4 (ARCH §11.2 "<= 3 terms")
 FIN_SLOTS = ("", "2")           # two instances of one session can finalise on one bar after a data hole (R-30)
 POOR_UNTIL_MIN = s6.POOR_UNTIL_MIN   # 15 (ARCH §11.3)
@@ -163,7 +167,9 @@ def ltf_minutes(tf_min: int, sessions: Sequence[Any] = s6.SESSIONS, or15: bool =
 
 
 def _intrabars(ctx: RunContext, tf_min: int) -> Optional[pd.DataFrame]:
-    """R7 intrabars (time = intrabar open, high, low) at ltfTf, from ctx.lower; None when unused or not shipped."""
+    """R7 intrabars (time = intrabar open, high, low) at ltfTf, from ctx.lower; None when unused or not shipped.
+    ARCH §20.2 R-112 (AI-M3): only the last R7_MAX_INTRABARS rows at ltfTf up to the run's last chart bar (R-76: its
+    time_close). Every reader of R7 takes its rows from here: session H/L, the EXACT / APPROX marks, r7From, vpdx."""
     ltf = ltf_minutes(tf_min, or15=bool((getattr(ctx.inputs, "sources", None) or {}).get("or")))
     if ltf == tf_min or ctx.lower is None:
         return None
@@ -175,7 +181,9 @@ def _intrabars(ctx: RunContext, tf_min: int) -> Optional[pd.DataFrame]:
                                             dtype=np.int64),
                            "high": np.array([float(r["high"]) for r in rows]),
                            "low": np.array([float(r["low"]) for r in rows])}).sort_values("time")
-        return s6.aggregate_ltf(df.reset_index(drop=True), ltf, cand)
+        ib = s6.aggregate_ltf(df.reset_index(drop=True), ltf, cand)
+        ib = ib[ib["time"].to_numpy(np.int64) < int(ctx.closeTime[-1])]
+        return ib.iloc[-R7_MAX_INTRABARS:].reset_index(drop=True)
     return None
 
 
@@ -281,13 +289,14 @@ def series_m12(ctx: RunContext) -> Dict[str, np.ndarray]:
     if MAX_SESSION_TF_MIN < tf_min < 1440 and src_on:
         raise NotImplementedError(f"M12 session H/L on a {tf_min}-minute chart: an intraday bar above 7 h can overlap "
                                   "the previous local date's instance (ref_s6); sessions are OFF above 1h (R-11)")
+    ib = _intrabars(ctx, tf_min) if n and tf_min <= MAX_SESSION_TF_MIN else None
     if tf_min <= MAX_SESSION_TF_MIN:
         run = _tracker_mask(ctx)
         sub = np.flatnonzero(run)
         if len(sub):
             frame = pd.DataFrame({"time": t[sub], "high": np.asarray(ctx.high, float)[sub],
                                   "low": np.asarray(ctx.low, float)[sub]})
-            _, inst = s6.session_levels(frame, tf_min, intrabars=_intrabars(ctx, tf_min))
+            _, inst = s6.session_levels(frame, tf_min, intrabars=ib)
             # R-76 / R-154: the finalisation bar is the first valid bar whose time_close (the feed's close time,
             # ctx.closeTime) is >= E; ref_s6 places it with time + tf, so it is placed again here (AI-M4)
             tc_run = np.asarray(ctx.closeTime, dtype=np.int64)[sub]
@@ -326,14 +335,12 @@ def series_m12(ctx: RunContext) -> Dict[str, np.ndarray]:
     from_ = np.full(n, NaN)
     if n and k7 == 1:
         from_[:] = float(t[0])
-    elif n:
-        ib = _intrabars(ctx, tf_min)
-        if ib is not None and len(ib):
-            lt = np.sort(ib["time"].to_numpy(np.int64))[-100_000:]      # calc_bars_count
-            has = np.searchsorted(lt, np.asarray(ctx.closeTime, np.int64), "left") > np.searchsorted(lt, t, "left")
-            if has.any():
-                j = int(np.argmax(has))
-                from_[j:] = float(t[j])
+    elif ib is not None and len(ib):
+        lt = ib["time"].to_numpy(np.int64)
+        has = np.searchsorted(lt, np.asarray(ctx.closeTime, np.int64), "left") > np.searchsorted(lt, t, "left")
+        if has.any():
+            j = int(np.argmax(has))
+            from_[j:] = float(t[j])
     out["m12_r7From"], out["m12_r7k"] = from_, np.full(n, float(k7))
 
     slot = s6.slot_index(t, tf_min, tpl)
