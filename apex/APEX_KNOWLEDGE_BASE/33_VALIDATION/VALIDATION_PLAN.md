@@ -2109,3 +2109,15 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Why it is not weaker:** rows go from NOT RUN to compared, with no tolerance changed and none removed. Controls that must FAIL: `wT0` one bar off or missing, a flag flipped on an equal print, `dInc` present in a state that is not live, a wrong session, a near-set member one tick off (`parity/tests/test_probe2.py`).
 - **Time:** 2026-12-22, before the real run.
 - **Results seen:** no Phase 6 result. Two synthetic pairs (900 bars, and stress scenario S48b): of the rows with a counterpart, all 350 and 49 agree. Before R-159 the seven `wT0` rows differed on the first pair in the one form that R-159 (a) rules on.
+
+### DEV-91 · Cone states by name, the discard total, and idle rows (follow-up to DEV-90; §4.2 X-PAR, VP-C3; R-87, R-112)
+
+- **Old:** cone status, style, text and cap were compared as numbers, although ARCH gives names only. SUT-P's two packed discard counts had no rule against SUT-R's one total. A row whose two sides were na, 0 or empty on every bar read PASS like any other.
+- **New:**
+  - The cone rows are compared by ARCH's names through one code table per side (`code_names` in the title map). A code without a name matches nothing.
+  - `calDisc` is compared as the running total since the first bar: SUT-P's `late + 1000 * hole` is split and added. SUT-R's per-bar count `calDiscBar` has no SUT-P plot and is not compared.
+  - The report lists every PASS row without a value on any compared bar. The verdict does not change.
+- **Known limit (R-112):** SUT-R applies the cap of 100,000 intrabars to `r7From`, not to its session exactness flags. The files NQL 5m (209,752 bars) and BTC 15m (520,812) exceed it; NQ, ES and GC 5m do not. This concerns SUT-R's start-point runs and record dumps on NQL 1h and BTC 1h. No SUT-P against SUT-R comparison is concerned: its BTC 1h run reads the last 20,000 bars, which need 80,000 intrabars.
+- **Why it is not weaker:** every bar is still compared and no tolerance changes. Controls that must FAIL: two names swapped, a code without a name, a wrong total (`parity/tests/test_probe2.py`).
+- **Time:** 2026-12-22, before the real run.
+- **Results seen:** no Phase 6 result; the two synthetic pairs of DEV-90, same counts. 43 rows had no value on either pair (EXE requests on a 1h chart, coverage and Reach before calibration, among others); only the real datasets can exercise them.

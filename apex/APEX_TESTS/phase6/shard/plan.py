@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """plan.py: split a Phase 6 run over N machines (VALIDATION_PLAN DEV-84). It starts no test.
 
-  plan.py --pine apex/APEX_ULTIMATE.pine --machines 10 --out PLAN.json [--dry-run] [--only a,b]
+  plan.py --pine apex/APEX_ULTIMATE.pine --machines 20 --out PLAN.json [--dry-run] [--only a,b]
 The same checkout and N give the same plan, byte for byte: each machine makes it again and compares its sha256.
 Tasks that read each other's raw records stay together. Times are the recorded ones of runner/timings.json; a task without a
 recorded time counts as --unknown-s and is listed.
@@ -52,6 +52,41 @@ def components(tasks):
     return [out[k] for k in sorted(out)]
 
 
+def level(M, comps, shared_of, wall, size, left):
+    """The first packing uses a load formula; this moves or swaps groups off the slowest machine as long as the slowest
+    simulated schedule gets shorter. Deterministic; a group is never split."""
+    memo = {}
+
+    def w(j, ks):
+        ids = sorted({t.id for k in ks for t in comps[k]} | (left if j == 0 else set()))
+        key = (j == 0, tuple(ids))
+        if key not in memo:
+            memo[key] = wall(ids) if ids else 0.0
+        return memo[key]
+    C = [sorted(m.get("comps", [])) for m in M]
+    W = [w(j, c) for j, c in enumerate(C)]
+    for _ in range(200):
+        a = max(range(len(C)), key=lambda j: (W[j], -j))
+        best, cand = None, []
+        for b in sorted((j for j in range(len(C)) if j != a), key=lambda j: (W[j], j))[:6]:      # the six shortest take work
+            for k in C[a]:
+                for q in [None] + C[b]:
+                    ca = sorted([x for x in C[a] if x != k] + ([] if q is None else [q]))
+                    cb = sorted([x for x in C[b] if x != q] + [k])
+                    cand.append((max(sum(size[i] for i in ca), sum(size[i] for i in cb)), b, ca, cb))
+        for _, b, ca, cb in sorted(cand)[:60]:                  # the 60 most even splits by size are simulated
+            x = max(w(a, ca), w(b, cb))
+            if x < W[a] - 30 and (best is None or x < best[0]):
+                best = (x, b, ca, cb)
+        if best is None:
+            break
+        _, b, C[a], C[b] = best
+        W[a], W[b] = w(a, C[a]), w(b, C[b])
+    for j, m in enumerate(M):
+        m["tasks"] = [t for k in C[j] for t in comps[k]]
+        m["shared"] = set().union(left if j == 0 else set(), *(shared_of[k] for k in C[j]))
+
+
 def build(ctx, tasks, n, unknown_s, tm=None):
     tm = tm or PL.load()
     est = {}
@@ -76,6 +111,10 @@ def build(ctx, tasks, n, unknown_s, tm=None):
         i = min(range(n), key=lambda j: (load(M[j], comps[k], shared_of[k]), load(M[j]), j))
         M[i]["tasks"] += comps[k]
         M[i]["shared"] |= shared_of[k]
+        M[i].setdefault("comps", []).append(k)
+    if not ctx.dry:
+        level(M, comps, shared_of, lambda ids: PL.simulate(SH.select(tasks, ids), est, CORES, RAM_GB, R.G.HEAVY_GB, 1)[0],
+              [load({"tasks": comps[k], "shared": shared_of[k]}) for k in range(len(comps))], set(left))
     machines = []
     for j, m in enumerate(M):
         ids = sorted({t.id for t in m["tasks"]} | (set(left) if j == 0 else set()))
@@ -104,7 +143,7 @@ def context(pine, dry, only=None, scratch=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pine", required=True)
-    ap.add_argument("--machines", type=int, default=10)
+    ap.add_argument("--machines", type=int, default=20)
     ap.add_argument("--out", default=None)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--unknown-s", type=float, default=60.0)

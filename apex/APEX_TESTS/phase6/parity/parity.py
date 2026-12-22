@@ -735,6 +735,16 @@ def r15_setup(P: Side, R: Side, candles: Optional[list]):
     return test
 
 
+def _has(v: Any) -> bool:
+    """A value that can show a difference: not na, not an empty set, not 0."""
+    return nv(v) is not None and v != () and v != 0
+
+
+def to_names(col: list, table: dict, side: str) -> list:
+    """Codes -> the names ARCH gives them, by that side's own table; a code without a name equals nothing on the other side."""
+    return [None if nv(v) is None else table.get(str(int(v)) if nv(v) == int(v) else "", f"{side}: code {v} has no name") for v in col]
+
+
 def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], res: Residuals, tmap: dict, r15=None) -> dict:
     out = {"id": e["id"], "module": e["module"], "kind": e["kind"], "p": e.get("p"), "r": e.get("r"),
            "p_fixed": bool(e.get("p_fixed", False)), "vp_c3": bool(e.get("vp_c3", False))}
@@ -765,6 +775,12 @@ def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], 
                     note="SUT-P run has no plot titled " + ", ".join(repr(t) for t in pmiss[:4]) +
                          (f" and {len(pmiss) - 4} more" if len(pmiss) > 4 else ""))
     kind = e["kind"]
+    if e.get("codes"):                                      # ARCH names the states, each side has its own numbers
+        t = tmap["code_names"][e["codes"]]
+        pv, rv, kind, out["codes"] = to_names(pv, t["p"], "SUT-P"), to_names(rv, t["r"], "SUT-R"), "state", e["codes"]
+    if e.get("p_fn") == "digit_sum":                        # a pack of two counts whose total SUT-R exports
+        out["p_fn"] = f"sum of the two counts packed at {e['p_base']}"
+        pv = [None if nv(v) is None else int(v) % e["p_base"] + int(v) // e["p_base"] for v in pv]
     if e.get("mask") == "pvLive":
         pv, out["ended_bars"] = pv_live(P, pv, rv, pairs)
     stale = set()
@@ -793,7 +809,7 @@ def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], 
     out.update(status="compared", n=n, agree=n - len(diffs), share=(n - len(diffs)) / n if n else None,
                first=diffs[0][0] if diffs else None, last=diffs[-1][0] if diffs else None, ndiff=len(diffs),
                classes=dict(counts), cls=class_summary(dict(counts)), sample=sample,
-               raw_checked=rawv is not None)
+               raw_checked=rawv is not None, n_value=sum(_has(pv[i]) or _has(rv[j]) for _, i, j in pairs))
     out["verdict"] = PASS if (n and only_c(counts)) else (FAIL if n else NOT_RUN)
     if not n:
         out["note"] = "no compared bar"
@@ -1157,7 +1173,7 @@ def compare_vp_r7(P: Side, R: Side, tmap: dict, pairs, *, raw: Optional[Side] = 
         for b, i, j in diffs:
             c = C9 if (rawv is not None and same(e["kind"], pv[i], rawv[j])) else (res.cls(e["id"], b) or "unclassified")
             counts[c] += 1
-        rows.append(dict(row, status="compared", n=len(pairs), ndiff=len(diffs), first=diffs[0][0] if diffs else None,
+        rows.append(dict(row, status="compared", n=len(pairs), n_value=sum(_has(pv[i]) or _has(rv[j]) for _, i, j in pairs), ndiff=len(diffs), first=diffs[0][0] if diffs else None,
                          last=diffs[-1][0] if diffs else None, classes=dict(counts), cls=class_summary(dict(counts)),
                          verdict=PASS if all(k == "c:R-1" for k in counts) else FAIL))   # VP-R7: named R-1 only
     dnew = R.htf.get("m13_pdNew")
@@ -1394,6 +1410,9 @@ def md_report(reports: List[dict], families: Optional[dict] = None, title: str =
                      f"{_fmt(r.get('last'))} | {r.get('cls', '—')} |")
         a, d = rep["alerts"], rep["drawings"]
         L += ["", f"- Series rows: {tally_text(rep['tally'])}"]
+        idle = [r["id"] for r in rep["series"] + (rep["vp_r7"].get("rows") or []) if r["verdict"] == PASS and not r.get("n_value")]
+        if idle:                                            # agreement on na, 0 or the empty set alone shows little
+            L.append(f"- PASS without a value on any compared bar (na, 0 or empty on both sides): {len(idle)}: {', '.join(idle)}")
         L += [f"- NOT APPLICABLE {r['id']}: {r['reason']}" for r in rep["series"] + (rep["vp_r7"].get("rows") or []) if r["verdict"] == NAP]
         if a.get("status") == "compared":
             x = a["r14"]

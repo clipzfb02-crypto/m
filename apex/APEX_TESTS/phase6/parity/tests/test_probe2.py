@@ -151,6 +151,46 @@ class TestR159Controls(unittest.TestCase):
             self.assertEqual(self.series(i, d, want), (M.FAIL, 1), i)
 
 
+class TestNames(unittest.TestCase):
+    """The cone's states are compared by ARCH's names, through one code table per side."""
+    IDS = {"coneStatus": "status", "coneCode.style": "style", "coneCode.text": "text", "coneCode.cap": "cap", "coneCode.stRaw": "status", "m20StRaw": "status"}
+
+    def verdict(self, tmap, e, codes):
+        div = (e.get("digits") or [1])[0]
+        x = M._series_row(M.Side("P", len(codes), plots={e["p"]: [c * div for c in codes]}), M.Side("R", len(codes), records={e["r"]: list(codes)}), e,
+                          ("P", *e["digits"]) if e.get("digits") else None, [(k, k, k) for k in range(len(codes))], None, M.Residuals(), tmap)
+        return x["verdict"], x["ndiff"]
+
+    def test_tables_follow_their_sources(self):
+        t = TestR159Controls.MAP["code_names"]
+        c = {k: int(v) for k, v in re.findall(r"^const int\s+(C(?:S|STY|AP)_\w+)\s*=\s*(\d+)", read(PINE), re.M)}
+        name = {"CS_NONE": "NONE", "CS_U0": "U0", "CS_PROV": "PROVISIONAL", "CS_NORMAL": "NORMAL"}
+        self.assertEqual(t["status"]["p"], {str(c[k]): v for k, v in name.items()})
+        self.assertEqual(t["style"]["p"], {str(c["CSTY_NONE"]): "none", str(c["CSTY_SOLID"]): "solid", str(c["CSTY_DASH"]): "dashed"})
+        self.assertEqual(t["cap"]["p"], {str(c["CAP_NONE"]): "none", str(c["CAP_15_30"]): "15m-30m", str(c["CAP_CME"]): "CME"})
+        sys.path.insert(0, os.path.join(HERE, "..", "..", "ref"))
+        from sutr_types import ConeStatus
+        self.assertEqual(t["status"]["r"], {str(int(x)): x.name for x in ConeStatus})
+
+    def test_two_names_swapped_fail(self):
+        base = TestR159Controls.MAP
+        for i, k in self.IDS.items():
+            e = next(x for x in base["series"] if x["id"] == i)
+            codes = sorted(map(int, base["code_names"][k]["p"]))
+            self.assertEqual(self.verdict(base, e, codes), (M.PASS, 0), i)
+            r = dict(base["code_names"][k]["r"])
+            r["0"], r["1"] = r["1"], r["0"]
+            bad = dict(base, code_names=dict(base["code_names"], **{k: dict(base["code_names"][k], r=r)}))
+            self.assertEqual(self.verdict(bad, e, codes), (M.FAIL, 2), i)
+            self.assertEqual(self.verdict(base, e, codes + [9])[0], M.FAIL, i)       # a code without a name on either side is no match
+
+    def test_discard_total(self):
+        e = next(x for x in TestR159Controls.MAP["series"] if x["id"] == "calDisc")
+        run = lambda p, r: M._series_row(M.Side("P", 2, plots={e["p"]: p}), M.Side("R", 2, records={e["r"]: r}), e, None, [(0, 0, 0), (1, 1, 1)], None, M.Residuals(), {})["verdict"]      # noqa: E731
+        self.assertEqual(run([3, 2003], [3, 5]), M.PASS)
+        self.assertEqual(run([3, 2003], [3, 6]), M.FAIL)
+
+
 class TestCodesAndKeys(unittest.TestCase):
     """The session numbers and the packed near-set keys are rewritten one to one; a wrong member still differs."""
     SL = {"t": "s.{k}.{f}", "f": ["id", "H"], "k": 2, "n": "n", "codes": {"f": "id", "to": {"1": 3, "2": 4}}}
