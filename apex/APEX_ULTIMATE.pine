@@ -58,7 +58,7 @@
 //
 // ── Ledgers (re-counted at S20) ───────────────────────────────────────────────
 //  Requests (ARCH §16.1, R-29, R-97; itemised in §08; lint L-REQ): 8 unique
-//  calls of 40; 66 tuple elements of 127, R7 in the object form counted as its
+//  calls of 40; 47 tuple elements of 127, R7 in the object form counted as its
 //  three fields (the recorded scalar fallback would be 10 calls).
 //  Plots: 22 of 64 = 14 data-window plot() calls (ARCH §13.6, contracts/
 //  apex.json) + 8 alertcondition() (classes 8-15); 0 transient parity plots.
@@ -89,14 +89,13 @@ const int NKR = 5    // R realised rate: "k/n", or a percentage with n and an in
 // Evidence levels (ARCH §7.2)
 const int LV1 = 1    // directly observed
 const int LV2 = 2    // mathematically derived
-const int LV3 = 3    // objectively defined event
+// 3 = objectively defined event
 const int LV4 = 4    // model-derived interpretation
-const int LV5 = 5    // discretionary hypothesis: never displayed as fact
+// 5 = discretionary hypothesis: never displayed as fact
 
 // The 14-state liquidity lifecycle (ARCH §6.2). State 7a, the unconfirmed intrabar sweep, is a …Live display flag
 // and is never written to a state field, so ST_SWEPT is 7b.
-const int ST_DISCOVERED  = 1
-const int ST_PROVISIONAL = 2
+// 1 = discovered, 2 = provisional (never stored: an object is created at 3)
 const int ST_CONFIRMED   = 3
 const int ST_ACTIVE      = 4
 const int ST_APPROACHING = 5
@@ -287,7 +286,7 @@ const int   LB_AH   = 4
 // Where a lifecycle object lives (event records; DOL §5.4: only lqPool objects carry a rank)
 const int   WH_POOL  = 0
 const int   WH_PARK  = 1
-const int   WH_WATCH = 2
+// 2 = lqWatch (its events carry no rank)
 // M07 Imbalance Engine parameters (ARCH §3.1 row 07, §13.2, §17.4, §20.2 R-12; DOL T9, T11; S8). S8 retires the v2
 // inputs fvgMin, obLook, obQMin, ifvgMaxIn, ifvgMax and trackAge (DOL_V2_MIGRATION M021, M023, M050) and delivIn (fixed
 // CE above; M025, AI-16).
@@ -2068,6 +2067,11 @@ f_alDate(int t) =>
 f_alLevel(int side, float px, string name, int formT) =>
     (side == 1 ? "BSL " : "SSL ") + f_alPx(px) + " · " + (str.length(name) > 0 ? name + " " : "") + "formed " + f_alDate(formT)
 
+// What happened to the target's price (class 9, the provisional sweep, the 7a tag; ARCH §20.2 R-144, R-153): one tick beyond
+// a point level is "traded through"; one tick beyond a zone's near edge is its first entry, not a fill of the zone.
+f_alHit(int kind) =>
+    f_isZoneKind(kind) ? "zone entered" : "traded through"
+
 f_biasCol(int b) =>
     b == 1 ? cIBull : b == -1 ? cIBear : cGhost
 
@@ -2637,10 +2641,9 @@ method slotStats(SlotTab this, int j) =>
 //   · leftmost wins on equal highs / lows (F-08), so a later equal high cannot replace the pivot (C-23);
 //   · hValid / lValid keep the trade-through rule on equal prints (hiS <= pivH: an exactly equal later high leaves
 //     the pivot unswept; verified defect cs-hvalid-equal-high);
-//   · the dealing range uses the protected levels: [P_L, W_H] in state +1, [W_L, P_H] in state −1 (atlas 04
-//     ICTS-4), v2's rolling pivot range while the state is 0; protH / protL are na outside their state.
+//   · v2's dealing range and the protected levels are not returned: no consumer read them (removed, §20.2 R-152).
 // The machines run on every bar of the requested timeframe from its first bar (no ATR gate in that context). All
-// 12 outputs are [1]-shifted, so request.security(..., lookahead_on) never peeks (ARCH §16.1). Pine v6 has no
+// 10 outputs are [1]-shifted, so request.security(..., lookahead_on) never peeks (ARCH §16.1). Pine v6 has no
 // history reference on an object field, so each field is copied to a local before its [1].
 f_structure(int len) =>
     float hhP = ta.highest(high, len)
@@ -2663,8 +2666,6 @@ f_structure(int len) =>
     var int   pivLN = na
     var float hiS   = na
     var float loS   = na
-    var float rngH  = na
-    var float rngL  = na
     mi.testI()
     ms.testS(high, low)
     mi.regI(xH, xL)
@@ -2674,7 +2675,6 @@ f_structure(int len) =>
         pivHT := tP
         pivHN := tN
         hiS   := hhP
-        rngH  := xH
     else
         hiS := na(hiS) ? high : math.max(hiS, high)
     if pvL
@@ -2682,52 +2682,42 @@ f_structure(int len) =>
         pivLT := tP
         pivLN := tN
         loS   := llP
-        rngL  := xL
     else
         loS := na(loS) ? low : math.min(loS, low)
-    // while the state is 0: v2's rolling range, the latest pivot, extended by the leg once I(len) consumed it
-    if na(mi.rH)
-        rngH := na(rngH) ? high : math.max(rngH, high)
-    if na(mi.rL)
-        rngL := na(rngL) ? low : math.min(rngL, low)
     int   bias   = ms.b
     int   ibias  = mi.s
-    float drH    = bias == 1 ? ms.wH : bias == -1 ? ms.pH : rngH
-    float drL    = bias == 1 ? ms.pL : bias == -1 ? ms.wL : rngL
-    float protH  = bias == -1 ? ms.pH : na
-    float protL  = bias == 1 ? ms.pL : na
     bool  hValid = not na(pivH) and hiS <= pivH
     bool  lValid = not na(pivL) and loS >= pivL
-    [bias[1], ibias[1], drH[1], drL[1], pivH[1], pivL[1], pivHT[1], pivLT[1], hValid[1], lValid[1], protH[1], protL[1], pivHN[1], pivLN[1]]
+    [bias[1], ibias[1], pivH[1], pivL[1], pivHT[1], pivLT[1], hValid[1], lValid[1], pivHN[1], pivLN[1]]
 
 // The FVG that completed on the last CLOSED bar of the requested timeframe.
-f_htfFvg(float minAtr, float dm) =>
+f_htfFvg(float minAtr) =>
     float a   = ta.atr(14)
     bool  bu  = low > high[2] and low - high[2] >= minAtr * a
     bool  be  = high < low[2] and low[2] - high >= minAtr * a
-    float b1  = math.abs(close[1] - open[1])
-    float r1  = high[1] - low[1]
-    float a1  = nz(a[1], a)
-    float q   = 0.6 * math.min(1.0, b1 / (dm * a1)) + 0.4 * (r1 > 0 ? b1 / r1 : 0.0)
     int   dir = bu ? 1 : be ? -1 : 0
     float top = bu ? low : be ? low[2] : na
     float bot = bu ? high[2] : be ? high : na
-    [dir[1], top[1], bot[1], q[1], time[2]]
+    [dir[1], top[1], bot[1], time[2]]
 
-// Context tuples of the requests R1-R3 (ARCH §16.1; DOL_V2_MIGRATION M108, M112): f_structure's 14 [1]-shifted
-// outputs (the last two, R-97: the open of the row bar after each side's pivot bar), for R1 also f_htfFvg's 5, and the
-// requested bar's own time[1] (the open of the last completed bar of
+// Context tuples of the requests R1-R3 (ARCH §16.1; DOL_V2_MIGRATION M108, M112; §20.2 R-152): f_structure's 10
+// [1]-shifted outputs (the last two, R-97: the open of the row bar after each side's pivot bar), for R1 also f_htfFvg's
+// 4, for R3 (the EXE row, read for its states and its warm-up only) the first 4 of the 10, and the requested bar's own time[1] (the open of the last completed bar of
 // that timeframe), from which §08 derives the new-period flag and the row's age (MATH F-26). Every element is
 // shifted at its source. The row's validity flag is applied in §08, in the chart context: a flag computed from
 // timeframe.in_seconds() inside the requested context would read that context's timeframe instead.
 f_ctxS(int len) =>
-    [b, ib, rH, rL, pH, pL, pHT, pLT, hV, lV, prH, prL, pHN, pLN] = f_structure(len)
-    [b, ib, rH, rL, pH, pL, pHT, pLT, hV, lV, prH, prL, pHN, pLN, time[1]]
+    [b, ib, pH, pL, pHT, pLT, hV, lV, pHN, pLN] = f_structure(len)
+    [b, ib, pH, pL, pHT, pLT, hV, lV, pHN, pLN, time[1]]
 
-f_ctxH(int len, float minAtr, float dm) =>
-    [b, ib, rH, rL, pH, pL, pHT, pLT, hV, lV, prH, prL, pHN, pLN] = f_structure(len)
-    [fDir, fTop, fBot, fQ, fT] = f_htfFvg(minAtr, dm)
-    [b, ib, rH, rL, pH, pL, pHT, pLT, hV, lV, prH, prL, pHN, pLN, fDir, fTop, fBot, fQ, fT, time[1]]
+f_ctxE(int len) =>
+    [b, ib, pH, pL, pHT, pLT, hV, lV, pHN, pLN] = f_structure(len)
+    [b, ib, pH, pL, time[1]]
+
+f_ctxH(int len, float minAtr) =>
+    [b, ib, pH, pL, pHT, pLT, hV, lV, pHN, pLN] = f_structure(len)
+    [fDir, fTop, fBot, fT] = f_htfFvg(minAtr)
+    [b, ib, pH, pL, pHT, pLT, hV, lV, pHN, pLN, fDir, fTop, fBot, fT, time[1]]
 
 // Running high / low of a calendar period; on the first bar of a new period it
 // emits the finished period's extremes and the bars that printed them.
@@ -2756,7 +2746,27 @@ f_rangeTrack(bool isNew) =>
         if na(lo) or low < lo
             lo  := low
             loB := bar_index
-    [isNew and not na(oHi), oHi, oHiB, oLo, oLoB]
+    [oHi, oHiB, oLo, oLoB]
+
+// ── One-line series kept as functions, so their intermediates are not global variables (Pine: 1,000 per scope) ──────
+// §10 M03 pivots of order p: the pivot's price on its confirmation bar i + p, else na (the rule is stated in §10)
+f_pivHi(int p) =>
+    float m = ta.highest(high, p)
+    high[p] > m[p + 1] and high[p] >= m ? high[p] : na
+f_pivLo(int p) =>
+    float m = ta.lowest(low, p)
+    low[p] < m[p + 1] and low[p] <= m ? low[p] : na
+// §10 M08 ER20 (MATH F-21)
+f_er20() =>
+    float num = math.abs(close - close[ER_LEN])
+    float den = math.sum(math.abs(close - close[1]), ER_LEN)
+    na(num) or na(den) ? na : den > 0 ? num / den : 0.0
+// §10 M07 displacement part of the chart FVG quality (MATH F-11b): the middle candle's body against DISP_MULT · a2 and
+// its body share
+f_fvgBase(float a2) =>
+    float b1 = math.abs(close[1] - open[1])
+    float r1 = high[1] - low[1]
+    0.40 * math.min(1.0, b1 / (DISP_MULT * a2)) + 0.20 * (r1 > 0 ? b1 / r1 : 0.0)
 
 // S6 removed v2's f_sessTrack (time() membership in one input time zone, emitted on the first bar after the session,
 // one bar late): M12 tracks the home-zone sessions in §13 and finalises them on the containing bar (ARCH §15 rule 6).
@@ -2843,13 +2853,13 @@ int dqChart = stdChart ? DQ_OK : DQ_BLOCKED
 // ═══════════════════════════════════════════════════════════════════════════════
 // §08 REQUESTS · M13 Higher-Timeframe Engine (ARCH §3.1 row 13, §16.1; MATH F-26)
 // ═══════════════════════════════════════════════════════════════════════════════
-// Request budget (ARCH §16.1; lint L-REQ): 8 unique calls of 40, 66 tuple elements of 127 (60 + R-97's 2 on each of
-// R1-R3; ARCH §20.2 R-29, R-97). Every call sits here, at
+// Request budget (ARCH §16.1; lint L-REQ): 8 unique calls of 40, 47 tuple elements of 127 (ARCH §20.2
+// R-29, R-97, R-152). Every call sits here, at
 // global scope, unconditional; calc_bars_count is set only on R7 (= 100000, ARCH §20.2 R-112). Every request.security reads [1]-shifted values with
 // lookahead_on, so a chart bar inside HTF bar j sees HTF bar j - 1's final values (KA: from the first chart bar of j).
-//   R1  request.security, tfH, f_ctxH ......................... 20  HTF row, HTF pivots, HTF FVG, new HTF period
-//   R2  request.security, tfS, f_ctxS ......................... 15  STF row and pivots, new STF period
-//   R3  request.security, tfE, f_ctxS ......................... 15  EXE row (discarded when EXE <= chart TF)
+//   R1  request.security, tfH, f_ctxH ......................... 15  HTF row, HTF pivots, HTF FVG, new HTF period
+//   R2  request.security, tfS, f_ctxS ......................... 11  STF row and pivots, new STF period
+//   R3  request.security, tfE, f_ctxE .........................  5  EXE row (discarded when EXE <= chart TF)
 //   R4  request.security, "D", [high[1], low[1], time[1]] ......  3  PDH / PDL, new day
 //   R5  request.security, "W", the same ........................  3  PWH / PWL, new week
 //   R6  request.security, "M", the same ........................  3  PMH / PML, new month
@@ -2857,7 +2867,7 @@ int dqChart = stdChart ? DQ_OK : DQ_BLOCKED
 //       read only in the §13 session step (S6). The object form of ARCH §16.1 and §20.2 R-29, never the tuple form
 //       (STEP_LOG S6: the offline harness aborts on the tuple form); its three fields count as 3 elements
 //   R8  request.security, refSym, chart TF, [close[1], high[1], low[1], time[1]] .. 4  reference symbol (OFF: inert)
-//   total: 8 calls, 66 elements (R7's object counted as its three fields, as lint L-REQ counts it)
+//   total: 8 calls, 47 elements (R7's object counted as its three fields, as lint L-REQ counts it)
 //
 // Validity rule (ARCH §16.1; MATH F-26): f_tfSafe substitutes the chart timeframe rather than discarding a request,
 // so each row and calendar level is used only when its timeframe is strictly above the chart's. A context row at or
@@ -2873,10 +2883,10 @@ int  secD = timeframe.in_seconds("D")
 int  secW = timeframe.in_seconds("W")
 int  secM = timeframe.in_seconds("M")
 
-// ── R1-R3 · context rows (tuples: f_structure's 14 shifted outputs [+ f_htfFvg's 5] + time[1]) ──────────────────
-[htfBias, htfIB, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfPvHN, htfPvLN, htfFDir, htfFTop, htfFBot, htfFQ, htfFT, htfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_ctxH(HTF_P, FVG_MIN, DISP_MULT), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4 and S20 (R-97); f_ctxH returns f_structure's 14 [1]-shifted outputs, f_htfFvg's 5 shifted outputs and time[1], every element shifted at its source
-[stfBias, stfIB, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfPvHN, stfPvLN, stfT] = request.security(syminfo.tickerid, f_tfSafe(tfS), f_ctxS(HTF_P), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4 and S20 (R-97); f_ctxS returns f_structure's 14 [1]-shifted outputs and time[1], every element shifted at its source
-[exeBias, exeIB, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exePvHN, exePvLN, exeT] = request.security(syminfo.tickerid, f_tfSafe(tfE), f_ctxS(HTF_P), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4 and S20 (R-97); f_ctxS returns f_structure's 14 [1]-shifted outputs and time[1], every element shifted at its source
+// ── R1-R3 · context rows (tuples: f_structure's shifted outputs [+ f_htfFvg's 4] + time[1]) ──────────────────
+[htfBias, htfIB, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfPvHN, htfPvLN, htfFDir, htfFTop, htfFBot, htfFT, htfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_ctxH(HTF_P, FVG_MIN), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4, S20 (R-97) and the closeout (R-152); f_ctxH returns f_structure's 10 [1]-shifted outputs, f_htfFvg's 4 shifted outputs and time[1], every element shifted at its source
+[stfBias, stfIB, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfPvHN, stfPvLN, stfT] = request.security(syminfo.tickerid, f_tfSafe(tfS), f_ctxS(HTF_P), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4, S20 (R-97) and the closeout (R-152); f_ctxS returns f_structure's 10 [1]-shifted outputs and time[1], every element shifted at its source
+[exeBias, exeIB, exePvH, exePvL, exeT] = request.security(syminfo.tickerid, f_tfSafe(tfE), f_ctxE(HTF_P), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4, S20 (R-97) and the closeout (R-152); f_ctxE returns 4 of f_structure's [1]-shifted outputs and time[1], every element shifted at its source
 
 // ── R4-R6 · calendar levels ──────────────────────────────────────────────────────────────────────────────────────
 [dReqH, dReqL, dReqT] = request.security(syminfo.tickerid, f_tfSafe("D"), [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
@@ -3039,13 +3049,8 @@ bool m12OK   = dqOHLC == DQ_VALID
 
 // ── Session instances of the bar's local date and bar-open membership (MATH F-23; E8 A1, D.2) ─────────────────────
 // [S, E) per session from timestamp() of the bar's own local date in the session's home zone (§04 f_sessBounds: the
-// local close date for a bar that opens after that date's instance ended); na for a session that is off.
-[sS1, sE1] = f_sessBounds(time, tcB, "Asia/Tokyo", sMin1, eMin1)
-[sS2, sE2] = f_sessBounds(time, tcB, "Europe/London", sMin2, eMin2)
-[sS3, sE3] = f_sessBounds(time, tcB, TZ_NY, sMin3, eMin3)
-[sS4, sE4] = f_sessBounds(time, tcB, TZ_NY, sMin4, eMin4)
-[sS5, sE5] = f_sessBounds(time, tcB, tzCust, sMin5, eMin5)
-[sS6, sE6] = f_sessBounds(time, tcB, TZ_NY, sMin6, eMin6)
+// local close date for a bar that opens after that date's instance ended); na for a session that is off. The §13 session
+// step computes them, its only reader (they are a pure function of the bar's times: no history).
 
 // ── Slot index and THIN_WINDOW (MATH F-17, F-24; E4 tod_bucket; E12 C3) ───────────────────────────────────────────
 // slotIdx: the bar's open in 30-minute slots of the template's home zone (60-minute slots on a 1H chart; na above 1H,
@@ -3090,14 +3095,10 @@ int  evList     = evT.size() == 0 ? EVL_EMPTY : evT.last() < time ? EVL_STALE : 
 // equal highs, knowable at t = i + p, stamped there (no backdating). Computed here, every bar, unconditionally; never
 // ta.pivothigh / ta.pivotlow, whose undocumented tie rule a post-filter cannot undo (C-23). pv* is the pivot's price
 // on its confirmation bar, na elsewhere.
-float hh3  = ta.highest(high, IN_P)
-float ll3  = ta.lowest(low, IN_P)
-float hh5  = ta.highest(high, SW_P)
-float ll5  = ta.lowest(low, SW_P)
-float pvH3 = high[IN_P] > hh3[IN_P + 1] and high[IN_P] >= hh3 ? high[IN_P] : na
-float pvL3 = low[IN_P] < ll3[IN_P + 1] and low[IN_P] <= ll3 ? low[IN_P] : na
-float pvH5 = high[SW_P] > hh5[SW_P + 1] and high[SW_P] >= hh5 ? high[SW_P] : na
-float pvL5 = low[SW_P] < ll5[SW_P + 1] and low[SW_P] <= ll5 ? low[SW_P] : na
+float pvH3 = f_pivHi(IN_P)
+float pvL3 = f_pivLo(IN_P)
+float pvH5 = f_pivHi(SW_P)
+float pvL5 = f_pivLo(SW_P)
 int   tPv3 = time[IN_P]                       // the pivot bars' open times (PivEv.formT)
 int   tPv5 = time[SW_P]
 // FIX-rule seeds of a newly registered swing (5): the extremes of its pivot bar .. confirmation bar (p + 1 bars)
@@ -3127,9 +3128,7 @@ bool  onNR  = not na(lastNR) and bar_index - lastNR <= BOX_NR
 // ER = |C_t − C_{t−20}| / Σ_{i=0..19} |C_{t−i} − C_{t−i−1}| (0 when the denominator is 0) and its 500-bar percentile.
 // The docs give ta.percentrank na while its window holds an na (bars < 520); PineTS 0.13.1 returns values from bar
 // 500, so the na(er[500]) mask states the docs rule explicitly (ref_s5_structure.md §2.1).
-float erNum  = math.abs(close - close[ER_LEN])
-float erDen  = math.sum(math.abs(close - close[1]), ER_LEN)
-float er20   = na(erNum) or na(erDen) ? na : erDen > 0 ? erNum / erDen : 0.0
+float er20   = f_er20()
 float erPctR = ta.percentrank(er20, ER_PCTN)
 float erPct  = na(er20[ER_PCTN]) ? na : erPctR
 
@@ -3146,10 +3145,8 @@ float bRat   = rngB > 0 ? bodyB / rngB : 0.0
 // bar, with the middle candle's displacement quality (F-11b). M07 (§13 E5) tracks them.
 bool  bullFVG  = low > high[2] and low - high[2] >= FVG_MIN * atr14
 bool  bearFVG  = high < low[2] and low[2] - high >= FVG_MIN * atr14
-float fvB1     = math.abs(close[1] - open[1])
-float fvR1     = high[1] - low[1]
 float fvA2     = nz(atr14[2], atr14)
-float fvgQBase = 0.40 * math.min(1.0, fvB1 / (DISP_MULT * fvA2)) + 0.20 * (fvR1 > 0 ? fvB1 / fvR1 : 0.0)
+float fvgQBase = f_fvgBase(fvA2)
 
 // ── M09 / M10 slot tables and their reads (ARCH §3.3 E-6, §6.3; MATH F-17, F-22; §20.2 R-28, R-32, R-33) ─────────
 // Declared here, before every series that reads them: a read below sees the table as of t−1, and engine step E8 (§13)
@@ -3225,8 +3222,8 @@ float rvol    = vSlotN >= RVOL_MIN and vSlotMd > 0 ? volume / vSlotMd : na
 // including the na -> value step), so on newD / newW they hold the finished period's high and low and the chart
 // bars that printed them. The level values themselves are R4 / R5's (§08); S4 removed v2's tracker values and the
 // first-partial-period fold with its two extra requests (ARCH §16.1; DOL_V2_MIGRATION M113, M114).
-[dTrkNew, dTrkH, dTrkHB, dTrkL, dTrkLB] = f_rangeTrack(f_changedT(pdT))
-[wTrkNew, wTrkH, wTrkHB, wTrkL, wTrkLB] = f_rangeTrack(f_changedT(pwT))
+[dTrkH, dTrkHB, dTrkL, dTrkLB] = f_rangeTrack(f_changedT(pdT))
+[wTrkH, wTrkHB, wTrkL, wTrkLB] = f_rangeTrack(f_changedT(pwT))
 
 // Chart above the EXE row with auto-fit off: the DOL label's warning line and the Detailed information table's row
 // (DOL_V2_MIGRATION M121; out of the bias table since S18a, BUILD_PLAN S18). With auto-fit on the ladder steps up
@@ -5423,7 +5420,7 @@ f_blSurv(array<float> rg, array<float> bn, float d) =>
 // "live · provisional" tag (§16) and in the PROVISIONAL alert (§15; R-138's exact line, no data-quality suffix). Read
 // before §13 runs.
 bool   sweepLive    = provSweep and not barstate.isconfirmed and not na(dolLv) and bar_index > dolLv.confBar and dolLv.tradedBy(high, low)
-string sweepLiveMsg = sweepLive ? "PROVISIONAL APEX DOL " + f_alG(dolLv.side) + " target traded through · " + f_alHead() + " · " + f_alLevel(dolLv.side, dolLv.price, f_levelName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER)), dolLv.formT) + " · bar not closed · live · provisional [L1] · not a trade signal" : ""
+string sweepLiveMsg = sweepLive ? "PROVISIONAL APEX DOL " + f_alG(dolLv.side) + " target " + f_alHit(dolLv.kind) + " · " + f_alHead() + " · " + f_alLevel(dolLv.side, dolLv.price, f_levelName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER)), dolLv.formT) + " · bar not closed · live · provisional [L1] · not a trade signal" : ""
 
 // Confirmed bar values the engine sets (§13; na / false on a bar the engine skips). The M24 triggers of this bar (S16;
 // ARCH §14 with its R-106 note, §20.2 R-106 item 6, R-122…R-141), before the scope rules: class 9 (c9To 1: the shown
@@ -5478,12 +5475,19 @@ int  dbgDup8 = na
 // ── E1 · M12 session step (ARCH §4.2 E1; §15 rules 6-7) ─────────────────────────────────────────────────────────
 // Its own block, ahead of the engine, on every confirmed bar with a valid bar (m12OK: OHLC and time). A session's
 // high and low need no A, and the engine's dataOK (A computable, from bar 13) would leave the first bars out of a
-// session's value (STEP_LOG S6). R7's intrabars are read here only (lint L-REQ). The engine's step 10 reads s12.
+// session's value (ARCH §20.2 R-79 as amended by R-154; STEP_LOG S6). A session that ends on a bar the engine skips is not
+// inserted (R-79's first bullet). R7's intrabars are read here only (lint L-REQ). The engine's step 10 reads s12.
 bool m12Ran = false
 if barstate.isconfirmed and m12OK
     m12Ran := true
     s12.resetFin()
     if sessOK
+        [sS1, sE1] = f_sessBounds(time, tcB, "Asia/Tokyo", sMin1, eMin1)
+        [sS2, sE2] = f_sessBounds(time, tcB, "Europe/London", sMin2, eMin2)
+        [sS3, sE3] = f_sessBounds(time, tcB, TZ_NY, sMin3, eMin3)
+        [sS4, sE4] = f_sessBounds(time, tcB, TZ_NY, sMin4, eMin4)
+        [sS5, sE5] = f_sessBounds(time, tcB, tzCust, sMin5, eMin5)
+        [sS6, sE6] = f_sessBounds(time, tcB, TZ_NY, sMin6, eMin6)
         s12.stepSess(0, sS1, sE1, time, tcB, high, low, ltfBars, ltfMs)
         s12.stepSess(1, sS2, sE2, time, tcB, high, low, ltfBars, ltfMs)
         s12.stepSess(2, sS3, sE3, time, tcB, high, low, ltfBars, ltfMs)
@@ -6493,14 +6497,15 @@ if barstate.isconfirmed and dataOK
         else
             hld += 1
     // class 9 · DOL target reached: the shown target of t−1 traded through by one tick of dolP1 (E3; R-144, which
-    // replaces R-106 item 6's destination rule; at most once per object, dolHit). Every kind reads "traded through":
-    // a zone is reached at its near edge, so R-125's "filled to its midpoint" (destination 12) no longer occurs.
+    // replaces R-106 item 6's destination rule; at most once per object, dolHit). A point level reads
+    // "traded through", a zone "zone entered" (R-153): it is reached at its near edge, so R-125's "filled to its midpoint"
+    // (destination 12) no longer occurs.
     if c9To != 0
         if f_alTry("9|" + str.tostring(c9Side) + "|" + f_alKey3(c9Kind, c9Tk, c9Ft), f_alR2(9), nE)
             f9 := true
             if alOn9 and stdChart
                 bun += (bun == "" ? "" : "\n") + "APEX DOL " + f_alG(c9Side) + " target reached · " + hd + " · " + f_alLevel(c9Side, c9Px, c9Name, c9Ft) +
-                  " · traded through [L3] · not a trade signal" + sfx
+                  " · " + f_alHit(c9Kind) + " [L3] · not a trade signal" + sfx
         else
             hld += 2
     // classes 10-12 · M06's selected event per side (R-5, R-51, R-92, R-132): 8 with a rank at t−1 → 10 (liquidity
@@ -6700,21 +6705,14 @@ if barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
         ftNeither := 1.0 - ftUp - f_raceH(m17.dDn, m17.dUp, SIGMA1, 0.0, H)
 
 // ── M21 interfaces (BUILD_PLAN S12; ARCH §3.1 row 21, §10.3-§10.5): read-only, as of the last engine bar ──────────────
-// driftFired, calN / calDeff (the current
-// window after this bar's eviction, AC-4), the gate clauses of the last evaluation (ON tolerances) and k4On. Reach per
+// calN / calDeff (the current window after this bar's eviction, AC-4) and k4On; the drift audit's flag and the gate
+// clauses of the last evaluation (ON tolerances) are read from m21 where the Debug table prints them. Reach per
 // side (ARCH §13.6 Reach note, §10.5 S12-3): p_disp when that side's target exists, k4On holds and clause (g) holds for
 // b(d̃); else na; never K3. k4HalfUp / k4HalfDn: the K4 interval at the Reach value with n_b and deff of the last gate
 // evaluation (F-53), na where Reach is na. §17 plots Reach per side and the DOL label's line 3 reads them (S17).
-bool  driftFired = m21.drift
 float calN       = m21.acc.get(CI_N)
 float calV       = f_calVar(m21.G, m21.Q.get(0), m21.Q.get(1), m21.Q.get(2), m21.acc.get(CI_S), calN)
 float calDeff    = f_calDeff(calV, m21.acc.get(CI_SV))
-bool  gateA      = m21.gA
-bool  gateC      = m21.gC
-bool  gateD      = m21.gD
-bool  gateE      = m21.gE
-bool  gateE2     = m21.gE2
-bool  gateF      = m21.gF
 bool  k4On       = f_isK4()
 int   bktUp      = na(bestUp) ? na : f_bucket(f_dt(m17.dUp))
 int   bktDn      = na(bestDn) ? na : f_bucket(f_dt(m17.dDn))
@@ -6730,8 +6728,6 @@ float k4HalfDn   = f_calHalf(reachDn, m21.nbG.get(nz(bktDn, 1) - 1), m21.deffG)
 // the drift baseline, E7 Q6) and the trend state s08.trS is descriptive (F-21). Their consumers are display and the bias table (§16),
 // with weight 0 (S5 card: behavioural/S5.sh B1 checks the readers; R-106 removed the BALANCED abstention that read A_c).
 int   sStr    = s03s.b
-float protH   = sStr == -1 ? s03s.pH : na
-float protL   = sStr == 1 ? s03s.pL : na
 // The engine ran on this bar, so the machines' event fields (brk, lvl, rc) belong to it. On a bar it skips (the
 // realtime bar before its close, a bar without valid data) they still hold the last engine bar's events.
 bool  e4Ran   = barstate.isconfirmed and dataOK
@@ -6788,7 +6784,7 @@ if sweepLive
 // after the scope rules and R-111's AND, at global scope. No formation date and no data-quality suffix; the
 // placeholders name surviving data-window titles only.
 alertcondition(alC8, "APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · DOL side {{plot("DOL side −1/0/+1 [K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot("Target ▼ price [L1]")}} [L1] · not a trade signal')
-alertcondition(alC9, "APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the previous bar was traded through [L3] · not a trade signal")
+alertcondition(alC9, "APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the previous bar was traded through (a zone: entered) by one tick [L3] · not a trade signal")
 alertcondition(alC10, "APEX liquidity sweep", "APEX liquidity sweep · {{ticker}} {{interval}} · a nearby level was traded through and the bar closed back [L3] · not a trade signal")
 alertcondition(alC11, "APEX reclaim", "APEX reclaim · {{ticker}} {{interval}} · price closed back across a level it had closed beyond [L3] · not a trade signal")
 alertcondition(alC12, "APEX accepted beyond", "APEX accepted beyond · {{ticker}} {{interval}} · 3 closes beyond a level [L3] · not a trade signal")
@@ -6859,7 +6855,7 @@ f_dolTxt(Liq lv, string l3, string outL) =>
     t += "\n" + f_fmtNum(lv.dAtr, "0.0", "ATR") + " away [" + f_tag(0, LV2) + "] · " + (na(ds) ? "DS — (rank warms up)" : "Draw Score " + str.tostring(ds) + "/100 (nearness vs recent targets, not a chance) [" + f_tag(2, LV4) + "]")
     t += l3 == "" ? "" : "\n" + l3
     t += outL == "" ? "" : "\n" + outL
-    t += sweepLive ? "\nTraded through · live · provisional" : ""
+    t += sweepLive ? (dolLv.isZone() ? "\nZone entered" : "\nTraded through") + " · live · provisional" : ""
     string dq = f_dqLine()
     t += dq == "" ? "" : "\n" + dq
     t += tfWarn ? "\n⚠ chart TF above the execution TF (auto-fit off) [L1]" : ""
@@ -7165,7 +7161,7 @@ if barstate.islast
         string tTx  = "Target: " + f_lvName(dolLv) + "\n" + (na(dsS) ? "Draw Score — (rank warms up)" : "Draw Score " + str.tostring(dsS) + "/100 (nearness, not a chance) [" + f_tag(2, LV4) + "]")
         tTx += l3 == "" ? "" : "\n" + l3
         tTx += outL == "" ? "" : "\n" + outL
-        tTx += sweepLive ? "\nTraded through · live · provisional" : ""
+        tTx += sweepLive ? (dolLv.isZone() ? "\nZone entered" : "\nTraded through") + " · live · provisional" : ""
         tTx += "\nnot a trade signal"
         dLb.push(label.new(xR, dolLv.price, tTx,  // apex-ignore: L-TAG text built above with f_tag on its Draw Score number and tagged line 3 / outcome texts
           style = label.style_label_left, color = cLblBg, textcolor = c, size = txtSz, textalign = text.align_left, tooltip = tip))
@@ -7434,8 +7430,8 @@ if debugOn and barstate.islast
     for jb = 0 to 6
         d26S += (jb == 0 ? "" : " ") + f_d26S(m21.shift.get(jb), "0.000")
     string d26E = m21.eceOn ? "ECE " + f_d26N(m21.ece, "0.000") + " (noise floor " + f_d26N(m21.eceFl, "0.000") + ")" : "ECE not shown: needs " + str.tostring(CAL_ECEN) + " records over " + str.tostring(CAL_ASPAN) + " bars (n " + str.tostring(d26N, "0") + ", span " + str.tostring(m21.span, "0") + ")"
-    d26R := f_d26Row(d26T, d26R, "calibration (a)" + f_d26Ok(gateA) + " (c)" + f_d26Ok(gateC) + " (d)" + f_d26Ok(gateD) + " (e)" + f_d26Ok(gateE) + " (e′)" + f_d26Ok(gateE2) + " (f)" + f_d26Ok(gateF) + " " + d26G + " · K4 " + (k4On ? "on" : "off") +
-      " · OE50 " + d26S + " · drift audit " + (driftFired ? "fired" : "clear") + " · slope " + f_d26N(m21.slopeB, "0.00") + " · n " + str.tostring(d26N, "0") + " · deff " + f_d26N(calDeff, "0.00") + " · " + d26E + " [R·L2]",
+    d26R := f_d26Row(d26T, d26R, "calibration (a)" + f_d26Ok(m21.gA) + " (c)" + f_d26Ok(m21.gC) + " (d)" + f_d26Ok(m21.gD) + " (e)" + f_d26Ok(m21.gE) + " (e′)" + f_d26Ok(m21.gE2) + " (f)" + f_d26Ok(m21.gF) + " " + d26G + " · K4 " + (k4On ? "on" : "off") +
+      " · OE50 " + d26S + " · drift audit " + (m21.drift ? "fired" : "clear") + " · slope " + f_d26N(m21.slopeB, "0.00") + " · n " + str.tostring(d26N, "0") + " · deff " + f_d26N(calDeff, "0.00") + " · " + d26E + " [R·L2]",
       "The K4 clauses of the last gate evaluation at the ON tolerances; (g) for the shown target's distance bucket. OE50: the level learner's shift per distance bucket 1-7. The drift audit compares this chart's outcomes with the frozen prior (a Debug readout in v1). ECE is a readout, not a veto, printed beside its expected noise floor [R·L2].")
     // 3 · data quality (R-106 item 12; ARCH §13.1): the six subsystems in R-73's slot order and dqCode; bars loaded,
     // warm-up remaining, the request count (ARCH §16.1) and q_k of the three context rows

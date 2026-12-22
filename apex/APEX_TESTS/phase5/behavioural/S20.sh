@@ -38,7 +38,12 @@
 #   B9 S20b identity proof (hooks, exportS12 / G_TEST and the S12P alert removed; header, inputs and dead code
 #      changed): on the whole NQ 1h and ES 5m files, every shipped plot (the 14 titles), every alert() call and the
 #      final drawings of (a) the S20a file (git ed596a7, sha256 a018b714…, extracted to $D) and (b) this file, both
-#      without a probe, are identical bar for bar, exactly (na = na); and (c) the milestone's unmodified copy (this
+#      without a probe, are identical bar for bar, exactly (na = na). One stated exception, the texts of ARCH §20.2
+#      R-153, on the bars where class 9 fires and nowhere else: S20a's alertcondition "APEX DOL target reached" message
+#      is expected with "(a zone: entered) by one tick", and S20a's class 9 line that names a zone (FVG, OB, BRK) with
+#      "zone entered [L3]" for "traded through [L3]". The check rewrites S20a's texts by exactly these two rules and
+#      then requires equality of every event (type, title, message, bar, time), so any other difference FAILS; it prints
+#      both counts and FAILS when the alertcondition count is 0 (the rule was not exercised); and (c) the milestone's unmodified copy (this
 #      file + t5_hooks.py + the S20 probe, $T5_MS_DIR/runs/unmod_*_s0) has the same 14 plots and alerts as (b).
 #   B10 R-96 (S20b): the milestone's unmodified NQ 1h and ES 5m runs carry every R-96 exact title; their flattened
 #      R-93 tuples load through phase6 start_point_check.load_run (parse only: no checker verdict, no statistic) and
@@ -352,7 +357,7 @@ if [ "$(sha $S20A)" != $S20A_SHA ]; then bad "B9: the S20a file from git ed596a7
   [ "$(sha $MSD/unmod.pine)" = "$(sha $HK)" ] && ok "B9: the milestone's unmodified copy is this file's hooked copy (sha256 $(sha $HK | cut -c1-12)…)" \
     || bad "B9: $MSD/unmod.pine is not this file's hooked copy (run step_gate.sh 20's milestone first)"
   $PY - $D $MSD/runs <<'PY' || rc=1
-import json, math, os, sys
+import json, math, os, re, sys
 D, MR = sys.argv[1:3]
 SHIP = ['DOL side −1/0/+1 [K2·L4]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
         'Draw Score ▲ [K2·L4]', 'Draw Score ▼ [K2·L4]', 'Reach ▲ H [K4·L4, na until calibrated]', 'Reach ▼ H [K4·L4, na until calibrated]',
@@ -366,6 +371,21 @@ def same(x, y):  # exact, na = na (null or NaN)
     return (nx and ny) or (not nx and not ny and x == y)
 def load(p):
     with open(p, encoding='utf-8') as f: return json.load(f)
+C9 = ('the target shown on the previous bar was traded through [L3]', 'the target shown on the previous bar was traded through (a zone: entered) by one tick [L3]')
+ZL = re.compile(r'^(APEX DOL [▲▼] target reached · .* · (?:HTF )?(?:BULL|BEAR) (?:FVG|OB|BRK) formed \d{4}-\d\d-\d\d · )traded through( \[L3\] · not a trade signal.*)$')
+def r153(al):  # the expected texts after R-153, from S20a's: (events, alertcondition messages rewritten, zone lines rewritten)
+    out, nc, nz = [], 0, 0
+    for ty, ti, ms, *rest in al:
+        if ty == 'alertcondition' and ti == 'APEX DOL target reached':
+            ms = ms.replace(*C9); nc += 1
+        elif ty == 'alert':
+            L = ms.split('\n')
+            for i, x in enumerate(L):
+                m = ZL.match(x)
+                if m: L[i] = m[1] + 'zone entered' + m[2]; nz += 1
+            ms = '\n'.join(L)
+        out.append((ty, ti, ms, *rest))
+    return out, nc, nz
 def cmp(a, b, la, lb, ds, draw):
     n = len(a['times']); np = 0
     chk(a['times'] == b['times'], f'{ds}: {la} and {lb} run the same {n} bars')
@@ -377,8 +397,12 @@ def cmp(a, b, la, lb, ds, draw):
     nna = sum(1 for t in SHIP for v in b['plots'].get(t, []) if not same(v, None))
     al = [(x.get('type'), x.get('title'), x.get('message'), x.get('bar_index'), x.get('time')) for x in a['alerts']]
     bl = [(x.get('type'), x.get('title'), x.get('message'), x.get('bar_index'), x.get('time')) for x in b['alerts']]
+    ex = ''
+    if draw:
+        al, nc, nz = r153(al); ex = f' (R-153 texts expected on {nc} alertcondition events and {nz} zone lines of class 9)'
+        chk(nc > 0, f'{ds}: class 9 fired, so the R-153 text rule is exercised')
     chk(np == 0, f'{ds}: {la} vs {lb}: the {len(SHIP)} shipped plots equal on all {n} bars ({nna} non-na values)' + ('' if np == 0 else f' — NO: {np} plots differ or are missing'))
-    chk(al == bl, f'{ds}: {la} vs {lb}: the {len(bl)} alert events equal' + ('' if al == bl else f' — NO: {len(al)} vs {len(bl)} alerts'))
+    chk(al == bl, f'{ds}: {la} vs {lb}: the {len(bl)} alert events equal{ex}' + ('' if al == bl else f' — NO: {len(al)} vs {len(bl)} alerts'))
     if draw:
         chk(a.get('drawings') == b.get('drawings'), f'{ds}: {la} vs {lb}: the final drawings equal (' + ', '.join(f'{k} {len(v)}' for k, v in (b.get('drawings') or {}).items()) + ')')
 for ds in ('NQ60', 'ES5'):

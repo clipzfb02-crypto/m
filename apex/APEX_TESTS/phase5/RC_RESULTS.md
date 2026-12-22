@@ -10,11 +10,17 @@ user compile checkpoint 3 (`COMPILE_FEEDBACK.md`) and in Phase 6.
 so every run of the release candidate listed here was made again (only S20a's and S19's runs are reused); these results are committed with that build, in the commit
 "APEX Phase 5 S20b review fixes" (the first S20b build, `6cf2af8f…`, is at `9174f6f`).
 
+**PENDING (closeout, 2026-12-22): the script changed after these results.** The closeout build is `c48b7274055e045cc8ddf9031f974bdcff992736ddac897b029e64bf617f63f4`, 7,542 lines
+(ARCH §20.2 R-152…R-155: unread request outputs and global names removed, class 9 says "zone entered" for a zone). Every
+result below is for the previous build, `1dc279c5…`, and **none of them counts for the new build** until its own runs and
+`step_gate.sh 20` finish and this file is updated from them. Until then the new build's status is NOT RUN.
+
 ## Header (VALIDATION_PLAN DEV-62)
 
 | Item | SHA-256 |
 |---|---|
 | `apex/APEX_ULTIMATE.pine` (release candidate, 7,546 lines) | `1dc279c5d55303c00f72fbbcfedcf88d5f115cc9088a30fbf2b3a3665eb275c8` |
+| Closeout build of `apex/APEX_ULTIMATE.pine` (7,542 lines), **gate pending** | `c48b7274055e045cc8ddf9031f974bdcff992736ddac897b029e64bf617f63f4` |
 | Hooked scratch copy that T5 runs (`t5/t5_hooks.py`; ARCH §20.2 R-151) | `280a5e1b6116b6b8a7676d30f5ee36d9d57eef8b8ee6de6d8893dfceb2aad111` |
 | T5 probe `probes/S20_t5_probe.pine` (986 plots, PineTS only) | `b8885f1c6729076e107d1e61f621f96e975591477394c17dcc14c647a04dc38c` |
 | `apex/validation/pine/run_pinets.mjs` | `638eb010a060b23e8c1fb1c0735323aaaa390760f263968adb2b5a07e360bb6e` |
@@ -364,6 +370,7 @@ count are read only at checkpoint 3.
 | S11 baseline (R-116) | 6,184 | 4,440 | 148 / 44 / 28 | 110 (96) | 871 | 47 |
 | S16 (compiled "No errors" at checkpoint 2) | 6,987 | 5,046 | 170 / 44 / 29 | 114 (100) | 984 | 72 |
 | **Release candidate** | **7,546** | **5,482** | 182 / 42 / 30 | 131 (115) | **998** | 80 (`if barstate.isconfirmed and dataOK`, L5499) |
+| **Closeout build** (gate pending) | **7,542** | **5,463** | 188 / 42 / 30 | 129 (115) | **943** | 80 (`if barstate.isconfirmed and dataOK`, L5503) |
 
 The release candidate has:
 - 8 `request.*` calls;
@@ -374,7 +381,7 @@ The T5 probe is PineTS-only and is not counted (DEV-57). The Phase 6 probe `apex
 does not exist yet (Phase 6 G12).
 
 **Risk.** Pine allows 1,000 variables per scope, the global scope is compiled inside a function, and the compiler adds
-hidden variables. The static estimate for the global scope is 998 (417 of them constants), against 984 (419) for the S16 file that compiled. Whether the compiler counts constants, and how many it adds or drops, is not documented. The
+hidden variables. The static estimate for the global scope was 998 (417 of them constants) on `1dc279c5…` and is 943 (412) on the closeout build, against 984 (419) for the S16 file that compiled. Whether the compiler counts constants, and how many it adds or drops, is not documented. The
 estimate cannot be checked offline. The compile at checkpoint 3 is the test, and the error to watch for is named there.
 
 ## Release blockers and release wording

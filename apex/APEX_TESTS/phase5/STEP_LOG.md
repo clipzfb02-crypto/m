@@ -29029,3 +29029,20 @@ B: PASS
 - `t5_eval.py` still takes `wS` from the display source. The error can only leave a bar unattributed, so it fails closed (closeout pass).
 - T10 back to back: delete `idA_*` in the S20b run directory before the next gate (closeout pass).
 - R-82's crypto monthly row (architect).
+
+## Closeout of the script · 2026-12-22 (items A-H of phase6/P6_READINESS.md §4 that can touch the .pine; gate pending)
+
+**File:** `apex/APEX_ULTIMATE.pine` sha256 `c48b7274055e045cc8ddf9031f974bdcff992736ddac897b029e64bf617f63f4`, 7,542 lines (was `1dc279c5…`, 7,546). Rulings: ARCH §20.2 R-152…R-155.
+
+- **A (R-154):** no behaviour change. R-79's session bullet is amended: trackers take every confirmed valid bar. Engine bars only would give a wrong session high or low in 4,218 of 7,988 chart starts on the synthetic walks; every valid bar gives the true value in all 7,988.
+- **B (R-155):** no change. The merge order, the tie rule and the one name table are the script's; SUT-R and the mapping follow.
+- **C:** no defect in the script. S01 (1,500 bars, all classes on): the data-quality line and its `alertcondition` fire once (bar 13); no class line and no `alertcondition` fires on 4 or more of any 5 bars. The bundled `alert()` call fires on 728 bars because it carries all classes; the checker's C3 (c) counts the call site, not the class.
+- **D (R-152):** tuple elements 66 → 47 of 127. L-REQ's bound tightened from 66 to 60 (AC-8).
+- **E (R-152):** static global count 998 → 943 (`rc/size_report.py`).
+- **F (R-153):** a zone reads "zone entered", a level "traded through"; both looks already say "reached ✓". ARCH R-144's "Swept ✓" corrected.
+- **H:** the FAST figures of the real FAST runs (21.0 changes, reach 0.736, ping-pong 0.105, abandoned 0.234) are right; ARCH R-142 and R-147 corrected. The mode tooltip holds no figure and stays true.
+- **B9 changed with the ruling:** S20a's class 9 texts are rewritten by exactly R-153's two rules, then every event must be equal. A planted copy without the new texts FAILS it.
+
+**Quick checks on this build or, where only a comment differs, on the build before the last comment edit:** validator 0 errors; all chunks parsed; lints and self-test PASS; reality checks PASS; `test_t5_hooks` and `test_mk_controls` PASS; all 24 control copies build; NQ 1h 1,800 bars in Debug with every class on: 14 plots and all drawings equal to `1dc279c5…`, 1,784 alerts equal after R-153; T5 probe on 1,200 bars: 1,000 plots equal; R-79 fixture: identical.
+**NOT RUN on this build:** the milestone, T1-T10 and `step_gate.sh 20` (chain started after the commit).
+**Known historical checks:** `behavioural/S4.sh`, `S5.sh` and `probes/s5_fstruct.py` test the tuple layout and names of their own steps' snapshots; they are not part of gate 20 and are not adapted.

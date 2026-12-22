@@ -9,7 +9,7 @@
 #   Without --step every lint is BLOCK (the S20 state). --step K applies the Phase 5 switch-on schedule
 #   (BUILD_PLAN step cards), and --block/--report/--off then override it:
 #     L-PCT, L-LBI, L-TIME  blocking from S3 (S3 card)
-#     L-REQ                 blocking from S4 (S4 card; also counts calls <= 8 and tuple elements <= 66: R-97, R7 as 3)
+#     L-REQ                 blocking from S4 (S4 card; also counts calls <= 8 and tuple elements <= 60: AC-8; ARCH §20.2 R-97, R-152, R7 as 3)
 #     L-WORDS               blocking from S16 (BUILD_PLAN S16, R-106; S15 removed)
 #     L-TAG                 blocking from S17 (S17 card)
 #     L-BIX                 blocking from S9 (S9 FOLLOW-UP item 2; its firstBarTime rule from S17)
@@ -37,8 +37,8 @@
 #           helper). barstate.ishistory was added at the S3 review (ARCH §7.3 item 4, §15 rule 9; E13 R10.3).
 #   L-REQ   every request.* call at global scope in §08; no request.* call with lookahead_off; request.security
 #           always with lookahead_on and every element of the requested expression [n]-shifted (a user-function
-#           expression is listed for review, as validate.cjs APX3 does); <= 8 unique calls and <= 66 tuple
-#           elements (R-97: 60 + 2 on each of R1-R3; of TradingView's 127, R-29), the R7 call counted as 3 (its
+#           expression is listed for review, as validate.cjs APX3 does); <= 8 unique calls and <= 60 tuple
+#           elements (R-152: 47 as built; the plan budget AC-8 is 60, TradingView allows 127, R-29), the R7 call counted as 3 (its
 #           R7Bar object carries high, low and time; S6 residual, S20). R7 exception (ARCH §7.3 item 5): request.security_lower_tf is unshifted by design; instead its
 #           timeframe argument must not be wrapped in f_tfSafe(), and the variables it assigns must be read only
 #           inside §13 (the confirmed-bar engine; with no section markers yet, each read is reported).
@@ -412,7 +412,7 @@ END {
   }
   if (MODE["L-REQ"] != "OFF") {
     if (nuniq > 8) find("L-REQ", 0 + lstart[1], "request budget: " nuniq " unique request.* calls > 8 (ARCH §16.1)")
-    if (nelem > 66) find("L-REQ", 0 + lstart[1], "request budget: " nelem " tuple elements > 66 (ARCH §16.1, §20.2 R-97)")
+    if (nelem > 60) find("L-REQ", 0 + lstart[1], "request budget: " nelem " tuple elements > 60 (ARCH §16.1, §20.2 R-152)")
   }
   # L-MED (ARCH §20.2 R-121): the guard structure of stepOcc, the only writer of a SlotTab ring
   if (MODE["L-MED"] != "OFF") {
@@ -436,7 +436,7 @@ END {
   for (k in BADSUP) { split(k, kk, SUBSEP); find(kk[1], kk[2], "apex-ignore for " kk[1] " without a written reason (>= 10 characters): not honoured") }
   # report
   printf "APEX lints (ARCH §7.3) on %s%s\n", fname, (step == "" ? " (all lints blocking)" : " (step S" step " schedule)")
-  printf "  section markers: %s | statements: %d | request.* calls: %d (%d unique; %d tuple elements, R7 as 3; limits 8 / 66)\n", (hasMarkers ? "present" : "none yet"), nL, nreq, nuniq, nelem
+  printf "  section markers: %s | statements: %d | request.* calls: %d (%d unique; %d tuple elements, R7 as 3; limits 8 / 60)\n", (hasMarkers ? "present" : "none yet"), nL, nreq, nuniq, nelem
   fail = 0; no = split(ORDER, ord, " ")
   for (k = 1; k <= no; k++) { l = ord[k]; nf = NF_[l] + 0
     st_ = (MODE[l] == "OFF" ? "off" : (nf == 0 ? "pass" : (MODE[l] == "BLOCK" ? "FAIL" : "findings (report-only)")))
