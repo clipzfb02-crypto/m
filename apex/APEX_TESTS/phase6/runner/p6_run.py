@@ -390,6 +390,7 @@ class Ctx:
         self.window_lock = threading.Lock()
         self.header = {}
         self.notes = []
+        self.remote, self.remote_meta = {}, {}                  # merge only (shard/merge.py): files that stayed on the shard's machine
 
     def dataset_path(self, name):
         ds = self.suite["datasets"][name]
@@ -481,6 +482,7 @@ class Task:
         self.key_extra = list(kw.get("key_extra") or [])     # further input files (globs) of the --resume key
         self.cpus = int(kw.get("cpus") or 1)
         self.background = bool(kw.get("background"))         # started only when nothing else can start
+        self.preflight = bool(kw.get("preflight"))           # waits for every VP-0 row; one that does not pass stops it (DEV-84)
         c = dict(kw.get("cost") or {})
         if c:
             c["bars"] = _num(c.get("bars", 0)) * _num(c.get("times", 1))
@@ -542,9 +544,27 @@ FMT_KEYS = ("id", "cmd", "dry_cmd", "cwd", "eval", "after", "soft_after", "uses"
             "outputs", "checkpoint", "key_extra", "cost")
 
 
+def _steps_of(r):
+    """{"from": a, "to": b, "step": n}: the values a, a+1, ... (no step) or the ranges "a-c", "d-f", ... of n values."""
+    if not r.get("step"):
+        return list(range(r["from"], r["to"] + 1))
+    return [f"{x}-{min(x + r['step'] - 1, r['to'])}" for x in range(r["from"], r["to"] + 1, r["step"])]
+
+
+def _each(v):
+    """A list element {"each": name, "range": ..., "args": [...]} stands for its args once per value of the range."""
+    out = []
+    for x in v:
+        out += [a.replace("{" + x["each"] + "}", str(y)) for y in _steps_of(x["range"]) for a in x["args"]] if isinstance(x, dict) and "each" in x else [x]
+    return out
+
+
 def build_template_tasks(ctx):
     tasks = []
     for t in ctx.suite["tests"]:
+        t = {k: _each(v) if k in ("cmd", "dry_cmd", "after", "soft_after") and isinstance(v, list) else v for k, v in t.items()}
+        if any(isinstance(v, dict) for v in (t.get("matrix") or {}).values()):
+            t["matrix"] = {k: _steps_of(v) if isinstance(v, dict) else v for k, v in t["matrix"].items()}
         if t.get("dry_only") and not ctx.dry:
             continue
         combos = [[]]
@@ -981,6 +1001,10 @@ def build_tasks(ctx):
                 t.ram_gb = declared_ram(t.cost, t.dry_cmd)
             elif t.cmd and not str(t.cmd[0]).endswith("node"):
                 t.ram_gb = min(t.ram_gb, 1.5)       # the readers get the few short synthetic scenarios only
+    vp0 = [t.id for t in tasks if t.stage == 1]
+    for t in tasks:
+        if t.preflight:
+            t.after += [i for i in vp0 if i not in t.after]
     ids = [t.id for t in tasks]
     dup = {i for i in ids if ids.count(i) > 1}
     if dup:
@@ -1451,6 +1475,39 @@ def ev_hook(ctx, t, rc, log):
     return DONE, f"base {d['base_sha256'][:12]}, hooked {d['hooked_sha256'][:12]}: {d['lines_added']} lines added, none changed (R-151)", ctx.header["hooked_copy"]
 
 
+def ev_blind_build(ctx, t, rc, log):
+    """DEV-66: the three blind controls are copies of the build under test, and their hashes stand in the header now."""
+    p = t.eval["report"]
+    if rc != 0 or not os.path.isfile(p):
+        tail = [ln for ln in _read(log).splitlines() if ln.strip() and not ln.startswith("#")][-1:]
+        return ERROR, f"blind controls: rc {rc}: {(tail or [''])[0][:240]}", {}
+    d = load_json(p)
+    if d.get("base_sha256") != ctx.pine_sha or len(d.get("controls") or {}) < 3 or len({x["control_sha256"] for x in d["controls"].values()} | {ctx.pine_sha}) != len(d["controls"]) + 1:
+        return ERROR, "blind controls: not three different copies of the build under test", {}
+    with ctx.cache_lock:
+        ctx.header["blind_controls"] = {k: {n: x[n] for n in ("script_sha256", "control_sha256", "hooked_sha256")} for k, x in d["controls"].items()}
+        with open(os.path.join(ctx.outd, "HEADER_BLIND.json"), "w", encoding="utf-8") as f:
+            json.dump({"pine": ctx.header.get("pine"), "blind_controls": ctx.header["blind_controls"], "written_utc": utcnow()}, f, indent=1)
+    return DONE, f"{len(d['controls'])} blind controls built on {ctx.pine_sha[:12]}; hashes in the header (DEV-66)", ctx.header["blind_controls"]
+
+
+def ev_blind_control(ctx, t, rc, log):
+    """DEV-66: a blind control must FAIL under the amended rule and under the pre-results rule. Nothing else counts."""
+    p = t.eval["report"]
+    if rc not in (0, 1, 3) or not os.path.isfile(p):
+        return ERROR, f"start_point_check rc {rc} or no report on the blind control", {}
+    if not ctx.header.get("blind_controls"):
+        return ERROR, "the control's hashes were not in the header before this evaluation (DEV-66)", {}
+    rep = load_json(p)
+    v, two = rep.get("verdict"), (rep.get("pre_results") or {}).get("status")
+    det = {"verdict": v, "failed": rep.get("failed"), "pre_results": two, "pre_results_failed": (rep.get("pre_results") or {}).get("failed")}
+    if v == "FAIL" and two == FAIL:
+        return PASS, "blind control FAILS under both readings, as it must: " + ", ".join(rep.get("failed") or []), det
+    if any(isinstance(x, str) and x.startswith("PASS") for x in (v, two)):
+        return FAIL, f"EVALUATOR GAP: the blind control reads {v} (amended) and {two} (pre-results); a P6-S1 PASS is blocked (DEV-66)", det
+    return NOT_RUN, f"the blind control has no two verdicts: {v} (amended), {two} (pre-results)", det
+
+
 def ev_control_detected(ctx, t, rc, log):
     """A planted P6-S1 control judged by start_point_check.py --clean: rc 0 = detected, 1 = the control passes."""
     p = t.eval["report"]
@@ -1664,11 +1721,14 @@ def in_missing_tf(ctx, t, done):
             continue
         for ev in r.get("evidence") or []:
             p = os.path.join(ROOT, ev)
-            if not (p.endswith(".json") and os.path.isfile(p)):
+            if not (p.endswith(".json") and (os.path.isfile(p) or ev in ctx.remote_meta)):
                 continue
             try:
-                # a run file with the probe is 40 MB and more: its meta is the first key
-                d = load_json(p) if os.path.getsize(p) < 20_000_000 else {"meta": _head_meta(p), "full": _tail_field(p)}
+                if ev in ctx.remote_meta and not os.path.isfile(p):      # read on the machine that made it (shard/shardlib.py)
+                    d = ctx.remote_meta[ev]
+                else:
+                    # a run file with the probe is 40 MB and more: its meta is the first key
+                    d = load_json(p) if os.path.getsize(p) < 20_000_000 else {"meta": _head_meta(p), "full": _tail_field(p)}
             except (OSError, ValueError):
                 continue
             metas = []
@@ -1852,9 +1912,16 @@ def _cache_key(ctx, t, cmd, deps):
         if os.path.isdir(d) and not d.startswith(ctx.outd):
             files.update(os.path.join(d, fn) for fn in os.listdir(d) if fn.endswith(_CODE_EXT) and os.path.isfile(os.path.join(d, fn)))
     h = ctx.header or {}
-    blob = {"id": t.id, "cmd": cmd, "cwd": rel(t.cwd), "files": {rel(f): _sha_memo(f) for f in sorted(files)}, "dry": ctx.dry,
+    # the same task has the same key in another checkout (DEV-84): the repository, the interpreters and the run folder get names
+    def name(x):
+        for a, b in ((ctx.outd, "{OUTD}"), (ctx.py, "{PY}"), (ctx.node, "{NODE}"), (ROOT, "{ROOT}")):
+            x = x.replace(a, b)
+        return x
+    files -= {os.path.abspath(ctx.py), os.path.abspath(ctx.node)}      # their versions are under "tools"
+    blob = {"id": t.id, "cmd": [name(str(x)) for x in cmd], "cwd": rel(t.cwd), "files": {name(f): _sha_memo(f) for f in sorted(files)}, "dry": ctx.dry,
             "tools": [h.get("node"), h.get("pinets"), h.get("python"), h.get("python_packages")],
-            "deps": {d: {"key": r.get("key"), "outputs": r.get("outputs_sha") or {}} for d, r in sorted(deps.items())}}
+            "deps": {d: {"key": r.get("key"), "outputs": {name(os.path.join(ROOT, p)): x for p, x in (r.get("outputs_sha") or {}).items()}}
+                     for d, r in sorted(deps.items())}}
     return hashlib.sha256(json.dumps(blob, sort_keys=True).encode()).hexdigest()
 
 
@@ -1924,6 +1991,8 @@ def execute(ctx, t, done, cached_only=False):
             return dict(base, status=NOT_BUILT, reason=f"dependency {d}: {r['reason']}", mode="skipped")
         if r["status"] in (ERROR, NOT_RUN) or (r["status"] == FAIL and r.get("step")):
             return dict(base, status=NOT_RUN, reason=f"dependency {d} {r['status']}: {r['reason']}", mode="skipped")
+        if t.preflight and r["status"] not in PASSING + (DONE, DRY):
+            return dict(base, status=NOT_RUN, reason=f"VP-0 is not clean: {d} {r['status']} (VP §3.0, DEV-84)", mode="skipped")
     if soft and not hard and all(r is None or r["status"] in (ERROR, NOT_RUN, NOT_BUILT) for r in soft.values()):
         d, r = next(iter(soft.items()))
         return dict(base, status=NOT_BUILT if r and r["status"] == NOT_BUILT else NOT_RUN, mode="skipped",
@@ -1999,7 +2068,7 @@ def execute(ctx, t, done, cached_only=False):
     if ctx.resume:
         with ctx.cache_lock:
             c = ctx.cache.get(t.id)
-        if c and c.get("key") == key and all(_intact(os.path.join(ROOT, p), h) for p, h in (c.get("files") or {}).items()):
+        if c and c.get("key") == key and all(ctx.remote.get(p) == h or _intact(os.path.join(ROOT, p), h) for p, h in (c.get("files") or {}).items()):
             res = _judge(ctx, t, base, c, cmd, mode, log, read, outs, key)
             if res["status"] != ERROR:
                 return dict(res, resumed=True)
@@ -2066,8 +2135,8 @@ def execute(ctx, t, done, cached_only=False):
 def _judge(ctx, t, base, c, cmd, mode, log, read, outs, key):
     """The result row of a finished command. It runs for new and for stored runs, so a changed evaluator is applied."""
     kind, rc = t.eval.get("kind"), c["rc"]
-    lost = [rel(x) for x in t.outputs if not os.path.exists(x) and not os.path.exists(x + ".gz")]
-    if c.get("verdict") and any(not os.path.isfile(x) and os.path.isfile(x + ".gz") for x in t.outputs):
+    lost = [rel(x) for x in t.outputs if not os.path.exists(x) and not os.path.exists(x + ".gz") and rel(x) not in ctx.remote]
+    if c.get("verdict") and any(not os.path.isfile(x) and (os.path.isfile(x + ".gz") or rel(x) in ctx.remote) for x in t.outputs + outs):
         st, why, det = c["verdict"]                            # a packed output was judged before it was packed
     elif kind:
         try:
@@ -2078,7 +2147,7 @@ def _judge(ctx, t, base, c, cmd, mode, log, read, outs, key):
         st, why, det = (DONE if rc == 0 else ERROR), f"rc {rc}", {}
     if lost and st in (DONE, PASS):
         st, why = ERROR, f"rc {rc}, but the command did not write {', '.join(lost[:3])}"
-    evidence = [rel(x) for x in dict.fromkeys([log] + read + outs) if os.path.isfile(x)]
+    evidence = [rel(x) for x in dict.fromkeys([log] + read + outs) if os.path.isfile(x) or rel(x) in ctx.remote]
     return dict(base, status=st, reason=why, details=det, evidence=evidence, log=rel(log), rc=rc, seconds=c["seconds"], mode=mode,
                 cmd=shlex.join(map(str, cmd)), dry_note=t.dry_note if mode == "plumb" else None, key=key, ram_gb=round(t.ram_gb, 1),
                 peak_rss_gb=c.get("peak_rss_gb"), outputs_sha={k: h for k, h in (c.get("files") or {}).items() if k != rel(log)})
@@ -2255,14 +2324,15 @@ def apply_dev62(t, res, done):
     return res
 
 
-def run_all(ctx, tasks, progress=True):
+def run_all(ctx, tasks, progress=True, given=None):
+    """`given`: rows that are finished already (the merge step's)."""
     est = _est_seconds(ctx)
     tm = PL.load()
     for t in tasks:                                            # a task without history: the recorded rate, if there is one
         e = PL.estimate(t, tm) if t.id not in est and _needs_memory(t) else None
         if e and e[1] > 0:
             est[t.id] = e[1]
-    done, pending = {}, [t for t in tasks if not t.final]
+    done, pending = dict(given or {}), [t for t in tasks if not t.final and t.id not in (given or {})]
     finals = [t for t in tasks if t.final]
     ids = {t.id for t in tasks}
     missing_dep = {d for t in pending for d in t.deps if d not in ids}   # reported by execute(), never waited on
@@ -2604,7 +2674,18 @@ def main(argv=None):
     ap.add_argument("--mem-wait-min", type=float, default=120, help="how long to wait for memory that other programs hold before a task is NOT RUN")
     ap.add_argument("--list", action="store_true", help="list the expanded tasks and exit")
     ap.add_argument("--plan", action="store_true", help="print the wall-time plan from recorded timings and exit")
+    ap.add_argument("--shard", default=None, help="run one machine's part of a shard plan (shard/plan.py); it writes SHARD.json, never a verdict file")
+    ap.add_argument("--shard-plan", default=None, help="the plan file of --shard")
+    ap.add_argument("--real-run", action="store_true", help="a shard on real data starts only with this flag")
     a = ap.parse_args(argv)
+    if a.shard:
+        if not a.shard_plan or not os.path.isfile(a.shard_plan) or a.only or a.runid:
+            print("--shard needs --shard-plan FILE, and takes neither --only nor --runid", file=sys.stderr)
+            return EXIT_USAGE
+        if not a.dry_run and not a.real_run:
+            print("refused: a shard computes statistics on real data; that needs --real-run", file=sys.stderr)
+            return EXIT_USAGE
+        a.runid = load_json(a.shard_plan)["runid"]
     if a.jobs < 1 or a.runid and not re.fullmatch(r"[A-Za-z0-9_.-]*[A-Za-z0-9_-][A-Za-z0-9_.-]*", a.runid):
         print("--jobs must be 1 or more; --runid takes letters, digits, '.', '_' and '-'", file=sys.stderr)
         return EXIT_USAGE
@@ -2651,6 +2732,14 @@ def _main(a, suite):
             f.write(f"{utcnow()} {e}\n")
         return EXIT_ABORT
     tasks = build_tasks(ctx)
+    if getattr(a, "shard", None):
+        sys.path.insert(0, os.path.join(ROOT, "apex/APEX_TESTS/phase6/shard"))
+        import shardlib as SH
+        try:
+            tasks = SH.begin(sys.modules[__name__], ctx, tasks, load_json(a.shard_plan), a.shard)
+        except SH.Refused as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return EXIT_ABORT
     if a.plan:
         print(PL.text(PL.plan([t for t in tasks if not (ctx.dry and t.dry_mode == "print")], ctx.jobs, ctx.guard.limit, ctx.guard.heavy)))
         big = [t for t in tasks if ctx.guard.never(t)]
@@ -2661,7 +2750,7 @@ def _main(a, suite):
         for t in tasks:
             print(f"{t.stage}\t{','.join(t.families)}\t{t.id}\t{t.dry_mode}\t{shlex.join(t.cmd) if t.cmd else (t.internal or t.uses or (t.preset and t.preset[0]) or '')}")
         return 0
-    ctx.publish = not ctx.dry and not ctx.only
+    ctx.publish = not ctx.dry and not ctx.only and not getattr(a, "shard", None)
     print(f"p6_run {ctx.runid}: {len(tasks)} tasks, jobs {ctx.jobs}{', DRY RUN' if ctx.dry else ''}; out {rel(ctx.outd)}; admission limit "
           f"{ctx.guard.limit:.1f} GB, one task of {ctx.guard.heavy:g} GB or more at a time", flush=True)
     ctx.header["memory_guard"] = {"limit_gb": round(ctx.guard.limit, 1), "heavy_gb": ctx.guard.heavy, "total_gb": round(G.total_gb(), 1)}
@@ -2679,6 +2768,8 @@ def _main(a, suite):
     if ctx.stopping:
         print(f"stopped by a signal after {len(results)} of {len(tasks)} tasks; continue with --resume --runid {os.path.basename(ctx.outd)}", file=sys.stderr)
         return EXIT_SIGNAL
+    if getattr(a, "shard", None):
+        return SH.end(sys.modules[__name__], ctx, tasks, results, load_json(a.shard_plan), a.shard)
     fam = family_rows(ctx, results)
     acs = ac_rows(ctx, fam)
     code = exit_code(ctx, acs)

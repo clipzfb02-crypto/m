@@ -48,7 +48,10 @@
   "p6_plan.py": "apex/APEX_TESTS/phase6/runner/p6_plan.py",
   "p6_reports.py": "apex/APEX_TESTS/phase6/runner/p6_reports.py",
   "timings.json": "apex/APEX_TESTS/phase6/runner/timings.json",
-  "htf_leak.pine": "apex/APEX_TESTS/phase6/runner/controls/htf_leak.pine"
+  "htf_leak.pine": "apex/APEX_TESTS/phase6/runner/controls/htf_leak.pine",
+  "sim_split.py": "apex/APEX_TESTS/phase6/shard/sim_split.py",
+  "live_split.mjs": "apex/APEX_TESTS/phase6/shard/live_split.mjs",
+  "blind_controls/SHA256SUMS": "apex/APEX_TESTS/phase6/blind_controls/SHA256SUMS"
  },
  "paths": {
   "PINE_DIR": "apex/validation/pine",
@@ -2398,12 +2401,126 @@
    ]
   },
   {
+   "id": "VP-R4/ES_1h-live/bar/{k}",
+   "family": "VP-R4",
+   "stage": 3,
+   "step": true,
+   "matrix": {
+    "k": {
+     "from": 0,
+     "to": 23
+    }
+   },
+   "after": [
+    "VP-R4/dev62/ES_1h"
+   ],
+   "cmd": [
+    "{NODE}",
+    "{P6}/shard/live_split.mjs",
+    "part",
+    "{k}",
+    "--store",
+    "{OUTD}/repaint/ticks/live_ES_1h/{k}",
+    "--part-out",
+    "{OUTD}/repaint/parts/live_ES_1h_{k}.json",
+    "--",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{DATA}/ES_1h.csv.gz",
+    "--tf",
+    "60",
+    "--symbol",
+    "ES",
+    "--lower",
+    "{DATA}/ES_5m.csv.gz@5",
+    "--mode",
+    "live",
+    "--live-bars",
+    "24",
+    "--ticks",
+    "3",
+    "--alerts",
+    "--out",
+    "{OUTD}/repaint/live_ES_1h.json"
+   ],
+   "cwd": "{PINE_DIR}",
+   "real": true,
+   "data": [
+    "{DATA}/ES_1h.csv.gz",
+    "{DATA}/ES_5m.csv.gz"
+   ],
+   "dry": "plumb",
+   "key_extra": [
+    "{PINE_DIR}/repaint_test.mjs",
+    "{PINE_DIR}/run_pinets.mjs"
+   ],
+   "checkpoint": "{OUTD}/repaint/ticks/live_ES_1h/{k}",
+   "outputs": [
+    "{OUTD}/repaint/parts/live_ES_1h_{k}.json"
+   ],
+   "cost": {
+    "rate": "pinets_live",
+    "bars": 6270,
+    "times": 4,
+    "span": 6270
+   },
+   "timeout_s": 86400,
+   "note": "DEV-84: the 4 ticks of live bar {k} of 24; each tick is a run of its own, stored when it is done",
+   "dry_cmd": [
+    "{NODE}",
+    "{P6}/shard/live_split.mjs",
+    "part",
+    "{k}",
+    "--store",
+    "{OUTD}/repaint/ticks/live_ES_1h/{k}",
+    "--part-out",
+    "{OUTD}/repaint/parts/live_ES_1h_{k}.json",
+    "--",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{PLUMB_JSON}",
+    "--tf",
+    "{PLUMB_TF}",
+    "--symbol",
+    "{PLUMB_SYM}",
+    "--lower",
+    "{PLUMB_30}@30",
+    "--live-window",
+    "300",
+    "--mode",
+    "live",
+    "--live-bars",
+    "2",
+    "--ticks",
+    "2",
+    "--alerts",
+    "--out",
+    "{OUTD}/repaint/live_ES_1h.json"
+   ],
+   "dry_note": "plumbing: 2 live bars x 2 ticks after a window of 300 synthetic bars"
+  },
+  {
    "id": "VP-R4/ES_1h-live",
    "family": "VP-R4",
    "stage": 3,
    "cmd": [
     "{NODE}",
-    "repaint_test.mjs",
+    "{P6}/shard/live_split.mjs",
+    "join",
+    "--parts",
+    {
+     "each": "k",
+     "range": {
+      "from": 0,
+      "to": 23
+     },
+     "args": [
+      "{OUTD}/repaint/parts/live_ES_1h_{k}.json"
+     ]
+    },
+    "--",
     "--script",
     "{PINE}",
     "--data",
@@ -2438,7 +2555,20 @@
    "dry": "plumb",
    "dry_cmd": [
     "{NODE}",
-    "repaint_test.mjs",
+    "{P6}/shard/live_split.mjs",
+    "join",
+    "--parts",
+    {
+     "each": "k",
+     "range": {
+      "from": 0,
+      "to": 23
+     },
+     "args": [
+      "{OUTD}/repaint/parts/live_ES_1h_{k}.json"
+     ]
+    },
+    "--",
     "--script",
     "{PINE}",
     "--data",
@@ -2465,15 +2595,98 @@
    "cost": {
     "rate": "pinets_live",
     "bars": 6270,
-    "times": 97,
+    "times": 1,
     "span": 6270
    },
-   "timeout_s": 172800,
-   "background": true,
-   "note": "full history on every tick (VP text, no window). A container restart loses the whole task: --resume starts it again.",
+   "timeout_s": 21600,
+   "note": "full history on every tick (VP text, no window). DEV-84: the parts are made one live bar at a time; this row makes the reference run and the tool's own evaluation over every tick",
    "after": [
     "VP-R4/dev62/ES_1h"
+   ],
+   "soft_after": [
+    {
+     "each": "k",
+     "range": {
+      "from": 0,
+      "to": 23
+     },
+     "args": [
+      "VP-R4/ES_1h-live/bar/{k}"
+     ]
+    }
+   ],
+   "key_extra": [
+    "{PINE_DIR}/repaint_test.mjs",
+    "{PINE_DIR}/run_pinets.mjs"
    ]
+  },
+  {
+   "id": "VP-R4/ES_1h-ticks-from-ES_5m/bar/{k}",
+   "family": "VP-R4",
+   "stage": 3,
+   "step": true,
+   "matrix": {
+    "k": {
+     "from": 0,
+     "to": 23
+    }
+   },
+   "after": [
+    "VP-R4/dev62/ES_1h"
+   ],
+   "cmd": [
+    "{NODE}",
+    "{P6}/shard/live_split.mjs",
+    "part",
+    "{k}",
+    "--store",
+    "{OUTD}/repaint/ticks/live_ES_1h_ticks5m/{k}",
+    "--part-out",
+    "{OUTD}/repaint/parts/live_ES_1h_ticks5m_{k}.json",
+    "--",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{DATA}/ES_1h.csv.gz",
+    "--tf",
+    "60",
+    "--symbol",
+    "ES",
+    "--lower",
+    "{DATA}/ES_5m.csv.gz@5",
+    "--mode",
+    "live",
+    "--live-bars",
+    "24",
+    "--ticks-from",
+    "{DATA}/ES_5m.csv.gz@5",
+    "--alerts",
+    "--out",
+    "{OUTD}/repaint/live_ES_1h_ticks5m.json"
+   ],
+   "cwd": "{PINE_DIR}",
+   "real": true,
+   "data": [
+    "{DATA}/ES_1h.csv.gz",
+    "{DATA}/ES_5m.csv.gz"
+   ],
+   "dry": "print",
+   "key_extra": [
+    "{PINE_DIR}/repaint_test.mjs",
+    "{PINE_DIR}/run_pinets.mjs"
+   ],
+   "checkpoint": "{OUTD}/repaint/ticks/live_ES_1h_ticks5m/{k}",
+   "outputs": [
+    "{OUTD}/repaint/parts/live_ES_1h_ticks5m_{k}.json"
+   ],
+   "cost": {
+    "rate": "pinets_live",
+    "bars": 6270,
+    "times": 13,
+    "span": 6270
+   },
+   "timeout_s": 86400,
+   "note": "DEV-84: the 13 ticks of live bar {k} of 24; each tick is a run of its own, stored when it is done"
   },
   {
    "id": "VP-R4/ES_1h-ticks-from-ES_5m",
@@ -2481,7 +2694,20 @@
    "stage": 3,
    "cmd": [
     "{NODE}",
-    "repaint_test.mjs",
+    "{P6}/shard/live_split.mjs",
+    "join",
+    "--parts",
+    {
+     "each": "k",
+     "range": {
+      "from": 0,
+      "to": 23
+     },
+     "args": [
+      "{OUTD}/repaint/parts/live_ES_1h_ticks5m_{k}.json"
+     ]
+    },
+    "--",
     "--script",
     "{PINE}",
     "--data",
@@ -2517,14 +2743,29 @@
    "cost": {
     "rate": "pinets_live",
     "bars": 6270,
-    "times": 313,
+    "times": 1,
     "span": 6270
    },
-   "timeout_s": 172800,
-   "background": true,
-   "note": "full history on every tick (VP text, no window). A container restart loses the whole task: --resume starts it again.",
+   "timeout_s": 21600,
+   "note": "full history on every tick (VP text, no window). DEV-84: the parts are made one live bar at a time; this row makes the reference run and the tool's own evaluation over every tick",
    "after": [
     "VP-R4/dev62/ES_1h"
+   ],
+   "soft_after": [
+    {
+     "each": "k",
+     "range": {
+      "from": 0,
+      "to": 23
+     },
+     "args": [
+      "VP-R4/ES_1h-ticks-from-ES_5m/bar/{k}"
+     ]
+    }
+   ],
+   "key_extra": [
+    "{PINE_DIR}/repaint_test.mjs",
+    "{PINE_DIR}/run_pinets.mjs"
    ]
   },
   {
@@ -3370,14 +3611,186 @@
    ]
   },
   {
-   "id": "VP-R3/DEV-66/blind-controls",
+   "id": "VP-R3/DEV-66/blind/build",
    "family": "VP-R3",
    "stage": 5,
-   "preset": [
-    "NOT BUILT",
-    "DEV-66: at least three blind adversarial controls, written by a session that has not read the evaluators, must FAIL before a binding P6-S1 run is read; none is in the repository"
+   "step": true,
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{STEPS}",
+    "blind",
+    "--base",
+    "{PINE}",
+    "--dir",
+    "{P6}/blind_controls",
+    "--out",
+    "{OUTD}/blind",
+    "--json",
+    "{OUTD}/blind/controls.json"
    ],
-   "dry": "run"
+   "cwd": "{ROOT}",
+   "requires": [
+    "{P6}/blind_controls/SHA256SUMS"
+   ],
+   "key_extra": [
+    "{P6}/blind_controls/*.py",
+    "{P6}/blind_controls/SHA256SUMS",
+    "{P5}/t5/t5_hooks.py"
+   ],
+   "outputs": [
+    "{OUTD}/blind/bc1_fvg_window_first_bar.pine",
+    "{OUTD}/blind/bc2_swept_price_memory.pine",
+    "{OUTD}/blind/bc3_hold_learned_hour_rate.pine",
+    "{OUTD}/blind/controls.json"
+   ],
+   "eval": {
+    "kind": "blind_build",
+    "report": "{OUTD}/blind/controls.json"
+   },
+   "dry": "run",
+   "note": "DEV-66, DEV-85: each patch script makes its copy of the build under test, the hook step makes it readable by the probe, and the hashes go into the header before an evaluator reads a control"
+  },
+  {
+   "id": "VP-R3/DEV-66/blind/run/{bc}/{ds}/{skip}",
+   "family": "VP-R3",
+   "stage": 5,
+   "step": true,
+   "matrix": {
+    "bc": [
+     "bc1_fvg_window_first_bar",
+     "bc2_swept_price_memory",
+     "bc3_hold_learned_hour_rate"
+    ],
+    "ds": [
+     "ES_5m"
+    ],
+    "skip": [
+     0,
+     1009
+    ]
+   },
+   "after": [
+    "VP-R3/DEV-66/blind/build"
+   ],
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{OUTD}/blind/{bc}.pine",
+    "--append",
+    "{PROBE}",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "{ds_lower}",
+    "--skip",
+    "{skip}",
+    "--out",
+    "{OUTD}/start/{bc}_{ds}_s{skip}.json",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "requires": [
+    "{PROBE}"
+   ],
+   "outputs": [
+    "{OUTD}/start/{bc}_{ds}_s{skip}.json"
+   ],
+   "eval": {
+    "kind": "pinets_run",
+    "result": "{OUTD}/start/{bc}_{ds}_s{skip}.json",
+    "bars": "{ds_bars}-{skip}"
+   },
+   "cost": {
+    "rate": "pinets_probe",
+    "bars": "{ds_bars}-{skip}",
+    "span": "{ds_bars}"
+   },
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "VP-R3/DEV-66/blind/check/{bc}/{ds}/{skip}",
+   "family": "VP-R3",
+   "stage": 5,
+   "matrix": {
+    "bc": [
+     "bc1_fvg_window_first_bar",
+     "bc2_swept_price_memory",
+     "bc3_hold_learned_hour_rate"
+    ],
+    "ds": [
+     "ES_5m"
+    ],
+    "skip": [
+     1009
+    ]
+   },
+   "after": [
+    "VP-R3/PC-HOLD1/check/NQ_1h",
+    "VP-R3/DEV-66/blind/build",
+    "VP-R3/DEV-66/blind/run/{bc}/{ds}/0",
+    "VP-R3/DEV-66/blind/run/{bc}/{ds}/{skip}"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{TOOLS}/start_point_check.py",
+    "{OUTD}/start/{bc}_{ds}_s0.json",
+    "{OUTD}/start/{bc}_{ds}_s{skip}.json",
+    "--offset",
+    "{skip}",
+    "--H",
+    "60",
+    "--mode",
+    "BALANCED",
+    "--w-cal",
+    "10000",
+    "--prior-static",
+    "{ds_prior}",
+    "--ohlc",
+    "{ds_path}",
+    "--file-rows",
+    "{ds_bars}",
+    "--sut",
+    "SUT-P",
+    "--dataset",
+    "{ds}",
+    "--tf",
+    "{ds_tf}",
+    "--out",
+    "{OUTD}/start/{bc}_{ds}_s{skip}.report.json",
+    "--quiet"
+   ],
+   "cwd": "{ROOT}",
+   "requires": [
+    "{PROBE}"
+   ],
+   "requires_grep": [
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-CZ1|dolSide|DOL side",
+     "G6: DEV-56/57 DOL-side and M20 classes, PC-CZ1 and the R-119 floor"
+    ],
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-HOLD1",
+     "DEV-74: the R-142 hold replay and PC-HOLD1"
+    ]
+   ],
+   "gap": "DEV-66",
+   "eval": {
+    "kind": "blind_control",
+    "report": "{OUTD}/start/{bc}_{ds}_s{skip}.report.json"
+   },
+   "real": true,
+   "dry": "print",
+   "ram_gb": 3.0,
+   "note": "DEV-66: must FAIL under both readings; a control that passes under either is an evaluator gap and blocks P6-S1. 1009 is above 1,000 and no multiple of 12"
   },
   {
    "id": "VP-R3/dry/P-pair-run/{skip}",
@@ -3735,20 +4148,143 @@
    "ram_gb": 1.5
   },
   {
-   "id": "sim/P6-P1/run",
+   "id": "sim/P6-P1/truth",
    "family": "P6-P1",
    "stage": 6,
    "step": true,
+   "preflight": true,
    "after": [
     "sim/P6-P1/occupancy"
    ],
    "cmd": [
     "{PY}",
     "-I",
-    "{P6}/sim/p6p1_sim.py",
-    "run",
+    "{P6}/shard/sim_split.py",
+    "truth",
     "--out",
-    "{OUTD}/sim/p1",
+    "{OUTD}/sim/truth",
+    "--H",
+    "60",
+    "--truth-paths",
+    "1000000"
+   ],
+   "cwd": "{ROOT}",
+   "key_extra": [
+    "{P6}/sim/*.py"
+   ],
+   "real": true,
+   "dry": "print",
+   "outputs": [
+    "{OUTD}/sim/truth/truth_H60_P1000000_S20261218.npy"
+   ],
+   "ram_gb": 1.0,
+   "note": "DEV-84: the truth table, once. It waits for every VP-0 row and for the measured occupancy file, and so does every stream"
+  },
+  {
+   "id": "sim/P6-P1/part/{r}",
+   "family": "P6-P1",
+   "stage": 6,
+   "step": true,
+   "matrix": {
+    "r": {
+     "from": 1,
+     "to": 1000,
+     "step": 5
+    }
+   },
+   "after": [
+    "sim/P6-P1/occupancy",
+    "sim/P6-P1/truth"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{P6}/shard/sim_split.py",
+    "part",
+    "--truth",
+    "{OUTD}/sim/truth",
+    "--dir",
+    "{OUTD}/sim/work/{r}",
+    "--part-out",
+    "{OUTD}/sim/parts/{r}.json.gz",
+    "--",
+    "run",
+    "--H",
+    "60",
+    "--bars",
+    "20000",
+    "--seeds",
+    "{r}",
+    "--patterns",
+    "all",
+    "--truth-paths",
+    "1000000",
+    "--occupancy",
+    "{OUTD}/sim/occupancy_NQ_1h_6271.json",
+    "--jobs",
+    "1",
+    "--full"
+   ],
+   "cwd": "{ROOT}",
+   "key_extra": [
+    "{P6}/sim/*.py"
+   ],
+   "real": true,
+   "dry": "print",
+   "checkpoint": "{OUTD}/sim/work/{r}",
+   "outputs": [
+    "{OUTD}/sim/parts/{r}.json.gz"
+   ],
+   "ram_gb": 0.8,
+   "timeout_s": 172800,
+   "cost": {
+    "rate": "p6p1_sim",
+    "bars": 20000,
+    "times": 125
+   },
+   "note": "DEV-84: 25 patterns x 5 seeds; resumes from its own streams.jsonl after a restart"
+  },
+  {
+   "id": "sim/P6-P1/run",
+   "family": "P6-P1",
+   "stage": 6,
+   "step": true,
+   "after": [
+    "sim/P6-P1/occupancy",
+    "sim/P6-P1/truth",
+    {
+     "each": "r",
+     "range": {
+      "from": 1,
+      "to": 1000,
+      "step": 5
+     },
+     "args": [
+      "sim/P6-P1/part/{r}"
+     ]
+    }
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{P6}/shard/sim_split.py",
+    "join",
+    "--truth",
+    "{OUTD}/sim/truth",
+    {
+     "each": "r",
+     "range": {
+      "from": 1,
+      "to": 1000,
+      "step": 5
+     },
+     "args": [
+      "--part",
+      "{OUTD}/sim/parts/{r}.json.gz"
+     ]
+    },
+    "--",
+    "run",
     "--H",
     "60",
     "--bars",
@@ -3762,23 +4298,25 @@
     "--occupancy",
     "{OUTD}/sim/occupancy_NQ_1h_6271.json",
     "--jobs",
-    "{SIM_JOBS}",
-    "--full"
+    "1",
+    "--full",
+    "--out",
+    "{OUTD}/sim/p1"
    ],
    "cwd": "{ROOT}",
+   "key_extra": [
+    "{P6}/sim/*.py"
+   ],
    "real": true,
    "dry": "print",
-   "checkpoint": "{OUTD}/sim/p1",
-   "cpus": "{SIM_JOBS}",
+   "outputs": [
+    "{OUTD}/sim/p1/streams.jsonl",
+    "{OUTD}/sim/p1/meta.json",
+    "{OUTD}/sim/p1/report.txt"
+   ],
    "ram_gb": 2.0,
-   "timeout_s": 604800,
-   "background": true,
-   "cost": {
-    "rate": "p6p1_sim",
-    "bars": 20000,
-    "times": 25000
-   },
-   "note": "25 patterns x 1,000 streams; resumes from its own streams.jsonl after a restart"
+   "timeout_s": 21600,
+   "note": "DEV-84: 25 patterns x 1,000 streams, joined from the parts; the simulator's own `run` writes meta and report and finds no stream left to compute"
   },
   {
    "id": "S7-OUTPUTS/REDTEAM_60-FAILURES",

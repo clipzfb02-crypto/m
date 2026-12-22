@@ -147,6 +147,43 @@ def cmd_hook(argv):
     return 0
 
 
+def cmd_blind(argv):
+    """DEV-66, DEV-85: the blind controls. Each patch script is checked against SHA256SUMS and applied to the build under
+    test; the hook step then adds the test-time plots to the copy. This step runs no evaluator."""
+    ap = argparse.ArgumentParser(prog="p6_steps.py blind")
+    for k in ("--base", "--dir", "--out", "--json"):
+        ap.add_argument(k, required=True)
+    a = ap.parse_args(argv)
+    os.makedirs(a.out, exist_ok=True)
+    out, base = {}, _sha(open(a.base, "rb").read())
+    for ln in open(os.path.join(a.dir, "SHA256SUMS"), encoding="utf-8"):
+        want, name = ln.split()
+        name = name.lstrip("*")
+        src = os.path.join(a.dir, name)
+        if not name.startswith("bc") or not name.endswith(".py"):
+            continue
+        if _sha(open(src, "rb").read()) != want:
+            print(f"blind: {name} is not the file of SHA256SUMS: refused")
+            return 1
+        n = name[:-3]
+        raw, hooked, js = (os.path.join(a.out, n + x) for x in (".raw.pine", ".pine", ".hook.json"))
+        r = subprocess.run([sys.executable, "-I", src, "--pine", a.base, "--out", raw], capture_output=True, text=True)
+        if r.returncode != 0 or not os.path.isfile(raw):
+            print(f"blind: {name} rc {r.returncode}: {(r.stdout + r.stderr).strip()[-300:]}")
+            return 1
+        c = _sha(open(raw, "rb").read())
+        if c == base or cmd_hook(["--base", raw, "--out", hooked, "--json", js]):
+            print(f"blind: {name}: the copy is unchanged or takes no hooks")
+            return 1
+        out[n] = {"script_sha256": want, "control_sha256": c, "hooked_sha256": _sha(open(hooked, "rb").read())}
+    if len(out) < 3:
+        print(f"blind: {len(out)} controls, DEV-66 needs three")
+        return 1
+    _write(a.json, json.dumps({"base_sha256": base, "controls": out}, indent=1))
+    print(json.dumps(out))
+    return 0
+
+
 def cmd_sim_verdict(argv):
     ap = argparse.ArgumentParser(prog="p6_steps.py sim-verdict")
     ap.add_argument("--dir", required=True)
@@ -302,7 +339,7 @@ def cmd_parity_merge(argv):
     return M.exit_code(fam)
 
 
-CMDS = {"apex-part": cmd_apex_part, "apex-merge": cmd_apex_merge, "parity-merge": cmd_parity_merge, "cuts": cmd_cuts, "hook": cmd_hook, "sim-verdict": cmd_sim_verdict}
+CMDS = {"apex-part": cmd_apex_part, "apex-merge": cmd_apex_merge, "parity-merge": cmd_parity_merge, "cuts": cmd_cuts, "hook": cmd_hook, "blind": cmd_blind, "sim-verdict": cmd_sim_verdict}
 
 
 def main(argv=None):

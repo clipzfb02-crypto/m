@@ -7,6 +7,8 @@ Run from the repo root:  python -I apex/APEX_TESTS/phase6/runner/tests/test_veri
 import csv
 import gzip
 import os
+import shutil
+import subprocess
 import sys
 import time
 import unittest
@@ -213,14 +215,54 @@ class TestStartPoint(TmpMixin, unittest.TestCase):
         suite = load_suite()
         ctx = ctx_for(self.tmp, suite=suite, pine=S11)
         ts = {t.id: t for t in R.build_tasks(ctx) if t.id.startswith("VP-R3/DEV-66/")}
-        self.assertEqual(set(ts), {"VP-R3/DEV-66/pre-results-reading", "VP-R3/DEV-66/blind-controls"})
-        self.assertEqual(ts["VP-R3/DEV-66/blind-controls"].preset[0], R.NOT_BUILT)      # needs a session that has not read the evaluators
-        for t in ts.values():
+        judged = {i for i, t in ts.items() if not t.step}
+        bcs = ("bc1_fvg_window_first_bar", "bc2_swept_price_memory", "bc3_hold_learned_hour_rate")
+        self.assertEqual(judged, {"VP-R3/DEV-66/pre-results-reading"} | {f"VP-R3/DEV-66/blind/check/{b}/ES_5m/1009" for b in bcs})
+        self.assertEqual({i for i in ts if "/run/" in i}, {f"VP-R3/DEV-66/blind/run/{b}/ES_5m/{s}" for b in bcs for s in (0, 1009)})
+        for i in judged - {"VP-R3/DEV-66/pre-results-reading"}:
+            self.assertIn("VP-R3/DEV-66/blind/build", ts[i].after)                       # the hashes are in the header first
+        for t in (ts[i] for i in judged):
             res = self.rows(suite, ctx)
             self.assertEqual(self.ac5(ctx, res), (R.PASS, R.PASS))
             res[t.id] = R.execute(ctx, t, {})                                        # no pair ran
             self.assertNotIn(res[t.id]["status"], R.PASSING)
             self.assertNotEqual(self.ac5(ctx, res)[1], R.PASS)
+
+    def test_a_blind_control_must_fail_under_both_readings(self):
+        """DEV-66, DEV-85, on stub reports only: the evaluator is not run on the controls before the real run."""
+        ctx = ctx_for(self.tmp, pine=S11)
+        p = os.path.join(self.tmp, "b.json")
+        ev = lambda v, two, rc=1: R.ev_blind_control(ctx, task("x", eval={"report": dump(p, {"verdict": v, "failed": ["k"], "pre_results": {"status": two}})}), rc, None)[0]      # noqa: E731
+        self.assertEqual(ev("FAIL", "FAIL"), R.ERROR)                                    # no hashes in the header yet
+        ctx.header["blind_controls"] = {"bc1": {}}
+        self.assertEqual(ev("FAIL", "FAIL"), R.PASS)
+        for v, two in (("PASS", "PASS"), ("PASS", "FAIL"), ("FAIL", "PASS"), ("PASS (K4)", "FAIL")):
+            self.assertEqual(ev(v, two), R.FAIL, (v, two))
+        for v, two in (("INCOMPLETE", "FAIL"), ("FAIL", "NOT RUN"), (None, None)):
+            self.assertEqual(ev(v, two), R.NOT_RUN, (v, two))
+        self.assertEqual(ev("FAIL", "FAIL", rc=2), R.ERROR)
+
+    def test_the_blind_build_step(self):
+        """It takes the scripts of SHA256SUMS only, and hands on nothing when one is changed."""
+        src, out = os.path.join(R.ROOT, "apex/APEX_TESTS/phase6/blind_controls"), os.path.join(self.tmp, "blind")
+        pine, js = os.path.join(R.ROOT, "apex/APEX_ULTIMATE.pine"), os.path.join(self.tmp, "blind", "c.json")
+        run = lambda d: subprocess.run([sys.executable, "-I", os.path.join(R.HERE, "p6_steps.py"), "blind", "--base", pine, "--dir", d, "--out", out, "--json", js], capture_output=True, text=True).returncode      # noqa: E731
+        self.assertEqual(run(src), 0)
+        ctx = ctx_for(self.tmp, pine=pine)
+        ctx.header = {}
+        st, why, det = R.ev_blind_build(ctx, task("x", eval={"report": js}), 0, None)
+        self.assertEqual((st, len(det)), (R.DONE, 3), why)
+        self.assertEqual(ctx.header["blind_controls"], det)
+        self.assertTrue(os.path.isfile(os.path.join(ctx.outd, "HEADER_BLIND.json")))
+        ctx.pine_sha = "0" * 64
+        self.assertEqual(R.ev_blind_build(ctx, task("x", eval={"report": js}), 0, None)[0], R.ERROR)
+        bad = os.path.join(self.tmp, "bad")
+        shutil.copytree(src, bad)
+        with open(os.path.join(bad, "bc1_fvg_window_first_bar.py"), "a") as f:
+            f.write("\n")
+        os.remove(js)
+        self.assertEqual(run(bad), 1)
+        self.assertFalse(os.path.exists(js))
 
     def test_the_amended_label_passes_vp_r3_and_fails_ac5(self):
         """DEV-72: the label counts for VP-R3, keeps its name, and AC-5 = FAIL without the user's acceptance."""
@@ -263,7 +305,7 @@ class TestStartPoint(TmpMixin, unittest.TestCase):
                 self.assertEqual(int(c[c.index("--file-rows") + 1]), want[ds], t.id)
                 if "/R/check/" not in t.id:
                     self.assertIn(ds.replace("_last20000", ""), c[c.index("--ohlc") + 1], t.id)
-        self.assertEqual(n, 9 + 7 + 3)
+        self.assertEqual(n, 9 + 7 + 3 + 3)
 
     def test_dry_sut_p_pair_takes_the_real_path(self):
         """The dry pair must run the hooked copy with the probe, as the full run does: the bare script has no P6-S1 fields."""

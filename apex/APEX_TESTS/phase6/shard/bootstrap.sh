@@ -65,17 +65,19 @@ fetch() { # repo, patterns...
 want() { grep -E " ($1)\$" "$HERE/env/data.sha256"; }
 have() { ( cd "$DATA" && want "$1" | sha256sum -c --status 2>/dev/null ); }
 build() { "$PY" -I apex/validation/python/apexdata.py build --only "$1" --raw "$RAW" --out "$DATA" | grep -v catalog || true; git checkout -q -- apex/validation/data_catalog.json; }
-FILES='(ES|NQ)_(5m|1h).csv.gz'; [ "$MODE" = run ] && FILES='.*'
+FILES='(ES|NQ)_(5m|1h)\.csv\.gz'; [ "$MODE" = run ] && FILES='.*'
 if ! have "$FILES"; then
   if [ "$MODE" = gate ]; then
     say "data: ES, NQ"; retry fetch axb0306/cme-futures-ohlc '/README.md' '/ES/ES_*.csv' '!/ES/*_tick_*.csv' '/NQ/NQ_*.csv' '!/NQ/*_tick_*.csv' || die "fetch CME"
     build ES,NQ
   else
-    say "data: ES, NQ, GC, NQL, BTC"
-    retry fetch axb0306/cme-futures-ohlc '/README.md' '/ES/ES_*.csv' '!/ES/*_tick_*.csv' '/NQ/NQ_*.csv' '!/NQ/*_tick_*.csv' '/GC/GC_*.csv' '!/GC/*_tick_*.csv' || die "fetch CME"
+    say "data: CME, NQL, BTC, test data"
+    P=('/README.md'); for x in ES NQ GC CL YM RTY; do P+=("/$x/${x}_*.csv" "!/$x/*_tick_*.csv"); done
+    retry fetch axb0306/cme-futures-ohlc "${P[@]}" || die "fetch CME"
     retry fetch s-k-28/nq-es-trader-5k-payout '/LICENSE' '/README.md' '/data/Dataset_NQ_1min_2022_2025.csv' || die "fetch NQL"
     retry fetch ff137/bitstamp-btcusd-minute-data '/README.md' '/LICENSE' '/DATA_LICENSE' '/data/historical/*' '/data/updates/*' '/data/provenance/btcusd_bitstamp_1min.csv' || die "fetch BTC"
-    build ES,NQ,GC,NQL,BTC
+    retry fetch kernc/backtesting.py '/LICENSE.md' '/backtesting/test/*.csv' || die "fetch test data"
+    build ES,NQ,GC,CL,YM,RTY,NQL,BTC,GOOG,EURUSD_1H
   fi
 fi
 have "$FILES" || { ( cd "$DATA" && want "$FILES" | sha256sum -c 2>&1 | grep -v ': OK' ) || true; die "a data file differs from its pinned sha256"; }
