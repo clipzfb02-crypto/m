@@ -1960,3 +1960,21 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Reason:** the verifier of the S16 rulings found five places where this plan's words are looser than, or predate, the rulings they check, and routed them here ("vp_routes"). No rule, threshold, tolerance or control changes: items 1-4 name what is checked, and item 5 names the one case in which the two printed texts have no documented common value (Pine's rounding of ties is DOCS-SILENT).
 - **Time:** 2026-12-22.
 - **Results seen:** no Phase 6 result.
+
+### DEV-80 · The C2 clause of the start-point checker evaluates η*'s formula through PineTS's number storage on PineTS runs (DEV-53 ring class C2; ARCH §20.2 R-94)
+
+- **Old:** C2: every exported η* equals the frozen formula (MATH F-28, F-29, F-33) at the run's own d within 1e-9 relative, na equal to na.
+- **New:** the same clause with the same tolerance. On a run made by PineTS 0.13.1 (its meta names the version) the formula is evaluated with that version's storage roundings at the places its source applies them (`phase6/tools/pinets_store.py`). A SUT-R run and any other PineTS version keep the plain formula. The number of misses against the plain formula is still counted and printed (`mismatches_plain_formula`).
+- **Reason:** PineTS's `Context.precision` keeps every number below 900,719.93 on a grid of 1e-10. The transpiler applies it to each `:=`, each `var` and the value every user function returns. η* passes through six such roundings, and the logit then multiplies the last one of p by 1/(p(1 − p)). Near η* = 0 the result can differ from the unrounded formula by more than 1e-9 relative without any difference in the engine.
+- **Why it is not weaker:** no tolerance changed. The storage rule was read from the package source, not fitted: with it every compared value is reproduced (below). Planted controls: a relative error of 1.5e-9 in η*, one of 1e-8 in d and one of 1e-6 in η* each FAIL (`tests/test_start_point_store.py`). For small |η*| the clause is now tighter than before, because a wrong value can no longer hide behind the rounding noise.
+- **Time:** 2026-12-22.
+- **Results seen:** no Phase 6 result. Synthetic runs only: S01 pair (NONE cell) 374 of 2,974 and 309 of 2,474 plain misses, 0 with the storage; a generated NQ 5m walk (RESEARCH cell) 260 of 3,974 and 236 of 3,474, 0 with the storage.
+
+### DEV-82 · M20 class of P6-S1: ring quantiles and displayed band are two quantities (DEV-56 M20 class; DEV-57; ARCH §20.2 R-87)
+
+- **Old:** the checker read SUT-P's "t5 m20 q10H / q50H / q90H" and SUT-R's `q10H / q50H / q90H` under one name. R-87 gives the name to the displayed band (na in NONE); the S20 probe exports the quantiles of the tercile ring R_{H,g} there. A probe field that only one run exports was left out without a word.
+- **New:** "t5 m20 q10H / q50H / q90H" are read as `q10Ring / q50Ring / q90Ring`, SUT-R's own record names of the ring quantiles. SUT-R pairs are now compared on both the band and the ring quantiles. A pair whose two runs do not both export the three ring quantiles does not bind (NOT RUN, never PASS), and the fields that were not compared are listed (`fields_not_compared`).
+- **Reason:** the comparison is between two starts of one SUT, so no SUT-P value was compared with a SUT-R value, but the two SUTs' M20 clauses checked different quantities under one name.
+- **Why it is not weaker:** SUT-P keeps every comparison it had (its displayed band is compared through "Range q10 / q90 at H"); SUT-R gains three fields; missing fields now block. The 98% rule, the tail and the binding condition are unchanged. SUT-P has no export of the band's median, which is listed as not compared.
+- **Time:** 2026-12-22.
+- **Results seen:** no Phase 6 result.

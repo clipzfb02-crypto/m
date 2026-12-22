@@ -214,9 +214,10 @@ TITLE_TO_FIELD: Dict[str, str] = {
     "t5 pDn": "pPriorDn",
     "t5 vState": "vState",
     "t5 m20 st": "coneStatus",
-    "t5 m20 q10H": "q10H",
-    "t5 m20 q50H": "q50H",
-    "t5 m20 q90H": "q90H",
+    # R-87 / DEV-82: this probe exports the quantiles of the tercile ring R_{H,g}, not the displayed band ("_p q10H")
+    "t5 m20 q10H": "q10Ring",
+    "t5 m20 q50H": "q50Ring",
+    "t5 m20 q90H": "q90Ring",
     "t5 m20 M_Hg": "mHg",
     "t5 m20 EM_H": "emH",
     "t5 m20 nH0": "nH0",
@@ -1835,6 +1836,17 @@ def _prior_static(run: Run, given: Optional[bool]) -> Optional[bool]:
     return None
 
 
+def _pinets_store(run: Run):
+    """pinets_store when the run was made by a PineTS version whose storage was read from source (meta.pinets), else
+    None (the plain formula: SUT-R, and any other version, which then fails closed on storage differences)."""
+    if (run.meta or {}).get("sutr_version"):
+        return None
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import pinets_store  # noqa: E402
+    return pinets_store if str((run.meta or {}).get("pinets")) in pinets_store.VERSIONS else None
+
+
 def ring_class(c: "Comparison", tg_res: Mapping[str, Tuple[List[int], "TargetAttribution"]],
                tg_rep: Mapping[str, Any], *, ds_count: Optional[Mapping[str, str]] = None,
                prior_static: Optional[bool] = None, ds_from: Optional[int] = None,
@@ -1883,7 +1895,11 @@ def ring_class(c: "Comparison", tg_res: Mapping[str, Tuple[List[int], "TargetAtt
             continue
         first = c.first_bar(k)
         lv_full = _lvr({"high": o.high, "low": o.low, "close": o.close}, first)
-        bad, n_chk = [], 0
+        # DEV-80: a PineTS run stores numbers on a 1e-10 grid at places its source fixes; its reference is the same
+        # formula evaluated through that storage (pinets_store.py). The tolerance stays ETA_TOL.
+        ps = _pinets_store(r)
+        lv_store = ps.lvr_series(o.high, o.low, o.close, first) if ps and st_[k] else None
+        bad, n_chk, n_plain = [], 0, 0
         for t in range(r.n):
             if not as_int(r.rec["engine"][t]):
                 continue
@@ -1894,11 +1910,15 @@ def ring_class(c: "Comparison", tg_res: Mapping[str, Tuple[List[int], "TargetAtt
                 dv, got = _f(r.rec[DIST_SIDE[s]][t]), _f(r.rec[ETA_FIELDS[s]][t])
                 want = math.nan if math.isnan(dv) else float(
                     s10.f_eta(np.array([dv]), lv if res else 0.0, res, c.H)[0])
+                if ps is not None:
+                    n_plain += int(not (math.isnan(want) and math.isnan(got)) and not rel_eq(got, want, ETA_TOL))
+                    want = ps.eta_star(dv, lv_store[i] if res else 0.0, res, c.H, s10)
                 n_chk += 1
                 if not (math.isnan(want) and math.isnan(got)) and not rel_eq(got, want, ETA_TOL):
                     bad.append({"bar": t, "side": s, "eta": got, "want": want})
         c2[k] = {"checked": n_chk, "mismatches": len(bad), "first": bad[:max(details, 5)], "prior_static": st_[k],
-                 "pass": not bad}
+                 "reference": "formula" if ps is None else "formula through PineTS storage (DEV-80)",
+                 **({} if ps is None else {"mismatches_plain_formula": n_plain}), "pass": not bad}
     rep["C2"] = {**c2, "pass": all(v["pass"] for v in c2.values())}
     # ---- C3 and Σ ---------------------------------------------------------------------------------------------------
     have_t = all(TGT_SIDE[s] in tg_res for s in (1, -1))
@@ -2003,7 +2023,8 @@ HOLD_BARS = 2                    # R-19: another leading side takes over after 2
 HOLD_CAUSES = frozenset({"W", "P", "U", "S"})   # DEV-56 (i): the target disagreement on i is attributed by these
 #: DEV-56 M20 class: the data-window plots (required) and the probe fields compared where both runs export them
 M20_DW = ("rangeQ10", "rangeQ90", "covHat")
-M20_PROBE = ("coneStatus", "q10H", "q50H", "q90H", "mHg", "emH", "nH0", "nH1", "nH2", "covN", "covIn", "covBelow",
+M20_RINGQ = ("q10Ring", "q50Ring", "q90Ring")    # R-87: quantiles of R_{H,g}; "q10H".. = the displayed band (DEV-82)
+M20_PROBE = ("coneStatus", "q10H", "q50H", "q90H", *M20_RINGQ, "mHg", "emH", "nH0", "nH1", "nH2", "covN", "covIn", "covBelow",
              "covAbove", "fqs")
 M20_RING = ("nH0", "nH1", "nH2")  # the three k = H ring sizes (DEV-57: read from the later run's probe fields)
 TAIL_ONLY_REQUIRED = ("volPct",)  # DEV-47 / DEV-56: Vol percentile stays tail-only
@@ -2409,13 +2430,16 @@ def m20_class(c: Comparison, S: Optional[int] = None, fields: Sequence[str] = ()
             bind = since >= need
             if not bind:
                 why = f"the rings have been full for {since} < N_cov·S + H = {need} bars at the first tail bar"
+    no_rq = [f for f in M20_RINGQ if not c.has(f)]
+    if no_rq and bind:                                     # DEV-82: a dropped quantity is NOT RUN, never a silent pass
+        bind, why = False, f"the ring quantiles {', '.join(no_rq)} are not exported by both runs (R-87)"
     agree = all(s["pass"] for s in ser.values())
     last = [s["last_differing"]["j"] for s in ser.values() if s["last_differing"]]
     worst = min((s["tail_agree_pct"] for s in ser.values() if s["tail_agree_pct"] is not None), default=None)
     status = ("PASS" if agree else "FAIL") if bind else M20_NOT_RUN
     return {"rule": "DEV-56 M20 class (DEV-57: ring sizes from the later run's probe fields)", "H": H, "S": S_,
             "W_g": Wg, "N_cov": ncov, "need_full_bars": need, "first_tail_j": j0, "full_since_bars": since,
-            "binding": bind, "why_not_run": why, "status": status, "pass": status == "PASS",
+            "binding": bind, "why_not_run": why, "fields_not_compared": [f for f in M20_PROBE if not c.has(f)], "status": status, "pass": status == "PASS",
             "agree_pct_min": worst, "last_differing_j": max(last) if last else None,
             "covN_at_first_tail_bar": (as_int(c.late.rec["covN"][j0]) if "covN" in c.late.rec else None),
             "series": ser}

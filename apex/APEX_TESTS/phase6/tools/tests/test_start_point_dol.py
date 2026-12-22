@@ -68,6 +68,7 @@ class DolPair(B.Pair):
             rec.update({"dolSide": [1] * m, "leadSide": [1] * m, "czCh": [0] * m, "czChSide": [0] * m,
                         "volPct": [50.0] * m, "rangeQ10": [-1.0] * m, "rangeQ90": [1.0] * m, "covHat": [0.8] * m,
                         "q10H": [-1.2] * m, "q90H": [1.2] * m, "covN": [125] * m,
+                        "q10Ring": [-1.2] * m, "q50Ring": [0.0] * m, "q90Ring": [1.2] * m,
                         "nH0": [33 * H] * m, "nH1": [33 * H] * m, "nH2": [33 * H] * m})
 
     def hold(self, need=lambda b: 2):
