@@ -1,0 +1,9 @@
+{
+ "name": "pine_harness",
+ "version": "1.0.0",
+ "dependencies": {
+  "pinescript-v6-validator": "0.4.3",
+  "pinets": "0.13.1"
+ },
+ "private": true
+}
