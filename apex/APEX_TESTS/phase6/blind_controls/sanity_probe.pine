@@ -1,0 +1,6 @@
+
+// blind_controls sanity probe (data window only; appended by the sanity runs, not part of any control)
+plot(na(dolLv) ? na : dolLv.price, "BC shown price")
+plot(na(dolLv) ? na : float(dolLv.formT) / 1000.0, "BC shown formT s")
+plot(na(bestUp) ? na : float(bestUp.formT) / 1000.0, "BC up formT s")
+plot(na(bestDn) ? na : float(bestDn.formT) / 1000.0, "BC dn formT s")
