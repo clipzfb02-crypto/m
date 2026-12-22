@@ -80,7 +80,7 @@ not a trade signal
 **The chance line (often missing).** Sometimes you see a line that starts with "PoT(60)". PoT means probability of touch. The number in brackets is how many bars ahead it looks.
 
 - It appears only after APEX has checked its own past estimates on this chart and they passed its test.
-- Many charts will never show it. That is on purpose: no number is better than a bad number.
+- Some charts may never show it. That is on purpose: no number is better than a bad number.
 - It is an estimate, not a promise. The number after "±" shows how unsure it is.
 - Test results for this line are not reported yet, so this guide makes no claim about how good it is. <!-- P6: AC-11 -->
 - "chance shown only for this side's nearest target" means the target on screen is being held, but another one on that side now ranks first.
@@ -94,6 +94,7 @@ not a trade signal
 - **[L3]** an event with a fixed rule
 - **[L4]** the model's reading, so treat it with the most care
 - **[K2]** a rank, not a chance
+- **[K4]** the chance line, an estimate
 
 **Want more?** Hold your finger or mouse on the label. If your app shows tooltips, you get the exact price, when the level formed, why it was picked and how long it has been shown.
 
@@ -108,7 +109,7 @@ APEX does not jump to a new target on every small move. It **holds** the target.
 | It got more than 6.6 ATR away | "dropped (now too far away)" |
 | The level disappeared or no longer counts | "dropped (…)" with the reason |
 
-- **Changes happen when a candle closes.** The held target does not move around inside an open candle.
+- **Changes happen when a candle closes.** APEX is built not to change the target inside an open candle. <!-- P6: AC-4 -->
 - **Which one comes next?** The target that APEX's distance model ranks as easiest to reach. That is mostly the nearest one, between 0.25 and 6 ATR away. It can be on the other side of price.
 - **There is no time limit.** An old target can stay as long as none of the four things above happen.
 
@@ -117,7 +118,7 @@ APEX does not jump to a new target on every small move. It **holds** the target.
 - **BALANCED** (default): another target must be much nearer for 2 bars in a row. The target changes less often.
 - **FAST:** 1 bar is enough. The target follows price more closely, but changes more often.
 
-It is a trade-off. A calmer target can sit a little farther away than the best one of the moment. Neither mode is "more accurate". So far the two were compared only on computer-made price data, not on real markets.
+It is a trade-off. A calmer target can sit farther away than the best one of the moment. So price may be less likely to reach it soon. Neither mode is "more accurate". So far the two were compared only on computer-made price data, not on real markets.
 
 **The bias table and trend do not change the target.** They are not used to pick it. The target can point up while the bias table says BEARISH. That is not an error.
 
@@ -146,6 +147,12 @@ You then get:
 
 Only the look changes. The target is the same.
 
+Good to know in this look:
+
+- The label is shorter. It leaves out the distance and the notes about missing data, such as "event risk unknown".
+- The colours are always lime and red. The **Side colours** setting does nothing here.
+- The **Other-side target** extra is not drawn.
+
 The bias table shows **past structure** on three timeframes. It is not a forecast.
 
 To go back, set **Look** to **APEX**.
@@ -154,7 +161,7 @@ To go back, set **Look** to **APEX**.
 
 Every extra is off at the start. Turn on only what you need. Most are in the **Show** group.
 
-- **Other-side target:** the best target on the other side of price, drawn fainter.
+- **Other-side target:** the best target on the other side of price, drawn fainter. APEX look only.
 - **Ghosts:** a faint outline where old targets ended: reached, replaced, too far away or removed. Good for checking (newest 12).
 - **Session levels:** highs and lows of the last Asia, London and New York sessions. Charts up to 1 hour.
 - **HTF levels:** previous day, week and month highs and lows.
@@ -163,11 +170,11 @@ Every extra is off at the start. Turn on only what you need. Most are in the **S
 - **Bias table:** the three-row table, without the Classic look.
 - **Liquidity map:** every level APEX is watching. It gets busy fast.
 - **Forward path:** a flat grey line. It is a "no drift" scenario, not a forecast.
-- **80% range cone:** a range built from this chart's own past moves. The name is its goal, not a promise. Its test results are not reported yet. <!-- P6: AC-12 --><!-- P6: AC-13 -->
+- **80% range cone:** a range built from this chart's own past moves. The name is its goal, not a promise. In our earlier research the real share was lower on some markets. The test results for this version are not reported yet. <!-- P6: AC-12 --><!-- P6: AC-13 -->
 
 Two bigger views are under **Quick Setup → Display**:
 
-- **Detailed:** adds the next targets on each side and an information table.
+- **Detailed:** adds the next targets on each side and an information table. The table also shows the date your chart history starts.
 - **Debug:** for checking the engine. Not for reading the market.
 
 ## 8. Alerts
@@ -192,6 +199,13 @@ APEX has 8 alert types. In the **Alerts** group of the settings:
 - **One alert for everything that is ON.** Create an alert on APEX and choose the option for alert() calls (often named "Any alert() function call").
 - **One alert for one type.** Create an alert on APEX and choose it by name, for example "APEX DOL target reached". This way ignores the ON/off switches.
 
+What some of the names mean:
+
+- **Liquidity sweep:** price traded past a level, then the candle closed back.
+- **Reclaim:** price had closed past a level and has now closed back.
+- **Accepted beyond:** three closes past a level.
+- **Tier-A event ahead:** a big event from your own Event List is near. With an empty list it never fires.
+
 Good to know:
 
 - These alerts are checked when a candle closes, not in the middle of it.
@@ -211,8 +225,10 @@ If you want to adjust, this is a simple starting point. It is a suggestion, not 
 | Your chart | Trading Style |
 |---|---|
 | 1m to 3m | Scalping |
-| 5m to 1h | Day Trading (default) |
-| Above 1h | Swing |
+| 5m to 30m | Day Trading (default) |
+| 1h to 4h | Swing |
+
+The style decides which levels APEX looks at. So a new style can show a different target.
 
 Leave these alone at first:
 
@@ -224,26 +240,26 @@ Leave these alone at first:
 Handy on a phone:
 
 - **Theme → Text size:** Small, if the label covers too much.
-- **Theme → Side colours:** Blue / Red, if green and red look alike to you.
+- **Theme → Side colours:** Blue / Red, if green and red look alike to you. APEX look only.
 
 **Trading futures?** On a continuous contract, use your app's back-adjustment setting if it has one. Without it, each contract change looks like a price jump, and old levels are prices of the old contract.
 
-**About the Horizon:** it counts bars, not clock time. 60 bars on a 5m chart is about 5 hours of trading. If bars are missing, it takes longer.
+**About the Horizon:** it is how many bars ahead APEX looks. Auto means 60 bars, or 20 bars on 15m to 30m charts with Day Trading. It counts bars, not clock time. 60 bars on a 5m chart is about 5 hours of trading. If bars are missing, it takes longer.
 
 ## 10. Check it yourself with replay
 
-Do not just trust it. If your app has bar replay, test it in ten minutes:
+Do not just trust it. If your app has bar replay, test it yourself:
 
 1. Turn on **Show → Ghosts**.
-2. Start replay about 200 bars back.
-3. Step forward one candle at a time.
+2. Start replay about 60 bars back.
+3. Step forward one candle at a time, up to the newest candle.
 4. When the label shows "reached ✓", check the candle that just closed. Did price really trade past the line, or into the box?
 5. Write down a few targets: the name, the price and the candle where each one ended.
-6. Leave replay and reload the chart. Compare your notes with the ghosts. The newest 12 are there.
+6. Leave replay and reload the chart. Compare your notes with the ghosts. Only the newest 12 ghosts stay, so older notes cannot be compared.
 
 What should happen: a target that ended on a closed candle still ends on the same candle after the reload.
 
-If something differs, first check that both charts start at the same date (see "Chart history" below). If they do, take a screenshot and report it.
+If something differs, first check that the chart history starts on the same date in replay and after the reload. **Display → Detailed** shows that date. Chart history can change the target (see [section 11](#11-honest-limits)). If they do, take a screenshot and report it.
 
 > **Status:** APEX is built so that the target is decided only on closed candles. The full test of that is still to come, so this guide does not claim it yet. <!-- P6: AC-4 --><!-- P6: AC-5 --><!-- P6: AC-7 --><!-- P6: AC-16 -->
 
@@ -262,7 +278,7 @@ If something differs, first check that both charts start at the same date (see "
 - APEX only knows levels that formed on the bars your chart has loaded. Previous-period and higher-timeframe levels can come from further back.
 - How many bars you get depends on your app and your plan. The first bar can also move as time passes.
 - So two people, or the same chart on another day, can see different targets.
-- Only compare charts that start on the same date.
+- Only compare charts that start on the same date. **Display → Detailed** shows it.
 - The Draw Score can also differ for up to 500 bars when one chart knows an older level.
 - The 80% range is learned from this chart's own history too, so it can differ as well.
 
@@ -270,7 +286,7 @@ If something differs, first check that both charts start at the same date (see "
 
 **It only sees prices, times and volume.** It sees no order book, no order flow, no open interest and no news. Volume is used only for optional extra information, never to pick the target.
 
-**It does not know the calendar.** You can type events into the **Event List** setting. If the list is empty, the label says "event risk unknown". An event never blocks or changes the target.
+**It does not know the calendar.** You can type events into the **Event List** setting, one per line, in New York time. Example: `2026-01-28 14:00 A-FOMC`. If the list is empty, the label says "event risk unknown". An event never blocks or changes the target.
 
 **It is not AI.** No machine-learning model; one on-chart calibration estimator (named OE50 in the code). In plain words: it compares its own past estimates on your chart with what happened, and corrects them. That affects only the chance line, not which target you see.
 
@@ -302,7 +318,8 @@ The full technical list is in [APEX_DATA_LIMITATIONS.md](APEX_DATA_LIMITATIONS.m
 | PMH / PML | Previous month high / low (used only with the Swing style at the start) |
 | ASIA, LDN, NY AM, NY PM + H / L | High / low of that session |
 | RANGE H / L | Top / bottom of a tight range |
-| BULL FVG / BEAR FVG | Fair value gap (a three-candle price gap) |
+| SESS H / L | High / low of your own custom session (off at the start) |
+| BULL FVG / BEAR FVG | Fair value gap (a three-candle price gap). "HTF" in front: from a higher timeframe |
 | BULL OB / BEAR OB | Order block (off at the start) |
 | BULL BRK / BEAR BRK | Breaker block (off at the start) |
 | OR15 / OR30 + H / L | Opening range high / low (off at the start) |

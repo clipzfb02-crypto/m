@@ -48,7 +48,7 @@ How to use it: see the [user guide](USER_GUIDE.md).
 - **"Reached" has one rule.** Price must trade past a line, or into a box, by at least one tick. In v2 an exact touch was enough for a box.
 - **The reached alert waits for the candle to close.** In v2 it could fire in the middle of a candle.
 - **Fewer repeated alerts.** The same alert is not repeated within 10 bars, and bursts are limited.
-- **The percent.** v2 showed a touch percentage all the time, and it moved inside the open candle. APEX shows a chance line only after its own check on your chart passes. Many charts will not show it. Results of the full test are not reported yet. <!-- P6: AC-11 -->
+- **The percent.** v2 showed a touch percentage all the time, and it moved inside the open candle. APEX shows a chance line only after its own check on your chart passes. Some charts may never show it. Results of the full test are not reported yet. <!-- P6: AC-11 -->
 - **Draw Score.** It now compares the target with recent targets, mostly by nearness. It is not a chance and not a quality grade. <!-- P6: AC-15 -->
 - **Sessions use their own local time.** Tokyo, London and New York each follow their own clock and clock changes.
 - **Order blocks and breaker blocks** are now off at the start. In v2 they were on.
@@ -71,7 +71,7 @@ These v2 parts are gone because our research found no reliable help for picking 
 ### Fixed
 
 - **Past targets that changed after a reload.** v2 worked only on a limited number of recent bars ("Calculation Depth"). When that window moved, old targets could change. APEX works through every loaded bar, and that setting is gone. The full test is still to come. <!-- P6: AC-4 --><!-- P6: AC-5 --><!-- P6: AC-7 -->
-- **A percent that decided what you see.** In v2, if you set a minimum percentage, a number from the open candle decided if the target was shown. That filter is gone. In APEX the target is decided on closed candles only.
+- **A percent that decided what you see.** In v2, if you set a minimum percentage, a number from the open candle decided if the target was shown. That filter is gone. APEX is built to decide the target on closed candles only. <!-- P6: AC-4 -->
 
 ### Still the same
 
@@ -90,6 +90,6 @@ For developers: the line-by-line list of v2 parts is in [DOL_V2_MIGRATION.md](AP
 
 ---
 
-## DOL Engine v2 · November 2026
+## DOL Engine v2 · October to November 2026
 
 The starting point for APEX: one DOL target with a score, a bias table, iFVG boxes and a live touch percentage. The last version includes a large round of bug fixes.
