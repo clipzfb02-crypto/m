@@ -142,6 +142,15 @@ The task list is the same with and without shards. `shard/plan.py` splits it, `p
 - **Blind controls (DEV-85):** `VP-R3/DEV-66/blind/build` writes three hashes into the header and `HEADER_BLIND.json` before the
   first check of a control starts.
 
+## Parity rows: labels and synthetic pairs (DEV-92 to DEV-96)
+
+- **NOT EXERCISED:** both sides were na, 0 or empty on every bar. Over all pairs, a family with a row that no pair exercised reads
+  INCOMPLETE and names it. `parity-datasets` makes this verdict over the stress pairs, the four datasets and the synthetic pairs.
+- **PASS with R-15:** a series that is equal only after the mechanical storage test. The family's reason names it with bars and size.
+- **`VP-C3/SYN/*` and `VP-C3/SYN-NQ/*`:** the two pairs of `parity/exercise_pair.py`. They are synthetic, so a dry run makes them too.
+- **`VP-C3/SYN/counter-controls`:** planted faults for `invHits` and `rankViol`. Only these two may pass on 0, and only with it.
+- **`VP-0b/data-touch`** runs `data_touch_audit.py check` at every start; `shard/plan.py` refuses the real plan when it fails.
+
 ## Full-run plan (`--plan`)
 
 `--plan` adds up recorded timings only (`timings.json`, each entry with its source). A process with no record counts
@@ -150,17 +159,18 @@ as "unknown" and adds nothing. For the release candidate at `--jobs 4` with a 14
 | Stage | Work | Processes | Known work (sum over processes) | Heavy runs (one at a time) | Largest declared RAM | Unknown |
 |---|---|---|---|---|---|---|
 | 0 | header | 0 | none | 0 | 0.0 GB | 0 of 0 |
-| 1 | VP-0 pre-flight | 36 | 3 min to 5 min | 0 | 3.0 GB | 22 of 36 |
+| 1 | VP-0 pre-flight | 37 | 3 min to 5 min | 0 | 3.0 GB | 23 of 37 |
 | 2 | static gates | 5 | 1 s | 0 | 0.6 GB | 3 of 5 |
 | 3 | repaint (VP-R1, R2, R4) | 72 | 37.3 h to 39.0 h | 52: 37.0 h to 38.4 h | 13.2 GB | 18 of 72 |
-| 4 | stress suite, both SUTs | 474 | 15.5 h to 26.5 h | 24: 2.4 h to 3.9 h | 13.2 GB | 41 of 474 |
-| 5 | start-point parity (P6-S1) and SUT-R record dumps | 104 | 6.0 h to 11.1 h | 23: 3.9 h to 6.8 h | 13.2 GB | 24 of 104 |
-| 6 | assertions, parity, simulation, statistics, outputs | 261 | 192.6 h to 192.7 h | 8: 30 min to 35 min | 8.1 GB | 52 of 261 |
+| 4 | stress suite, both SUTs | 925 | 24.0 h to 40.8 h | 40: 4.8 h to 7.9 h | 13.2 GB | 42 of 925 |
+| 5 | start-point parity (P6-S1) and SUT-R record dumps | 116 | 6.5 h to 12.0 h | 27: 4.3 h to 7.5 h | 13.2 GB | 27 of 116 |
+| 6 | assertions, parity, simulation, statistics, outputs | 269 | 192.6 h to 192.7 h | 8: 30 min to 35 min | 8.1 GB | 60 of 269 |
 
-Simulated wall time, known work only: 74.9 h to 82.1 h on one machine. The unknown processes come on top. Over several
-machines, counting each unknown process as 60 s, the slowest one takes about 9.0 h (10 machines), 6.4 h (15) or 4.9 h (20).
+Simulated wall time, known work only: 79.0 h to 89.3 h on one machine. The unknown processes come on top. Over several
+machines, counting each unknown process as 60 s, the slowest one takes about 10.0 h (10 machines), 6.8 h (15), 5.3 h (20) or
+4.6 h (24). The floor is 4.1 h: the default and V-LEARN stress runs, which must stay on one machine.
 
-No recorded time (unknown): R-151/hooked-copy, VP-0a/dev62-control, VP-0d/r10-check, VP-0d/r10-devsig-check, VP-0d/r10-devsig-run, VP-0d/r10-run, VP-0d/selftest, VP-0e/sutr x16, VP-C1/pine-parse, VP-R1/dev2 x12, VP-R1/dev62 x4, VP-R3/P x9, VP-R3/PC-HOLD1 x4, VP-R3/R x7, VP-R4/dev62, VP-R5/control-validate, VP-R5/positive-control, X-HOLD/causes x8, X-HOLD/replay x8, X-HOLD/walks, plugin/check_apex x20, plugin/parity x9, plugin/rt, plugin/sim, plugin/vpd, sim/P6-P1, stress/P/V-ALERTS x4, stress/P/V-EVENTS, stress/P/V-FAST x4, stress/P/V-H120 x4, stress/P/V-H20 x4, stress/P/V-H5 x4, stress/P/V-LEARN x4, stress/P/V-MAXOBJ x4, stress/P/default x4, stress/R/V-EVENTS, stress/R/V-FAST, stress/R/V-H120, stress/R/V-H20, stress/R/V-H5, stress/R/V-LEARN, stress/R/V-MAXOBJ, stress/R/default.
+No recorded time (unknown): R-151/hooked-copy, VP-0a/dev62-control, VP-0d/r10-check, VP-0d/r10-devsig-check, VP-0d/r10-devsig-run, VP-0d/r10-run, VP-0d/selftest, VP-0e/sutr x17, VP-C1/pine-parse, VP-C3/SYN x3, VP-C3/SYN-NQ x2, VP-C3/data x4, VP-R1/dev2 x12, VP-R1/dev62 x4, VP-R3/DEV-66 x4, VP-R3/P x9, VP-R3/PC-HOLD1 x4, VP-R3/R x7, VP-R4/dev62, VP-R5/control-validate, VP-R5/positive-control, X-HOLD/causes x8, X-HOLD/replay x8, X-HOLD/walks, plugin/check_apex x20, plugin/parity x10, plugin/parity-datasets, plugin/rt, plugin/sim, plugin/vpd, sim/P6-P1 x3, stress/P/V-ALERTS x4, stress/P/V-EVENTS, stress/P/V-FAST x4, stress/P/V-H120 x4, stress/P/V-H20 x4, stress/P/V-H5 x4, stress/P/V-LEARN x4, stress/P/V-MAXOBJ x4, stress/P/default x4, stress/R/V-ALERTS, stress/R/V-EVENTS, stress/R/V-FAST, stress/R/V-H120, stress/R/V-H20, stress/R/V-H5, stress/R/V-LEARN, stress/R/V-MAXOBJ, stress/R/default.
 
 ## Dry run (`--dry-run`)
 

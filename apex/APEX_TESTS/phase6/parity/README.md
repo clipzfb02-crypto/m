@@ -10,7 +10,9 @@
 Files: `parity.py` (library + CLI), `title_map_sutr.json` (title map),
 `tests/test_parity.py` (stdlib unittest, 32 tests: the comparison rules, triage, families, CLI) and
 `tests/test_parity_titles.py` (title coverage, probe layout, slot families, R-148 hold rows, adversarial cases) and
-`tests/test_parity_r14.py` (the R-14 rule and its controls).
+`tests/test_parity_r14.py` (the R-14 rule and its controls), `tests/test_parity_r15.py` (R-15 on eta*, `calS` and the Draw Score) and
+`tests/test_probe2.py` (second probe, held forms, NOT EXERCISED). `p2_probe.pine` is the second probe (DEV-89),
+`exercise_pair.py` makes the two synthetic pairs (DEV-92), `counter_controls.py` plants faults for `invHits` and `rankViol` (DEV-93).
 
 ## Comparison rules (VP §1.2, DEV-37/38/51/56/57)
 
@@ -222,7 +224,8 @@ In a, b and c every compared hold field agrees on every bar of both windows. Cla
   (d), 4 lines on S01: SUT-R printed the union after the merge; it now prints the dated gap's own range, as SUT-P does.
 - **Price digits in alert texts (R-14): compared mechanically, "PASS under R-14".** S01, script sha256 `c48b7274...`,
   every class on, synthetic: 1,110 of 1,837 alerts equal as printed, 1,837 of 1,837 under R-14.
-- **In the PineTS register since DEV-83 (R-15), class (c) once a residuals entry names it:** `calS` differs by up to 5.2e-9 with |S| up to 55, probably PineTS's rounding of stored sums (not proven).
+- **In the PineTS register since DEV-83 (R-15):** `calS` differs by up to 7.3e-8 on the synthetic pairs. Proven for `calS` and the
+  Draw Score (DEV-93): PineTS rounds every stored number to 1e-10, and SUT-R with that rounding gives the script's values.
   The stress scenarios show the same kind of difference: up to 2.3e-8 on NQ prices, and up to 1.4e-7 (30 rows: distances,
   priors, quantiles) on S33, whose prices are near 1.15.
   With names and price digits removed, a, b and c have the same alerts on the same bars.
@@ -231,14 +234,13 @@ In a, b and c every compared hold field agrees on every bar of both windows. Cla
 
 ## Limitations (honest)
 
-- **X-PAR cannot PASS yet.** 46 rows have no SUT-R field (among them wT0, confT and ce of the selection inputs, the
-  near-set keys, the cone's style, text and cap digits, the R7 reads and the decision price) and 45 have no SUT-P title.
-  They are NOT RUN by name in each report. Alert class/side/key are compared only when the probe exports them;
-  otherwise alerts are compared on (bar, message).
+- **Rows that no offline pair can exercise** (DEV-93): `dqCode.price`, `dqCode.chart`, `dqCode.feed`, `unit`, `r67DecOvf`. They read
+  NOT EXERCISED by name, so X-PAR reads INCOMPLETE and never a plain PASS (ARCH R-161 c). Alert class, side and key are compared only
+  when the probe exports them; otherwise alerts are compared on (bar, message).
 - **The `r_fn` constants** (`unit`, `rankViol`, `ruleset`, WG, S, N_cov) check SUT-P against the value ARCH fixes, not
   against a SUT-R record.
 - **Drawings** are compared only when the SUT-P run was made with `run_pinets.mjs --drawings` (else counts only: NOT
-  RUN). This was not exercised on a PineTS run of the S20 file.
+  RUN). The real run makes them on every stress pair and on both synthetic pairs.
 - **Coverage is part of the verdict.** SUT-P bars after the warm-up without a
   SUT-R bar (`bars.p_unmatched`), or SUT-R bars from the first compared one on that SUT-P lacks (`bars.r_missing_in_p`:
   a run that stopped early), turn a PASS into INCOMPLETE; VP-C4 is
@@ -246,9 +248,10 @@ In a, b and c every compared hold field agrees on every bar of both windows. Cla
   check_stress verdict comparison. Label text is compared on its first 80
   characters only (run_stress.mjs export limit; stated in each report).
 - **VP-C3 and VP-R7** are made in the real run on the four datasets (DEV-87, `p6_steps.py parity-data` and `parity-datasets`).
-  No real-data run was made here. They cannot PASS yet: no SUT-P plot carries the R1-R6 reads of VP-R7, and 40 VP-C3 outputs
-  have no SUT-P title or no SUT-R field.
-- **R-15 on η\*** is tested by the tool on each differing bar (`r15_setup`, DEV-88). Every other named residual needs an entry.
+  No real-data run was made here. Every row has both sides since DEV-90.
+- **More than 32 near levels on one side** (DEV-94): the probe exports 32. The rest is covered by the count only (PARTLY RECORDED).
+- **R-15** is tested by the tool on each differing bar: η\* (`r15_setup`, DEV-88), `calS`, `dsUp` and `dsDn` (`stored_setup`, DEV-93
+  and DEV-95: SUT-R once more with PineTS's storage must give SUT-P's value). Such a series reads "PASS with R-15". Every other named residual needs an entry.
 - The S11 overlay is a dry-run aid, not a contract; it is not used for any
   Phase 6 verdict.
 - Drawing matching is greedy within tolerance; two objects of one role that
