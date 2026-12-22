@@ -104,8 +104,8 @@ Full ref loop (22 files): 15 OK, 7 FAILED. Already listed by G4 (followups §5 i
 - L-2 Class 8 fires often on real data (NQ 1h 538 / 2,000 bars as alertconditions; DEV-58 measured 0.280 per bar);
   it is OFF in the bundle by default (EP-5). The rate follows M17's hold, not M24.
 - L-3 "live · provisional" in the label uses the bar's confirmed flag and the input. While
-  that bar has entered a shown zone it reads "Zone entered · live · provisional" (R-153); ARCH does not give the first
-  words of the tag for a point level, so there it stays "live · provisional".
+  that bar has entered a shown zone it reads "Zone entered · live · provisional" (R-153), beyond a shown point level
+  "Traded through · live · provisional" (R-156 (b)).
 - L-4 Display-only ② toggles (session / HTF levels, structure, liquidity map, imbalance boxes, ghosts) not modelled.
 - L-5 Smoke scripts (other owners): `smoke_signal.py` runs (22 s, R-106 texts, no marker statistics);
   `smoke_sutr_visual.py` stops on `KeyError: 'markersDeleted'` (ops counter of the removed markers; fix: drop the

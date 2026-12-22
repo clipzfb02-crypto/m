@@ -31,10 +31,11 @@ No `sutr_*.py`, `.pine` or test file was changed with these rulings. Each line b
 | F-21 | `sutr_foundation.series_m01` (dq) | Check the six subsystems in R-74's order and `dqCode` = Σ dq_j·4^j. Volume is WARMING before bar 99 and never BLOCKED. Class 14 is "BLOCKED now and not on the previous engine bar", with everything OK before the first engine bar. | R-73, R-74 |
 | F-22 | `tests/run_plain.py` | Rename the op `m21DriftFired` to what it counts (latch-ON bars, not firings). | R-89 |
 | F-23 | `sutr_sessions._tracker_mask`, `series_m12` | Session trackers take every confirmed bar with valid OHLC and time; a level that finalises on a bar that is not an engine bar is not delivered. | R-154 |
-| F-24 | `sutr_liquidity._display_src`; `sutr_signal.level_name`, `base_name`, `key_name`; `sutr_types.KIND_NAMES` | A merged level shows the highest source; on a tie the first stays. One name table. `KD_GAP` has no name in it (OFF here). | R-155 |
+| F-24 | `sutr_liquidity._display_src`; `sutr_signal.level_name`, `base_name`, `key_name`; `sutr_types.KIND_NAMES` | A merged level shows the highest source; on a tie the first stays. One name table. | R-155 |
 | F-25 | `sutr_signal.msg_reached`, `msg_provisional`, `ALERTCOND[9]`; `sutr_visual._outcome_text`, `_live_tag` | A zone (FVG, OB, breaker) is "entered", a point level "traded through"; both looks say "reached". | R-153 |
 | F-26 | `sutr_signal.gather_m24` | Defect found by the parity run on S01: the watch list was read from M04 (it is M06's), so class 11 and 12 lines printed "n/a" for the price. | R-92 |
 | F-27 | `sutr_visual` line 2 of the DOL label | Before the ring holds data: "DS — (rank warms up)", ARCH's words. | R-106 item 5, R-109 |
+| F-28 | `sutr_liquidity.ZoneX.invTop` / `invBot`; `sutr_signal` class 15; `sutr_visual.LIVE_REACHED`, Classic line 2; `KIND_NAMES`, `_DISPLAY_RANK` | (a) Class 15 prints the inverted gap's own range. (b) "Traded through · live · provisional" for a point level. (c) An opening gap is "LEVEL"; imbalance and internal swings rank with the chart swing. (d) No change: a breaker is named by its kind, no breaker is built. (e) Classic: "Draw Score — (rank warms up)". | R-156 |
 
 ## Phase 5 (`apex/APEX_ULTIMATE.pine`)
 

@@ -437,7 +437,8 @@ class TestM04Merge(unittest.TestCase):
         # ARCH §20.2 R-155: PM, PW, PD, session, opening range, HTF swing, STF swing, dealing range, chart swing
         sess = (T.SRC_ASIA, T.SRC_LDN, T.SRC_NYAM, T.SRC_NYPM, T.SRC_CUSTOM)
         order = [(T.SRC_PM,), (T.SRC_PW,), (T.SRC_PD,), sess, (T.SRC_OR,), (T.SRC_HTF,), (T.SRC_STF,), (T.SRC_RANGE,),
-                 (T.SRC_SWING,)]
+                 (T.SRC_SWING, T.SRC_SWING_INT, T.SRC_IMB)]          # R-156 (c): outside the order = lowest, a tie
+        self.assertEqual({s for g in order for s in g}, set(T.SRC_DISPLAY_ORDER))
         for i, hi in enumerate(order):
             for a in hi:
                 for b in hi:
@@ -1051,6 +1052,15 @@ class TestR72M07(unittest.TestCase):
             self.assertEqual(len(st.imIfvg), n, mode)
             if n == 1:
                 self.assertEqual((y.top, y.bottom, y.nMerged), (120.0, 100.0, 2))
+
+    def test_ifvg_keeps_the_inverted_gaps_own_range(self):
+        # ARCH §20.2 R-156 (a): the stored record becomes the union, the first gap's own oBot / oTop stay beside it
+        r = Rig()
+        st, out, bar = L.init_m07(r.ctx), L.M07OutX(), T.BarView(r.ctx, 10)
+        L._invert(st, fvg_zone(1), bar, out, "tv9")
+        L._invert(st, fvg_zone(1, top=115.0, bot=108.0), bar, out, "tv9")
+        y, = st.imIfvg
+        self.assertEqual((y.oBot, y.oTop, y.invBot, y.invTop), (100.0, 115.0, 100.0, 110.0))
 
 
 class TestR72M04(unittest.TestCase):

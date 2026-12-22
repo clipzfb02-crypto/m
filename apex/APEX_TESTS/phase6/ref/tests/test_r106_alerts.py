@@ -354,9 +354,10 @@ class TestClass14(unittest.TestCase):
 
 class TestClass15(unittest.TestCase):
     def test_latest_per_side(self):
-        z1 = types.SimpleNamespace(dir=-1, oBot=6880.0, oTop=6884.5, formT=FT)
-        z0 = types.SimpleNamespace(dir=-1, oBot=6870.0, oTop=6872.0, formT=FT - HOUR)
-        z2 = types.SimpleNamespace(dir=1, oBot=6820.0, oTop=6822.25, formT=FT)
+        # R-156 (a): a gap absorbed on the same bar widened the record to 6886.75; the line keeps the dated gap's range
+        z1 = types.SimpleNamespace(dir=-1, oBot=6880.0, oTop=6886.75, invBot=6880.0, invTop=6884.5, formT=FT)
+        z0 = types.SimpleNamespace(dir=-1, invBot=6870.0, invTop=6872.0, formT=FT - HOUR)
+        z2 = types.SimpleNamespace(dir=1, invBot=6820.0, invTop=6822.25, formT=FT)
         o = SG.m24_core(SG.M24StateX(), ain(1, None, ifvg=[z0, z2, z1]))
         self.assertEqual(bundle(o), [
             "APEX ▲ new iFVG · NQ1! 1h · 6880.00–6884.50 · gap formed 2026-01-20 · closed through [L3] · not a trade "
@@ -370,7 +371,7 @@ class TestBundleAndGating(unittest.TestCase):
     def test_order_and_suffix_every_line(self):
         st = SG.M24StateX()
         SG.m24_core(st, ain(1, A, objects=(A, C_), toggles={}))
-        z = types.SimpleNamespace(dir=-1, oBot=6880.0, oTop=6884.5, formT=FT)
+        z = types.SimpleNamespace(dir=-1, invBot=6880.0, invTop=6884.5, formT=FT)
         o = SG.m24_core(st, ain(2, B, objects=(B, C_), events=[ev(A, 8), ev(C_, 9)], ifvg=[z],
                                 dq=(0, 0, 0, 1, 0, 0)))
         lines = bundle(o)
@@ -605,20 +606,26 @@ class TestM25(unittest.TestCase):
         self.assertEqual(dr.labels[0]["text"].split("\n")[-2:], ["live · provisional", "not a trade signal"])
         self.assertIn(V.TT_PROV, dr.labels[0]["tooltip"])
 
-    def test_live_provisional_zone_entered(self):
-        # R-153: "Zone entered · live · provisional" once the unconfirmed bar is one tick inside the shown zone
+    def test_live_tag_words_by_kind(self):
+        # once the unconfirmed bar is one tick beyond the shown price: R-153 for a zone, R-156 (b) for a point level
         self.ctx.inputs.provSweep = True
-        z = liq(103.5, 1, T.SRC_IMB, kind=T.KD_FVG_DN, top=106.0, bottom=103.5)
-        self.step(mk_bo(10, z))
-        self.es.m24 = types.SimpleNamespace(prevShown={"side": 1, "key": z.key()})
-        self.es.m17 = types.SimpleNamespace(bestUp=z, bestDn=None)
         self.ctx.confirmed[-1] = False
-        for look in ("APEX", "Classic (v1 style)"):
-            self.ctx.inputs.look = look
-            self.step(mk_bo(10, z))
-            for hi, want in ((103.5, "live · provisional"), (103.75, "Zone entered · live · provisional")):
-                self.ctx.high[-1] = hi
-                self.assertIn(want, self.finish(len(self.ctx.close) - 1).labels[0]["text"].split("\n"), (look, hi))
+        for z, words in ((liq(103.5, 1, T.SRC_IMB, kind=T.KD_FVG_DN, top=106.0, bottom=103.5), "Zone entered"),
+                         (liq(103.5, 1, T.SRC_PD), "Traded through")):
+            for look in ("APEX", "Classic (v1 style)"):
+                self.ctx.inputs.look = look
+                self.es.m24, self.es.m17 = None, None
+                self.step(mk_bo(10, z))
+                self.es.m24 = types.SimpleNamespace(prevShown={"side": 1, "key": z.key()})
+                self.es.m17 = types.SimpleNamespace(bestUp=z, bestDn=None)
+                for hi, want in ((103.5, "live · provisional"), (103.75, words + " · live · provisional")):
+                    self.ctx.high[-1] = hi
+                    self.assertIn(want, self.finish(len(self.ctx.close) - 1).labels[0]["text"].split("\n"), (look, hi))
+
+    def test_classic_words_while_the_rank_warms_up(self):
+        self.ctx.inputs.look = "Classic (v1 style)"                          # R-156 (e)
+        self.step(mk_bo(10, liq(103.5, 1, T.SRC_PD), ds=None))
+        self.assertEqual(self.finish(10).labels[0]["text"].split("\n")[1], "Draw Score — (rank warms up)")
 
     def test_live_provisional_order_item5(self):
         # item 5 order: ..., "Reached ✓ [L1]", "live · provisional", the data-quality line, ..., "not a trade signal"

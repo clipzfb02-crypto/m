@@ -156,6 +156,8 @@ class TestHelpers(unittest.TestCase):
             x = liq(1, 120.0, src=T.SRC_IMB, kind=kind)
             x.rc = T.RC_BREAKER
             self.assertEqual(S.base_name(x), name)
+        gap = liq(1, 120.0, src=T.SRC_IMB, kind=T.KD_GAP)        # an opening gap (OFF): R-156 (c)
+        self.assertEqual((S.base_name(gap), S.key_name((T.KD_GAP, 1, 1))), ("LEVEL", "LEVEL"))
         self.assertEqual([S.key_name((k, 1, 1)) for k in (T.KD_BSL, T.KD_SSL, T.KD_RNG_H, T.KD_RNG_L)],
                          ["BSL", "SSL", "RANGE H", "RANGE L"])
         x = liq(1, 120.0, eq=1)

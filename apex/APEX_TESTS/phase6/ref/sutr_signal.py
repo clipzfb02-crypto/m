@@ -504,7 +504,7 @@ def level_name(liq: Any) -> str:
     elif src in (T.SRC_HTF, T.SRC_STF, T.SRC_SWING, T.SRC_SWING_INT):
         base = _ROW_PREFIX.get(src, "") + liq_word(liq.side)
     else:
-        base = T.KIND_NAMES.get(kind, "level")
+        base = T.KIND_NAMES.get(kind, "LEVEL")
     if getattr(liq, "eqCount", 0) > 0:
         base += f" · EQx{liq.eqCount + 1}"
     if T.has_bit(rc, T.RC_APPROX):
@@ -514,7 +514,7 @@ def level_name(liq: Any) -> str:
 
 def key_name(key: Key) -> str:
     """Name of a level known only by its key (no cached name): the kind (AI-S29 fallback)."""
-    return T.KIND_NAMES.get(int(key[0]), "level")
+    return T.KIND_NAMES.get(int(key[0]), "LEVEL")
 
 
 def _tick_decimals(tick: float) -> int:
@@ -1396,7 +1396,7 @@ def candidates(st: M24StateX, a: AlertIn) -> Dict[int, List[Tuple[int, Tuple[Any
     for j in sorted(CLASS14_WHAT):
         if int(st.prevDq[j]) in (DQ_OK, DQ_WARM) and int(a.dq[j]) in (DQ_DEG, DQ_BLK):
             cand[14].append((0, (14, j, int(a.time)), msg_dq(sym, tf, j)))
-    # class 15: one new iFVG per side, the latest formT; ▲ when it lies above the close (an up FVG closed through)
+    # class 15: one new iFVG per side, the latest formT, with that gap's own range, not a merge's union (R-156 (a)); ▲ when it lies above the close (an up FVG closed through)
     newest: Dict[int, Any] = {}
     for z in a.newIfvg:
         g = -int(z.dir)
@@ -1405,8 +1405,8 @@ def candidates(st: M24StateX, a: AlertIn) -> Dict[int, List[Tuple[int, Tuple[Any
     for g in (1, -1):
         z = newest.get(g)
         if z is not None:
-            cand[15].append((g, (15, g, int(z.formT)), msg_ifvg(g, sym, tf, fmt_px(float(z.oBot), tk),
-                                                                fmt_px(float(z.oTop), tk), fmt_date(int(z.formT)))))
+            cand[15].append((g, (15, g, int(z.formT)), msg_ifvg(g, sym, tf, fmt_px(float(z.invBot), tk),
+                                                                fmt_px(float(z.invTop), tk), fmt_date(int(z.formT)))))
     return cand
 
 

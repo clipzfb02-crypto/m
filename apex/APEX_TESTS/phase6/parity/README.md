@@ -206,10 +206,12 @@ In a, b and c every compared hold field agrees on every bar of both windows. Cla
   prices agree. In a scratch copy where sessions tie in SUT-R, all 14 to 25 such rows per scenario agreed and no new row
   differed.
 - **Settled by R-155 (one name table) and R-153 (zone wording).** Was (d) alert texts: ARCH had no table of level names (`BSL` / `Swing H`, `BEAR FVG` / `BEFVG`, `ASIA H` / `Asia H`).
-- **(d), open: the range in a class 15 line** when several FVGs of one side invert on one bar and merge. SUT-P prints the
-  first one's own range, SUT-R the union after the merge; R-122 ("the gap's `oBot`, `oTop`") does not say which. 4 of
-  1,109 alert lines on S01 (script sha256 `c48b7274...`, every class on, synthetic); the other 1,105 agree once SUT-R's
-  prices are rounded to the one decimal PineTS prints.
+- **Settled by R-156 (a): the range in a class 15 line** when several FVGs of one side invert on one bar and merge. Was
+  (d), 4 lines on S01: SUT-R printed the union after the merge; it now prints the dated gap's own range, as SUT-P does.
+- **Open: price digits in alert texts (R-14).** S01, script sha256 `c48b7274...`, every class on, synthetic: 727 of 1,837
+  alerts differ and X-PAR reads FAIL. With R-14's rule (one decimal, half up) put on SUT-R's prices, as a diagnosis only,
+  all 1,109 `alert()` lines agree. `parity.py` does not apply that rule: it only accepts the id R-14 from a `--residuals`
+  entry that names the bars, and no entry exists for this run. SUT-R's prices stay exact.
 - **In the PineTS register since DEV-83 (R-14, R-15), class (c) once a residuals entry names them:** `str.tostring(x, format.mintick)` prints 19968.75 as "19968.8" at
   mintick 0.25. `calS` differs by up to 5.2e-9 with |S| up to 55, probably PineTS's rounding of stored sums (not proven).
   The stress scenarios show the same kind of difference: up to 2.3e-8 on NQ prices, and up to 1.4e-7 (30 rows: distances,

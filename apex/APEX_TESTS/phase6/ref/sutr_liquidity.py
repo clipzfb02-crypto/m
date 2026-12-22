@@ -228,8 +228,9 @@ FAMILY_OF_BIT: Dict[int, str] = {
 FAMILY_IMB = "imbalance"
 SESSION_SRCS = frozenset({SRC_ASIA, SRC_LDN, SRC_NYAM, SRC_NYPM, SRC_CUSTOM})
 #: rank of a source when levels merge (ARCH §20.2 R-155): PM, PW, PD, session, opening range, HTF swing, STF swing,
-#: dealing range, chart swing. One rank for all sessions: between two of them neither is higher.
-_DISPLAY_RANK = {s: SRC_DISPLAY_ORDER.index(SRC_ASIA) if s in SESSION_SRCS else k
+#: dealing range, chart swing. One rank for all sessions: between two of them neither is higher. A source outside R-155's
+#: order has the lowest rank, the chart swing's (R-156 (c)).
+_DISPLAY_RANK = {s: SRC_DISPLAY_ORDER.index(SRC_ASIA) if s in SESSION_SRCS else min(k, SRC_DISPLAY_ORDER.index(SRC_SWING))
                  for k, s in enumerate(SRC_DISPLAY_ORDER)}
 
 #: ARCH §17.2 "Liquidity sources ON" per style (R-L9). Keys are the internal switches; `htfStfSwings` of Inputs.sources
@@ -344,6 +345,8 @@ class ZoneX(Zone):
     lastBar: int = -1         # bar of the last void-merge extension (consecutive-run test)
     nIn: int = 0              # iFVG: body closes inside since inversion
     invBar: Optional[int] = None
+    invTop: float = NaN       # iFVG: the inverted FVG's own oTop / oBot at its inversion; a merge leaves them (R-156 (a))
+    invBot: float = NaN
 
 
 @dataclass
@@ -536,7 +539,7 @@ def _find(lst: Sequence[Any], key: Key) -> Optional[Any]:
 def _display_src(old: int, new: int) -> int:
     """ARCH §20.2 R-155: a merged level shows its highest source; on a tie (two sessions) the source that was there
     first stays."""
-    return new if _DISPLAY_RANK.get(new, 99) < _DISPLAY_RANK.get(old, 99) else old
+    return new if _DISPLAY_RANK[new] < _DISPLAY_RANK[old] else old
 
 
 def _src_bit(src: int) -> int:
@@ -657,7 +660,7 @@ def _invert(st: M07State, z: Zone, bar: BarView, out: M07OutX, mode: str = COMPA
     st.imIfvg.append(ZoneX(kind=z.kind, dir=d, top=top, bottom=bot, oTop=top, oBot=bot, formT=z.formT,
                            confT=bar.timeClose, confBar=bar.i, tfSec=z.tfSec, ce=(top + bot) / 2.0,
                            formAtr=z.formAtr, mitig=0, nMerged=z.nMerged, isIfvg=True, liqKey=z.liqKey,
-                           invBar=bar.i, lastBar=bar.i))
+                           invBar=bar.i, lastBar=bar.i, invTop=top, invBot=bot))
     out.newIfvg = True
     while len(st.imIfvg) > CAP["imIfvg"]:
         st.imIfvg.pop(0)
