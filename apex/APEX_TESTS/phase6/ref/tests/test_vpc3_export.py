@@ -454,8 +454,10 @@ class TestRequestValues(unittest.TestCase):
         val = []
         for j, x in enumerate(b):
             d, top, bot, t = 0.0, math.nan, math.nan, math.nan
+            if j >= 1:
+                t = ids[j - 1] * 86_400_000.0        # R-163 (b); a D bar opens at 00:00 UTC, also the first, cut one
             if j >= 2:
-                t, h2, l2, k = float(b[j - 1][0]), b[j - 2][1], b[j - 2][2], 0.15 * atr[j]
+                h2, l2, k = b[j - 2][1], b[j - 2][2], 0.15 * atr[j]
                 if x[2] > h2 and x[2] - h2 >= k:
                     d, top, bot = 1.0, x[2], h2
                 elif x[1] < l2 and l2 - x[1] >= k:

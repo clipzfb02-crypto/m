@@ -245,6 +245,15 @@ class TestStale(unittest.TestCase):
         self.assertEqual([o.qH for o in outs[j:j + 8]], [1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0])
         self.assertEqual([o.sH for o in outs[j:j + 8]], held[:1] + [0] * 3 + held[4:])
 
+    def test_raw_fvg_time_from_the_second_row_bar(self):
+        # ARCH §20.2 R-163 (b): the open of the previous row bar with one predecessor; row bar j is read on 4 (j + 1) ..
+        hb = np.array([10, 11, 12, 20, 12], float)
+        S, _, _ = run_steps(ctx_of(htf_fixture(hb, hb - 5), "BTC", "60", CUSTOM_240))
+        want = [np.nan] * 8 + [T0 + j * 4 * HOUR for j in (0, 1, 2) for _ in range(4)]
+        np.testing.assert_array_equal(S["m13_rfvT"], want)       # none yet, bar 0: na; bars 1, 2, 3: bars 0, 1, 2
+        np.testing.assert_array_equal(S["m13_rfvDir"][4:12], [0.0] * 8)          # no gap on row bars 0 and 1
+        self.assertTrue(np.all(np.isnan(S["m13_fvT"][:12])))     # the event form is unchanged
+
     def test_no_state_while_warming_or_discarded(self):
         # R-161 (b): the close breaks the only pivot (high 20, HTF bar 3) on HTF bar 10, so the internal machine has a
         # state before the first pivot low (HTF bar 9, confirmed on 12) makes the row warm

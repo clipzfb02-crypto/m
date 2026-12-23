@@ -41,6 +41,9 @@ No `sutr_*.py`, `.pine` or test file was changed with these rulings. Each line b
 | F-31 | `sutr_liquidity._hole_in` and its callers (R-L12) | The hole test left out the first bar that exists in the window, so a level whose window starts inside a hole was inserted. It now compares the HOLE bar's open with T0, for every kind of level. | R-161 (a), R-3 |
 | F-32 | `sutr_htf.series_m13` (AI-H3) | `s_k` kept its value while the row was warming or stale; now 0 whenever q_k = 0. The held request values do not change. | R-161 (b), R-157 |
 | F-33 | `sutr_engine.RecField.off`, `_new_mask_a` | On a confirmed bar that is not an engine bar the export repeated the last engine bar's `terc`, `ringN`, `apprUp`, `apprDn` (the flags pack) and left `newMask` at 0. They now show the bar's own value: `terc` and `newMask` from Phase A, the others na. No engine value changes. | R-162 (b), R-79 |
+| F-34 | `sutr_liquidity._touched`, `arrival_ok`, `zone_arrival` | An HTF FVG was inserted when its arrival bar touched the near edge. It now enters only while price is strictly outside the gap; a touch is rejected like a trade-through. Chart zones and point levels are unchanged. | R-163 (a) |
+| F-35 | `sutr_htf._htf_tuple` `rfvT` | The time element starts at the second row bar (one predecessor), was the third. | R-163 (b) |
+| F-36 | `tests/test_engine_plain.py` `TestRawComparePreRound2` | Retired: stored digests stale after R-161, R-162 and R-163; not re-based. | R-161, R-162, R-163 |
 
 ## Phase 5 (`apex/APEX_ULTIMATE.pine`)
 

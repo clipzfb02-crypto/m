@@ -286,10 +286,11 @@ def _htf_tuple(hb: "s4.Bars", with_fvg: bool, compare: str = "tv9") -> Dict[str,
         out["fvT"] = np.where(bull | bear, rc.shift(ot, 1), NaN)
         out["fvC"] = np.where(bull | bear, ct, NaN)
         out["fvA"] = np.where(bull | bear, a, NaN)
-        # §20.2 R-158 (b): the same elements as the request returns them, on every row bar
+        # §20.2 R-158 (b): the same elements as the request returns them, on every row bar;
+        # the time from the first row bar with a predecessor on (R-163 (b))
         out["rfvDir"] = np.where(bull, 1.0, np.where(bear, -1.0, 0.0))
         out["rfvTop"], out["rfvBot"] = out["fvTop"], out["fvBot"]
-        out["rfvT"] = np.where(np.arange(m) >= 2, rc.shift(ot, 1), NaN)
+        out["rfvT"] = np.where(np.arange(m) >= 1, rc.shift(ot, 1), NaN)
     return out
 
 

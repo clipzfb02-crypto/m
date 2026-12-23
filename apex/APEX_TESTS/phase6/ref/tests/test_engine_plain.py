@@ -9,10 +9,8 @@ pre-registered statistic (VALIDATION_PLAN §1.1), no marker, tag, alert or outco
 
 TestRawCompareRegistry: sutr_engine.R72_KEYS / RAW_COMPARE list every R-72 comparison key a module reads (a scan of
 the sutr_*.py sources and a plain run per key). TestStreaming: run_plain's streaming record writer gives the in-memory
-digest and records. TestRawComparePreRound2 (SUTR_LONG=1, about 2-4 min): RAW_COMPARE reproduces the pre-round-2
-digests of the 114 pre-existing record fields on NQ 1h and ES 5m full.
-
-    SUTR_LONG=1 $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/test_engine_plain.py TestRawComparePreRound2
+digest and records. TestRawComparePreRound2 is retired (stale digests after ARCH §20.2 R-161, R-162, R-163; see its
+docstring) and always skipped.
 
     $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/test_engine_plain.py
 """
@@ -291,9 +289,15 @@ class TestReachBucketCompare(unittest.TestCase):
                 self._plot(name, {"m25_compare": "bogus"}, d)
 
 
-@unittest.skipUnless(os.environ.get("SUTR_LONG") == "1" and _have("NQ_1h") and _have("ES_5m"),
-                     "long (NQ 1h + ES 5m full, 2-4 min): set SUTR_LONG=1")
+@unittest.skip("retired 2026-12-23: the stored pre-round-2 digests are stale after ARCH §20.2 R-161, R-162 and R-163; "
+               "not re-based")
 class TestRawComparePreRound2(unittest.TestCase):
+    """RETIRED (2026-12-23), always skipped, also with SUTR_LONG=1. It compared a RAW_COMPARE run with stored digests of
+    the SUT-R before R-72 round 2 (commit ecef1cd). ARCH §20.2 R-161 (hole test, s_k), R-162 (export on non-engine bars)
+    and R-163 (HTF FVG arrival) change those fields on purpose, so the digests are stale. They are not re-based: a digest
+    of the present code would prove nothing about that commit. Kept as the record of the proof in
+    notes/r72_coverage.md; it is not a pass."""
+
     def test_pre_existing_fields_reproduce_the_pre_round2_digests(self):
         names = [f.name for f in E.RECORD_FIELDS]
         self.assertEqual(names[PRE_ROUND2_FIELDS - 1], "atr200")

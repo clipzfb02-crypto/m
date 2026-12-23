@@ -57,7 +57,7 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been comp
 | `tests/test_<file>.py` for every provider file (`test_liquidity`, `test_lifecycle`, `test_ranking`, `test_signal`, `test_foundation`, `test_structure`, `test_calibration`, `test_sutr_htf`, `test_sutr_sessions`, `test_sutr_volatility`, `test_sutr_forecast`, `test_sutr_risk`, `test_sutr_visual`, `test_sutr_debug`) | unit tests with hand-computed fixtures | module and provider writers |
 | `tests/smoke_*.py` | smoke runs on short real windows with labelled stand-ins (operation counts and invariants only); `--plain` runs the same checks with every real provider | module and provider writers; `--plain` by the integrator |
 | `tests/run_plain.py` | one PLAIN run on a data-lab window: operation counts, invariant counters, audit, runtime per bar, determinism digest (`--twice`); `--digest-only` / `--stream-dir` stream the record to disk in chunks (`StreamEngine`, bounded memory); `--dump PATH` writes the start-point checker's input | integrator; streaming: R-72 group C; `--dump`: critic round 2 (2026-12-11) |
-| `tests/test_engine_plain.py` | unit test: a 500-bar PLAIN run on NQ 1h completes, has every record field and plot, invariants 0, deterministic; the R-72 registry (`RAW_COMPARE` lists and reaches every switched module; with `SUTR_LONG=1` it reproduces the pre-round-2 digests); the streamed record and `--digest-only` give the in-memory digest | integrator; registry and streaming: R-72 group C |
+| `tests/test_engine_plain.py` | unit test: a 500-bar PLAIN run on NQ 1h completes, has every record field and plot, invariants 0, deterministic; the R-72 registry (`RAW_COMPARE` lists and reaches every switched module; the pre-round-2 digest class is retired); the streamed record and `--digest-only` give the in-memory digest | integrator; registry and streaming: R-72 group C |
 | `tests/test_r67_export.py` | unit tests of the R-67 / R-93 start-point export (M04 windows and decision records, M17 selection inputs and near sets, the engine record fields, overflow) and of ECR-1's later start on synthetic series (first-bar semantics, ATR seeding, M13 history against ref_s4's native `history`) | R-67 export writer (2026-12-11) |
 | `tests/test_r94_export.py` | unit tests of the R-94 native export (η*, ETA50; the reference brute force over η* reproduces DS), `run_plain.py --dump`, and the checker's C1 / C2 on SUT-R runs of a synthetic walk | critic round 2 (2026-12-11) |
 | `tests/test_engine_verify.py` | regression tests of the integration verification (`notes/integration_verification.md`): a 1,000-bar PLAIN run on NQ 1h with an unconfirmed last bar, checked against ARCH values recomputed in the test (drift latch carried, ECR-5 fields PERSIST, first period roll not new, ATR and sessions) | integration verifier |
@@ -99,8 +99,7 @@ nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQ_1h --l
 nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data BTC_5m --since 2017-01-01 --digest-only --json out.json
 nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data ES_5m --stream-dir /path/to/dir
 
-# the long registry proof: RAW_COMPARE reproduces the pre-round-2 digests (NQ 1h full, ES 5m full; about 3 min)
-SUTR_LONG=1 nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_plain.py TestRawComparePreRound2 -v
+# the long registry proof (test_engine_plain.py TestRawComparePreRound2) is retired: see "Tests"
 
 # one run from Python
 $PY -I -c "import sys; sys.path.insert(0, 'apex/APEX_TESTS/phase6/ref'); import sutr_engine as E; \
@@ -1026,7 +1025,7 @@ are Phase A series, not record fields; `parity.sutr_side(htf=True)` reads them a
 | `m13_hphT{k}`, `m13_hplT{k}` (H, S) | open time of that pivot's row bar | as the price | R-157 (c) |
 | `m13_hphN{k}`, `m13_hplN{k}` (H, S) | open time of the row bar after the pivot's | as the price | R-97 |
 | `m13_hphU{k}`, `m13_hplU{k}` (H, S) | unswept flag: 1 while no row bar after that pivot's bar has traded strictly beyond its price (raw; an equal print keeps it) | never (0 without a pivot) | R-159 (b) |
-| `m13_rfvDir`, `m13_rfvTop`, `m13_rfvBot`, `m13_rfvT` (R1) | FVG of the row bar: direction 0 without one, bounds, open of the middle row bar | bounds at direction 0; time without two predecessors; all before the first completed row bar | R-158 (b) |
+| `m13_rfvDir`, `m13_rfvTop`, `m13_rfvBot`, `m13_rfvT` (R1) | FVG of the row bar: direction 0 without one, bounds, open of the previous row bar (the middle one of a gap) | bounds at direction 0; time without a predecessor; all before the first completed row bar | R-158 (b), R-163 (b) |
 | `m13_phN{k}`, `m13_plN{k}`, `m13_warm{k}` | event form of the N element beside `m13_ph{k}`; 1 once both pivots exist | off the event | R-97 |
 
 - `protH` / `protL` already follow R-158 (a) on every bar (na outside their state of S(5)).
@@ -1143,7 +1142,8 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
     range edges.
   - R-L11 anchor scan limited to 300 bars (older bars assumed untraded); tfOpenBar unused; the scan starts at the END
     of the formation window (R-11, DOL §3.3: pivots at confT, HTF FVGs at confT, windows at their end); the display
-    anchor (same print) is still found from formT (verifier fix).
+    anchor (same print) is still found from formT (verifier fix). An HTF FVG enters on its arrival bar only while price
+    is strictly outside the gap: a touch rejects it (R-163 (a)).
   - R-L12 HOLE inside an arrival window: not inserted, no dead key (ARCH §6.2 vs DOL AI-19 on the segment-break owner);
     the whole formation window is scanned, no 300-bar cap (R-3; verifier fix). Times are compared: a HOLE bar that
     opens after the window's first instant T0 blocks, also when it is the first bar in the window (R-161 (a)).
@@ -1594,7 +1594,7 @@ Details, the change requests applied or left open and the full list of open ARCH
 |---|---|---|---|
 | `test_types.py` | 42 | `test_calibration.py` | 31 |
 | `test_engine_scaffold.py` | 22 | `test_sutr_htf.py` | 30 |
-| `test_engine_plain.py` | 18 (1 skipped without `SUTR_LONG=1`) | `test_sutr_sessions.py` | 50 |
+| `test_engine_plain.py` | 18 (1 retired, always skipped) | `test_sutr_sessions.py` | 50 |
 | `test_foundation.py` | 50 | `test_sutr_volatility.py` | 62 |
 | `test_structure.py` | 57 | `test_sutr_forecast.py` | 23 |
 | `test_liquidity.py` | 91 | `test_sutr_risk.py` | 34 |
@@ -1604,7 +1604,10 @@ Details, the change requests applied or left open and the full list of open ARCH
 | `test_r67_export.py` | 37 | `test_r94_export.py` | 7 |
 | | | **all 20 files** | **830, all pass** (critic round 2) |
 
-The skipped test is `TestRawComparePreRound2` (NQ 1h and ES 5m full runs, about 3 min); with `SUTR_LONG=1` it passes.
+The skipped test is `TestRawComparePreRound2` (NQ 1h and ES 5m full runs). **Retired 2026-12-23:** it compared with stored
+digests of the SUT-R before R-72 round 2; the rulings R-161, R-162 and R-163 change `s_k`, the hole test, the export on
+non-engine bars and the HTF FVG arrival on purpose, so the digests are stale. They are not re-based: a digest of today's
+code would prove nothing about that commit. It passed when it was last run, before these rulings; it is no pass now.
 
 `apex/APEX_TESTS/phase6/tools/tests/` (the start-point checker 2.1): `test_start_point_check.py` 120,
 `test_start_point_adversarial.py` 23, `test_start_point_ring.py` 19 (the DEV-53 ring class, ETA50, the flattened
@@ -1618,7 +1621,7 @@ Since the rulings follow-ups it also runs `RAW_COMPARE` (the R-72 / DEV-51 class
 invariants 0, the same selection outputs on these bars) and the level learner Off on 1,500 bars (V-LEARN / X-LEARN:
 p_disp = clamp(p_prior), and only pDisp and the K3 / K4 readouts move). Since R-72 group C it also checks the registry
 (`R72_KEYS` / `RAW_COMPARE` equal the keys the sources read, and an invalid value of each key stops an 80-bar run
-naming the key, so every switched module reads its key), the pre-round-2 digests under `RAW_COMPARE` (`SUTR_LONG=1`)
+naming the key, so every switched module reads its key), (until R-161) the pre-round-2 digests under `RAW_COMPARE` (retired)
 and the streamed record (`StreamEngine`, `digest_stream`, `--digest-only`) against the in-memory digest. Since the R-72
 verification it also checks that plots 9-10 (`reachUp` / `reachDn`) bucket d with `m25_compare`, as the K4 label does
 (`TestReachBucketCompare`; `notes/r72_coverage.md` last section).

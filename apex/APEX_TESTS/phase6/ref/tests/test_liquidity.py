@@ -776,6 +776,56 @@ class TestM04Resource(unittest.TestCase):
             r.step(5, m13=T.M13Out(htfFvg=[zh]))
             self.assertAlmostEqual(r.pool[0].maxAway, want, msg=(kind, a1))
 
+    def test_htf_zone_arrival_needs_price_strictly_outside(self):
+        # ARCH §20.2 R-163 (a): the arrival bar is FLAT (high 101, low 99). Bullish gap: low > top; bearish: high <
+        # bottom. A touch (equality, nine digits) rejects like a trade-through. (near edge, verdict tv9, verdict raw)
+        tk = 0.25
+        for kind, sgn, edge in ((T.KD_FVG_UP, -1, 99.0), (T.KD_FVG_DN, 1, 101.0)):
+            for off, tv9, raw in ((tk, True, True), (0.0, False, False), (-tk, False, False), (EPS, False, True)):
+                for mode, enters in (("tv9", tv9), ("raw", raw)):
+                    near = edge + sgn * off
+                    top, bot = (near, near - 5.0) if sgn < 0 else (near + 5.0, near)
+                    r = mode_rig("m04_compare", mode)
+                    zh = T.Zone(kind=kind, dir=-sgn, top=top, bottom=bot, oTop=top, oBot=bot, formT=tm(0), confT=tm(5),
+                                confBar=5, tfSec=86400, ce=(top + bot) / 2, formAtr=10.0)
+                    o = r.step(5, m13=T.M13Out(htfFvg=[zh])).m04
+                    k = (kind, T.key_tk(near, 0.25), tm(0))
+                    self.assertEqual([x.key() for x in r.pool], [k] if enters else [], (kind, off, mode))
+                    self.assertEqual((o.arrivalRejected, list(r.es.m06.deadKeys)),
+                                     ([], []) if enters else ([k], [k]), (kind, off, mode))
+
+    def test_htf_touch_does_not_kill_a_live_key(self):
+        # R-2 / DOL §5.5: the touched HTF gap shares its key with a live chart zone -> rejected, no dead key
+        r = Rig()
+        z = zone_liq(r.ctx, T.KD_FVG_UP, 99.0, 95.0, 5)
+        r.step(5, m07=T.M07Out(toInsert=[z]))
+        zh = T.Zone(kind=T.KD_FVG_UP, dir=1, top=99.0, bottom=95.0, oTop=99.0, oBot=95.0, formT=z.formT, confT=tm(6),
+                    confBar=6, tfSec=86400, ce=97.0, formAtr=10.0)
+        o = r.step(6, m13=T.M13Out(htfFvg=[zh])).m04
+        self.assertEqual((o.arrivalRejected, list(r.es.m06.deadKeys), len(r.pool)), ([z.key()], [], 1))
+
+    def test_htf_touch_after_the_dead_key_and_hole_tests(self):
+        zh = T.Zone(kind=T.KD_FVG_UP, dir=1, top=99.0, bottom=95.0, oTop=99.0, oBot=95.0, formT=tm(0), confT=tm(5),
+                    confBar=5, tfSec=86400, ce=97.0, formAtr=10.0)
+        k = (T.KD_FVG_UP, 396, tm(0))
+        r = Rig(hole=[i == 3 for i in range(40)])
+        o = r.step(5, m13=T.M13Out(htfFvg=[zh])).m04
+        self.assertEqual((o.holeSkipped, o.arrivalRejected, list(r.es.m06.deadKeys)), ([k], [], []))
+        r = Rig()
+        r.es.m06.deadKeys.append(k)
+        o = r.step(5, m13=T.M13Out(htfFvg=[zh])).m04
+        self.assertEqual((o.deadSkipped, o.arrivalRejected), ([k], []))
+
+    def test_chart_zone_and_point_level_enter_on_a_touch(self):
+        # R-163 (a) is for T10 only: the bar that completes a chart gap touches its near edge
+        for kind, top, bot in ((T.KD_FVG_UP, 99.0, 95.0), (T.KD_FVG_DN, 105.0, 101.0)):
+            r = Rig()
+            r.step(5, m07=T.M07Out(toInsert=[zone_liq(r.ctx, kind, top, bot, 5)]))
+            self.assertEqual([x.kind for x in r.pool], [kind])
+        r = Rig()
+        r.step(6, pivots=[pv(1, 101.0, 1, 6), pv(-1, 99.0, 1, 6)])
+        self.assertEqual(sorted(x.price for x in r.pool), [99.0, 101.0])
+
     def test_htf_zone_with_na_atrE_parks(self):
         r = Rig()
         zh = T.Zone(kind=T.KD_FVG_UP, dir=1, top=80.0, bottom=75.0, oTop=80.0, oBot=75.0, formT=tm(0), confT=tm(3),

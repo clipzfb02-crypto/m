@@ -110,7 +110,9 @@ R-L11 Anchor scan (v2 f_anchorScan, "<= 300 bars"; ARCH §20.2 R-11): bars max(b
       was the window start). anchorBar (display) = the first bar from barAt(formT) (<= 300 back) printing P exactly,
       else barAt(formT). barAt = first chart bar with time >= T (f_barAtTime) by bisection on `time`; the tfOpenBar map
       of M04State is not needed for that and stays empty. HTF FVGs scan from the zone's confT (the HTF third candle
-      close): the middle HTF candle spans the gap by construction.
+      close): the middle HTF candle spans the gap by construction. On its arrival bar an HTF FVG (T10 only) enters
+      only while price is strictly outside the gap (low_t > top bullish, high_t < bottom bearish; §20.2 R-163 (a)): a
+      touch rejects it like a trade-through. Point levels and chart zones keep the strict trade-through test.
 R-L12 HOLE (ARCH §20.2 R-3, R-161 (a)): an arrival is not inserted (status unknown; no dead key; listed in
       holeSkipped) iff a HOLE bar with open time > T0 exists at or before the confirmation bar t
       [HOLE_BLOCKS_ARRIVAL = True]. T0 = the first instant of the formation window: formT for every point level and
@@ -446,6 +448,12 @@ def _is_htf_zone(ctx: RunContext, l: Liq) -> bool:
 def _traded(side: int, price: float, high: float, low: float, mode: str = COMPARE_DEFAULT) -> bool:
     """Strict trade-through (DOL §2): side +1 high > P, side -1 low < P; na compares false (R-72 operator)."""
     return _cmp(high, ">", price, mode) if side > 0 else _cmp(low, "<", price, mode)
+
+
+def _touched(side: int, price: float, high: float, low: float, mode: str = COMPARE_DEFAULT) -> bool:
+    """Not strictly outside a zone whose near edge is `price` (ARCH §20.2 R-163 (a), HTF FVG arrival): side +1 unless
+    high < P, side -1 unless low > P (R-72 operators)."""
+    return not (_cmp(high, "<", price, mode) if side > 0 else _cmp(low, ">", price, mode))
 
 
 def _hole_in(ctx: RunContext, win_t: int, t: int) -> bool:
@@ -917,10 +925,10 @@ class _Bar04:
 
     # -- arrivals ----------------------------------------------------------------------------------------------------
     def arrival_ok(self, key: Key, side: int, price: float, win_t: int, anchor_t: Optional[int],
-                   print_t: Optional[int] = None) -> Tuple[bool, int]:
-        """Dead key, HOLE after win_t (R-L12), strict trade-through on the arrival bar and (anchored objects) the
-        anchor scan.
-        A trade-through rejects the arrival and pushes its key to the dead-keys ring (DOL §3.3; X-ARRIVE)."""
+                   print_t: Optional[int] = None, outside: bool = False) -> Tuple[bool, int]:
+        """Dead key, HOLE after win_t (R-L12), strict trade-through on the arrival bar (outside = True, HTF FVG: a
+        touch, R-163 (a)) and (anchored objects) the anchor scan.
+        A trade-through or such a touch rejects the arrival and pushes its key to the dead-keys ring (DOL §3.3; X-ARRIVE)."""
         out = self.out
         if key in _dead(self.es):
             out.deadSkipped.append(key)
@@ -929,7 +937,7 @@ class _Bar04:
             out.holeSkipped.append(key)
             return False, -1
         pb = -1
-        ok = not _traded(side, price, self.h, self.l, self.cmp)
+        ok = not (_touched if outside else _traded)(side, price, self.h, self.l, self.cmp)
         if ok and anchor_t is not None:
             ok, pb = anchor_scan(self.ctx, side, price, anchor_t, self.t, print_t, self.cmp)
         if not ok:
@@ -956,9 +964,10 @@ class _Bar04:
 
     def zone_arrival(self, liq: Liq, anchored: bool) -> Optional[Liq]:
         key = liq.key()
-        t0 = int(liq.formT) if _is_htf_zone(self.ctx, liq) else int(self.ctx.time[max(liq.confBar - 2, 0)])
+        htf = _is_htf_zone(self.ctx, liq)
+        t0 = int(liq.formT) if htf else int(self.ctx.time[max(liq.confBar - 2, 0)])
         anchor_t = getattr(liq, "anchorT", liq.formT) if anchored else None
-        ok, _ = self.arrival_ok(key, liq.side, liq.price, t0, anchor_t)
+        ok, _ = self.arrival_ok(key, liq.side, liq.price, t0, anchor_t, outside=htf)
         if not ok:
             return None
         if key in self.keys_live():
