@@ -19,6 +19,7 @@ import gate_import as G  # noqa: E402
 import merge as MG  # noqa: E402
 import p6_run as R  # noqa: E402
 import plan as P  # noqa: E402
+import ram_case as RC  # noqa: E402
 import shardlib as SH  # noqa: E402
 
 PINE = os.path.join(R.ROOT, "apex/APEX_ULTIMATE.pine")
@@ -268,6 +269,45 @@ class TestGateImport(Tmp):
         self.assertEqual(sorted(os.listdir(os.path.join(d, "runs"))), [f"unmod_ES5_s250.{x}" for x in ("json", "key", "log")])
         self.assertEqual(case(h={"ms": 77777}), "EQUAL")
         self.assertEqual(case(h={"bars": 4}), "DIFFERENT")
+
+
+class TestRamCase(Tmp):
+    ID = "stress/P/V-MAXOBJ/run/S32_dst_spring_5m_real"
+
+    def ctx_tasks(self, ram=None):
+        old = R.build_tasks
+        try:
+            if ram:
+                RC.patch(ram)
+            return P.context(PINE, False, None, self.tmp)
+        finally:
+            R.build_tasks = old
+
+    def test_it_changes_the_need_and_the_heap_and_nothing_else(self):
+        heap = lambda t: int(re.search(r"--max-old-space-size=(\d+)", R.child_env(t, t.cmd)["NODE_OPTIONS"]).group(1))      # noqa: E731
+        ctx, a = self.ctx_tasks()
+        _, b = self.ctx_tasks({self.ID: 11.0})
+        self.assertEqual(SH.ids_sha(a), SH.ids_sha(b))
+        ctx.header = {}
+        for x, y in zip(a, b):
+            dx, dy = dict(vars(x)), dict(vars(y))
+            rx, ry = dx.pop("ram_gb"), dy.pop("ram_gb")
+            self.assertEqual(dx, dy, x.id)
+            self.assertEqual((rx < 11.0, ry) if x.id == self.ID else (True, ry), (True, 11.0) if x.id == self.ID else (True, rx), x.id)
+        x, y = [next(t for t in z if t.id == self.ID) for z in (a, b)]
+        self.assertLess(heap(x), heap(y))
+        self.assertEqual(heap(y), int(10.7 * 1024))
+        self.assertEqual(R._cache_key(ctx, x, x.cmd, {}), R._cache_key(ctx, y, y.cmd, {}))      # finished results stay valid
+
+    def test_refusals(self):
+        for ram in ({self.ID: 1.0}, {"no/such/task": 11.0}):                                    # lower than declared; unknown
+            with self.assertRaises(SystemExit):
+                self.ctx_tasks(ram)
+        ok = ["--ram", self.ID + "=11", "--", "--pine", "x", "--shard", "6", "--resume"]
+        self.assertEqual(RC.parse(ok), ({self.ID: 11.0}, ok[3:]))
+        for bad in (ok[2:], ok[:2], ok[:-1], ["--ram", self.ID + "=0"] + ok[2:]):
+            with self.assertRaises(SystemExit):
+                RC.parse(bad)
 
 
 if __name__ == "__main__":
