@@ -1,18 +1,18 @@
-"""Triage of one Phase 6 row (S29_overnight_CL_real, C5_bounds; settings with H = 60): the count of tools/explain_c4c5.py with the one
+"""Triage of a Phase 6 C5_bounds row that explain_c4c5.py leaves NOT EXPLAINED (first S29_overnight_CL_real, H = 60): the count of tools/explain_c4c5.py with the one
 rule of ARCH 9.2 that the tool leaves out: a move with a HOLE (missing candles) inside is not counted.
-Usage: python -I triage_s29_hole.py S CME   (S/s29/res = results folder of a run_stress.mjs run of S29 with tag apex_v_fast)
-Result 2026-12-23: ring counts equal the script's on all bars, 61 of 61 flagged values are the Hazen quantile, 0 without the cause."""
+Usage: python -I triage_c5_hole.py RESULT.json CME H BAR_MINUTES   (RESULT.json = the scenario's file under stress_results/TAG/)
+Result 2026-12-23, S29, H 60: ring counts equal the script's on all bars, 61 of 61 flagged values are the Hazen quantile, 0 without the cause."""
 import sys,json,datetime as d
 sys.path.insert(0,"/home/user/m/apex/APEX_TESTS/phase6/tools"); sys.path.insert(0,"/home/user/m/apex/APEX_TESTS/phase6/ref")
 import explain_c4c5 as X, sutr_foundation as F, numpy as np
-C=X.C;S=sys.argv[1];h=60
-c=json.load(open(X.STRESS+"/out/S29_overnight_CL_real.json"));r=json.load(open(S+"/s29/res/apex_v_fast/S29_overnight_CL_real.json"))
+C=X.C;h=int(sys.argv[3]);tf=int(sys.argv[4])*60000;name=sys.argv[1].split('/')[-1]
+c=json.load(open(X.STRESS+"/out/"+name));r=json.load(open(sys.argv[1]))
 k=[k for k in c[0] if "ime" in k];print(k)
 t=np.array([x["openTime"] for x in c],dtype=np.int64);u=lambda x:str(d.datetime.fromtimestamp(x/1000,d.timezone.utc))
 P=r["full"]["plots"];tick=C.num(r.get("mintick")) or .01
 import inspect
-hole=F.hole_flags(t,t+3600000,sys.argv[2])
-H=[i for i in range(len(c)) if hole[i]];print("holes",[(i,u(t[i-1]),u(t[i])) for i in H])
+hole=F.hole_flags(t,t+tf,sys.argv[2])
+H=[i for i in range(len(c)) if hole[i]];print("holes",len(H),[(i,u(t[i-1]),u(t[i])) for i in H[:12]])
 a=C.atr14_series(c,tick);A=X.pick(P,X.ATR);ends=(P[X.LO],P[X.HI])
 psi=[C.num(A[i])/x["close"] if C.num(A[i]) else None for i,x in enumerate(c)]
 third=[]
@@ -27,7 +27,7 @@ for i,x in enumerate(c):
     for j,e in enumerate(ends):
         y=C.num(e[i])
         if y is None or b0<=y<=b1: continue
-        n+=1;z=(y-x["close"])/s;q=rings[third[i]] if len(rings[third[i]])>=600 else [g for R in rings for g in R]
+        n+=1;z=(y-x["close"])/s;q=rings[third[i]] if len(rings[third[i]])>=10*h else [g for R in rings for g in R]
         m=sum(1 for g in q if (g<=z+1e-6 if j==0 else g>=z-1e-6));least=min(least,m/len(q));bad+=m<.1*len(q)-.5
         eq+=abs(np.percentile(q,10 if j==0 else 90,method="hazen")-z)<1e-6
 print("bars where the ring counts differ from the script:",cnt,"| flagged values",n,"without the cause",bad,"least %.3f"%least,"equal to the Hazen quantile:",eq)
