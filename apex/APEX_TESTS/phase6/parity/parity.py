@@ -1106,6 +1106,17 @@ def _alert_tuples(side: Side, bar_of: Dict[int, int], keyed: bool) -> Counter:
     return c
 
 
+def _alert_tuples_r14(side: Side, bar_of: Dict[int, int], keyed: bool, rule: Optional[Tuple[float, int]]) -> Counter:
+    """A re-run's alerts as PineTS prints them (DEV-103): a line with prices takes the R-14 form, every other line stays."""
+    c: Counter = Counter()
+    for a in side.alerts or []:
+        t = _alert_tuple(a, bar_of, keyed)
+        if t is not None:
+            msg = r14_message(t[1], a.get("prices"), *rule)[0] if rule is not None and any(a.get("prices") or []) else None
+            c[t if msg is None else (t[0], msg) + t[2:]] += 1
+    return c
+
+
 def compare_alerts(P: Side, R: Side, pairs, *, raw: Optional[Side] = None, res: Optional[Residuals] = None, both: Optional[Both] = None) -> dict:
     """§1.2 alerts: identical multisets of (bar, message), with (class, side, key) when both sides export them. Two
     counts: `n_common` as printed, `n_equal_r14` with the pairs that the mechanical R-14 rule makes equal. When only those
@@ -1130,13 +1141,15 @@ def compare_alerts(P: Side, R: Side, pairs, *, raw: Optional[Side] = None, res: 
     flat = {b for b, _, j in pairs if both is not None and both.on(j)}
     b98 = both.side() if flat and any(t[0] in flat for ms in (p_only, r_only) for t in ms) else None
     c98 = _alert_tuples(b98, rb, keyed) if b98 is not None and b98.alerts is not None else None
+    praw, p98 = (None if x is None else _alert_tuples_r14(y, rb, keyed, rule) for x, y in ((craw, raw), (c98, b98)))      # SUT-P's own print
     counts: Counter = Counter()
     samples: Dict[str, list] = {"p_only": [], "r_only": []}
     bars, shown = [], []
     for which, ms in (("p_only", p_only), ("r_only", r_only)):
         for t, k in sorted(ms.items()):
             alt, name = (c98, C98) if t[0] in flat else (craw, C9)
-            if alt is not None and ((which == "p_only" and alt[t] >= cp[t]) or (which == "r_only" and alt[t] <= cp[t])):
+            prt = p98 if t[0] in flat else praw
+            if alt is not None and ((which == "p_only" and max(alt[t], prt[t]) >= cp[t]) or (which == "r_only" and alt[t] <= cp[t])):
                 c = name
                 if c == C98:
                     shown.append([t[0], t[0]] + ([t[1], None] if which == "p_only" else [None, t[1]]))
@@ -1644,7 +1657,7 @@ def sutr_side(candles: list, scenario: Optional[dict], *, raw: bool = False, htf
     series = None
     if htf:
         import sutr_htf  # noqa: E402
-        ctx = E.build_context(candles, sc, True, None, E.Registry(None, None))
+        ctx = E.build_context(candles, sc, True, sc.get("inputs"), E.Registry(None, None))   # DEV-103: the variant's own settings
         got = E.Engine(ctx)._history_series("M13", sutr_htf.series_m13) if skip else sutr_htf.series_m13(ctx)
         series = {k: [float(x) for x in v] for k, v in got.items()}
     t = _candle_times(candles)

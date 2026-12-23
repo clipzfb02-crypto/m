@@ -69,11 +69,11 @@ def flags(c, P):
 
 
 class T(unittest.TestCase):
-    def run_one(self, check, c, P, v):
+    def run_one(self, check, c, P, v, D=None):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, "r", "t"))
             for name, o in (("c.json", c), ("m.json", {"scenarios": [{"id": "Z", "files": {"json": "c.json"}, "tick": TICK}]}),
-                            ("r/t/Z.json", {"full": {"plots": P}}), ("r/t/summary.json", {"results": {"Z": {check: dict(v, status="FAIL")}}})):
+                            ("r/t/Z.json", {"full": {"plots": P, "drawings": D or {}}}), ("r/t/summary.json", {"results": {"Z": {check: dict(v, status="FAIL")}}})):
                 with open(os.path.join(d, name), "w") as f:
                     json.dump(o, f)
             return X.main(["--results", os.path.join(d, "r"), "--tag", "t", "--manifest", os.path.join(d, "m.json")])
@@ -113,6 +113,47 @@ class T(unittest.TestCase):
         Q = {k: [None if x is None else calm[i]["close"] + (x - c[i]["close"]) for i, x in enumerate(P[k])] for k in (X.LO, X.HI)}
         Q["t5 atr14"] = a
         self.assertEqual(self.run_one("C5_bounds", calm, Q, {"projection_out_of_bounds": flags(calm, Q)}), 1)     # no such move ever happened
+
+    def test_c5_drawings(self):
+        """DEV-103: the drawn range and old printed levels, and what must not pass as one of them."""
+        h = 60
+        c, P = legs(3000)
+        c[100] = dict(c[100], high=max(r["high"] for r in c) + 5000.25)                                           # an old high, far away
+        P = {"t5 atr14": P["t5 atr14"], X.LO: [None] * 3000, X.HI: [None] * 3000}
+        level = lambda y: {"lines": [{"x1": 1, "y1": y, "x2": 9, "y2": y}], "labels": [{"x": 9, "y": y, "yloc": "pr"}]}          # noqa: E731
+        old = c[100]["high"]
+        self.assertEqual(self.run_one("C5_bounds", c, P, {"out_of_bounds": 3}, level(old)), 0)
+        self.assertEqual(self.run_one("C5_bounds", c, P, {"out_of_bounds": 2}, level(old)), 1)                    # another count
+        self.assertEqual(self.run_one("C5_bounds", c, P, {"out_of_bounds": 3}, level(old - 0.25)), 1)             # one tick beside it
+        self.assertEqual(self.run_one("C5_bounds", c, P, {"out_of_bounds": 3, "over_cap": {"lines": [9, 1]}}, level(old)), 1)
+
+        def cone(lo, hi, over=0.0, shift=0.0):
+            C0, up, dn = c[-1]["close"], [], []
+            for k in range(h + 1):
+                up.append({"index": 2999 + k, "price": C0 + (hi - C0) * k / h + shift + (over if k == h // 2 else 0.0)})
+                dn.append({"index": 2999 + k, "price": C0 + (lo - C0) * k / h + shift})
+            return {"polylines": [{"points": up + dn[::-1]}]}
+
+        def out(D):
+            a, w = C.atr14_series(c, TICK)[-1], c[-500:]
+            b0, b1 = min(r["low"] for r in w) - 10 * a, max(r["high"] for r in w) + 10 * a
+            return sum(not b0 <= q["price"] <= b1 for q in D["polylines"][0]["points"])
+        c, P = legs()                                                                                             # a last bar whose honest range is out
+        i = next(i for i in range(len(c) - 1, 0, -1) if P[X.HI][i] is not None and flags(c[:i + 1], {k: [None] * i + [P[k][i]] for k in (X.LO, X.HI)}) > 0)
+        c, P = c[: i + 1], {k: x[: i + 1] for k, x in P.items()}
+        m = i - 2999
+        base = lambda **k: {"polylines": [{"points": [dict(q, index=q["index"] + m) for q in cone(P[X.LO][-1], P[X.HI][-1], **k)["polylines"][0]["points"]]}]}   # noqa: E731
+        n, D = flags(c, P), base()
+        self.assertGreater(out(D), 0)
+        self.assertEqual(self.run_one("C5_bounds", c, P, {"projection_out_of_bounds": n, "out_of_bounds": out(D)}, D), 0)
+        far = base(over=1e6)                                                                                      # one point beyond the range's end
+        self.assertEqual(self.run_one("C5_bounds", c, P, {"projection_out_of_bounds": n, "out_of_bounds": out(far)}, far), 1)
+        off = base(shift=1.0)                                                                                     # a polyline that is not the range
+        self.assertEqual(self.run_one("C5_bounds", c, P, {"projection_out_of_bounds": n, "out_of_bounds": out(off)}, off), 1)
+        wide = dict(P, **{k: P[k][:-1] + [P[k][-1] + 0.2 * (P[k][-1] - c[-1]["close"])] for k in (X.LO, X.HI)})   # drawn as exported, but too wide
+        W = cone(wide[X.LO][-1], wide[X.HI][-1])
+        W = {"polylines": [{"points": [dict(q, index=q["index"] + m) for q in W["polylines"][0]["points"]]}]}
+        self.assertEqual(self.run_one("C5_bounds", c, wide, {"projection_out_of_bounds": flags(c, wide), "out_of_bounds": out(W)}, W), 1)
 
 
 if __name__ == "__main__":

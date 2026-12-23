@@ -58,7 +58,7 @@ for p in sorted(glob.glob(d + "/**/*.json", recursive=True)):
             fine = not bad and "FAIL" not in (dr.get("verdict"), al.get("verdict")) and not (r.get("vp_r7") or {}).get("tally", {}).get("FAIL")
             ok += fine
             if one or not fine:
-                print(f"- {os.path.basename(p)} {r.get('label') or r.get('scenario')}: tally {r.get('tally')}; VP-R7 {(r.get('vp_r7') or {}).get('tally')}; alerts {al.get('verdict')}; drawings {dr.get('verdict')} {json.dumps(dr.get('sample'), ensure_ascii=False)[:700] if dr.get('verdict') == 'FAIL' else ''}; FAIL or NOT RUN {bad[:20]}")
+                print(f"- {os.path.basename(p)} {r.get('run') or r.get('label')}: tally {r.get('tally')}; VP-R7 {(r.get('vp_r7') or {}).get('tally')}; alerts {al.get('verdict')}; drawings {dr.get('verdict')} {json.dumps(dr.get('sample'), ensure_ascii=False)[:700] if dr.get('verdict') == 'FAIL' else ''}; FAIL or NOT RUN {bad[:20]}")
         if not one and q.get("runs") and any("tally" in r for r in q["runs"]):
             print(f"- {os.path.basename(p)}: {ok} of {len(q['runs'])} scenarios without a FAIL or NOT RUN")
 P

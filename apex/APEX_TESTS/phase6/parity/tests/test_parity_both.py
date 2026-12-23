@@ -69,6 +69,27 @@ class TestBoth(unittest.TestCase):
             self.assertEqual(x["verdict"], want, x)
         self.assertNotIn("explained", x)
 
+    def test_alerts_with_a_price(self):
+        """DEV-103: the re-run's line takes the R-14 form before it is compared with SUT-P's print; one wrong character still shows."""
+        line = lambda px: f"APEX DOL ▲ target reached · NQ1! 1h · BSL {px} · PDH formed 2026-02-09 · traded through [L3] · not a trade signal"      # noqa: E731
+        a = lambda b, px, v=None: dict({"type": "alert", "message": line(px), "bar": b}, **({} if v is None else {"prices": [[v]]}))              # noqa: E731
+        pairs = [(i, i, i) for i in range(N)]
+
+        def run(p, re_run, bar=8, version="0.13.1", tick=0.25, both=True):
+            P = M.Side("P", N, alerts=[a(bar, p)], kind="pinets", meta={"pinets": version, "mintick": 0.25})
+            R = M.Side("R", N, alerts=[], records={"atr14": ATR, "mintick": [tick] * N})
+            B = M.Side("B", N, alerts=re_run)
+            return M.compare_alerts(P, R, pairs, both=M.Both(P, R, None, None, B)) if both else M.compare_alerts(P, R, pairs, raw=B)
+        good = [a(8, "17357.00", 17357.0)]
+        self.assertEqual(run("17357.0", good)["verdict"], M.P98)
+        self.assertEqual(run("17357.8", [a(8, "17357.75", 17357.75)])["verdict"], M.P98)
+        self.assertEqual(run("17357.0", [a(3, "17357.00", 17357.0)], bar=3, both=False)["verdict"], M.PASS)      # DEV-51's re-run, named as before
+        for name, x in {"another price": run("17357.3", good), "the re-run is silent": run("17357.0", []), "another bar": run("17357.0", [a(9, "17357.00", 17357.0)]),
+                        "no recorded price": run("17357.0", [a(8, "17357.00")]), "a price that is not the printed one": run("17357.0", [a(8, "17357.00", 17357.25)]),
+                        "another version": run("17357.0", good, version="0.13.2"), "another tick": run("17357.0", good, tick=0.5),
+                        "before the flat bars": run("17357.0", [a(3, "17357.00", 17357.0)], bar=3)}.items():
+            self.assertEqual((x["verdict"], x["classes"]), (M.FAIL, {"unclassified": 1}), name)
+
     def test_every_line_is_listed(self):
         self.assertEqual(M.runs_of([[3, 1, 2], [4, 1, 2], [5, 1, 3], [7, 1, 3]]), [[3, 4, 1, 2], [5, 5, 1, 3], [7, 7, 1, 3]])
         rep = {"dataset": "S", "series": [{"id": "vState", "explained": [[3, 4, 1, 2]]}, {"id": "volPct", "explained": [[3, 3, 9, 8], [5, 6, 9, 7]]}],

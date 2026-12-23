@@ -152,6 +152,7 @@ Good to know in this look:
 - The label is shorter. It leaves out the distance and the notes about missing data, such as "event risk unknown".
 - The colours are always lime and red. The **Side colours** setting does nothing here.
 - The **Other-side target** extra is not drawn.
+- With **Forward path** or **80% range cone** on, their small text can overlap the target label when both end near the same price. The levels are not affected.
 
 The bias table shows **past structure** on three timeframes. It is not a forecast.
 

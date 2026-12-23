@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Two causes of FAILs in the stress checks that VALIDATION_PLAN DEV-102 d names before the real run: does a FAIL have one of them?
+"""Two causes of FAILs in the stress checks that VALIDATION_PLAN DEV-102 d (with DEV-103) names before the real run: does a FAIL have one of them?
 
   $PY -I explain_c4c5.py --results <run>/stress_results --tag apex [--manifest .../out/manifest.json] [--h 60]
 
@@ -9,14 +9,19 @@ check_stress.py is not changed and its FAIL stays a FAIL. This tool only says wh
         flagged bar that mean is below half of the script's ATR (Wilder), and |target - close| <= 6.6 of the script's ATR,
         the band in which a shown target is kept (ARCH R-142).
   C5    "projection out of bounds": the check lets the 80% range leave the last 500 bars' range by 10 ATR at most. Named
-        cause: no drawing is out of bounds, and every flagged end is what an 80% range must show (MATH F-19, F-37, F-38):
+        cause: every flagged end is what an 80% range must show (MATH F-19, F-37, F-38):
         of the last 33 H completed H-bar moves (in the script's ATR) that began in the same volatility third, 10% went that
         far or farther. The count is made here from the candles and the script's ATR; the bound is the quantile rule's own
         (m >= 0.1 n - 0.5), nothing is fitted. With fewer than 10 H moves in the third, all thirds count (status U0).
+        A drawing out of bounds (DEV-103) has a named cause only in two forms: a point of the drawn 80% range itself, whose
+        ends at x0 + H are the last bar's two exported range values and which lies between the close and one of them (the
+        end then has to pass the count above); or a line, box or label exactly at a high or low that a candle of the file
+        printed (an old level, older than the 500 bars that the check looks at).
 
 Exit 0: every C4 or C5 FAIL of the tag has its named cause. 1: one has not (a finding). 2: nothing to read.
 """
 import argparse
+import bisect
 import gzip
 import json
 import os
@@ -58,9 +63,42 @@ def c4(v, P, c, tick):
     return (not bad and n > 0), f"{n} bars beyond 50 of the check's ATR; at most {far:.2f} of the script's ATR; without the cause: {C.runs_text(bad)}"
 
 
-def c5(v, P, c, tick, h):
-    if v.get("nonfinite") or v.get("out_of_bounds") or v.get("over_cap"):
-        return False, "a drawing is out of bounds too"
+def drawn(v, P, D, c, tick, h):
+    """DEV-103: (no drawing out of bounds is without a named cause, text)."""
+    a = C.atr14_series(c, tick)[-1]
+    lo, hi, last = min(r["low"] for r in c[-500:]) - 10 * a, max(r["high"] for r in c[-500:]) + 10 * a, len(c) - 1
+    ends, C0 = [C.num((P.get(k) or [None])[-1]) for k in (LO, HI)], c[-1]["close"]
+    at = lambda y, z: abs(y - z) <= 1e-9 * max(abs(y), abs(z))                                                  # noqa: E731
+    printed = sorted({x for r in c for x in (r["high"], r["low"])})
+    cone, level, bad = 0, 0, []
+    ys = [(o, "line", o.get(k)) for o in D.get("lines") or [] for k in ("y1", "y2")] + [(o, "box", o.get(k)) for o in D.get("boxes") or [] for k in ("top", "bottom")]
+    ys += [(o, "label", o.get("y")) for o in D.get("labels") or [] if o.get("yloc") in (None, "pr", "price")]
+    ys += [(o, "polyline", q.get("price")) for o in D.get("polylines") or [] for q in o.get("points") or []]
+    for o, kind, y in ys:
+        y = C.num(y)
+        if y is None or lo <= y <= hi:
+            continue
+        if kind == "polyline":
+            e = [C.num(q.get("price")) for q in o["points"] if q.get("index") == last + h]
+            is_cone = None not in ends and len(e) == 2 and at(max(e), ends[1]) and at(min(e), ends[0])
+            if is_cone and (min(C0, ends[0]) <= y <= max(C0, ends[1]) or at(y, ends[0]) or at(y, ends[1])):
+                cone += 1
+                continue
+        elif any(at(y, z) for z in printed[max(0, bisect.bisect_left(printed, y) - 1): bisect.bisect_left(printed, y) + 1]):
+            level += 1
+            continue
+        bad.append(f"{kind} y={y}")
+    if cone + level + len(bad) != (v.get("out_of_bounds") or 0):
+        return False, f"{cone + level + len(bad)} drawn values recomputed, the check has {v.get('out_of_bounds')}"
+    return not bad, f"drawn: {cone} points of the drawn range, {level} at a printed high or low, without a cause: {bad[:3]}"
+
+
+def c5(v, P, c, tick, h, D=None):
+    if v.get("nonfinite") or v.get("over_cap"):
+        return False, "a drawing without a value or over a cap"
+    good, also = drawn(v, P, D or {}, c, tick, h)
+    if not good:
+        return False, also
     a, A, ends = C.atr14_series(c, tick), pick(P, ATR), (P.get(LO), P.get(HI))
     if A is None or None in ends:
         return False, "the run does not carry the range or the script's ATR"
@@ -91,10 +129,12 @@ def c5(v, P, c, tick, h):
             least = min(least, m / len(q) if q else 0.0)
             if m < 0.1 * len(q) - 0.5 or not q:
                 bad.add(i)
-    if n != v.get("projection_out_of_bounds"):
+    if n != (v.get("projection_out_of_bounds") or 0):
         return False, f"{n} values recomputed, the check has {v.get('projection_out_of_bounds')}"
-    return (not bad and n > 0), (f"{n} values out of bounds; at least {least:.1%} of the earlier {h}-bar moves of the same kind went that far or farther; "
-                                 f"without the cause: {C.runs_text(sorted(bad))}")
+    if not n:
+        return bool(v.get("out_of_bounds")), "no range value out of bounds; " + also
+    return not bad, (f"{n} values out of bounds; at least {least:.1%} of the earlier {h}-bar moves of the same kind went that far or farther; "
+                                 f"without the cause: {C.runs_text(sorted(bad))}" + ("; " + also if v.get("out_of_bounds") else ""))
 
 
 def main(argv=None):
@@ -126,9 +166,9 @@ def main(argv=None):
         P, tick = r["full"]["plots"], C.num(r.get("mintick")) or C.num(sc[sid].get("tick"))
         for k in names:
             seen += 1
-            good, why = c4(chk[k], P, c, tick) if k[1] == "4" else c5(chk[k], P, c, tick, a.h)
+            good, why = c4(chk[k], P, c, tick) if k[1] == "4" else c5(chk[k], P, c, tick, a.h, r["full"].get("drawings"))
             ok &= good
-            print(f"{a.tag} {sid} {k}: FAIL, {'the cause named in DEV-102' if good else 'NOT EXPLAINED'}: {why}")
+            print(f"{a.tag} {sid} {k}: FAIL, {'the cause named in DEV-102 or DEV-103' if good else 'NOT EXPLAINED'}: {why}")
     print(f"{a.tag}: {seen} FAIL(s) of C4 and C5")
     return 0 if ok else 1
 

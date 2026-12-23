@@ -263,6 +263,8 @@ In a, b and c every compared hold field agrees on every bar of both windows. Cla
   drawings) only from the first bar with 0 <= ATR14 < 1e-7. Such a row reads "PASS with R-72 and R-15" and each bar is listed with both
   values: there the script under PineTS and the script on TradingView differ. Before that bar only DEV-51's re-run counts; a row
   that would need the storage half stays FAIL and is named. `both_controls.py` runs the planted faults.
+- **DEV-103:** the re-run's alert lines take the R-14 price form before they are compared (`_alert_tuples_r14`). The higher-timeframe
+  series use the run's own settings. K4 rows have no storage path: at FX scale they can FAIL in the last digits, and that stays a FAIL.
 - **At FX scale** the comparison proves equality only up to PineTS's storage of the ATR (10 decimals). TradingView's own number
   storage was not tested.
 - The S11 overlay is a dry-run aid, not a contract; it is not used for any

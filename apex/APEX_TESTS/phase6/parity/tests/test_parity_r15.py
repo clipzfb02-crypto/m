@@ -187,6 +187,18 @@ class TestStoredAtr(unittest.TestCase):
             self.assertEqual(self.row(rid, as_id="another row")["verdict"], M.FAIL)      # the same difference on a row off the list
         self.assertGreater(used, 25)
 
+    def test_the_higher_timeframe_series_use_the_runs_own_settings(self):
+        """DEV-103: V-H5 (Trading style = Custom) reads other timeframes than the default; the series must follow the settings."""
+        import sutr_htf
+        E, plain = M._sutr(), dict(self.sc, tf="15", inputs={"Horizon": "20"})                                    # on 1h both styles fit to the same rows
+        custom = dict(plain, inputs={"Trading style": "Custom", "Horizon": "5"})
+        bars = [dict(b, time=1767571200000 + 900000 * i, openTime=1767571200000 + 900000 * i) for i, b in enumerate(self.bars)]
+        got, base = M.sutr_side(bars, custom).htf, M.sutr_side(bars, plain).htf
+        num = lambda d: {k: [M.nv(x) for x in v] for k, v in d.items()}                                         # noqa: E731
+        want = sutr_htf.series_m13(E.build_context(bars, custom, True, custom["inputs"], E.Registry(None, None)))
+        self.assertTrue(num(got) == num(want), "not the series of the run's own settings")
+        self.assertTrue(num(got) != num(base), "both settings read the same rows")
+
     def test_the_list_is_closed_and_holds_no_barred_row(self):
         self.assertEqual(len(M.STORED), 57)
         for i in M.STORED:
