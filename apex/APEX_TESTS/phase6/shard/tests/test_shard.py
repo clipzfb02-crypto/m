@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -198,6 +199,25 @@ class TestShipped(unittest.TestCase):
             walk(json.load(f))
         self.assertIn("VP-C3/SYN-NQ/series", found)
         self.assertEqual([i for i in found if SH.RAW.match(i)], [])
+
+
+class TestSharedCopies(Tmp):
+    def test_only_the_speed_of_the_machine_may_differ(self):
+        """DEV-105: two shards' copies of a shared summary may differ in the timings of C9 and in nothing else."""
+        ctx = types.SimpleNamespace(outd="/run/out", py="/run/py", node="/run/node")
+        one = {"results": {"S01": {"C9_perf": {"status": "INFO", "bars": 1500, "ms": 299, "bars_per_s": 5016.7}, "C1": {"status": "PASS"}}}}
+
+        def norm(change):
+            d = json.loads(json.dumps(one))
+            change(d["results"]["S01"])
+            p = os.path.join(self.tmp, "summary.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            return SH._norm(ctx, p)
+        base = norm(lambda r: None)
+        self.assertEqual(base, norm(lambda r: r["C9_perf"].update(ms=373, bars_per_s=4021.4)))
+        for change in (lambda r: r["C1"].update(status="FAIL"), lambda r: r["C9_perf"].update(status="FAIL"), lambda r: r["C9_perf"].update(bars=1501), lambda r: r["C9_perf"].pop("bars_per_s")):
+            self.assertNotEqual(base, norm(change))
 
 
 class TestSimParts(Tmp):

@@ -19,7 +19,7 @@ JOINT = re.compile(r"^(sim/P6-P1/run|plugin/sim|VP-R4/ES_1h-live|VP-R4/ES_1h-tic
 # the outputs of these tasks stay on the machine that made them (never a file that p6_run.py hashes into the key of its readers: merge.py
 # could not make those keys again; test_shard.py checks it)
 RAW = re.compile(r"^(stress/(P2?|R)/[^/]+/run(/|$)|VP-R3/(P|R)/run/|VP-R3/PC-HOLD1/(clean-)?run/|VP-R3/DEV-66/blind/run/|dumps/|VP-C3/P2?/run/|VP-C3/SYN(-NQ)?/run|X-HOLD/(run/|walks$))")
-VOLATILE = re.compile(rb'"(ms|secs|seconds|started|finished|started_utc|finished_utc|elapsed_s|written_utc)":\s*("[^"]*"|[-0-9.e+]+)')
+VOLATILE = re.compile(rb'"(ms|bars_per_s|secs|seconds|started|finished|started_utc|finished_utc|elapsed_s|written_utc)":\s*("[^"]*"|[-0-9.e+]+)')
 
 
 class Refused(Exception):
