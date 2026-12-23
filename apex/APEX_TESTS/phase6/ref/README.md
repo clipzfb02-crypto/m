@@ -490,7 +490,8 @@ VALIDATION_PLAN §1.3 with provisional titles (AI-R6).
 Rows 62-113 (integration, 2026-12-11) are record-only fields for the module parity outputs VALIDATION_PLAN VP-C3
 lists (M01 dq / integrity, M02 units, M13 new periods and q / s per row, M21 calibration state, M03 / M08 / M09 / M17 /
 M18 / M20 / M22 values); `dqCode` packs the dq states base 4 (since R-106 in the six `DQ_SLOTS_R106` slots, "R-106 output set" below) and `newMask` the new-period
-flags as bits (newD 1, newW 2, newM 4, newHTF 8, newSTF 16, newEXE 32); the probe must use the same packing or export
+flags as bits (newD 1, newW 2, newM 4, newHTF 8, newSTF 16, newEXE 32; on a confirmed non-engine bar the flags Phase A
+delivers there, and `terc` is the Phase A tercile of that bar: R-162 (b)); the probe must use the same packing or export
 the unpacked values (AI-R2 pattern). ARCH §20.2 R-73 adopted these packings, the `vState` codes −1 … 2 and the M03
 reason bits. Row 114 (`atr200`, 2026-12-11) completes R-67's unit triple (ATR14, ATR200, atrE). Rows 115-133
 (2026-12-11) are the R-67 start-point export of ARCH §20.2 R-93 (record-only; "R-67 start-point export and later
@@ -1001,8 +1002,8 @@ unrounded, times are epoch ms, codes are ARCH integers, flags are 0 / 1. A set i
 | `m03rc` | M03 reason bits | event | 0 | R-73 |
 | `r7From` | `time` of the first chart bar with R7 intrabars, na before that bar; the first bar when k = 1 | series | na (no lower-TF bars supplied) | R-112 (the last 100,000 intrabars, one cut for session H/L, marks and this field) |
 | `r7k` | chart TF / ltfTf; 1 above 1h, where no session is read | series | never | §16.1; R-112 |
-| `ringN` | #𝓡 after this bar's push | persist | 0 | F-33 |
-| `apprUp`, `apprDn` | Approaching(T₊), Approaching(T₋) | persist | 0 | §8.3; F-32 |
+| `ringN` | #𝓡 after this bar's push | persist | na on a confirmed non-engine bar | F-33; R-162 (b) |
+| `apprUp`, `apprDn` | Approaching(T₊), Approaching(T₋) | persist | na on a confirmed non-engine bar | §8.3; F-32; R-162 (b) |
 | `pCUp`, `pCDn` | pPrior of the rank-1 candidate c₊, c₋ | persist | na | R-23; F-30b |
 | `dIncUp`, `dIncDn` | raw d on t of the target of the previous engine bar, while it is in `lqPool` with st 4, 5, 6 or 11, kept or not | persist | na | R-159 (c) |
 | `{T,C,K}{u,d}WT0`, `…Ce`, `…ConfT` | wT0, CE and confT of T, c and the challenger κ per side (`TuWT0`, `KdCe`, …) | persist | na without the object | R-93, R-159 (a); §6.1 |

@@ -40,6 +40,7 @@ No `sutr_*.py`, `.pine` or test file was changed with these rulings. Each line b
 | F-30 | `sutr_sessions._intrabars` (`R7_MAX_INTRABARS`) | The R7 cap reached only `r7From`; session H/L and the EXACT / APPROX marks read every shipped row. Now one cut serves all readers: the last 100,000 rows at ltfTf, up to the run's last chart bar. Runs with at most 100,000 intrabars are unchanged. | R-112 |
 | F-31 | `sutr_liquidity._hole_in` and its callers (R-L12) | The hole test left out the first bar that exists in the window, so a level whose window starts inside a hole was inserted. It now compares the HOLE bar's open with T0, for every kind of level. | R-161 (a), R-3 |
 | F-32 | `sutr_htf.series_m13` (AI-H3) | `s_k` kept its value while the row was warming or stale; now 0 whenever q_k = 0. The held request values do not change. | R-161 (b), R-157 |
+| F-33 | `sutr_engine.RecField.off`, `_new_mask_a` | On a confirmed bar that is not an engine bar the export repeated the last engine bar's `terc`, `ringN`, `apprUp`, `apprDn` (the flags pack) and left `newMask` at 0. They now show the bar's own value: `terc` and `newMask` from Phase A, the others na. No engine value changes. | R-162 (b), R-79 |
 
 ## Phase 5 (`apex/APEX_ULTIMATE.pine`)
 

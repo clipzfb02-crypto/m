@@ -85,7 +85,7 @@ class TestPlainRun(unittest.TestCase):
         self.assertEqual(list(plots), want)
         self.assertEqual(sorted(want), sorted(f.title for f in E.RECORD_FIELDS if f.plot))
         self.assertEqual(len([t for t in want if not t.startswith(("_p ", "t5 "))]), 14)     # ARCH §13.6 as amended by R-106
-        # the kinds: SERIES on every bar, ENGINE 0/1, EVENT default off engine bars, PERSIST carried
+        # the kinds: SERIES on every bar, ENGINE 0/1, EVENT default off engine bars (newMask: R-162 (b)), PERSIST carried
         eng = rec["engine"]
         self.assertEqual(sum(eng), self.out["meta"]["engineBars"])
         for f in E.RECORD_FIELDS:
@@ -93,6 +93,9 @@ class TestPlainRun(unittest.TestCase):
                 for i in range(BARS):
                     if not eng[i]:
                         v, d = rec[f.name][i], f.default
+                        if f.name == "newMask":              # ARCH §20.2 R-162 (b): what Phase A delivers on the bar
+                            d = sum(int(self.eng.ctx.series[f"m13_{k}"][i] > 0) << j for j, k in
+                                    enumerate(("pdNew", "pwNew", "pmNew", "newH", "newS", "newE")))
                         same = (v == d) or (isinstance(v, float) and isinstance(d, float) and math.isnan(v)
                                             and math.isnan(d))
                         self.assertTrue(same, (f.name, i, v))

@@ -397,7 +397,9 @@ class RecField:
     """One record field. kind: PERSIST = a `var` value, carried unchanged on bars where the engine did not run
     (warm-up gaps, the unconfirmed real-time bar: ARCH §4.3 V5 'everything is anchored at the last confirmed bar');
     EVENT = defined on engine bars, `default` elsewhere; SERIES = a Phase A global, defined on every bar;
-    ENGINE = written by the engine itself. step = the engine step that produces it ('A' for Phase A)."""
+    ENGINE = written by the engine itself. step = the engine step that produces it ('A' for Phase A). off, when set,
+    gives the value on a confirmed bar that is not an engine bar (ARCH §20.2 R-162 (b)): what the quantity is on that
+    bar, in place of the kind's rule."""
     name: str
     title: str
     kind: str
@@ -406,6 +408,7 @@ class RecField:
     default: Any = NaN
     plot: bool = True
     src: str = ""
+    off: Optional[Callable[[BarView], Any]] = None
 
 
 def _px(liq: Any, attr: str = "price") -> float:
@@ -562,6 +565,12 @@ def _new_mask(m13: Any) -> int:
                    for j, k in enumerate(("newD", "newW", "newM", "newHTF", "newSTF", "newEXE"))))
 
 
+def _new_mask_a(b: BarView) -> int:
+    """newMask from M13's Phase A series: the arrivals delivered on bar b, engine bar or not (ARCH §20.2 R-162 (b))."""
+    return int(sum(int(_ser(b, f"m13_{k}") > 0) << j
+                   for j, k in enumerate(("pdNew", "pwNew", "pmNew", "newH", "newS", "newE"))))
+
+
 def _plan(o: BarOutputs, side: int, attr: str) -> float:
     return float(getattr(o.m22.plan[side], attr))
 
@@ -714,7 +723,7 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("lvr", "", SERIES, "A", lambda c, e, b, o: b.s("lvr"), plot=False, src=VP3 + " M02"),
     RecField("uBl", "", SERIES, "A", lambda c, e, b, o: b.s("uBl"), plot=False, src=VP3 + " M02 u"),
     RecField("newMask", "", EVENT, "E1", lambda c, e, b, o: _new_mask(o.m13), 0, plot=False,
-             src=VP3 + " M13 new-period flags (D, W, M, HTF, STF, EXE bits)"),
+             src=VP3 + " M13 new-period flags (D, W, M, HTF, STF, EXE bits)", off=_new_mask_a),
     RecField("qH", "", PERSIST, "E1", lambda c, e, b, o: float(o.m13.qH), plot=False, src=VP3 + " M13 q_k"),
     RecField("qS", "", PERSIST, "E1", lambda c, e, b, o: float(o.m13.qS), plot=False, src=VP3 + " M13 q_k"),
     RecField("qE", "", PERSIST, "E1", lambda c, e, b, o: float(o.m13.qE), plot=False, src=VP3 + " M13 q_k"),
@@ -744,7 +753,8 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("protL", "", PERSIST, "E4", lambda c, e, b, o: float(o.m03.protL), plot=False, src=VP3 + " M03"),
     RecField("trState", "", PERSIST, "E8", lambda c, e, b, o: _opt(o.m08.trState), plot=False,
              src=VP3 + " M08 (na before the first valid erPct; structure EC-2/EC-4)"),
-    RecField("terc", "", PERSIST, "E8", lambda c, e, b, o: _opt(o.m09.g), plot=False, src=VP3 + " M09 tercile g"),
+    RecField("terc", "", PERSIST, "E8", lambda c, e, b, o: _opt(o.m09.g), plot=False, src=VP3 + " M09 tercile g",
+             off=lambda b: _ser(b, "m09_terc")),
     RecField("shockAge", "", PERSIST, "E8", lambda c, e, b, o: _opt(o.m09.shockAge), plot=False,
              src=VP3 + " M09 (na = no shock on record)"),
     RecField("pPriorUp", "_p pUp", PERSIST, "E10", lambda c, e, b, o: float(o.m17.pPriorUp),
@@ -933,11 +943,11 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("r7k", "", SERIES, "A", lambda c, e, b, o: _ser(b, "m12_r7k"), plot=False,
              src="ARCH §16.1 R7, §20.2 R-112: k = chart TF / ltfTf"),
     RecField("ringN", "", PERSIST, "E10", lambda c, e, b, o: int(getattr(o.m17, "ringN", 0)), 0, plot=False,
-             src="MATH F-33: #R after this bar's push"),
+             src="MATH F-33: #R after this bar's push", off=lambda b: NaN),
     RecField("apprUp", "", PERSIST, "E10", lambda c, e, b, o: int(o.m17.approachingUp), 0, plot=False,
-             src="ARCH §8.3, MATH F-32: Approaching(T+)"),
+             src="ARCH §8.3, MATH F-32: Approaching(T+)", off=lambda b: NaN),
     RecField("apprDn", "", PERSIST, "E10", lambda c, e, b, o: int(o.m17.approachingDn), 0, plot=False,
-             src="ARCH §8.3, MATH F-32: Approaching(T-)"),
+             src="ARCH §8.3, MATH F-32: Approaching(T-)", off=lambda b: NaN),
     RecField("pCUp", "", PERSIST, "E10", lambda c, e, b, o: _opt(_r67(o.m17, "rank1P", 1)), plot=False,
              src="ARCH §20.2 R-23, MATH F-30b: pPrior(c+)"),
     RecField("pCDn", "", PERSIST, "E10", lambda c, e, b, o: _opt(_r67(o.m17, "rank1P", -1)), plot=False,
@@ -1451,6 +1461,8 @@ class Engine:
                     v = last if v == last else tuple(self._members.setdefault(x, x) for x in v)
                 if f.kind == PERSIST:
                     self._last[f.name] = v
+            elif f.off is not None and bar.confirmed:           # R-162 (b)
+                v = f.off(bar)
             else:
                 v = self._last[f.name] if f.kind == PERSIST else f.default
             self.rec[f.name].append(v)

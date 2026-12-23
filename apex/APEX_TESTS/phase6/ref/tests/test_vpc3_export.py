@@ -4,6 +4,7 @@ export").
 Synthetic candles only (test_r67_export.walk and the 20-bar R-154 fixture). Expected values are recomputed here from
 the candles, or read from the engine state right after M17 (E10), never from the exported field itself."""
 import datetime as dt
+import dataclasses
 import math
 import os
 import sys
@@ -197,7 +198,8 @@ class TestSets(Base):
             rf = E.RECORD_BY_NAME[f]
             if rf.kind == E.SERIES:
                 continue
-            self.assertTrue(all(same(v, rf.default) for v in r[f][:first]), f)
+            want = math.nan if f in ("ringN", "apprUp", "apprDn") else rf.default       # ARCH §20.2 R-162 (b)
+            self.assertTrue(all(same(v, want) for v in r[f][:first]), f)
             self.assertTrue(same(r[f][-1], rf.default if rf.kind == E.EVENT else r[f][-2]), f)
 
     def test_equal_sets_share_one_object(self):
@@ -537,6 +539,50 @@ class TestRequestValues(unittest.TestCase):
         self.assertTrue(np.any(m["m13_swE"]) and not np.all(np.isnan(m["m13_hphE"])))
         warm = ~np.isnan(m["m13_hphE"]) & ~np.isnan(m["m13_hplE"])
         np.testing.assert_array_equal(m["m13_warmE"] > 0, warm)
+
+
+class TestNonEngineBars(unittest.TestCase):
+    """ARCH §20.2 R-162 (b): terc, newMask, ringN and the flags pack (apprUp, apprDn) on a confirmed bar with dataOK
+    false. A walk, then no range until ATR14 is 0 under nine digits, then the walk again."""
+
+    OFF = ("newMask", "terc", "ringN", "apprUp", "apprDn")
+
+    def test_export_shows_the_bar_itself(self):
+        c = [dict(x) for x in walk(1000, seed=5)]
+        flat = float(c[539]["close"])
+        for x in c[540:960]:
+            x.update(open=flat, high=flat, low=flat, close=flat)
+        c[960].update(open=flat, high=flat + 50.0, low=flat, close=flat + 50.0)
+        for x in c[961:]:
+            x.update(open=flat + 50.0, high=flat + 60.0, low=flat + 40.0, close=flat + 50.0)
+        sc = {"symbol": "BTC", "tf": "60"}
+        self.assertEqual(tuple(f.name for f in E.RECORD_FIELDS if f.off is not None), self.OFF)
+        new = E.run([dict(x) for x in c], sc)
+        fields, E.RECORD_FIELDS = E.RECORD_FIELDS, tuple(dataclasses.replace(f, off=None) for f in E.RECORD_FIELDS)
+        try:
+            old = E.run([dict(x) for x in c], sc)                # the kinds' own rule: the last engine bar's value
+        finally:
+            E.RECORD_FIELDS = fields
+        ran = np.asarray(new["records"]["engine"]) == 1
+        off = np.flatnonzero(~ran)
+        self.assertTrue(np.any(off > 540) and ran[-1] and ran[539])
+        self.assertEqual((new["alerts"], new["drawings"]), (old["alerts"], old["drawings"]))
+        for k, v in new["records"].items():
+            w = old["records"][k]
+            for i in range(len(c)) if k not in self.OFF else np.flatnonzero(ran):
+                self.assertTrue(v[i] == w[i] or repr(v[i]) == repr(w[i]), (k, i))
+        ctx = E.build_context([dict(x) for x in c], sc, True, None, E.Registry(None, None))
+        m = H.series_m13(ctx)
+        late = off[off > 540]
+        for i in off:
+            for k in ("terc", "ringN", "apprUp", "apprDn"):
+                self.assertTrue(math.isnan(new["records"][k][i]), (k, i))
+            want = sum(int(m[f"m13_{k}"][i] > 0) << j
+                       for j, k in enumerate(("pdNew", "pwNew", "pmNew", "newH", "newS", "newE")))
+            self.assertEqual(new["records"]["newMask"][i], want, i)
+        self.assertTrue(any(new["records"]["newMask"][i] & 1 for i in late))       # a new day on an engine-off bar
+        self.assertFalse(any(math.isnan(old["records"]["terc"][i]) for i in late))
+        self.assertTrue(all(old["records"]["ringN"][i] > 0 for i in late))
 
 
 if __name__ == "__main__":

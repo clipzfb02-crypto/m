@@ -1085,6 +1085,23 @@ class TestR72M07(unittest.TestCase):
         self.assertTrue(math.isnan(L.fvg_quality(r.ctx, bar, 10.0, 1, None, "tv9")))
         self.assertFalse(math.isnan(L.fvg_quality(r.ctx, bar, 10.0, 1, None, "raw")))
 
+    def test_quality_at_zero_atr(self):
+        # ARCH §20.2 R-162 (a), MATH F-11b, §0.3: A'' <= 0 after nine digits -> q na; A'' na -> nz falls back to A_t
+        kw = {"overrides": {8: (100.0, 101.0, 99.0, 100.0), 9: (100.0, 112.0, 100.0, 112.0),
+                            10: (113.0, 114.0, 113.0, 113.5)}}
+        for a2, a_t, want in ((0.0, 10.0, NAN), (4e-10, 10.0, NAN), (NAN, 10.0, 0.8), (NAN, 0.0, NAN),
+                              (NAN, 4e-10, NAN), (NAN, NAN, NAN), (6e-10, 10.0, 0.8), (10.0, 0.0, 0.8)):
+            r = Rig(**kw)
+            r.ctx.series["atr14"][8] = a2                        # body 12 >= 1.2 A'', rho 1, gap 12 >= 0.75 A'', no BOS
+            np.testing.assert_equal(round(L.fvg_quality(r.ctx, T.BarView(r.ctx, 10), a_t, 1, None), 12), want,
+                                    err_msg=str((a2, a_t)))
+        for a2, n in ((0.0, 0), (4e-10, 0), (NAN, 1)):           # q na: tracked, no candidate
+            r = Rig(**kw)
+            r.ctx.series["atr14"][8] = a2
+            o = r.m07(10)
+            self.assertEqual((len(r.es.m07.imFvg), len(o.toInsert), o.gated), (1, n, 1 - n), a2)
+            self.assertEqual(r.es.m07.imFvg[0].qual != r.es.m07.imFvg[0].qual, n == 0)
+
     def test_mitigation_edges_near_tie(self):
         # R-L16 ladder: low within 3e-10 above top / CE / bottom counts under tv9 (1 / 2 / 3), one step less raw
         for low, m_tv9 in ((110.0 + EPS, 1), (105.0 + EPS, 2), (100.0 + EPS, 3)):
