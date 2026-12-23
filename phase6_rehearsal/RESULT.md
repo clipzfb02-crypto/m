@@ -1,7 +1,7 @@
-# Phase 6 rehearsal: FAILED: proof
+# Phase 6 rehearsal: RUNNING
 
 - Commit `557efda16059730ed485c26fb5b8ab3b16af496b`, .pine sha256 `3d5718de30d63adc8c2f60c1c791d1a7a207db53ee0e8b45e25f5730293a0252`
-- Machine: 4 cores, 15.7 GB. Written 2026-12-23T03:40:33Z
+- Machine: 4 cores, 15.7 GB. Written 2026-12-23T03:41:41Z
 - Synthetic data only. No result here is a Phase 6 result.
 
 | Step | rc | Minutes | Result |
