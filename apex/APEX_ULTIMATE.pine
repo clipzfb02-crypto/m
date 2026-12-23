@@ -2762,11 +2762,11 @@ f_er20() =>
     float den = math.sum(math.abs(close - close[1]), ER_LEN)
     na(num) or na(den) ? na : den > 0 ? num / den : 0.0
 // §10 M07 displacement part of the chart FVG quality (MATH F-11b): the middle candle's body against DISP_MULT · a2 and
-// its body share
+// its body share; na when a2 <= 0 (INVALID, MATH §0.3; ARCH §20.2 R-162), so the gap is no candidate
 f_fvgBase(float a2) =>
     float b1 = math.abs(close[1] - open[1])
     float r1 = high[1] - low[1]
-    0.40 * math.min(1.0, b1 / (DISP_MULT * a2)) + 0.20 * (r1 > 0 ? b1 / r1 : 0.0)
+    a2 > 0 ? 0.40 * math.min(1.0, b1 / (DISP_MULT * a2)) + 0.20 * (r1 > 0 ? b1 / r1 : 0.0) : na
 
 // S6 removed v2's f_sessTrack (time() membership in one input time zone, emitted on the first bar after the session,
 // one bar late): M12 tracks the home-zone sessions in §13 and finalises them on the containing bar (ARCH §15 rule 6).
