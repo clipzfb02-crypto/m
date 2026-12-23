@@ -30,6 +30,7 @@ import numpy as np  # noqa: E402
 import ref_s11_cone as S11  # noqa: E402
 import sutr_engine as E  # noqa: E402
 import sutr_forecast as F  # noqa: E402
+import sutr_liquidity as LQ  # noqa: E402
 import sutr_ranking as K  # noqa: E402
 import sutr_signal as SG  # noqa: E402
 import sutr_types as T  # noqa: E402
@@ -229,9 +230,9 @@ class TestDisplay(unittest.TestCase):
         es.m04.lqPool += [best, a, b, c]
         d = self.run_bar(ctx, es, 20, up=best, dup=1.0,
                          ranks={1: [best.key(), a.key(), b.key(), c.key()], -1: []})
-        # R-106 item 7 / V-R10: ranks 1-3 of the side, the shown target (rank 1) left out
+        # R-165 (b): the first two after the shown target and T; no ring here, so "DS —"
         self.assertEqual([o["text"] for o in self.lab(d, "targetExtraLabel")],
-                         ["PDH ▲ 1.5 ATR · rank 2 of 4 [K2·L4]", "PDH ▲ 2.0 ATR · rank 3 of 4 [K2·L4]"])
+                         ["▲ PDH · 1.5 ATR [L2] · DS —", "▲ PDH · 2.0 ATR [L2] · DS —"])
         self.assertFalse([x for x in d["lines"] if x["role"] == "invalidation"])
 
     def test_classic_look(self):
@@ -456,12 +457,13 @@ class TestLayers(unittest.TestCase):
         self.assertEqual(F._text(5, NaN, 1240), "not enough history for a range (needs ≈ 1240 more bars)")
 
     def test_end_label_collision(self):
-        # §13.3 / R-106: DOL label > path-end label; A = 2, so closer than 1.0 in price moves the end label 10 bars
+        # §13.3 / R-106: DOL label > path-end label; A = 2, so closer than 1.0 in price moves the end label 10 bars;
+        # R-165 (c): never in the Classic look
         for look in ("APEX", "Classic DOL look"):
             for price, side, x in ((100.75, 1, 100), (101.0, 1, 90), (103.5, 1, 90), (99.25, -1, 100), (99.0, -1, 90)):
                 lv = liq(price, side)
                 d = self.draw({"look": look, "show": {"path": True}}, **{"up" if side > 0 else "dn": lv})
-                self.assertEqual(self.end(d), [(x, 100.0, PATH_TXT)], (look, price))
+                self.assertEqual(self.end(d), [(x if look == "APEX" else 90, 100.0, PATH_TXT)], (look, price))
                 dol = [o for o in d.labels if o["role"] in ("dolLabel", "classicLabel")]
                 self.assertEqual((dol[0]["x"], dol[0]["y"]), (50, price))  # the higher priority stays
         d = self.draw({"show": {"path": True, "dolTarget": False}}, liq(100.75))
@@ -506,13 +508,105 @@ class TestLayers(unittest.TestCase):
             es.m04.lqPool += [up, dn, dn2]
             V.events_m25(ctx, es, bar(ctx, 30), mk_bo(30, up=up, dn=dn, ranks={1: [up.key()], -1: [dn.key(), dn2.key()]}))
             self.assertEqual([o["text"] for o in es.m25.disp["labels"] if o["role"] == "targetExtraLabel"],
-                             ["PDL ▼ 2.0 ATR · rank 2 of 2 [K2·L4]"])
+                             ["▼ PDL · 2.0 ATR [L2] · DS —"])
+
+    def test_ranked_list_r165(self):
+        # R-165 (b): from the print bar to x0 + 20, label at x0 + 20, DS = the target's own prior on the ring (R-146)
+        T1, a, b, c = (liq(p, lid=k, anchor=k) for k, p in ((1, 101.0), (2, 102.0), (3, 104.0), (4, 106.0)))
+        ctx = mk_ctx(40, inputs={"display": "Detailed"})
+        etas = {}
+        for x in (T1, a, b, c):
+            x.dAtr = abs(x.price - 100.0) / 2.0
+            p = K.f_pPrior(ctx, x.dAtr, 0.0, 60)[0]
+            etas[x.id] = math.log(p / (1.0 - p))
+        ring = sorted([etas[3] - 0.1] * 20 + [(etas[2] + etas[3]) / 2] * 50 + [etas[2] + 0.1] * 30)
+        self.assertGreater(etas[2], etas[3])
+
+        def run(order, best, shown=None, warm=True, hit=()):
+            es = mk_es(ctx)
+            es.m17 = K.init_m17(ctx)
+            es.m17.dsSorted = list(ring)
+            es.m17.dolHit = {x.key() for x in hit}
+            es.m04.lqPool += [T1, a, b, c]
+            bo = mk_bo(30, up=best, ranks={1: [x.key() for x in order], -1: []})
+            bo.m01.warm = warm
+            if shown is not None:
+                bo.m17.classicTarget = shown
+            V.events_m25(ctx, es, bar(ctx, 30), bo)
+            d = es.m25.disp
+            return ([(o["x1"], o["y1"], o["x2"], o["y2"]) for o in d["lines"] if o["role"] == "targetExtra"],
+                    [(o["x"], o["y"], o["text"]) for o in d["labels"] if o["role"] == "targetExtraLabel"])
+
+        la = (50, 102.0, "▲ PDH · 1.0 ATR [L2] · DS 70 [K2·L4]")
+        lb = (50, 104.0, "▲ PDH · 2.0 ATR [L2] · DS 20 [K2·L4]")
+        want = ([(2, 102.0, 50, 102.0), (3, 104.0, 50, 104.0)], [la, lb])
+        self.assertEqual(run([T1, a, b, c], T1), want)
+        self.assertEqual(run([a, T1, b, c], T1), want)                    # a retained T that is not first (R-23)
+        self.assertEqual(run([a, b, c, T1], T1), want)                    # ... or beyond the third place
+        lc = (50, 106.0, "▲ PDH · 3.0 ATR [L2] · DS 0 [K2·L4]")
+        l3 = (4, 106.0, 50, 106.0)
+        self.assertEqual(run([T1, a, b, c], T1, shown=a), ([want[0][1], l3], [lb, lc]))     # the shown one: refilled
+        self.assertEqual(run([T1, a, b, c], T1, hit=[a]), ([want[0][1], l3], [lb, lc]))     # traded through: never
+        self.assertEqual(run([T1, a, b, c], T1, shown=b, hit=[a, T1]), ([l3], [lc]))
+        self.assertEqual([x[2] for x in run([T1, a, b, c], T1, warm=False)[1]],
+                         ["▲ PDH · 1.0 ATR [L2] · DS —", "▲ PDH · 2.0 ATR [L2] · DS —"])
 
     def test_no_target(self):
         for look in ("APEX", "Classic DOL look"):
             d = self.draw({"look": look, "show": LAYERS})
             self.assertEqual(self.roles(d), ["cone", "dolNone", "path", "pathEnd"], look)
             self.assertEqual(d.tables, 1)
+
+    def test_classic_ifvg_boxes_r165(self):
+        # R-165 (f): the 3 newest inversions, from the original gap's confirmation bar to x0 + 20; Classic only
+        def z(inv, gap, d, top, bot):
+            return types.SimpleNamespace(confBar=inv, gapBar=gap, dir=d, top=top, bottom=bot)
+        zs = [z(20, 13, 1, 90.0, 89.0), z(21, 7, -1, 110.0, 108.0), z(22, 9, 1, 95.0, 93.0), z(23, 12, -1, 120.0, 119.0)]
+        want = [(7, 50, 110.0, 108.0, -1, "#E63C3C", 50, 75), (9, 50, 95.0, 93.0, 1, "#00B478", 50, 75),
+                (12, 50, 120.0, 119.0, -1, "#E63C3C", 50, 75)]
+
+        def run(i, up=None, std=True, x=zs, **inputs):
+            ctx = mk_ctx(40, inputs=inputs)
+            es, bo = mk_es(ctx), mk_bo(i, up=up)
+            es.m07 = types.SimpleNamespace(imIfvg=list(x))
+            bo.m01.stdChart = std
+            V.events_m25(ctx, es, bar(ctx, i), bo)
+            return [tuple(o[k] for k in ("left", "right", "top", "bottom", "side", "colour", "borderTransp", "transp"))
+                    for o in es.m25.disp["boxes"] if o["role"] == "ifvgBox"]
+
+        look = "Classic DOL look"
+        self.assertEqual(run(30, liq(103.5), look=look), want)
+        self.assertEqual(run(30, None, look=look), want)                  # also without a target
+        self.assertEqual(run(30, liq(103.5), look=look, show={"dolTarget": False}), want)
+        self.assertEqual(run(30, liq(103.5), look=look, x=zs[:2]), [(13, 50, 90.0, 89.0, 1, "#00B478", 50, 75), want[0]])
+        self.assertEqual(run(30, liq(103.5)), [])                         # the APEX look has its own toggle
+        self.assertEqual(run(30, liq(103.5), look=look, std=False), [])   # R-111: only the notice
+
+    def test_classic_ifvg_merged_by_m07(self):
+        # bearish gaps (confirmed at bars 15, 5, 2, 17, 18) closed through at 20, 25, 21, 26, 27; the second overlaps
+        # the first: one record over the union from bar 5 on, still the oldest, so 3 newer inversions push it out
+        ctx = mk_ctx(40, inputs={"look": "Classic DOL look"})
+        es = mk_es(ctx)
+        es.m07 = LQ.init_m07(ctx)
+
+        def inv(i, conf, top, bot):
+            g = LQ.ZoneX(kind=T.KD_FVG_DN, dir=-1, top=top, bottom=bot, oTop=top, oBot=bot, formT=T0 + i, confT=T0 + i,
+                         confBar=conf, tfSec=3600, ce=(top + bot) / 2, formAtr=2.0, mitig=0, nMerged=1, isIfvg=False,
+                         liqKey=None)
+            LQ._invert(es.m07, g, bar(ctx, i), LQ.M07OutX())
+
+        def boxes():
+            V.events_m25(ctx, es, bar(ctx, 30), mk_bo(30))
+            return [(o["left"], o["top"], o["bottom"], o["side"]) for o in es.m25.disp["boxes"]]
+
+        inv(20, 15, 99.0, 98.0)
+        self.assertEqual(boxes(), [(15, 99.0, 98.0, 1)])
+        inv(21, 2, 90.0, 89.0)
+        inv(25, 5, 98.5, 97.0)
+        self.assertEqual(boxes(), [(5, 99.0, 97.0, 1), (2, 90.0, 89.0, 1)])
+        inv(26, 17, 88.0, 87.0)
+        inv(27, 18, 86.0, 85.0)
+        self.assertEqual(boxes(), [(2, 90.0, 89.0, 1), (17, 88.0, 87.0, 1), (18, 86.0, 85.0, 1)])
 
     def test_non_standard_chart(self):
         for look in ("APEX", "Classic DOL look"):

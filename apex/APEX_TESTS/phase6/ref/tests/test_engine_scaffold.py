@@ -362,5 +362,32 @@ class TestOutputs(unittest.TestCase):
                 self.assertIn(rf.title, readme, rf.name)
 
 
+class TestStressMintick(unittest.TestCase):
+    """run_stress_sutr.py writes the tick the run used, so check_stress.py floors the ATR at the same tick."""
+    def test_mintick(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        import run_stress_sutr as RS
+        rows = [{"openTime": 1_700_000_000_000 + i * 3_600_000, "closeTime": 1_700_003_600_000 + i * 3_600_000,
+                 "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 10.0} for i in range(30)]
+        with tempfile.TemporaryDirectory() as d:
+            sc = [{"id": "A_synth", "symbol": "NQ", "symbol_info": {}, "tick": None},
+                  {"id": "B_synth", "symbol": "NQ", "symbol_info": {"mintick": 0.5}, "tick": None}]
+            with open(os.path.join(d, "a.json"), "w") as f:
+                json.dump(rows, f)
+            with open(os.path.join(d, "manifest.json"), "w") as f:
+                json.dump({"scenarios": [dict(s, tf="60", files={"json": "a.json"}, checks=[]) for s in sc]}, f)
+            with contextlib.redirect_stdout(io.StringIO()):
+                RS.main(["--tag", "t", "--manifest", os.path.join(d, "manifest.json"), "--results", d])
+            got = {}
+            for s in sc:
+                with open(os.path.join(d, "t", s["id"] + ".json")) as f:
+                    got[s["id"]] = json.load(f)["mintick"]
+        self.assertEqual(got, {"A_synth": 0.25, "B_synth": 0.5})
+        self.assertIs(RS.run_python_ref.json, json)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,7 +21,8 @@ Formatters (ARCH §7.3, R-41): f_tag, f_fmtProb, f_fmtR, f_x, tostr0; pct_ok (th
 Roles (the `role` field of every exported object)
     lines    "target" (state "target": the shown DOL point level; state "other": the opt-in other-side target),
              "targetExtra" (Detailed top 3), "classicGlow", "classicTether"
-    boxes    "targetZone" (the shown DOL zone; state "other" for the other side), "classicZone"
+    boxes    "targetZone" (the shown DOL zone; state "other" for the other side), "classicZone",
+             "ifvgBox" (Classic look: the inversion gaps)
     labels   "dolLabel", "dolNone" (grey no-target label), "nonStandard" (R-111 notice), "pathEnd",
              "targetExtraLabel" (Detailed), "targetLabel" (state "other": the other-side target), "classicLabel"
     polylines "path", "cone" (only when their ② toggles are on)
@@ -38,21 +39,22 @@ READINGS (each also in notes/r106_alerts.md)
         "PoT(<H>) <p> ±<h> [K4·L4]" while k4On and the bucket passes
         clause (g), only while the shown target is T of its side; where it would show for that T but another object is
         shown, "chance shown only for this side's nearest target [L1]"; then the status lines (V-R4), "live · provisional",
-        the data-quality line, the tfWarn and hFell warnings; last "not a trade signal" (R-108). <name> is the
+        the data-quality line, the tfWarn and hFell warnings; last "not a trade signal" (R-108). Classic (R-165 (d)):
+        the Draw Score line always, line 3 below it, the outcome line, the live tag, "not a trade signal". <name> is the
         alerts' R-122 <name> (sutr_signal.base_name).
   V-R4  Outcome line (R-147; _outcome_text): "previous: <old> …" from dolWhy on the engine bar of a change and the next
         2, on the label that shows at the time (the new target's, or the grey no-target label), also when the scope
         rules hold class 9 back. A change with cause 1 (a start after none) has no text in R-147, so it ends an older
         line. Both looks say "reached" (R-144 as corrected, R-153). Under "m17_hold" = "r19" the old line "Reached ✓ [L1]" and class 9's old rule (sutr_signal.reach_event) stay.
   V-R5  The data-quality line shows in Clean only (Detailed and Debug carry the chip table instead), in item 12's
-        words for the worst subsystem; the feed is OK offline. "live · provisional" shows while the ⑪ provisional
+        words for the worst subsystem, never in the Classic label (R-165 (d)); the feed is OK offline. "live · provisional" shows while the ⑪ provisional
         input is on and the last chart bar is unconfirmed (limitation L-3); while that bar has reached the shown
         target (state 7a, live_m06) it reads "Zone entered · live · provisional" for a zone (R-153) and "Traded through ·
         live · provisional" for a point level (R-156 (b)), in both looks.
   V-R6  tfWarn = not autoFit and the chart TF above the execution TF (style row's EXE, or the EXE input under
         Custom); hFell = RunContext.hNote not empty; its <hIn> is the Horizon input.
-  V-R7  No target: the grey label "DOL: no target within 6 ATR [L2]" at (x0 + 20, C) with the status lines, no
-        line, no "not a trade signal" (R-108). R-111: on a non-standard chart only the grey label "● non-standard
+  V-R7  No target: the grey label "DOL: no target within 6 ATR [L2]" at (x0 + 20, C), below it only the outcome line
+        (R-165 (e)), no line, no "not a trade signal" (R-108). R-111: on a non-standard chart only the grey label "● non-standard
         chart: DOL off; use standard candles or bars [L1]" at (x0 + 20, C); no path, cone or other object.
   V-R8  ② Show toggles: Inputs.show over sutr_types.SHOW_DEFAULTS (the DOL target ON, everything else OFF; an unknown
         key raises). Modelled: dolTarget, otherTarget (R-164: the line at transparency 60, or the box with its
@@ -66,11 +68,17 @@ READINGS (each also in notes/r106_alerts.md)
         the cone line only with the cone, BAND_TXT, M20's status words (§9.2; none in NORMAL, "not enough history
         …" in NONE, where no band is drawn) and "[L2]"; the path line has no tag (R-164). Collisions (§13.3, R-106,
         R-164): it moves once, 10 bars right, when the DOL label's or the drawn other-side target's price is closer
-        than 0.5 A to C (prices only, at every H; A na = 0; the grey no-target label does not count).
+        than 0.5 A to C (prices only, at every H; A na = 0; the grey no-target label does not count); in the APEX look
+        only (R-165 (c)).
   V-R10 Classic (item 7): §13.2 on the shown DOL (zone box, 5 glow lines, tether, label "Target: <name>" / "Draw
-        Score <n>/100 (nearness, not a chance)" or PoT / the outcome line / "not a trade signal"), no scenario branch. Detailed adds the top 3 of each
-        side's ranking (excluding the shown target and each side's best target, R-164) as thin lines
-        with labels "<name> ▲ <d> ATR · rank r of N".
+        Score <n>/100 (nearness, not a chance)" / line 3 / the outcome line / "not a trade signal"), no scenario
+        branch; and R-165 (f)'s inversion gaps: the newest 3 of M07's active records in the order of the inversions (a merged
+        record keeps its place), one box each from the bar that confirmed the original FVG (Zone.gapBar; the earliest
+        after a merge) to x0 + 20 over the merged range, dir > 0 #00B478, else #E63C3C, border 50, fill 75, also without a target.
+        Detailed adds the ranked list of R-165 (b): per side the first 2 of the hold's candidates (live, in the band,
+        not flagged dolHit) in M17's §8.3 order, after leaving out the shown target and the side's best. Each is a line
+        from its print bar to x0 + 20 and a label there: "▲ <name> · <d> ATR [L2] · DS <n> [K2·L4]" ("DS —" before the
+        ring is warm; no distance part while A is na).
   V-R11 Tooltip of the DOL label (item 5 list, verbatim sentences of R-107, R-109, R-94, the zone and provisional
         sentences, R-115 when the ticker ends in "<digit>!" since SymbolInfo has no current_contract): no "%".
   V-R12 [R-72] Float operators compare tv9 by default (scenario "m25_compare"): A > 0 (distances), the K4 bucket
@@ -96,6 +104,7 @@ for _p in (HERE, P5):
 
 import ref_s11_cone as S11  # noqa: E402
 import sutr_lifecycle as LC  # noqa: E402  (state 7a on the live bar)
+import sutr_ranking as RK  # noqa: E402  (the Draw Score of a ranked target)
 import sutr_signal as SG  # noqa: E402  (format helpers, the class 9 rule and the item 12 words)
 import sutr_types as T  # noqa: E402
 from sutr_types import (  # noqa: E402
@@ -116,7 +125,9 @@ SELL_COL = "#FF1744"
 BUY_COL = {"Green / Red": "#00C853", "Blue / Red": "#2962FF"}
 LABEL_DX = 20                              # R-106 item 5: line / box / label to x0 + 20
 CLASSIC_DX = 20                            # §13.2 zone to x0 + 20
-EXTRA_DX = 15                              # Detailed extras (§13.3 right margin)
+IFVG_MAX = 3                               # §13.2 "max 3 active"
+IFVG_COL = {1: "#00B478", -1: "#E63C3C"}   # §13.2
+TOP_N = 3                                  # Detailed "Top targets per side" (R-165 (b))
 REACHED_BARS = 3                           # "Reached ✓ [L1]" for 3 engine bars (item 5)
 FX_BACK = 4999                             # §13.5 f_x
 OBJ_CAP = 400                              # §13.5 script caps per type (80% of 500)
@@ -390,9 +401,9 @@ def _span(sec: float) -> str:
     return " ".join(on[:2]) if on else "0s"
 
 
-def status_lines(ctx: RunContext, st: M25StateX, bo: BarOutputs, i: int) -> List[str]:
-    """The status lines under the target lines (item 5): the outcome line (R-147; "Reached ✓" under R-19), the data-quality line (Clean), the two settings
-    warnings. "live · provisional" is added by V2 on the unconfirmed last bar (V-R5)."""
+def outcome_lines(st: M25StateX, bo: BarOutputs) -> List[str]:
+    """The outcome line (R-147; "Reached ✓" under R-19), or nothing: the only line the Classic label and the no-target
+    label have below their own text (R-165 (d), (e))."""
     out: List[str] = []
     if getattr(bo.m17, "hold", None) is not None:
         if st.outcome is not None and st.nEng - int(st.outcome["n"]) < REACHED_BARS:
@@ -401,6 +412,13 @@ def status_lines(ctx: RunContext, st: M25StateX, bo: BarOutputs, i: int) -> List
                 out.append(t)
     elif st.reach is not None and st.nEng - int(st.reach["n"]) < REACHED_BARS:
         out.append(REACHED)
+    return out
+
+
+def status_lines(ctx: RunContext, st: M25StateX, bo: BarOutputs, i: int) -> List[str]:
+    """The status lines of the APEX look's DOL label (item 5): the outcome line, the data-quality line (Clean), the two
+    settings warnings. "live · provisional" is added by V2 on the unconfirmed last bar (V-R5)."""
+    out = outcome_lines(st, bo)
     if ctx.inputs.display == "Clean":
         slots = SG.dq_slots_r106(bo)
         j = SG.dq_worst(slots, with_feed=True)
@@ -520,13 +538,14 @@ def build_display(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutput
         return {"lines": [], "labels": [_label(x0 + LABEL_DX, C, NON_STANDARD, "nonStandard", colour=GREY)],
                 "boxes": []}
     side, liq = _shown(m17)
-    status = status_lines(ctx, st, bo, i)
+    if classic:
+        _ifvg_boxes(es, x0, boxes)
     if show["dolTarget"]:
         if liq is None:
             st.ops["noTarget"] += 1
-            labels.append(_label(x0 + LABEL_DX, C, "\n".join([NO_TARGET] + status), "dolNone", colour=GREY))
+            labels.append(_label(x0 + LABEL_DX, C, "\n".join([NO_TARGET] + outcome_lines(st, bo)), "dolNone", colour=GREY))
         elif classic:
-            _classic(ctx, es, st, bo, liq, side, x0, C, dist, status, lines, boxes, labels)
+            _classic(ctx, es, st, bo, liq, side, x0, C, dist, lines, boxes, labels)
         else:
             ln, bx = _target_object(ctx, liq, side, x0, 0, "target")
             if ln is not None:
@@ -543,7 +562,7 @@ def build_display(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutput
             p3 = _line3(ctx, es, st, m17, k4, side, is_t, dist)
             if p3:
                 text.append(p3)
-            text += status + [NOT_SIGNAL]
+            text += status_lines(ctx, st, bo, i) + [NOT_SIGNAL]
             labels.append(_label(x0 + LABEL_DX, float(liq.price), "\n".join(text), "dolLabel", side=side,
                                  colour=side_colour(ctx, side), style="label_left",
                                  tooltip=tooltip(ctx, st, bo, liq, side, ds, C, dist, i, p3 == NOT_T)))
@@ -551,7 +570,8 @@ def build_display(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutput
         return SG.pine_cmp(abs(a - b), "<", COLLIDE_ATR * (A if a_ok else 0.0), md)
 
     # the prices whose labels the path-end label gives way to (R-106: DOL label > other-side target > path-end label)
-    taken = [float(liq.price)] if show["dolTarget"] and liq is not None else []
+    # R-165 (c): in the Classic look nothing moves (a known deviation; the other side is not drawn there)
+    taken = [float(liq.price)] if show["dolTarget"] and liq is not None and not classic else []
     if show["otherTarget"] and not classic and m17 is not None and side != 0:   # §13.2: Classic hides both lines
         other = m17.bestDn if side > 0 else m17.bestUp
         if other is not None:
@@ -570,7 +590,7 @@ def build_display(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutput
                                  colour=side_colour(ctx, -side), style="label_left"))
             taken.append(px)
     if detailed and m17 is not None:
-        _extras(ctx, es, m17, liq, x0, dist, lines, labels)
+        _extras(ctx, es, bo, liq, x0, dist, lines, labels)
     if show["path"] or show["cone"]:                     # one end label for both layers (item 5)
         txt = []
         if show["path"]:
@@ -586,8 +606,8 @@ def build_display(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutput
 
 
 def _classic(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutputs, liq: Any, side: int, x0: int, C: float,
-             dist: Any, status: List[str], lines: List[Dict], boxes: List[Dict], labels: List[Dict]) -> None:
-    """§13.2 on the shown DOL, scenario branch removed (item 7; V-R10); last line "not a trade signal" (R-108)."""
+             dist: Any, lines: List[Dict], boxes: List[Dict], labels: List[Dict]) -> None:
+    """§13.2 on the shown DOL, scenario branch removed (item 7; V-R10); the label's lines are R-165 (d)'s."""
     col = "#39FF14" if side > 0 else SELL_COL
     px = float(liq.price)
     left, right = f_x(int(getattr(liq, "anchorBar", x0)), x0), x0 + CLASSIC_DX
@@ -602,34 +622,45 @@ def _classic(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutputs, li
           else "Draw Score — (rank warms up)")
     k4 = bool(m21r.k4On) if m21r is not None else False
     p3 = _line3(ctx, es, st, m17, k4, side, is_t, dist)
-    if p3 and p3 != NOT_T:
-        l2 = p3
-    text = [f"Target: {SG.base_name(liq)}", l2] + status + [NOT_SIGNAL]
+    text = [f"Target: {SG.base_name(liq)}", l2] + ([p3] if p3 else []) + outcome_lines(st, bo) + [NOT_SIGNAL]
     labels.append(_label(right, px, "\n".join(text), "classicLabel", side=side, style="label_left",
                          tooltip=tooltip(ctx, st, bo, liq, side, ds, C, dist, x0, p3 == NOT_T)))
     lines.append(_line(x0, C, right, px, "classicTether", side=side, style="dashed", transp=30, colour=col))
 
 
-def _extras(ctx: RunContext, es: EngineState, m17: Any, shown: Any, x0: int, dist: Any, lines: List[Dict],
+def _ifvg_boxes(es: EngineState, x0: int, boxes: List[Dict]) -> None:
+    """R-165 (f): the newest 3 active inversion gaps after merging, whatever the target and the ② toggles. M07 keeps
+    imIfvg in the order of the inversions and merges a later gap into the older record, which keeps its place."""
+    for z in (getattr(es.m07, "imIfvg", None) or [])[-IFVG_MAX:]:
+        side = 1 if z.dir > 0 else -1
+        boxes.append({"left": f_x(int(z.gapBar), x0), "top": float(z.top), "right": x0 + CLASSIC_DX,
+                      "bottom": float(z.bottom), "role": "ifvgBox", "side": side, "colour": IFVG_COL[side],
+                      "borderTransp": 50, "transp": 75})
+
+
+def _extras(ctx: RunContext, es: EngineState, bo: BarOutputs, shown: Any, x0: int, dist: Any, lines: List[Dict],
             labels: List[Dict]) -> None:
-    """Detailed: the top 3 of each side's ranking without the shown target and the side's best (item 7; R-164)."""
+    """Detailed, R-165 (b): per side the first 2 of the hold's candidates (live, in the band, no dolHit) in the §8.3
+    order, after leaving out the shown target and the side's best (V-R10)."""
+    m17 = bo.m17
     pool = _pool_lookup(es)
     skey = None if shown is None else tuple(shown.key())
+    hit = {tuple(k) for k in getattr(es.m17, "dolHit", None) or ()}
     for s in (1, -1):
         keys = list((m17.ranks or {}).get(s, []))
         best = m17.bestUp if s > 0 else m17.bestDn
         bkey = None if best is None else tuple(best.key())
-        for r, k in enumerate(keys[:3], start=1):
-            if tuple(k) in (skey, bkey) or tuple(k) not in pool:
-                continue
-            liq = pool[tuple(k)]
+        # ranks = the live in-band objects plus a retained T outside the band, and T is left out
+        for k in [k for k in map(tuple, keys) if k not in (skey, bkey) and k not in hit and k in pool][:TOP_N - 1]:
+            liq = pool[k]
             px = float(liq.price)
-            d = dist(px)
-            dd = "" if isna(d) else f" {SG.fmt_num(d, 1)} ATR"
-            lines.append(_line(x0, px, x0 + EXTRA_DX, px, "targetExtra", side=s, style="dotted", width=1,
-                               colour=side_colour(ctx, s)))
-            labels.append(_label(x0 + EXTRA_DX, px, f"{SG.base_name(liq)} {SG.arrow(s)}{dd} · rank {r} of "
-                                 f"{len(keys)} [{f_tag(2, 4)}]", "targetExtraLabel", side=s))
+            d, ds = dist(px), RK.ds_of(ctx, es, bo, liq)
+            text = [f"{SG.arrow(s)} {SG.base_name(liq)}"]
+            text += [] if isna(d) else [f"{SG.fmt_num(d, 1)} ATR [{f_tag(0, 2)}]"]
+            text.append("DS —" if ds is None else f"DS {int(ds)} [{f_tag(2, 4)}]")
+            lines.append(_line(f_x(int(getattr(liq, "anchorBar", x0)), x0), px, x0 + LABEL_DX, px, "targetExtra", side=s,
+                               style="dotted", width=1, colour=side_colour(ctx, s)))
+            labels.append(_label(x0 + LABEL_DX, px, " · ".join(text), "targetExtraLabel", side=s))
 
 
 # =====================================================================================================================
@@ -731,9 +762,9 @@ def v23_m25(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> N
     if ctx.inputs.provSweep and not bool(bar.confirmed):
         for o in st.fixed["labels"]:
             if o["role"] in ("dolLabel", "classicLabel") and LIVE_PROV not in o["text"]:
-                # item 5 order: line 1, line 2, [PoT line], [outcome], live · provisional, dq, warnings, last line
+                # item 5 order: line 1, line 2, [line 3], [outcome], live · provisional, dq, warnings, last line
                 parts = o["text"].split("\n")
-                k = 3 if o["role"] == "dolLabel" and len(parts) > 2 and (
+                k = 3 if len(parts) > 2 and (
                     parts[2].startswith("PoT(") or parts[2] == NOT_T) else 2
                 if k < len(parts) and (parts[k] == REACHED or parts[k].startswith(OUTCOME)):
                     k += 1

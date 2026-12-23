@@ -8,6 +8,7 @@ every compared value must be bit-identical.
 """
 import os
 import sys
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -192,6 +193,43 @@ class TestSessionLevels(unittest.TestCase):
         pm = levels(outs, T.SRC_NYPM)
         self.assertEqual([(i, lv.high, lv.low, lv.exact) for i, lv in pm], [(9, 109.0, 41.0, False)])
         self.assertEqual(st.counts["approx"], 2)
+
+    def print_run(self, hi, lo, ib=None):
+        """(hiBar, loBar, high, low) of NY AM [13:30, 16:00) UTC; 1h bars from 10:00, so bar 3 opens at 13:00. ib: the
+        (high, low) of single 30m intrabars, the others equal their bar."""
+        t, _, _ = self.nyam_fixture()
+        ctx = ctx_of(frame(t, hi, lo))
+        if ib is not None:
+            rows = [{"openTime": t0 + h * 30 * MIN, "closeTime": t0 + (h + 1) * 30 * MIN, "high": hi[k], "low": lo[k]}
+                    for k, t0 in enumerate(t) for h in (0, 1)]
+            for j, (h, lw) in ib.items():
+                rows[j].update(high=h, low=lw)
+            ctx.lower = lambda tf: rows if tf == "30" else None
+        lv = levels(run_m12(ctx)[1], T.SRC_NYAM)[0][1]
+        return lv.hiBar, lv.loBar, lv.high, lv.low
+
+    def test_print_bar_r165(self):
+        # R-165 (a): the bar that printed the price, also when it opened before S (bar 3 opens 13:00, S = 13:30)
+        hi, lo = [100.0] * 11, [50.0] * 11
+        hi[3], lo[3] = 200.0, 20.0
+        self.assertEqual(self.print_run(hi, lo, {6: (100.0, 50.0), 7: (200.0, 20.0)}), (3, 3, 200.0, 20.0))
+        # only its 13:00 intrabar printed them: outside [S, E), so the session's prices come from bars 5 and 4
+        hi[5], lo[4] = 150.0, 40.0
+        self.assertEqual(self.print_run(hi, lo, {6: (200.0, 20.0), 7: (100.0, 50.0)}), (5, 4, 150.0, 40.0))
+        # a tie: the first printing bar, here bar 3's 13:30 intrabar against bars 5 and 4
+        self.assertEqual(self.print_run(hi, lo, {6: (200.0, 20.0), 7: (150.0, 40.0)}), (3, 3, 150.0, 40.0))
+        hi[4] = 150.0
+        self.assertEqual(self.print_run(hi, lo, {6: (200.0, 20.0), 7: (100.0, 50.0)}), (4, 4, 150.0, 40.0))
+        # without intrabars bar 3 opens outside the window and gives nothing (APPROX)
+        self.assertEqual(self.print_run(hi, lo), (4, 4, 150.0, 40.0))
+
+    def test_print_bar_that_straddles_the_end(self):
+        # bar 2 (12:00-13:00) straddles E = 12:30: only its 12:00 intrabar counts
+        t = [ms(2024, 7, 10, 10 + k) for k in range(3)]
+        fr = frame(t, [5.0, 5.0, 9.0], [1.0, 1.0, 0.0])
+        r = types.SimpleNamespace(S=t[0], E=t[2] + 30 * MIN, first_bar=0, last_bar=2, high=7.0, low=1.0)
+        ib = pd.DataFrame({"time": [t[2], t[2] + 30 * MIN], "high": [7.0, 9.0], "low": [2.0, 0.0]})
+        self.assertEqual(SS.print_bars(fr, r, 60, ib), (2, 0))
 
     def test_r7_intrabars(self):
         # R7 (ARCH §16.1): ltfTf = gcd(30, 60) = 30; the 13:00 bar contributes only its 13:30 intrabar

@@ -13,7 +13,7 @@ Engine functions (sutr_engine.PROVIDERS["M17"]; read API of PROVIDERS["M21"])
     step_m17(ctx, es, bar, bo) -> M17OutX             E10 of a confirmed engine bar (an M17Out)
     f_pPrior(ctx, d, lvr, H) -> (p, PriorCell)        the K3 frozen prior (ARCH §3.1 row 21; §8.2)
 Helpers other modules may call (read only): prior_cell, asset_class_arch, eta_star, draw_score (DS of any value
-against the current ring, e.g. M25's Detailed top-N), p_disp.
+against the current ring), ds_of (DS of a pool object: M25's Detailed list), p_disp.
 
 What step_m17 does at E10 of bar t, in ARCH §4.2's order (inputs: bo.m02 A_t and lvr_t, bo.m01.warm, es.m04.lqPool
 after E6, bo.m04/bo.m06 events of t for the change causes, es.m17 as of t-1, M21's f_shift as of t (edge E-1)):
@@ -415,6 +415,15 @@ def draw_score(sorted_ring: Sequence[float], eta: float, count: str = "raw") -> 
     c = bisect.bisect_right(sorted_ring, float(eta)) if count == "raw" else S10.count_le(sorted_ring, float(eta),
                                                                                           "tv9_fix")
     return S10.ds_round(c, n, "half_up")
+
+
+def ds_of(ctx: RunContext, es: EngineState, bo: BarOutputs, x: Liq) -> Optional[int]:
+    """DS of any pool object after E10 of the same bar (R-146, R-165 (b)): its own prior ranked on the unchanged ring,
+    as step_m17 does for a shown target that is not T of its side; None while the ring is not warm."""
+    st = es.m17
+    if not isinstance(st, M17StateX) or not bool(bo.m01.warm):
+        return None
+    return draw_score(st.dsSorted, eta_star(ctx, x.dAtr, bo.m02.lvr, int(ctx.H)), option(ctx, "m17_ds_count"))
 
 
 def _mirror_remove(m: List[float], v: float) -> None:
@@ -1086,8 +1095,7 @@ def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             out.etaStarShown, out.dsShown = e_dn, out.dsDn
         else:
             out.etaStarShown = eta_star(ctx, shown.dAtr, lvr, H)
-            if warm:
-                out.dsShown = draw_score(st.dsSorted, out.etaStarShown, option(ctx, "m17_ds_count"))
+            out.dsShown = ds_of(ctx, es, bo, shown)
 
     # 8. ETA50 and first-touch geometry (ARCH §8.5; MATH F-34, F-35) ----------------------------------------------
     out.etaUp = eta50(ctx, best[1].dAtr) if best[1] is not None else None

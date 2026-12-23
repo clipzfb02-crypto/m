@@ -633,6 +633,43 @@ class TestM25(unittest.TestCase):
         self.step(mk_bo(10, liq(103.5, 1, T.SRC_PD), ds=None))
         self.assertEqual(self.finish(10).labels[0]["text"].split("\n")[1], "Draw Score — (rank warms up)")
 
+    def texts_r165(self, look, target, k4, not_t=False):
+        """The label's lines on an unconfirmed bar with an outcome, a data-quality and two settings warnings due."""
+        self.ctx.inputs.look, self.ctx.inputs.provSweep = look, True
+        self.ctx.hNote = "x"
+        self.es.m25 = V.init_m25(self.ctx)
+        a = liq(103.5, 1, lid=1)
+        self.step(mk_bo(10, a))
+        bo = mk_bo(11, target, events=[ev(a, 8)], dq={"events": 1})
+        p3, V.pot_line = V.pot_line, lambda *x: "PoT(60) 71% ±6 [K4·L4]" if k4 else ""
+        sd, V._shown_ds = V._shown_ds, (lambda *x: (74, False)) if not_t else V._shown_ds
+        try:
+            self.step(bo)
+        finally:
+            V.pot_line, V._shown_ds = p3, sd
+        self.ctx.confirmed[-1] = False
+        return self.finish(len(self.ctx.close) - 1).labels[0]["text"].split("\n")
+
+    def test_classic_label_lines_r165(self):
+        # R-165 (d): Draw Score always, line 3 below it (both forms), outcome, live tag; no quality line, no warnings
+        b, look = liq(105.0, 1, T.SRC_PW, lid=2), "Classic DOL look"
+        head = ["Target: PWH", "Draw Score 74/100 (nearness, not a chance) [K2·L4]"]
+        tail = ["Reached ✓ [L1]", "live · provisional", "not a trade signal"]
+        self.assertEqual(self.texts_r165(look, b, True), head + ["PoT(60) 71% ±6 [K4·L4]"] + tail)
+        self.setUp()
+        self.assertEqual(self.texts_r165(look, b, False), head + tail)
+        self.setUp()
+        self.assertEqual(self.texts_r165(look, b, True, not_t=True), head + [V.NOT_T] + tail)
+        self.setUp()
+        got = self.texts_r165("APEX", b, True)                            # the APEX label keeps its lines
+        self.assertEqual((got[2:6], len(got)), (["PoT(60) 71% ±6 [K4·L4]"] + tail[:2] + ["◐ event risk unknown [L1]"], 8))
+
+    def test_no_target_label_lines_r165(self):
+        # R-165 (e): below the grey text only the outcome line, in both looks
+        for look in ("APEX", "Classic DOL look"):
+            self.setUp()
+            self.assertEqual(self.texts_r165(look, None, False), ["DOL: no target within 6 ATR [L2]", "Reached ✓ [L1]"])
+
     def test_live_provisional_order_item5(self):
         # item 5 order: ..., "Reached ✓ [L1]", "live · provisional", the data-quality line, ..., "not a trade signal"
         self.ctx.inputs.provSweep = True

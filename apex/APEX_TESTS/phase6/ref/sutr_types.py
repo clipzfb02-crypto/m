@@ -1434,6 +1434,8 @@ class SessionLevel:
     endT: int
     exact: bool              # EXACT / APPROX
     tfSec: int
+    hiBar: Optional[int] = None   # session levels: the chart bar that printed the high (ARCH §20.2 R-165 (a)); None:
+    loBar: Optional[int] = None   # ... the low; not known, M04 scans for it
 
 
 @dataclass

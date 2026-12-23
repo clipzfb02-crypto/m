@@ -137,3 +137,20 @@ DEV-57 / DEV-58 / DEV-71 (frozen head unchanged). No Pine opened.
   class 8 bundle messages; a checker that counts alertcondition events as "messages" for DEV-71's "0 class 8
   messages" would need that distinction. The path-end text carried "[L4]" after item 5's words until R-164.
 - Ref loop after the fixes: same 7 files fail with the same counts as §4 (all in files G5 may not edit); no new failure.
+
+## 8. R-165 (2026-12-23)
+
+Written from ARCH §20.2 R-165, R-12, R-146, R-147, R-156, §13.2 and DOL §3.3. No Pine opened.
+- (a) `sutr_sessions.print_bars` finds the chart bar that printed a session high / low (Phase A columns `m12_finHB`,
+  `m12_finLB`; `SessionLevel.hiBar`, `loBar`; not exported); M04 takes it as `anchorBar` instead of the scan's bar, so
+  the scan's 300-bar limit no longer applies to a session. Ties at nine digits (R-72). Effect on merges: the chart
+  swing of a printing bar that opened before S is now the same print (DOL §3.3), so `eqCount` and `RC_EQ` of such a
+  level can be one lower / unset; no exported series reads either.
+- (b) As R-165 was made exact: the shown target, the side's best and every target flagged `dolHit` are left out of
+  `M17OutX.ranks`, then the first two are drawn (refill). A na: no distance part.
+- (d), (e) `outcome_lines` is the only status part of the Classic and the no-target label; the live tag goes on the
+  DOL label only.
+- (f) Left edge = the bar that confirmed the original FVG, the earliest after a merge (`ZoneX.gapBar`, display only);
+  "newest" = the order of the inversions, a merged record keeping its place. The boxes follow the look alone: not the DOL target toggle, not the imbalance toggle; none on a
+  non-standard chart.
+- `run_stress_sutr.py` writes the tick of the run (`symbol_info_of(scenario).mintick`) as `mintick`.

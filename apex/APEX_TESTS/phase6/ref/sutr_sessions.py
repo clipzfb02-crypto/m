@@ -111,7 +111,7 @@ import ref_s6_sessions as s6  # noqa: E402
 from sutr_types import (  # noqa: E402
     EVENT_AHEAD_MIN, EVENT_LIST_MAX, EVENT_WINDOWS_MIN, RHO_TPL, SB_ASIA, SB_LONDON, SB_NY, SB_OTHER, SRC_ASIA,
     SRC_LDN, SRC_NYAM, SRC_NYPM, SRC_PD, SRC_PM, SRC_PW, TD_RULES, BarOutputs, BarView, EngineState, EventListState,
-    EventTier, M12Out, M14Out, NaN, RunContext, SessionLevel, isna, rho_key, session_template, tf_seconds,
+    EventTier, M12Out, M14Out, NaN, RunContext, SessionLevel, isna, round9, rho_key, session_template, tf_seconds,
     trading_day_index,
 )
 
@@ -262,6 +262,34 @@ class M12State:
 # =====================================================================================================================
 # M12 Phase A
 # =====================================================================================================================
+def print_bars(frame: pd.DataFrame, r: Any, tf_min: int, ib: Optional[pd.DataFrame]) -> Tuple[int, int]:
+    """(row of the high, row of the low) in `frame` of the final instance r of ref_s6.session_levels: the chart bar
+    whose own range, or for a bar straddling S or E whose intrabars inside [S, E), gave the price; the first bar on a
+    tie (nine digits, R-72); -1 if none (ARCH §20.2 R-165 (a)). The bar may open before S. The prices each bar gives
+    are ref_s6's (F-23, R-30): a straddling bar without intrabars gives its own range iff it opens inside [S, E)."""
+    s_, e_, dt = int(r.S), int(r.E), int(tf_min) * MIN
+    t, hi, lo = (frame[c].to_numpy() for c in ("time", "high", "low"))
+    it = ib["time"].to_numpy(np.int64) if ib is not None and len(ib) else None
+    want, got = (round9(float(r.high)), round9(float(r.low))), [-1, -1]
+    for i in range(int(r.first_bar), int(r.last_bar) + 1):
+        a, b = int(t[i]), int(t[i]) + dt
+        if b <= s_ or a >= e_:
+            continue
+        h, l = float(hi[i]), float(lo[i])
+        if a < s_ or b > e_:                                             # the bar straddles S or E
+            if it is not None and np.searchsorted(it, b, "left") > np.searchsorted(it, a, "left"):
+                x0, x1 = np.searchsorted(it, max(a, s_), "left"), np.searchsorted(it, min(b, e_), "left")
+                if x1 <= x0:
+                    continue
+                h, l = float(ib["high"].to_numpy()[x0:x1].max()), float(ib["low"].to_numpy()[x0:x1].min())
+            elif a < s_:
+                continue
+        for q, v in enumerate((h, l)):
+            if got[q] < 0 and round9(v) == want[q]:
+                got[q] = i
+    return got[0], got[1]
+
+
 def series_m12(ctx: RunContext) -> Dict[str, np.ndarray]:
     """Session membership, session H/L finalisations, slots, THIN_WINDOW and the break plan as whole-run causal
     arrays (names start with 'm12_')."""
@@ -282,7 +310,7 @@ def series_m12(ctx: RunContext) -> Dict[str, np.ndarray]:
 
     for sd in s6.SESSIONS:
         for slot_ in FIN_SLOTS:
-            for c in ("H", "L", "S", "E", "X"):
+            for c in ("H", "L", "S", "E", "X", "HB", "LB"):
                 out[f"m12_fin{c}{slot_}_{sd.key}"] = np.full(n, NaN)
     fin_moved = [0]
     src_on = (getattr(ctx.inputs, "sources", None) or {}).get("sessions")
@@ -316,7 +344,9 @@ def series_m12(ctx: RunContext) -> Dict[str, np.ndarray]:
                 slot_ = next((x for x in FIN_SLOTS if isna(out[f"m12_finH{x}_{r.session}"][j])), None)
                 if slot_ is None:
                     raise AssertionError("three instances of one session final on one bar (impossible at <= 7 h)")
-                for c, v in (("H", r.high), ("L", r.low), ("S", r.S), ("E", r.E), ("X", r.method)):
+                hb, lb = (int(sub[x]) if x >= 0 else NaN for x in print_bars(frame, r, tf_min, ib))
+                for c, v in (("H", r.high), ("L", r.low), ("S", r.S), ("E", r.E), ("X", r.method), ("HB", hb),
+                             ("LB", lb)):
                     out[f"m12_fin{c}{slot_}_{r.session}"][j] = float(v)
 
     # the latest final instance of each session on every bar (record fields m12SessHL, m12Exact): held from the bar it
@@ -394,8 +424,10 @@ def step_m12(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 continue
             s_, e_ = int(g(f"m12_finS{slot_}_{sd.key}")), int(g(f"m12_finE{slot_}_{sd.key}"))
             x = int(g(f"m12_finX{slot_}_{sd.key}"))
+            hb, lb = (None if isna(v) else int(v) for v in (g(f"m12_fin{c}{slot_}_{sd.key}") for c in ("HB", "LB")))
             o.levels.append(SessionLevel(src=SESS_SRC[sd.key], high=h, low=g(f"m12_finL{slot_}_{sd.key}"), startT=s_,
-                                         endT=e_, exact=x >= s6.METHOD_LTF, tfSec=(e_ - s_) // 1000))
+                                         endT=e_, exact=x >= s6.METHOD_LTF, tfSec=(e_ - s_) // 1000, hiBar=hb,
+                                         loBar=lb))
             st.counts["levels"] += 1
             st.counts["approx"] += int(x < s6.METHOD_LTF)
     m13 = bo.m13

@@ -103,12 +103,14 @@ R-L9  Style switches (ARCH §17.2): Swing lists "HTF swings" only, so its defaul
       NotImplementedError (definitions are v2-only / need the M12 break calendar); OR ON is supported (M12 levels).
 R-L10 Same print (DOL §3.3): abs(x - P_j) <= 0.5 tick and (the new print's chart bar == j.anchorBar, or it lies
       inside j's own multi-bar candle/window [winStart, winEnd)). "Chart prints" that count EQ = chart swings and
-      range edges [CHART_EQ_SOURCES].
+      range edges [CHART_EQ_SOURCES]. Since R-165 (a) a session level's anchorBar is its printing bar also when that bar
+      opened before S, so the chart swing of that bar is the same print and no longer an EQ count.
 R-L11 Anchor scan (v2 f_anchorScan, "<= 300 bars"; ARCH §20.2 R-11): bars max(barAt(anchorT), t - 300) .. t-1 are
       scanned for a strict trade-through, older bars are assumed untraded; anchorT = the END of the formation window
       (registry pivots: the confirming HTF bar's close PivotEvent.confT; window levels: the window end; verifier fix:
-      was the window start). anchorBar (display) = the first bar from barAt(formT) (<= 300 back) printing P exactly,
-      else barAt(formT). barAt = first chart bar with time >= T (f_barAtTime) by bisection on `time`; the tfOpenBar map
+      was the window start). anchorBar (display) = the bar that printed P: for a session level M12's hiBar / loBar
+      (R-165 (a): also a bar that opened before S), else the first bar from barAt(formT) (<= 300 back) printing P
+      exactly, else barAt(formT). barAt = first chart bar with time >= T (f_barAtTime) by bisection on `time`; the tfOpenBar map
       of M04State is not needed for that and stays empty. HTF FVGs scan from the zone's confT (the HTF third candle
       close): the middle HTF candle spans the gap by construction. On its arrival bar an HTF FVG (T10 only) enters
       only while price is strictly outside the gap (low_t > top bullish, high_t < bottom bearish; §20.2 R-163 (a)): a
@@ -351,6 +353,8 @@ class ZoneX(Zone):
     invBar: Optional[int] = None
     invTop: float = NaN       # iFVG: the inverted FVG's own oTop / oBot at its inversion; a merge leaves them (R-156 (a))
     invBot: float = NaN
+    gapBar: Optional[int] = None  # iFVG, display: the bar that confirmed the original FVG, the earliest after a merge
+                                  # (R-165 (f))
 
 
 @dataclass
@@ -667,11 +671,12 @@ def _invert(st: M07State, z: Zone, bar: BarView, out: M07OutX, mode: str = COMPA
             y.oTop, y.oBot = max(y.oTop, top), min(y.oBot, bot)
             y.ce = (y.oTop + y.oBot) / 2.0
             y.nMerged += z.nMerged
+            y.gapBar = z.confBar if y.gapBar is None else min(y.gapBar, z.confBar)
             return
     st.imIfvg.append(ZoneX(kind=z.kind, dir=d, top=top, bottom=bot, oTop=top, oBot=bot, formT=z.formT,
                            confT=bar.timeClose, confBar=bar.i, tfSec=z.tfSec, ce=(top + bot) / 2.0,
                            formAtr=z.formAtr, mitig=0, nMerged=z.nMerged, isIfvg=True, liqKey=z.liqKey,
-                           invBar=bar.i, lastBar=bar.i, invTop=top, invBot=bot))
+                           invBar=bar.i, lastBar=bar.i, invTop=top, invBot=bot, gapBar=z.confBar))
     out.newIfvg = True
     while len(st.imIfvg) > CAP["imIfvg"]:
         st.imIfvg.pop(0)
@@ -984,11 +989,13 @@ class _Bar04:
         return liq
 
     def push_ext(self, *, kind: int, side: int, src: int, tf_sec: int, price: float, form_t: int, win_end: int,
-                 rc_extra: int = 0, scan_t: Optional[int] = None, w_t1: Optional[int] = None) -> bool:
+                 rc_extra: int = 0, scan_t: Optional[int] = None, w_t1: Optional[int] = None,
+                 print_bar: Optional[int] = None) -> bool:
         """f_pushExt (DOL §3.4): a registry entry pushed when untraded (arrival guard + anchor scan). The scan starts
         at the end of the formation window, scan_t (pivots: the confirming HTF bar's close; window levels: the
         window end = win_end); the HOLE test covers the whole window from form_t (ARCH §20.2 R-3, R-161). The entry's
-        R-93 window is [form_t, w_t1) (w_t1 None: win_end)."""
+        R-93 window is [form_t, w_t1) (w_t1 None: win_end). print_bar: the known print bar (R-165 (a); else the
+        scan's)."""
         S, out = self.S, self.out
         ktk = key_tk(price, self.mt)
         key = (kind, ktk, form_t)
@@ -998,6 +1005,7 @@ class _Bar04:
         ok, pb = self.arrival_ok(key, side, price, form_t, a_t, form_t)
         if not ok:
             return False
+        pb = pb if print_bar is None else int(print_bar)
         S.lqReg.append(ExtX(kind=kind, src=src, side=side, price=price, tfSec=tf_sec, formT=form_t,
                             confT=self.bar.timeClose, keyTk=ktk, anchorT=a_t, confBar=self.t, anchorBar=pb,
                             winEnd=win_end, rcExtra=rc_extra, wT0=form_t, wT1=win_end if w_t1 is None else w_t1))
@@ -1005,18 +1013,19 @@ class _Bar04:
         return True
 
 
-def _period_levels(b: _Bar04, sw: Dict[str, bool]) -> List[Tuple[int, float, float, int, int, int, int]]:
-    """PD/PW/PM, sessions, OR as (src, high, low, formT, winEnd, tfSec, rcExtra), in DOL §3.5 order (R-L7)."""
+def _period_levels(b: _Bar04, sw: Dict[str, bool]) -> List[Tuple[Any, ...]]:
+    """PD/PW/PM, sessions, OR as (src, high, low, formT, winEnd, tfSec, rcExtra, hiBar, loBar), in DOL §3.5 order
+    (R-L7)."""
     bo = b.bo
     lv = list(bo.m12.levels) if bo.m12 is not None else []
     by_src: Dict[int, List[Any]] = {}
     for x in lv:
         by_src.setdefault(int(x.src), []).append(x)
-    rows: List[Tuple[int, float, float, int, int, int, int]] = []
+    rows: List[Tuple[Any, ...]] = []
 
-    def from_lv(x: Any) -> Tuple[int, float, float, int, int, int, int]:
+    def from_lv(x: Any) -> Tuple[Any, ...]:
         return (int(x.src), float(x.high), float(x.low), int(x.startT), int(x.endT), int(x.tfSec),
-                0 if x.exact else RC_APPROX)
+                0 if x.exact else RC_APPROX, x.hiBar, x.loBar)
 
     m13 = bo.m13
     for src, sw_key, flag, valid, hk, lk, tk, tf in (
@@ -1035,7 +1044,7 @@ def _period_levels(b: _Bar04, sw: Dict[str, bool]) -> List[Tuple[int, float, flo
                     f"M04 needs the window start of the {tf} level (DOL §3.2 formT = the window's start time): "
                     f"M13Out has no `{tk}` and M12Out.levels delivered no src {src} level this bar (R-L7)")
             rows.append((src, float(getattr(m13, hk)), float(getattr(m13, lk)), int(ft), b.bar.time,
-                         tf_seconds(tf), 0))
+                         tf_seconds(tf), 0, None, None))
     if sw["sessions"]:
         for src in (SRC_ASIA, SRC_LDN, SRC_NYAM, SRC_NYPM, SRC_CUSTOM):
             rows.extend(from_lv(x) for x in by_src.get(src, []))
@@ -1146,12 +1155,12 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                                      tf_sec=int(pv.tfSec), price=float(pv.price), form_t=ft,
                                      win_end=ft + int(pv.tfSec) * 1000 if w1 is None else w1,   # same print = [wT0, wT1)
                                      scan_t=getattr(pv, "confT", None), w_t1=w1)
-    for src, hi_, lo_, ft, we, tfs, rcx in _period_levels(b, sw):
-        for kind, side, px in ((KD_BSL, 1, hi_), (KD_SSL, -1, lo_)):
+    for src, hi_, lo_, ft, we, tfs, rcx, hb, lb in _period_levels(b, sw):
+        for kind, side, px, prt in ((KD_BSL, 1, hi_, hb), (KD_SSL, -1, lo_, lb)):
             if isna(px):
                 continue
             pushed |= b.push_ext(kind=kind, side=side, src=src, tf_sec=tfs, price=px, form_t=ft, win_end=we,
-                                 rc_extra=rcx)
+                                 rc_extra=rcx, print_bar=prt)
 
     # (6) registry re-entry within 10 atrE on tau mod 5 = 0 or a push this bar (merge path, countEq = false)
     out.ejRan = True                     # R-93: ejection and park re-entry run on every engine bar

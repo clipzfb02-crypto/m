@@ -537,6 +537,23 @@ class TestM04Registry(unittest.TestCase):
         self.assertEqual(o.m04.arrivalRejected, [(T.KD_BSL, 520, tm(0))])
         self.assertEqual([e.price for e in r.es.m04.lqReg], [70.0])
 
+    def test_session_print_bar_r165(self):
+        # R-165 (a): M12's print bar is the anchor, also before the window; key, window and price stay as they are
+        def reg(**kw):
+            r = Rig(overrides={2: (100.0, 130.0, 99.0, 100.0)})
+            r.step(6, levels=[T.SessionLevel(src=T.SRC_NYAM, high=130.0, low=70.0, startT=tm(2), endT=tm(5), exact=True,
+                                             tfSec=9000, **kw)])
+            return {e.side: e for e in r.es.m04.lqReg}, {x.side: x for x in r.pool}
+        a, pa = reg()
+        b, pb = reg(hiBar=1, loBar=1)
+        self.assertEqual((a[1].anchorBar, a[-1].anchorBar), (2, 2))       # unknown: the scan, else the bar of S
+        self.assertEqual((b[1].anchorBar, b[-1].anchorBar), (1, 1))
+        self.assertEqual((pb[1].anchorBar, pb[-1].anchorBar), (1, 1))
+        for x, y in ((a, b), (pa, pb)):
+            for s in (1, -1):
+                for f in ("price", "formT", "wT0", "wT1", "winEnd"):
+                    self.assertEqual(getattr(x[s], f), getattr(y[s], f), (s, f))
+
     def test_anchor_scan_looks_back_300_bars(self):
         r = Rig(n=320, overrides={8: (100.0, 130.25, 99.0, 100.0)})
         r.step(309, m13=self.late(1, 130.0, 0, 309, 1))          # the trade at bar 8 < 309 - 300: not seen
