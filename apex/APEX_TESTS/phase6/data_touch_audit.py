@@ -1643,6 +1643,10 @@ res(p6 + "parity/tests/test_parity_r14.py", 'NO-POST', '-', 'P6 main',
     'synthetic (3, imports 7-15); no data file is named or opened')
 res(p6 + "parity/tests/test_parity_r15.py", 'NO-POST', '-', 'P6 main',
     'synthetic bars with the BTC preset (71)')
+res(p6 + "parity/both_controls.py", 'NO-POST', '-', 'P6 main',
+    'one stress scenario; refuses any whose source is not synthetic')
+res(p6 + "parity/tests/test_parity_both.py", 'NO-POST', '-', 'P6 main',
+    'hand-made numbers (2, 13-15); no data file is named or opened')
 res(p6 + "parity/tests/test_parity_titles.py", 'NO-POST', '-', 'P6 main',
     'synthetic (2, imports 10-25); no data file is named or opened')
 res(p6 + "parity/tests/test_probe2.py", 'NO-POST', '-', 'P6 main',
