@@ -767,6 +767,7 @@ held in a variable, and the scan cannot read the value, so it is resolved by han
 | apex/APEX_TESTS/phase6/runner/tests/test_guard_resume.py | P6 | main | BTC | POST | D4b | P6 main | runs p6_run --dry-run, whose dry tasks include harness runs on data files (278) |
 | apex/APEX_TESTS/phase6/runner/tests/test_runner.py | P6 | main | BTC | POST | D4b | P6 main | runs p6_run on the registry (193-206, 320); not shown to open no BTC file |
 | apex/APEX_TESTS/phase6/runner/tests/test_verify.py | P6 | main | BTC | POST | D4b | P6 main | builds the full task list, BTC_1h datasets included (298); not shown to open no BTC file |
+| apex/APEX_TESTS/phase6/shard/fix/merge_dev105.py | P6 | main | BTC | POST | D4b | P6 main | starts merge.py join with one more timing left out of the comparison of shared files; the join opens the data |
 | apex/APEX_TESTS/phase6/shard/merge.py | P6 | main | BTC | POST | D4b | P6 main | joins shard runs; builds and runs the p6_run task list (199) |
 | apex/APEX_TESTS/phase6/shard/plan.py | P6 | main | BTC | POST | D4b | P6 main | builds the p6_run task list for a shard plan (140) |
 | apex/APEX_TESTS/phase6/shard/ram_case.py | P6 | main | BTC | POST | D4b | P6 main | starts p6_run on one shard with a larger memory need for named tasks (53); the runner opens the data |
@@ -878,17 +879,17 @@ None: every (experiment, source) pair found by the scan is covered by a curated 
 | supp:lib | 4 |
 | supp:math | 4 |
 | supp:phase5 | 127 |
-| supp:phase6 | 146 |
+| supp:phase6 | 147 |
 | supp:pine | 3 |
 | supp:proto | 6 |
 | supp:stress | 14 |
-| total | 852 |
-| candidate-fresh readers (cross-check b) | 213 |
+| total | 853 |
+| candidate-fresh readers (cross-check b) | 214 |
 |   of which unresolved | 0 |
 | uncovered (experiment, source) pairs (cross-check a) | 0 |
 | unknown window tags (cross-check c) | 0 |
-| generated (UTC) | 2026-12-23 12:27 |
-| scratchpad sweep (token only, outside the repository) | 16324 files, 1724 hits |
+| generated (UTC) | 2026-12-23 18:17 |
+| scratchpad sweep (token only, outside the repository) | 0 files, 0 hits |
 <!-- END AUTO:SCAN_STATS -->
 
 ### 4.4 Scratchpad sweep (outside the repository; token match only)
@@ -912,128 +913,6 @@ file goes unrecorded. None of them changes a class:
 <!-- BEGIN AUTO:SWEEP -->
 | scratchpad file | line | text |
 |---|---|---|
-| apexdata_v1_backup.py | 749 | reg["MNQ_SK"] = dict(id="MNQ_SK", symbol="MNQ", kind="sk1m", file="mnq_2026_1min", |
-| apexdata_v1_backup.py | 750 | source="nq-es-trader-5k-payout (mnq_2026_1min)", url=SK_REPO, commit=SK_COMMIT, |
-| apexdata_v1_backup.py | 756 | for nm, sym, pv, tk in (("MES_1min", "MES", 5.0, 0.25), ("MGC_1min", "MGC", 10.0, 0.10), |
-| apexdata_v1_backup.py | 757 | ("SIL_1min", "SIL", 1000.0, 0.005)): |
-| apexdata_v1_backup.py | 815 | reg["BTCUSD_CB_D"] = dict(id="BTCUSD_CB_D", symbol="BTCUSD", kind="tv", |
-| apexdata_v1_backup.py | 957 | if rid == "MNQ_SK": |
-| apexdata_v1_backup.py | 1248 | for sk, cme in (("MES_SK", "MES"), ("MGC_SK", "MGC"), ("SIL_SK", "SIL"), ("MNQ_SK", "MNQ")): |
-| brief/study/ict_struct_b_tools/ties5.py | 5 | for nm, fn in (("ES5", S+"/smt_data/cme/ES/ES_5min_20260120_20260415.csv"), ("NQ5", S+"/smt_data/cme/NQ/NQ_5mi |
-| brief/study/orderflow_b_tools/btcload.py | 4 | F = {"1h": "BTCUSDC-1h-1704067200000-1763683199000.json", |
-| brief/study/orderflow_b_tools/btcload.py | 5 | "4h": "BTCUSDC-4h-1704067200000-1763683199000.json", |
-| brief/study/orderflow_b_tools/btcload.py | 7 | "1d": "BTCUSDT-1d-1502928000000-1782345600000.json"} |
-| brief/study/x1_tools/x1_ext.py | 226 | partA("ES 5m", os.path.join(CME, "ES", "ES_5min_20260120_20260415.csv"), 5, ["VIX", "VIX1D"], (30,)) |
-| brief/study/x1_tools/x1_intraday.py | 199 | run("ES 5m EXTRA", load_bars(os.path.join(cme, "ES", "ES_5min_20260120_20260415.csv")), 5, ["VIX", "VIX1D"], ( |
-| brief/study/x1_tools/x1_intraday.py | 206 | run("ES 5m", load_bars(os.path.join(cme, "ES", "ES_5min_20260120_20260415.csv")), 5, ["VIX", "VIX1D"], (30, 60 |
-| brief/study/x1_tools/x1_intraday.py | 207 | run("NQ 5m", load_bars(os.path.join(ST, "smt_data", "cme", "NQ", "NQ_5min_20260120_20260415.csv")), 5, ["VIX", |
-| dt_head.py | 124 | "MNQ_2026_RAW": (r"mnq_2026_1min", ["D5"], "2026-01-02..2026-05-01 20:59 UTC (rows before 2026-03-05 synthetic |
-| dt_head.py | 125 | "i2/dl/data_src/data/mnq_2026_1min.csv (= data-lab MNQ_SK)"), |
-| dt_head.py | 126 | "DLE8": (r"dl_e8/nqes/data", ["D5"], "MES_1min 2026-03-15..2026-05-04; MGC_1min 2026-03-22..2026-05-01; " |
-| dt_head.py | 127 | "ES_2min/NQ_2min 2026-03-19..04-28; ES_5min 2026-02-17..04-28", |
-| dt_head.py | 128 | "scratchpad/dl_e8/nqes/data/ (s-k-28 repository files = data-lab MES_SK, MGC_SK)"), |
-| dt_head.py | 129 | "I2_NQ5": (r"NQ_5min\.csv", ["D5"], "2026-02-17..2026-04-28", "i2/dl/data_src/data/NQ_5min.csv"), |
-| dt_head.py | 143 | LAB_FRESH_IDS = {"MNQ_SK", "MES_SK", "MGC_SK", "SIL_SK", "BTC", "BTCUSD_CB_D"} |
-| dt_tail.py | 1 | SWEEP_RX = re.compile(r"mnq_2026_1min/dl_e8/nqes/data/NQ_5min\.csv/BTCUSDC-1h/BTCUSDC-4h/BTCUSDC-1d-1704/BTCUS |
-| dt_tail.py | 3 | r"load_lab\(\s*['\"]BTC['\"]/BTCUSD_CB_D") |
-| dt_tail.py | 139 | ent("E8", "main", "D5", "MNQ_SK (mnq_2026_1min.csv), MES_SK (dl_e8 MES_1min.csv); MGC_SK cross-check", |
-| dt_tail.py | 191 | ent("E10", "main", "D5", "MNQ_SK 1m whole file as 'known-bad' (zero-volume stretch) series (E4b gating)", |
-| dt_tail.py | 192 | "whole file 2026-01-02..2026-05-01 (load_lab('MNQ_SK','1m', clean=False), no start/end): the post-2026-04-15 t |
-| dt_tail.py | 306 | "data QC and cross-checks (incl. BTC vs BTCUSD_CB_D lag correlation): descriptive.") |
-| dt_tail.py | 321 | ("D5", "MES_SK, MNQ_SK 1m", "2026-04-15 -> 2026-05-01/04"), |
-| dta_head.py | 31 | not per file: a second file of the same underlying over the same time (MES_SK = MES bar for bar; Binance vs |
-| dta_head.py | 136 | "MNQ_2026_RAW": (r"mnq_2026_1min", ["D5"], "2026-01-02..2026-05-01 20:59 UTC (rows before 2026-03-05 synthetic |
-| dta_head.py | 137 | "i2/dl/data_src/data/mnq_2026_1min.csv (= data-lab MNQ_SK)"), |
-| dta_head.py | 138 | "DLE8": (r"dl_e8/nqes/data", ["D5"], "MES_1min 2026-03-15..2026-05-04; MGC_1min 2026-03-22..2026-05-01; " |
-| dta_head.py | 139 | "ES_2min/NQ_2min 2026-03-19..04-28; ES_5min 2026-02-17..04-28", |
-| dta_head.py | 140 | "scratchpad/dl_e8/nqes/data/ (s-k-28 repository files = data-lab MES_SK, MGC_SK)"), |
-| dta_head.py | 141 | "I2_NQ5": (r"NQ_5min\.csv", ["D5"], "2026-02-17..2026-04-28", "i2/dl/data_src/data/NQ_5min.csv"), |
-| dta_head.py | 155 | LAB_FRESH_IDS = {"MNQ_SK", "MES_SK", "MGC_SK", "SIL_SK", "BTC", "BTCUSD_CB_D"} |
-| dta_head.py | 730 | SWEEP_RX = re.compile(r"mnq_2026_1min/dl_e8/nqes/data/(?:ES/NQ)_[25]min/(?:MES/MGC/SIL)_1min/" |
-| dta_head.py | 731 | r"BTCUSDC-1h/BTCUSDC-4h/BTCUSDC-1d-1704/BTCUSDT-1d/" |
-| dta_head.py | 733 | r"load_lab\(\s*['\"]BTC['\"]/BTCUSD_CB_D") |
-| dta_tail.py | 4 | # the plan's tail of MES_SK/MNQ_SK after the CME data-lab end (2026-04-15 23:29 UTC). D8 is split into the syn |
-| dta_tail.py | 13 | ("D5", "D5", "MES_SK and MNQ_SK 1m, tail after the CME data-lab end", |
-| dta_tail.py | 14 | "2026-04-15 23:30 UTC -> 2026-05-04 00:45 (MES_SK) / 2026-05-01 20:59 (MNQ_SK)"), |
-| dta_tail.py | 24 | ("X-MGC", "MGC_SK 1m tail (micro gold, s-k-28; a different contract month from the lab MGC)", |
-| dta_tail.py | 26 | ("X-SIL", "SIL_SK 1m tail (micro silver, s-k-28; a different contract month from the lab SIL; 5.5% off-contrac |
-| dta_tail.py | 31 | "Coinbase BTCUSD_CB_D 1D (data lab)", "to 2025-11-20 (Binance 1h), 2026-06-25 (BTCUSDT 1d), " |
-| dta_tail.py | 163 | ent("E8", "main", "D5/X-MGC", "EXT: MNQ (mnq_2026_1min.csv = MNQ_SK), MES (dl_e8 MES_1min.csv = MES_SK), MGC " |
-| dta_tail.py | 164 | "(dl_e8 MGC_1min.csv = MGC_SK) 1m", "files read whole (MNQ 2026-01-02..05-01, MES 2026-03-15..05-04, MGC " |
-| dta_tail.py | 175 | ent("E8", "main", "X-MGC", "MGC_1min whole (e8_p3_explore: GC repaired vs MGC returns)", "file read whole; the |
-| dta_tail.py | 218 | ent("E10", "main", "D5", "MNQ_SK 1m read whole as the 'known-bad' zero-volume series (E4b)", |
-| dta_tail.py | 219 | "whole file 2026-01-02..2026-05-01 (load_lab('MNQ_SK', '1m', clean=False), no start/end). The statistic uses o |
-| dta_tail.py | 220 | "bars inside zero-volume runs; MNQ_SK's 16,422 zero-volume bars are exactly its 16,422 excluded synthetic bars |
-| dta_tail.py | 222 | R + "E10_volume_vwap.md E (D3 row), F4(b) ('MNQ_SK zero stretch (16,422 bars)'); " + X + |
-| dta_tail.py | 223 | "E10_volume_vwap/e4_gating.py:108, 112-121 (runs = zero_runs(v, 100); s over inrun only); data_catalog.json MN |
-| dta_tail.py | 224 | "flag_counts zero_vol 16,422 = excluded 16,422; apexdata.py:67 (F_ZERO_VOL = volume == 0); DATA_CATALOG MNQ_SK |
-| dta_tail.py | 343 | "1h and SPX/EURUSD_D 1D whole, P2.2 1h 2025-12-01 -> 2026-04-15; MES_SK/MNQ_SK/MGC_SK/SIL_SK and NQL removed b |
-| dta_tail.py | 357 | "T15/T16 BTC 1D/1h and BTCUSD_CB_D whole; CME roots 2026-01-20 -> 04-15 and 1h vendor 2025-03-21 -> 2026-04-15 |
-| dta_tail.py | 367 | "PREREG3.md:13-23 ('descriptive only'); data_catalog.json 1h flag_counts of MNQ_SK, MES_SK, MGC_SK, SIL_SK, BT |
-| dta_tail.py | 380 | "lead-lag pairs incl. MES_SK vs MNQ_SK (whole) and MBT vs BTC; EM-T1 vendor comparison; PD-T2 info shares", |
-| dta_tail.py | 381 | "MES_SK 2026-03-15 -> 2026-05-04 and MNQ_SK 2026-03-04 -> 2026-05-01 (clean=True; chronological halves by day, |
-| dta_tail.py | 384 | K + "K6_exchange_discovery/PREREG.md:15-21 (data), 32-35 (H1/H2 split); RESULTS.md:54-65, 81 ('the MES_SK/MNQ_ |
-| dta_tail.py | 413 | "data QC and cross-checks (incl. BTC vs BTCUSD_CB_D): descriptive.") |
-| dta_tail.py | 439 | "MGC_1min read whole (176); the GC-vs-MGC statistic uses the overlap with the lab GC 1m (ends 2026-03-26) (177 |
-| dta_tail.py | 451 | "BTC 1h/1m whole as known-bad (109-110), Binance whole as clean (44, 99); MNQ_SK 1m whole (108) but only zero- |
-| dta_tail.py | 452 | "runs enter, and MNQ_SK has none after 2026-03-05 (catalog: zero_vol = excluded = 16,422)") |
-| dta_tail.py | 490 | ("t15_t16_crypto_venues.py", "BTCUSD_CB_D whole, BTC 1D and 1h whole (11-12, 41)", "KB K4"), |
-| dta_tail.py | 510 | "EM-T1 loads MES_SK/MNQ_SK whole (17, 186) and trims both series to the overlap with MES/MNQ, which ends 2026- |
-| dta_tail.py | 512 | "pair MES_SK vs MNQ_SK on the whole files (11-19); MBT vs BTC in the MBT window") |
-| i2/repro/research/prepare_data.py | 22 | n5 = pd.read_csv(SRC / 'NQ_5min.csv', parse_dates=['datetime']).set_index('datetime')[list(AGG)] |
-| i2/repro/research/prepare_data.py | 25 | m = pd.read_csv(SRC / 'mnq_2026_1min.csv', parse_dates=['datetime']) |
-| mathref/wt/apex/APEX_TESTS/phase5/behavioural/S1.sh | 44 | BT=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000) |
-| mathref/wt/apex/APEX_TESTS/phase5/behavioural/S2.sh | 46 | BT=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000) |
-| mathref/wt/apex/APEX_TESTS/phase5/behavioural/S3.sh | 133 | BT=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000) |
-| mathref/wt/apex/APEX_TESTS/phase5/behavioural/S3.sh | 135 | BTL=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --skip 122206) |
-| mathref/wt/apex/APEX_TESTS/phase5/behavioural/S4.sh | 174 | BT=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000) |
-| mathref/wt/apex/APEX_TESTS/phase5/behavioural/S5.sh | 174 | BT=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000) |
-| mathref/wt/apex/APEX_TESTS/phase5/behavioural/S6.sh | 179 | BT=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000 --lower $DATA/BTC_15m.csv.gz@15) |
-| mathref/wt/apex/APEX_TESTS/phase5/step_gate.sh | 110 | if [ "$K" -ge 6 ]; then LW_NQ=(--lower $DATA/NQ_5m.csv.gz@5); LW_BTC=(--lower $DATA/BTC_15m.csv.gz@15); LW_GC= |
-| mathref/wt/apex/APEX_TESTS/phase5/step_gate.sh | 115 | node $VP/run_pinets.mjs --script $PINE --data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000 "${LW_BTC[@ |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 31 | not per file: a second file of the same underlying over the same time (MES_SK = MES bar for bar; Binance vs |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 136 | "MNQ_2026_RAW": (r"mnq_2026_1min", ["D5"], "2026-01-02..2026-05-01 20:59 UTC (rows before 2026-03-05 synthetic |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 137 | "i2/dl/data_src/data/mnq_2026_1min.csv (= data-lab MNQ_SK)"), |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 138 | "DLE8": (r"dl_e8/nqes/data", ["D5"], "MES_1min 2026-03-15..2026-05-04; MGC_1min 2026-03-22..2026-05-01; " |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 139 | "ES_2min/NQ_2min 2026-03-19..04-28; ES_5min 2026-02-17..04-28", |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 140 | "scratchpad/dl_e8/nqes/data/ (s-k-28 repository files = data-lab MES_SK, MGC_SK)"), |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 141 | "I2_NQ5": (r"NQ_5min\.csv", ["D5"], "2026-02-17..2026-04-28", "i2/dl/data_src/data/NQ_5min.csv"), |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 155 | LAB_FRESH_IDS = {"MNQ_SK", "MES_SK", "MGC_SK", "SIL_SK", "BTC", "BTCUSD_CB_D"} |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 736 | SWEEP_RX = re.compile(r"mnq_2026_1min/dl_e8/nqes/data/(?:ES/NQ)_[25]min/(?:MES/MGC/SIL)_1min/" |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 737 | r"BTCUSDC-1h/BTCUSDC-4h/BTCUSDC-1d-1704/BTCUSDT-1d/" |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 739 | r"load_lab\(\s*['\"]BTC['\"]/BTCUSD_CB_D") |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 768 | # the plan's tail of MES_SK/MNQ_SK after the CME data-lab end (2026-04-15 23:29 UTC). D8 is split into the syn |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 777 | ("D5", "D5", "MES_SK and MNQ_SK 1m, tail after the CME data-lab end", |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 778 | "2026-04-15 23:30 UTC -> 2026-05-04 00:45 (MES_SK) / 2026-05-01 20:59 (MNQ_SK)"), |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 788 | ("X-MGC", "MGC_SK 1m tail (micro gold, s-k-28; a different contract month from the lab MGC)", |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 790 | ("X-SIL", "SIL_SK 1m tail (micro silver, s-k-28; a different contract month from the lab SIL; 5.5% off-contrac |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 795 | "Coinbase BTCUSD_CB_D 1D (data lab)", "to 2025-11-20 (Binance 1h), 2026-06-25 (BTCUSDT 1d), " |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 927 | ent("E8", "main", "D5/X-MGC", "EXT: MNQ (mnq_2026_1min.csv = MNQ_SK), MES (dl_e8 MES_1min.csv = MES_SK), MGC " |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 928 | "(dl_e8 MGC_1min.csv = MGC_SK) 1m", "files read whole (MNQ 2026-01-02..05-01, MES 2026-03-15..05-04, MGC " |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 939 | ent("E8", "main", "X-MGC", "MGC_1min whole (e8_p3_explore: GC repaired vs MGC returns)", "file read whole; the |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 982 | ent("E10", "main", "D5", "MNQ_SK 1m read whole as the 'known-bad' zero-volume series (E4b)", |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 983 | "whole file 2026-01-02..2026-05-01 (load_lab('MNQ_SK', '1m', clean=False), no start/end). The pre-registered " |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 984 | "sensitivity statistic uses only bars inside zero-volume runs; MNQ_SK's 16,422 zero-volume bars are exactly it |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 987 | R + "E10_volume_vwap.md E (D3 row), F4(b) ('MNQ_SK zero stretch (16,422 bars)'); " + X + |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 989 | "runs readout), 133-134 (rule); data_catalog.json MNQ_SK 1m " |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 990 | "flag_counts zero_vol 16,422 = excluded 16,422; apexdata.py:67 (F_ZERO_VOL = volume == 0); DATA_CATALOG MNQ_SK |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1111 | "1h and SPX/EURUSD_D 1D whole, P2.2 1h 2025-12-01 -> 2026-04-15; MES_SK/MNQ_SK/MGC_SK/SIL_SK and NQL removed b |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1125 | "T15/T16 BTC 1D/1h and BTCUSD_CB_D whole; CME roots 2026-01-20 -> 04-15 and 1h vendor 2025-03-21 -> 2026-04-15 |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1135 | "PREREG3.md:13-23 ('descriptive only'); data_catalog.json 1h flag_counts of MNQ_SK, MES_SK, MGC_SK, SIL_SK, BT |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1148 | "lead-lag pairs incl. MES_SK vs MNQ_SK (whole) and MBT vs BTC; EM-T1 vendor comparison; PD-T2 info shares", |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1149 | "MES_SK 2026-03-15 -> 2026-05-04 and MNQ_SK 2026-03-04 -> 2026-05-01 (clean=True; chronological halves by day, |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1152 | K + "K6_exchange_discovery/PREREG.md:15-21 (data), 32-35 (H1/H2 split); RESULTS.md:54-65, 81 ('the MES_SK/MNQ_ |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1190 | "data QC and cross-checks (incl. BTC vs BTCUSD_CB_D): descriptive.") |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1216 | "MGC_1min read whole (176); the GC-vs-MGC statistic uses the overlap with the lab GC 1m (ends 2026-03-26) (177 |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1228 | "BTC 1h/1m whole as known-bad (109-110), Binance whole as clean (44, 99); MNQ_SK 1m whole (108): the pre-regis |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1229 | "statistic uses zero-volume runs only (122-123) and MNQ_SK has none after 2026-03-05 (catalog: zero_vol = excl |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1262 | "second R10 pass: E.load('BTC', '1h', start='2019-01-01'), no end (164); stored out/mtf_L3.json and c5.json (1 |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1272 | ("t15_t16_crypto_venues.py", "BTCUSD_CB_D whole, BTC 1D and 1h whole (11-12, 41)", "KB K4"), |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1292 | "EM-T1 loads MES_SK/MNQ_SK whole (17, 186) and trims both series to the overlap with MES/MNQ, which ends 2026- |
-| mathref/wt/apex/APEX_TESTS/phase6/data_touch_audit.py | 1294 | "pair MES_SK vs MNQ_SK on the whole files (11-19); MBT vs BTC in the MBT window") |
-| mathref/wt/apex/APEX_TESTS/phase6/vp0/run_vp0_controls.sh | 22 | vp0c BTC_1h selftest BTC_1h 60 BTC BTC_1h.csv.gz & |
-
-(1724 hits; first 120 shown; full list in out/data_touch_scan.json.)
 <!-- END AUTO:SWEEP -->
 
 ## 5. Consequences for Phase 6

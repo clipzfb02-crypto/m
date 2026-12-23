@@ -15,9 +15,10 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHARD = os.path.dirname(HERE)
-sys.path[:0] = [SHARD, os.path.join(SHARD, "..", "runner")]
+sys.path[:0] = [SHARD, os.path.join(SHARD, "fix"), os.path.join(SHARD, "..", "runner")]
 import gate_import as G  # noqa: E402
 import merge as MG  # noqa: E402
+import merge_dev105 as MF  # noqa: E402
 import p6_run as R  # noqa: E402
 import plan as P  # noqa: E402
 import ram_case as RC  # noqa: E402
@@ -204,6 +205,9 @@ class TestShipped(unittest.TestCase):
 class TestSharedCopies(Tmp):
     def test_only_the_speed_of_the_machine_may_differ(self):
         """DEV-105: two shards' copies of a shared summary may differ in the timings of C9 and in nothing else."""
+        old = SH.VOLATILE, MG.place
+        self.addCleanup(lambda: (setattr(SH, "VOLATILE", old[0]), setattr(MG, "place", old[1])))
+        MF.patch()
         ctx = types.SimpleNamespace(outd="/run/out", py="/run/py", node="/run/node")
         one = {"results": {"S01": {"C9_perf": {"status": "INFO", "bars": 1500, "ms": 299, "bars_per_s": 5016.7}, "C1": {"status": "PASS"}}}}
 

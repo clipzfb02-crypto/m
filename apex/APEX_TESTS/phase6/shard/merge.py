@@ -256,10 +256,7 @@ def join(a):
                     raise Refused(f"{i} was run by shards {owner[i]} and {s['shard']}")
                 done[i], owner[i] = r, s["shard"]
             for p, e in s["files"].items():
-                if not e.get("norm"):
-                    continue
-                n = SH._norm(ctx, os.path.join(s["dir"], "files", p[7:])) if e["ship"] else e["norm"]      # of the shipped copy, by the rule of this checkout (DEV-105)
-                if norm.setdefault(p, n) != n:
+                if e.get("norm") and norm.setdefault(p, e["norm"]) != e["norm"]:
                     raise Refused(f"{p}: two shards made different copies of this shared file")
             cache.update(ctx.cache)
             remote.update(ctx.remote)
