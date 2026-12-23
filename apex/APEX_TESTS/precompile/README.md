@@ -1,6 +1,6 @@
 # Checks before the first real compile (offline, no TradingView compile)
 
-Build: `apex/APEX_ULTIMATE.pine`, sha256 c48b7274055e045cc8ddf9031f974bdcff992736ddac897b029e64bf617f63f4. Run on 2026-12-23.
+Build: `apex/APEX_ULTIMATE.pine`, sha256 3d5718de30d63adc8c2f60c1c791d1a7a207db53ee0e8b45e25f5730293a0252. Both checks and the `wrap_control.pine` control were run on this file on 2026-12-23; the parser's own controls were run the same day, on pieces of the build before it (c48b7274…).
 
 | Check | Result | Control |
 |---|---|---|
