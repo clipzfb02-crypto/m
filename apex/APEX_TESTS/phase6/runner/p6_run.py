@@ -989,6 +989,16 @@ def dump_tasks(ctx):
     return out
 
 
+def name_symbol(cmd):
+    """run_plain.py takes the symbol from the data name, and NQL (the long NQ history) is no symbol: such a run says --symbol NQ."""
+    c = [str(x) for x in cmd or []]
+    if any(os.path.basename(x) == "run_plain.py" for x in c) and "--data" in c and "--symbol" not in c:
+        i = c.index("--data") + 2
+        if c[i - 1].split("_")[0] == "NQL":
+            return list(cmd[:i]) + ["--symbol", "NQ"] + list(cmd[i:])
+    return cmd
+
+
 def build_tasks(ctx):
     tasks = build_template_tasks(ctx)
     stress = build_stress_tasks(ctx)
@@ -998,6 +1008,8 @@ def build_tasks(ctx):
     tasks += dump_tasks(ctx)
     tasks += build_plugin_tasks(ctx, [t.id for t in stress if t.id.endswith("/check")])
     tasks += pack_tasks(ctx, tasks)
+    for t in tasks:
+        t.cmd = name_symbol(t.cmd)
     if not ctx.dry and any(t.id == "R-151/hooked-copy" for t in tasks) and not any("R-151/hooked-copy" in t.deps for t in tasks):
         tasks = [t for t in tasks if t.id != "R-151/hooked-copy"]
     ctx.registered = {f for t in tasks for f in t.families}   # before --only, so a skipped family reads NOT RUN

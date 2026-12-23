@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import p6_run as R  # noqa: E402
 from test_guard_resume import G, ctx_for, dump, task, write  # noqa: E402
-from test_runner import S11, TmpMixin, load_suite  # noqa: E402
+from test_runner import S11, TmpMixin, load_suite, make_ctx  # noqa: E402
 
 LOW = [{"file": "x/ES_5m.csv.gz", "tf": "5", "sha256": "L"}]
 META = {"script_sha256": "S", "data_sha256": "D", "chart_tf": "60", "symbol": "CME_MINI:ES1!", "aggregation": "session", "inputs": {}, "lower": LOW,
@@ -194,6 +194,30 @@ class TestBuildAndMemory(TmpMixin, unittest.TestCase):
                     if c and "repaint_test.mjs" in c:
                         for o in [x[2:] for x in c if x.startswith("--")]:
                             self.assertTrue(f"a.{o}" in tool or f"a['{o}']" in tool, (t.id, o))
+
+
+class TestSymbol(TmpMixin, unittest.TestCase):
+    def test_every_plain_run_names_a_symbol_that_sut_r_knows(self):
+        """2026-12-23: the runs on NQL (the long NQ history) stopped at once, "unknown symbol preset NQL"."""
+        sys.path.insert(0, os.path.join(R.HERE, "..", "ref"))
+        import sutr_types as T
+        ctx = make_ctx(R.load_json(R.SUITE_PATH), self.tmp)
+        n = nql = 0
+        for t in R.build_tasks(ctx):
+            c = [str(x) for x in t.cmd or []]
+            if not any(os.path.basename(x) == "run_plain.py" for x in c):
+                continue
+            data = c[c.index("--data") + 1].split("_")[0]
+            sym = c[c.index("--symbol") + 1] if "--symbol" in c else data
+            self.assertIn(sym, T.SYMBOL_PRESETS, t.id)
+            self.assertEqual(sym, "NQ" if data == "NQL" else data, t.id)
+            n, nql = n + 1, nql + (data == "NQL")
+        self.assertGreater(n, 40)
+        self.assertEqual(nql, 7)
+
+    def test_other_commands_stay_as_they_are(self):
+        for c in (None, ["x", "run_plain.py", "--data", "NQ_1h"], ["x", "run_plain.py", "--data", "NQL_1h", "--symbol", "MNQ"], ["x", "other.py", "--data", "NQL_1h"]):
+            self.assertIs(R.name_symbol(c), c)
 
 
 class TestStartPoint(TmpMixin, unittest.TestCase):
