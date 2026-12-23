@@ -2,6 +2,9 @@
 
 Read this first if you are a new session picking up the work. Everything needed to continue is in `dev-notes/` and `apex/`.
 
+## Latest: head-to-head test of all 7 indicators (2026-12-23)
+- The user asked which indicator is best. Results, method and limits: `apex/validation/headtohead/README.md`. Only the opening-range breakout (`apex/legacy/mnq_orb/MNQ_5m_ORB_Signals.pine`) is above zero on NQ 5m after costs, and it is not proven. APEX and both older DOL versions lose when their targets are traded; the rest cannot be told apart from zero.
+
 ## ⚠️⚠️ GOVERNING SPEC (since 2026-11-28): APEX ∞ (APEX INFINITY)
 - `dev-notes/brief/APEX_INFINITY_SPEC.md` (verbatim) supersedes and extends the APEX ULTIMATE spec below.
 - The reconciliation and control document is `apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/SPEC_RECONCILIATION.md`. It holds the deltas, the deliverable-name mapping, and steps 1-18 with their status.
