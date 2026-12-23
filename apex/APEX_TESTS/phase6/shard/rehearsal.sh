@@ -8,7 +8,7 @@
 # data: every run has --dry-run. The same start command again resumes: finished steps are kept, a run goes on with its own --resume.
 # Sends one file, phase6_rehearsal/RESULT.md, to --branch. Everything else stays in $REHEARSAL_OUT (default ~/rehearsal).
 set -uo pipefail
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; ROOT="$(cd "$HERE/../../../.." && pwd)"; cd "$ROOT"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; ROOT="$(cd "$HERE/../../../.." && pwd)"; cd "$ROOT"; SELF="$HERE/$(basename "${BASH_SOURCE[0]}")"
 OUT="${REHEARSAL_OUT:-$HOME/rehearsal}"; mkdir -p "$OUT"
 P6=apex/APEX_TESTS/phase6; PINE=apex/APEX_ULTIMATE.pine; SUITE=$P6/runner/suite.json; SC="S01 S02 S48b"; N=3; CAP=135
 BRANCH=""; FG=0; STEP=""; ARGS=("$@")
@@ -20,6 +20,7 @@ while [ $# -gt 0 ]; do case "$1" in
 SHA="$(git rev-parse HEAD)"; W="$OUT/${SHA:0:12}"; mkdir -p "$W/steps"
 [ -d "$ROOT/.apexvenv-node" ] && export PATH="$ROOT/.apexvenv-node/node_modules/node-linux-x64/bin:$PATH"
 PY="$ROOT/.apexvenv/bin/python"
+dry() { "$@"; [ $? = 4 ]; }                                      # p6_run.py ends every finished dry run with 4 (EXIT_DRY), never with 0; row() then reads the tasks
 say() { printf '%s\n' "$*" > "$W/steps/$STEP.line"; }            # the step's one line in the result file
 
 # ------------------------------------------------------------------------------------------------------------- steps
@@ -27,13 +28,13 @@ s_bootstrap() { bash "$HERE/bootstrap.sh" --for run; local rc=$?; say "$(tail -1
 s_audit() { "$PY" -I $P6/data_touch_audit.py check > "$W/audit.out" 2>&1; local rc=$?; say "exits $rc $(grep -E '^(OK|FAIL)' "$W/audit.out" | tail -1 | cut -c1-200)"; return $rc; }
 s_plan() { "$PY" -I "$HERE/plan.py" --dry-run --pine $PINE --machines 20 --out "$W/plan20.json" > "$W/plan20.txt" || return 1
   say "whole suite, 20 machines, dry plan $(awk 'NR==1{print substr($2,1,12)}' "$W/plan20.txt"), $("$PY" -I -c 'import json,sys; print(sum(m["processes"] for m in json.load(open(sys.argv[1]))["machines"]))' "$W/plan20.json") processes"; }
-s_parse() { "$PY" -I $P6/runner/p6_run.py --pine $PINE --dry-run --only VP-C1 --jobs 2 --out "$W/parse" --runid parse --resume || return 1
+s_parse() { dry "$PY" -I $P6/runner/p6_run.py --pine $PINE --dry-run --only VP-C1 --jobs 2 --out "$W/parse" --runid parse --resume || return 1
   row "$W/parse/runner/parse" VP-C1/pine-parse; }
 s_tests() { local bad=0 all="" t n; for t in $P6/shard/tests/test_*.py $P6/runner/tests/test_*.py $P6/parity/tests/test_*.py; do
     "$PY" -W ignore -I "$t" > "$W/test.out" 2>&1; local rc=$?; cat "$W/test.out"
     n="$(grep -oE '^Ran [0-9]+' "$W/test.out" | tail -1 | cut -c5-)"; { [ $rc = 0 ] && [ "${n:-0}" -gt 0 ] && all+="$(basename "$t" .py) ${n}, "; } || { bad=1; all+="**$(basename "$t" .py) FAILED** (rc $rc), "; }
   done; say "${all%, }"; return $bad; }
-s_single() { local i; for i in 1 2 3; do "$PY" -I $P6/runner/p6_run.py --pine $PINE --dry-run --out "$W/one" --runid single --resume || return 1
+s_single() { local i; for i in 1 2 3; do dry "$PY" -I $P6/runner/p6_run.py --pine $PINE --dry-run --out "$W/one" --runid single --resume || return 1
     row "$W/one/runner/single" "" && return 0; done; return 1; }
 s_shard() { local k="$1"; "$PY" -I "$HERE/plan.py" --dry-run --pine $PINE --machines $N --out "$W/plan.json" > "$W/plan.txt" || return 1
   mkdir -p "$W/w$k"; rm -f "$W/w$k/DONE" "$W/w$k/FAILED"
@@ -95,7 +96,7 @@ if [ -n "$STEP" ]; then declare -F "s_$STEP" > /dev/null || { echo "no step $STE
 if [ "$FG" = 0 ]; then
   if [ -f "$OUT/pid" ] && kill -0 "$(cat "$OUT/pid")" 2>/dev/null; then echo "already running, pid $(cat "$OUT/pid")"; exit 0; fi
   rm -f "$OUT/DONE" "$OUT/FAILED"
-  setsid nohup bash "$HERE/rehearsal.sh" --fg "${ARGS[@]}" >> "$OUT/rehearsal.log" 2>&1 < /dev/null & echo $! > "$OUT/pid"; echo "started, pid $(cat "$OUT/pid"), log $OUT/rehearsal.log"; exit 0
+  setsid nohup bash "$SELF" --fg "${ARGS[@]}" >> "$OUT/rehearsal.log" 2>&1 < /dev/null & echo $! > "$OUT/pid"; echo "started, pid $(cat "$OUT/pid"), log $OUT/rehearsal.log"; exit 0
 fi
 die() { echo "FAILED rehearsal ${SHA:0:12}: $*" | tee "$OUT/FAILED"; exit 1; }
 full || die "the suite cannot be read from git"                     # a stopped run can leave the bounded suite behind
@@ -142,7 +143,7 @@ step() { # name, limit in minutes, steps it needs
   for x in "$@"; do [ "$(cut -d' ' -f1 "$W/steps/$x.rc" 2>/dev/null)" = 0 ] || { echo "not run: $x has no rc 0" > "$W/steps/$s.line"; echo "- -" > "$W/steps/$s.rc"; return 1; }; done
   left=$((CAP - ($(date +%s) - T0) / 60)); [ $left -lt "$lim" ] && lim=$left
   [ "$lim" -gt 0 ] || { echo "not run: the $CAP minutes were used up" > "$W/steps/$s.line"; echo "- -" > "$W/steps/$s.rc"; return 1; }
-  t=$(date +%s); timeout -k 60 "${lim}m" bash "$HERE/rehearsal.sh" --step "$s" > "$W/$s.log" 2>&1; rc=$?
+  t=$(date +%s); timeout -k 60 "${lim}m" bash "$SELF" --step "$s" > "$W/$s.log" 2>&1; rc=$?
   [ -s "$W/steps/$s.line" ] || tail -1 "$W/$s.log" | cut -c1-200 > "$W/steps/$s.line"
   echo "$rc $(awk "BEGIN{printf \"%.1f\", ($(date +%s) - $t) / 60}")" > "$W/steps/$s.rc"; echo "$(date -u +%T) $s rc $rc"; return $rc; }
 
