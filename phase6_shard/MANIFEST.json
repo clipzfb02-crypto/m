@@ -1,0 +1,8 @@
+{
+ "schema": "p6-pack/1",
+ "shard": "0",
+ "plan_sha256": "92b2121db1177cef98c64f03ed998fa4937e9ff204c623bed825071b2037da58",
+ "pieces": 1,
+ "bytes": 611284,
+ "sha256": "2aa20a7614dcdf8661e6e406438b59bc1c10d2febd1813528d30567086946ce8"
+}
