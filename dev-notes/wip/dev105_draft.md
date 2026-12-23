@@ -1,0 +1,15 @@
+### DEV-105 · What the real run needed, and what was read before the merge (DEV-62, DEV-83, DEV-84, DEV-99, DEV-102 to DEV-104)
+
+The real run of build `3d5718de` was made by 19 machines (plan `876fde7e`, 1,422 tasks). It needed three rounds. Nothing below changes a threshold, a tolerance, a control or a rule of a verdict.
+
+**(a) Harness and run**
+- *Round 1* stopped on a reading bug of the runner (VP-0d read as not clean); fixed in ed0a2a5. *Round 2* was replaced after two more faults: the NQL data had no symbol for its session rules (da87db9), and `plugin/vpd` ran out of memory on the full-size dumps (b6abcc4, same numbers, less memory). *Round 3* is the run that counts: every machine on the same harness bytes. Work whose inputs had not changed was reused by its key, and every verdict was scored again.
+- *S32 on machines 0-6* needed a larger node heap: `shard/ram_case.py` raises the declared memory of a named task; the need is in no command and no verdict. *Machine 11* needed 20 GB of swap for BTC_1h_last20000, because its commands run under a 13.35 GiB memory cap.
+- *The merge* refused at first: `VP-0d` writes a shared summary that holds the machine's speed as `ms` (left out of the comparison) and as `bars_per_s` (not left out). In the 19 copies 8 values of 603 differed, all of them these two fields. `merge_dev105.py` leaves out the second as well; every other field must still be the same on all machines, and `test_shard.py` checks that a changed verdict, count or missing field is refused. The starter stood in `dev-notes/` during the merge, because the keys of finished results cover the code files of `shard/` and `phase6/`.
+
+**(b) `explain_c4c5.py` has a gap.** Its count of earlier moves leaves out the HOLE rule of ARCH §9.2 (a move with missing candles inside is not counted). S29_overnight_CL_real C5_bounds therefore reads NOT EXPLAINED (61 values, H = 60). With the rule, `dev-notes/triage_c5_hole.py` gives the script's own sample sizes on every bar and all 61 values are the Hazen quantile: 0 without the cause. @@S45@@ The rows stay FAIL. They are findings with a proven cause, not covered by DEV-102.
+
+**(c) Disclosure.** DEV-99 sealed the results until the gate record was committed; that was kept. Between the gate record and the merge these were read: the rows, reasons and logs of the packages as they came in; the statistics of machine 9 (`plugin/vpd`, `plugin/rt`); and `explain_c4c5.py`, which ran on the helper machines. Machines 14, 13, 6, 9, 8, 2, 11, 0 and 3 were triaged before the merge. Repeated on the control machine: S29 for V-FAST; the twin on the first 1,400 bars of BTC_1h_last20000 at starts 0, 1000 and 1009; two real dumps through `vpd` (old against new) and a full-size memory test on copies of a real BTC dump; one BTC_1h_last20000 run as a memory test, its values not used. After the gate no byte of the script, of SUT-R, of the plan or of a check changed because of a result.
+
+- **Time:** 2026-12-23, after the merge.
+- **Results seen:** all rows of the real run.
