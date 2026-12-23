@@ -97,37 +97,94 @@ def lvr_series(high: Sequence[float], low: Sequence[float], close: Sequence[floa
     return out
 
 
+def store_array(a):
+    """store() on every element."""
+    import numpy as np
+    a = np.asarray(a, dtype=float)
+    with np.errstate(invalid="ignore", over="ignore"):
+        v = a * SCALE
+        f = np.floor(v)
+        return np.where(np.abs(v) < LIMIT, (f + (v - f >= 0.5)) / SCALE, a)
+
+
+def m02_series(high, low, close, tr, atr14, atr200) -> Dict[str, object]:
+    """M02's series as the script holds them: ta.tr, ta.atr(14), ta.atr(200) and ta.rma(ta.tr, 100) return stored numbers (their own
+    recursion does not round, and ta.rma reads the stored TR); lvr and uBl are plain declarations of the stored ones."""
+    import numpy as np
+    if not all(np.isfinite(np.asarray(x, dtype=float)).all() for x in (high, low, close)):
+        raise ValueError("a bar without prices: PineTS's own handling of na inputs is not emulated")
+    out = {"tr": store_array(tr), "atr14": store_array(atr14), "atr200": store_array(atr200)}
+    a100, s, a = np.full(len(out["tr"]), math.nan), 0.0, math.nan
+    for i, t in enumerate(out["tr"]):
+        if i < 100:
+            s += t
+            a = s / 100 if i == 99 else math.nan
+        else:
+            a = t * (1 / 100) + a * (1 - 1 / 100)
+        a100[i] = store(a)
+    ok = (out["atr14"] > 0) & (a100 > 0)
+    x, y = np.where(ok, out["atr14"], 1.0), np.where(ok, a100, 1.0)
+    out.update(atr100=a100, lvr=np.where(ok, np.log(x / y), math.nan), uBl=np.where(ok, np.sqrt(x * y), math.nan))
+    return out
+
+
 @contextlib.contextmanager
-def stored_calibration(lvr_of: Optional[Dict[float, float]] = None):
-    """SUT-R with PineTS's storage at every place where the script stores a number on the way to M21's sums and to the Draw Score
-    ring (DEV-93): ta.atr returns atr14; f_pPrior, f_logitDs and f_pDisp return; f_calUpdate writes the raw shifts into an array and f_calPav the pooled
-    ones. Nothing else of SUT-R changes. `lvr_of`: SUT-R's lvr -> the script's (lvr_series), needed in the RESEARCH cell."""
+def stored_run():
+    """SUT-R with PineTS's storage at every place where PineTS 0.13.1 rounds a number on the way to the rows of DEV-93 and DEV-97. The
+    list of places comes from the package source and the script, and DEV-97 holds it with the places left out and why. A place
+    that is missing here can only make a row FAIL: the re-run must give the script's value. Nothing else of SUT-R changes."""
     import numpy as np
     import sutr_calibration as cal
     import sutr_foundation as fnd
+    import sutr_forecast as fc
     import sutr_ranking as rank
-    s10, s12, lv = rank.S10, cal.S12, lvr_of or {}
-    old = fnd.M02Out, s10.f_pPrior, cal._clamp, s12.oe50_shifts, s10.f_eta
+    import sutr_types as ty
+    s3, s10, s11, s12 = fnd.S3, rank.S10, fc.S11, cal.S12
     clip = tuple(cal.P_DISP_CLAMP)
 
-    def m02(**k):
-        return old[0](**dict(k, atr14=store(k["atr14"])))
+    class Sums(np.ndarray):                                    # array.set(j, get(j) +/- v) of M21's ring, acc and Q
+        def __iadd__(self, v):
+            self[...] = store_array(np.asarray(self) + np.asarray(v))
+            return self
 
-    def prior(d, lvr, research, h, *a, **k):
-        res = bool(research)
-        x = lv[float(lvr)] if res else 0.0                                 # a bar without the script's lvr is an error, not a guess
-        return np.array([p_prior(float(v), x, res, int(h), s10) for v in np.atleast_1d(np.asarray(d, dtype=float))])
+        def __isub__(self, v):
+            self[...] = store_array(np.asarray(self) - np.asarray(v))
+            return self
 
-    def eta(d, lvr, research, h, *a, **k):
-        res = bool(research)
-        x = lv[float(lvr)] if res else 0.0
-        return np.array([eta_star(float(v), x, res, int(h), s10) for v in np.atleast_1d(np.asarray(d, dtype=float))])
+    class Block(cal.CalBlock):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.row = np.asarray(self.row).view(Sums)
 
-    def clamp(x, lo, hi):
-        y = old[2](x, lo, hi)
-        return store(y) if (lo, hi) == clip else y
+    put = [(s3, "m02_series"), (s10, "f_pPrior"), (s10, "f_eta"), (cal, "_clamp"), (rank, "_clamp"), (cal, "CalBlock"),
+           (cal, "_add_record"), (cal, "_remove_block"), (s12, "oe50_shifts"), (s12, "group_variance"), (s12, "deff_of"),
+           (s12, "u_cs"), (s11, "quantile_sorted"), (s11, "median_abs_hazen"), (ty.QBuf, "push")]
+    old = {(o, n): getattr(o, n) for o, n in put}
 
-    def shifts(n, k, e, *a, **kw):
+    def m02(high, low, close, *a, **k):                        # ta.tr, ta.atr, ta.rma return
+        r = old[s3, "m02_series"](high, low, close, *a, **k)
+        return {**{x: r[x] for x in r}, **m02_series(high, low, close, r["tr"], r["atr14"], r["atr200"])}
+
+    def prior(d, lvr, research, h, *a, **k):                   # f_dt, f_etaLin, f_erfcLog, f_erfc, f_phi, f_p0, f_pPrior return
+        return np.array([p_prior(float(v), float(lvr), bool(research), int(h), s10) for v in np.atleast_1d(np.asarray(d, dtype=float))])
+
+    def eta(d, lvr, research, h, *a, **k):                     # f_logitDs returns; the Draw Score ring takes it
+        return np.array([eta_star(float(v), float(lvr), bool(research), int(h), s10) for v in np.atleast_1d(np.asarray(d, dtype=float))])
+
+    def clamp(f):                                              # f_pDisp returns
+        return lambda x, lo, hi: store(f(x, lo, hi)) if (lo, hi) == clip else f(x, lo, hi)
+
+    def add_record(st, *a, **k):                               # f_calAdd
+        if not isinstance(st.acc, Sums):
+            st.acc, st.Q = np.asarray(st.acc).view(Sums), np.asarray(st.Q).view(Sums)
+        return old[cal, "_add_record"](st, *a, **k)
+
+    def remove_block(st, blk):                                 # f_calDrop: bTerm holds the stored products
+        if blk.terms is not None:
+            blk.terms = store_array(blk.terms)
+        return old[cal, "_remove_block"](st, blk)
+
+    def shifts(n, k, e, *a, **kw):                             # f_calUpdate's raw.set, f_calPav's push
         raw = [store((float(b) - float(c)) / (s12.M_OE + float(m))) for m, b, c in zip(n, k, e)]
         pool = []
         for v, w in zip(raw, (s12.M_OE + float(m) for m in n)):
@@ -136,8 +193,16 @@ def stored_calibration(lvr_of: Optional[Dict[float, float]] = None):
                 (v1, w1, c1), (v2, w2, c2) = pool[-2:]
                 pool[-2:] = [(store((v1 * w1 + v2 * w2) / (w1 + w2)), w1 + w2, c1 + c2)]
         return np.array(raw), np.array([v for v, _, c in pool for _ in range(c)])
-    fnd.M02Out, s10.f_pPrior, cal._clamp, s12.oe50_shifts, s10.f_eta = m02, prior, clamp, shifts, eta
+
+    def returns(key):                                          # f_calVar, f_calDeff, f_calU, f_hazen(3), f_medAbs return
+        return lambda *a, **k: store(float(old[key](*a, **k)))
+
+    new = {"m02_series": m02, "f_pPrior": prior, "f_eta": eta, "CalBlock": Block, "_add_record": add_record,
+           "_remove_block": remove_block, "oe50_shifts": shifts, "push": lambda q, x: old[ty.QBuf, "push"](q, store(float(x)))}
+    for o, n in put:
+        setattr(o, n, clamp(old[o, n]) if n == "_clamp" else new.get(n) or returns((o, n)))
     try:
         yield
     finally:
-        fnd.M02Out, s10.f_pPrior, cal._clamp, s12.oe50_shifts, s10.f_eta = old
+        for o, n in put:
+            setattr(o, n, old[o, n])

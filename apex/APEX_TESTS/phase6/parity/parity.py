@@ -755,41 +755,52 @@ def r15_setup(P: Side, R: Side, candles: Optional[list]):
 
 # DEV-93. calS: a sum near 0 of thousands of stored probabilities. dsUp, dsDn: a rank, where two ring values that differ by less
 # than the storage step are a tie in the script and not in SUT-R.
+# DEV-97. The float rows whose value depends, by the formulas, on a number that PineTS rounds when it returns or stores it. PineTS keeps
+# ta.atr and ta.rma to 1e-10, which is above 1e-9 of the value once the ATR is below 0.1. A closed list of row ids: a row that is not here
+# has no such path, whatever its difference looks like. Being here gives a row nothing by itself.
 STORED = {"calS": "float", "dsUp": "int", "dsDn": "int"}
+STORED.update({i: "float" for i in (
+    "dUp dDn d17Up d17Dn dIncUp dIncDn dolTDAtr dolPvDAtr cPDAtr cMDAtr lvr pPriorUp pPriorDn pS10Up pS10Dn pCUp pCDn pDispUp pDispDn "
+    "rivP dolTPPrior dolPvPPrior cPPPrior cMPPrior etaStarUp etaStarDn r96.etaStarUp r96.etaStarDn q10H q50H q90H band.q10 band.q90 mHg "
+    "calV calDeff oeShift1 oeShift2 oeShift3 oeShift4 oeShift5 oeShift6 oeShift7 atr14 r96.atr14 atr100 atr200 r96.atr200 atrE r96.atrE uBl "
+    "rangeQ10 rangeQ90 emH").split()})
 STORED_ETA = {"calS": ("etaStarUp", "etaStarDn"), "dsUp": ("etaStarUp",), "dsDn": ("etaStarDn",)}
 
 
 def stored_setup(P: Side, R: Side, candles: Optional[list], scenario: Optional[dict], r15=None):
-    """DEV-93, register R-15 on the values of STORED. Returns f(field, i, j, pv) -> bool. On the first difference SUT-R runs once
-    more with PineTS's rounding at the places where the script stores a number (tools/pinets_store.stored_calibration). True
-    only when SUT-P's value is that run's value under §1.2's tolerance (a Draw Score: the same integer), that run holds the same
-    probes on every bar, and eta* passes on the bar or is itself R-15. The re-run is a diagnostic: nothing else reads it."""
+    """DEV-93 and DEV-97, register R-15 on the rows of STORED. Returns f(row id, field, i, j, pv) -> bool. On the first difference
+    SUT-R runs once more with PineTS's rounding wherever the script stores a number (tools/pinets_store.stored_run). True only
+    when SUT-P's value is that run's value under §1.2's tolerance (a Draw Score: the same integer), that run holds the same probes on
+    every bar, and, for calS and the Draw Score, eta* passes on the bar or is itself R-15. A diagnostic: nothing else reads it."""
     if not candles or P.kind not in ("pinets", "stress:pinets") or scenario is None:
         return None
     memo: list = []
 
     def run() -> Optional[Side]:
         import pinets_store as ps                                                  # r15_setup put tools/ on the path
-        skip, lvr = int(P.meta.get("skip") or 0), R.rec("lvr")
-        if str(P.meta.get("pinets")) not in ps.VERSIONS or lvr is None or len(candles) != P.n + skip or R.n != P.n:
+        if str(P.meta.get("pinets")) not in ps.VERSIONS or len(candles) != P.n + int(P.meta.get("skip") or 0) or R.n != P.n:
             return None
-        lvs = ps.lvr_series(*([c[k] for c in candles] for k in ("high", "low", "close")), skip)
         _sutr()
-        with ps.stored_calibration({float(x): lvs[j + skip] for j, x in enumerate(lvr) if nv(x) is not None}):
-            S = sutr_side(candles, scenario)
+        try:
+            with ps.stored_run():
+                S = sutr_side(candles, scenario)
+        except ValueError:                                                         # a bar without prices: no emulation, no rule
+            return None
         keep = all(same("float", x, y) for f in ("calN", "calK") for x, y in zip(S.rec(f) or [None], R.rec(f) or []))
         return S if keep and S.n == R.n else None
 
-    def eta_ok(f: str, i: int, j: int) -> bool:
-        p, r = P.plot("t5 " + f), R.rec(f)
-        return p is not None and r is not None and (same("float", p[i], r[j]) or bool(r15 and r15(f, i, j, p[i], r[j])))
-
-    def test(field: str, i: int, j: int, pv: Any) -> bool:
-        if not all(eta_ok(f, i, j) for f in STORED_ETA[field]):
-            return False
+    def equal(row: str, field: str, i: int, j: int, pv: Any) -> bool:
         if not memo:
             memo.append(run())
-        return memo[0] is not None and same(STORED[field], pv, memo[0].rec(field)[j])
+        v = memo[0].rec(field) if memo[0] is not None else None
+        return v is not None and same(STORED[row], pv, v[j])
+
+    def eta_ok(f: str, i: int, j: int) -> bool:
+        p, r = P.plot("t5 " + f), R.rec(f)
+        return p is not None and r is not None and (same("float", p[i], r[j]) or bool(r15 and r15(f, i, j, p[i], r[j])) or equal(f, f, i, j, p[i]))
+
+    def test(row: str, field: str, i: int, j: int, pv: Any) -> bool:
+        return all(eta_ok(f, i, j) for f in STORED_ETA.get(row, ())) and equal(row, field, i, j, pv)
     return test
 
 
@@ -860,14 +871,15 @@ def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], 
         c = C9 if (rawv is not None and j not in stale and same(kind, pv[i], rawv[j])) else (res.cls(e["id"], b) or "unclassified")
         if c == "unclassified" and r15 and e["r"] in ETA_SIDE and r15(e["r"], i, j, pv[i], rv[j]):
             c = "c:R-15"
-        if c == "unclassified" and stored and e["r"] in STORED and stored(e["r"], i, j, pv[i]):
+        if c == "unclassified" and stored and e["id"] in STORED and stored(e["id"], e["r"], i, j, pv[i]):
             c = "c:R-15"
         counts[c] += 1
         if len(sample) < SAMPLE:
             sample.append([b, jsonable(pv[i]), jsonable(rv[j]), c])
     if kind in ("float", "int") and diffs:
-        gap = [abs(pv[i] - rv[j]) for _, i, j in diffs if all(isinstance(nv(x), (int, float)) for x in (pv[i], rv[j]))]
-        out["max_abs_diff"] = max(gap) if gap else None                             # the raw difference, whatever its class
+        gap = [(abs(pv[i] - rv[j]), abs(pv[i] - rv[j]) / max(abs(rv[j]), 1e-300)) for _, i, j in diffs
+               if all(isinstance(nv(x), (int, float)) for x in (pv[i], rv[j]))]
+        out["max_abs_diff"], out["max_rel_diff"] = (max(g[k] for g in gap) if gap else None for k in (0, 1))      # raw, whatever its class
     n = len(pairs)
     out.update(status="compared", n=n, agree=n - len(diffs), share=(n - len(diffs)) / n if n else None,
                first=diffs[0][0] if diffs else None, last=diffs[-1][0] if diffs else None, ndiff=len(diffs),
@@ -1276,12 +1288,12 @@ def tally(verdicts: Iterable[str]) -> Dict[str, int]:
 
 
 def r15_text(reports: Iterable[dict]) -> str:
-    """DEV-95: every series that passed only with R-15: bars and largest raw difference over the pairs."""
+    """DEV-95: every series that passed only with R-15: bars and largest raw difference over the pairs, absolute and relative."""
     per: Dict[str, list] = {}
     for x in (x for r in reports for x in r.get("series") or [] if x["verdict"] == P15):
-        o = per.setdefault(x["id"], [0, 0.0])
-        o[0], o[1] = o[0] + x["classes"]["c:R-15"], max(o[1], x.get("max_abs_diff") or 0.0)
-    return f"{P15}: " + ", ".join(f"{i} ({n} bars, at most {d:.2g})" for i, (n, d) in per.items()) if per else ""
+        o = per.setdefault(x["id"], [0, 0.0, 0.0])
+        o[:] = o[0] + x["classes"]["c:R-15"], max(o[1], x.get("max_abs_diff") or 0.0), max(o[2], x.get("max_rel_diff") or 0.0)
+    return f"{P15}: " + ", ".join(f"{i} ({n} bars, at most {d:.2g}, relative {q:.2g})" for i, (n, d, q) in per.items()) if per else ""
 
 
 def tally_text(t: Dict[str, int]) -> str:

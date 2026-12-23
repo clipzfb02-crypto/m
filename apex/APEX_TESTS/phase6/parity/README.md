@@ -250,8 +250,11 @@ In a, b and c every compared hold field agrees on every bar of both windows. Cla
 - **VP-C3 and VP-R7** are made in the real run on the four datasets (DEV-87, `p6_steps.py parity-data` and `parity-datasets`).
   No real-data run was made here. Every row has both sides since DEV-90.
 - **More than 32 near levels on one side** (DEV-94): the probe exports 32. The rest is covered by the count only (PARTLY RECORDED).
-- **R-15** is tested by the tool on each differing bar: η\* (`r15_setup`, DEV-88), `calS`, `dsUp` and `dsDn` (`stored_setup`, DEV-93
-  and DEV-95: SUT-R once more with PineTS's storage must give SUT-P's value). Such a series reads "PASS with R-15". Every other named residual needs an entry.
+- **R-15** is tested by the tool on each differing bar: η\* (`r15_setup`, DEV-88), then the closed list `STORED` of rows that hold a
+  number PineTS rounds (`stored_setup`, DEV-93, DEV-95, DEV-97): SUT-R once more with PineTS's storage must give SUT-P's value. Such
+  a series reads "PASS with R-15". Every other named residual needs an entry.
+- **At FX scale** the comparison proves equality only up to PineTS's storage of the ATR (10 decimals). TradingView's own number
+  storage was not tested.
 - The S11 overlay is a dry-run aid, not a contract; it is not used for any
   Phase 6 verdict.
 - Drawing matching is greedy within tolerance; two objects of one role that

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DEV-88: the mechanical R-15 test on eta* (parity.r15_setup). Synthetic numbers only."""
+"""DEV-88, DEV-93, DEV-97: the mechanical R-15 tests (parity.r15_setup, parity.stored_setup). Synthetic numbers only."""
 import math
 import os
 import random
@@ -72,7 +72,7 @@ class TestStoredSum(unittest.TestCase):
         cls.R = M.sutr_side(cls.bars, cls.sc)
         M.r15_setup(cls.R, cls.R, None)
         import pinets_store as ps
-        with ps.stored_calibration():
+        with ps.stored_run():
             cls.S = M.sutr_side(cls.bars, cls.sc)
 
     def row(self, p, version="0.13.1", scenario=True, field="calS", eta=None):
@@ -120,9 +120,109 @@ class TestStoredSum(unittest.TestCase):
         finally:
             self.R.records["dsUp"] = keep
 
+    def test_store_array(self):
+        import numpy as np
+        import pinets_store as ps
+        x = [0.0, -0.0, 5e-11, -5e-11, 1.23456789015, -1.23456789015, 900719.9, 900720.123456789012, -3e9 + 1 / 3, math.nan, math.inf, 0.1 + 0.2]
+        a = ps.store_array(np.array(x))
+        self.assertTrue(all(ps.store(v) == w or v != v and w != w for v, w in zip(x, a)), (a, [ps.store(v) for v in x]))
+
     def test_nothing_stays_patched(self):
         again = M.sutr_side(self.bars, self.sc)
         self.assertEqual([M.nv(x) for x in again.rec("calS")], [M.nv(x) for x in self.R.rec("calS")])
+
+
+class TestStoredAtr(unittest.TestCase):
+    """DEV-97: the float rows that read a distance in ATR, at an ATR near 0.003. SUT-P's values are SUT-R's with PineTS's storage."""
+
+    @classmethod
+    def setUpClass(cls):
+        import numpy as np
+        rng = np.random.default_rng(6)
+        x = np.round(1.085 + np.cumsum(rng.standard_normal(1000 * 20) * 4e-4 * 0.8), 5).reshape(1000, 20)
+        cls.bars, prev = [], 1.085
+        for i, w in enumerate(x):
+            cls.bars.append({"time": 1767571200000 + 3600000 * i, "openTime": 1767571200000 + 3600000 * i, "open": float(prev), "high": float(max(prev, w.max())),
+                             "low": float(min(prev, w.min())), "close": float(w[-1]), "volume": 500.0})
+            prev = w[-1]
+        cls.sc = {"symbol": "EURUSD", "tf": "60", "Horizon": "20"}
+        cls.R = M.sutr_side(cls.bars, cls.sc)
+        M.r15_setup(cls.R, cls.R, None)
+        import pinets_store as ps
+        with ps.stored_run():
+            cls.S = M.sutr_side(cls.bars, cls.sc)
+        cls.rule = {}
+        cls.ent = {e["id"]: e for e in M.read_json(os.path.join(M.HERE, "title_map_sutr.json"))["series"]}
+
+    def row(self, rid, edit=None, R=None, version="0.13.1", as_id=None):
+        R, e = R or self.R, self.ent[rid]
+        col = [M.nv(v) for v in self.S.rec(e["r"])]
+        if edit:
+            col[edit[0]] = edit[1]
+        plots = {"t5 " + f: self.S.rec(f) for f in ("etaStarUp", "etaStarDn", "dUp", "dDn")}
+        P = M.Side("P", self.R.n, plots={**plots, "x": col}, kind="pinets", meta={"pinets": version})
+        f = self.rule.setdefault((id(R), version), M.stored_setup(P, R, self.bars, self.sc, None))      # one re-run per twin and version
+        x = {"id": as_id or rid, "module": "M17", "kind": "float", "r": e["r"], "p": "x"}
+        return M._series_row(P, R, x, None, [(i, i, i) for i in range(513, R.n)], None, M.Residuals(), {}, None, f)
+
+    def test_listed_rows_and_their_controls(self):
+        used = 0
+        for rid in (i for i, k in M.STORED.items() if k == "float" and self.ent.get(i)):
+            r = self.row(rid)
+            self.assertIn(r["verdict"], (M.P15, M.PASS, M.NEX), (rid, r))
+            used += r["verdict"] == M.P15
+            if rid not in ("dUp", "lvr", "pPriorUp", "q10H", "mHg", "calV"):
+                continue
+            self.assertEqual(r["verdict"], M.P15, rid)
+            self.assertGreater(r["max_rel_diff"], 1e-9)
+            s = [M.nv(v) for v in self.S.rec(self.ent[rid]["r"])]
+            t = [M.nv(v) for v in self.R.rec(self.ent[rid]["r"])]
+            i = next(k for k in range(600, self.R.n) if None not in (s[k], t[k]) and not M.same("float", s[k], t[k]))
+            away = math.copysign(1.0, s[i] - t[i])                              # away from SUT-R, so the bar stays a difference
+            for d in (1e-6, 1.5e-9 * max(1.0, abs(s[i]))):
+                r = self.row(rid, (i, s[i] + away * d))
+                self.assertEqual((r["verdict"], r["classes"].get("unclassified")), (M.FAIL, 1), (rid, d, r))
+            self.assertEqual(self.row(rid, (i, None))["verdict"], M.FAIL)        # na against a number
+            self.assertEqual(self.row(rid, version="0.13.2")["verdict"], M.FAIL)
+            self.assertEqual(self.row(rid, as_id="another row")["verdict"], M.FAIL)      # the same difference on a row off the list
+        self.assertGreater(used, 25)
+
+    def test_the_list_is_closed_and_holds_no_barred_row(self):
+        self.assertEqual(len(M.STORED), 57)
+        for i in M.STORED:
+            e = self.ent[i]
+            self.assertEqual(e["kind"], "float", i)
+            self.assertFalse(any(k in i.lower() for k in ("price", "tgt", "reach", ".ce", "eta50", "prot", "p1")), i)
+
+    def test_rows_never_seen_to_differ(self):
+        """A listed row without a natural difference: SUT-R's value is moved on one bar, so that the bar needs the rule."""
+        for rid in ("oeShift1", "emH", "atr14"):
+            e = self.ent[rid]
+            s, keep = [M.nv(v) for v in self.S.rec(e["r"])], self.R.records[e["r"]]
+            i = next(k for k in range(700, self.R.n) if s[k])
+            tol = 1e-9 * max(1.0, abs(s[i]))
+            try:
+                self.R.records[e["r"]] = keep[:i] + [s[i] - 3 * tol] + keep[i + 1:]
+                r = self.row(rid)
+                self.assertEqual((r["verdict"], r["classes"].get("unclassified")), (M.P15, None), (rid, r))
+                for d in (1e-6, 1.5 * tol):
+                    r = self.row(rid, (i, s[i] + d))
+                    self.assertEqual((r["verdict"], r["classes"].get("unclassified")), (M.FAIL, 1), (rid, d, r))
+                self.assertEqual(self.row(rid, as_id="another row")["verdict"], M.FAIL)
+                self.assertEqual(self.row(rid, version="0.13.2")["verdict"], M.FAIL)
+            finally:
+                self.R.records[e["r"]] = keep
+
+    def test_a_wrong_atr_length_is_not_storage(self):
+        import sutr_foundation as fnd
+        keep = fnd.S3_PARAMS["atr_len"]
+        try:
+            fnd.S3_PARAMS["atr_len"] = 13
+            bad = M.sutr_side(self.bars, self.sc)
+            for rid in ("dUp", "lvr", "pPriorUp", "q10H", "mHg", "oeShift7", "atr14", "emH"):
+                self.assertEqual(self.row(rid, R=bad)["verdict"], M.FAIL, rid)
+        finally:
+            fnd.S3_PARAMS["atr_len"] = keep
 
 
 if __name__ == "__main__":

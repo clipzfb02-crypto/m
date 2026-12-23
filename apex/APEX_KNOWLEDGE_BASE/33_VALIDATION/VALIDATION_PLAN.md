@@ -2174,3 +2174,53 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **New:** it passes only when `data_touch_audit.py check` also exits 0 on the checkout that runs. It runs at every start, in every shard and in the merge, and is never reused. `shard/plan.py` refuses to make the plan of the real run on a non-zero exit, so no shard can be launched. RESULTS.md says that every result on D1-D7, D9 and D10 is design-in-sample (DATA_TOUCH §5 item 1).
 - **Why it is not weaker:** the row asks for more. Control: an audit that exits 1 fails the row and stops the plan (`test_guard_resume.py`).
 - **Time:** 2026-12-22, before the real run. **Results seen:** none.
+
+### DEV-97 · R-15 on the rows that hold a number PineTS rounds (§1.2 class (c), §4.2 X-PAR, VP-C3 and VP-C4; follow-up to DEV-93 and DEV-95; register R-15)
+
+- **Old:** the storage re-run of DEV-93 may explain only `calS`, `dsUp` and `dsDn`. On FX prices 37 float rows read FAIL.
+- **New:** the same path, bar by bar, for the closed list below. On each differing bar the whole-run re-run of SUT-R with PineTS's storage must give SUT-P's value under §1.2's tolerance, na against na included. The row then reads "PASS with R-15" with its bars and its largest raw difference, absolute and relative, and the families name it. Being on the list gives a row nothing by itself. A row off the list that differs stays FAIL. A flip of a target, state, alert or gate bit is a FAIL and is triaged under §4.9.
+- **Reason:** `ta.atr` and `ta.rma` of PineTS 0.13.1 return `context.precision(...)`, 10 decimals. At an ATR of 0.003 that is about 1.7e-8 of the value, above the tolerance of 1e-9. ATR14 and `lvr` were found as the cause after the S33 differences had been seen, and `oeShift1` to `oeShift7` were added after S37 had been seen. The list was then derived from the formulas (MATH, ARCH, the script), before the real run, so that no row is added failure by failure.
+
+**The closed list: 55 float rows (DEV-93's two Draw Score rows come on top).** "Seen" names the pair on which a row differed.
+
+| Rows | What PineTS rounds on the way | Seen to differ |
+|---|---|---|
+| `dUp`, `dDn`, `d17Up`, `d17Dn`, `dIncUp`, `dIncDn`, `dolTDAtr`, `dolPvDAtr`, `cPDAtr`, `cMDAtr` | the return of `ta.atr(14)`, the divisor | S33, S37 |
+| `lvr` | the returns of `ta.atr(14)`, `ta.tr` and `ta.rma(TR, 100)` | S33, S37 |
+| `pPriorUp`, `pPriorDn`, `pS10Up`, `pS10Dn`, `pCUp`, `pCDn`, `rivP`, `dolTPPrior`, `dolPvPPrior`, `cPPPrior`, `cMPPrior` | the distance and `lvr` as above, and the returns inside `f_pPrior` | S33, S37 |
+| `etaStarUp`, `etaStarDn`, `r96.etaStarUp`, `r96.etaStarDn` | the stored probability, before the logit | S33, S37, S33 times 10,000, both pairs of DEV-92 |
+| `pDispUp`, `pDispDn` | the stored probability and the stored shift | S33, S37 |
+| `oeShift1` to `oeShift7` | M21's sums and the shift arrays | S37 |
+| `calS` | M21's sums of stored probabilities | all pairs above |
+| `calV`, `calDeff` | M21's sums, and the returns of `f_calVar` and `f_calDeff` | S33, S37 |
+| `q10H`, `q50H`, `q90H`, `band.q10`, `band.q90`, `mHg` | `ta.atr(14)`, the cone ring's elements, the return of the quantile | S33, S37 |
+| `rangeQ10`, `rangeQ90`, `emH` | `ta.atr(14)` and the stored quantile | not seen; listed from the formula |
+| `atr14`, `r96.atr14`, `atr100`, `atr200`, `r96.atr200`, `atrE`, `r96.atrE`, `uBl` | the returns of `ta.atr` and `ta.rma` | not seen; listed from the formula |
+
+**Float rows that are not on the list, and why.**
+
+- Prices of levels and targets: `tgtUp`, `tgtDn`, the `...price` and `...ce` rows, `dolTPrice`, `dolTCe`, `dolP1`, `protH`, `protL`. `tgtTopUp`, `tgtBotUp`, `tgtTopDn`, `tgtBotDn` and `ce` can hold 0.15 ATR, which moves them by at most 1e-11.
+- K4: `reachUp`, `reachDn`, `reachUpProbe`, `reachDnProbe`. Their value is a stored probability, but K4 never has this path. If K4 opens on an FX pair, they can FAIL there.
+- Counts and whole steps: `volPct` (100·k/500), `covHat`, `fqs`, `nEffH`, `calG`, `eta50Up`, `eta50Dn`, `r96.eta50Up`, `r96.eta50Dn`.
+- Inputs, constants and weights without an ATR: `Ac`, `qReg`, `calWblk`, `mintick`, `r7k`.
+- `band.q50` has no SUT-P title and is not compared.
+
+**Places emulated** (`tools/pinets_store.py`, `stored_run`): the returns of `ta.tr`, `ta.atr(14)`, `ta.atr(200)` and `ta.rma(TR, 100)`, with the stored TR fed to `ta.rma`; the returns of `f_dt`, `f_etaLin`, `f_erfcLog`, `f_erfc`, `f_phi`, `f_p0`, `f_pPrior`, `f_logitDs`, `f_pDisp`, `f_calVar`, `f_calDeff`, `f_calU`, `f_hazen`, `f_hazen3`, `f_medAbs`; the writes into the cone rings, the Draw Score ring, the shift arrays and M21's block, window and variance sums.
+
+**Places left out, and why each cannot matter.** A missing place can only make a row FAIL, since the re-run must give the script's value.
+
+- `ta.highest`, `ta.lowest`, prices held in `var` or arrays, `f_kthAbs`, `f_kth3`, `f_shift`: they hand on a price on the tick or half-tick grid, or a number that is already stored. Storing it again changes nothing.
+- `ta.percentrank`: 100·k/500 is a multiple of 0.2, and the tercile cuts are 33.33 and 66.67. The stored ATR that it ranks is emulated.
+- `ta.rma` of the slot ratio (volatility percentile) and `ta.stdev` (constant volume): they feed no row of the list.
+- `f_dt` before `f_bucket`: a move of at most 5e-11 changes the bucket only at an edge. The shift then jumps by a whole step, and the row fails.
+- The slope fit `f_calSlope`: it feeds gate bit d only.
+- Thresholds such as 0.10 ATR held with `:=`: they decide which level exists. A change shows in integer and price rows, which have no such path.
+
+**Checks.**
+
+- **Why it is not weaker:** no tolerance changes. On S33 the re-run agrees with the script to 1.4e-17.
+- **Controls on the PineTS run of S33**, each of which must FAIL, on the 37 rows that differ there: a value off by 1e-6 (37 of 37), off by 1.5 times the tolerance (37), the same difference on a row off the list (37), another PineTS version (37), ATR 13 for 14 in SUT-R (37). `test_parity_r15.py` repeats them on synthetic bars, also for `oeShift1` / `oeShift7` and for `emH` and `atr14`, which were never seen to differ.
+- **Independent check, S33 with prices and mintick times 10,000** (tick value kept; the script's asset class does not read the price): 310 PASS, 0 FAIL, 5 rows PASS with R-15. The condition allowed R-15 only on `calS` and the Draw Score. **To the letter it was not met:** besides `calS` (34 bars) the four eta* rows have it, Up on 5 bars and Dn on 2, at most 4.2e-9. This is accepted (ruling of 2026-12-22): eta*'s own test (DEV-88) was registered before S33 was seen, tests a different storage place, the probability before the logit, and is made bar by bar. The conclusion stays limited: the 32 distance, probability, `lvr`, quantile, `calV` and `calDeff` rows pass plainly at the larger scale, which supports the rounding of the ATR as their cause.
+- **Known limit:** at FX scale the offline comparison proves equality only up to PineTS's storage of the ATR. TradingView's own number storage was not tested.
+- **Time:** 2026-12-22, before the real run.
+- **Results seen:** no Phase 6 result. Synthetic pairs only: S33, S33 times 10,000, S37, and the four pairs of DEV-92.
