@@ -85,7 +85,7 @@ nreq = sum(len(re.findall(r'\brequest\.\w+\(', x)) for x in L)
 m = re.search(r'^const int\s+REQ_CALLS\s*=\s*(\d+)', src, re.M)
 chk(m is not None and int(m.group(1)) == nreq, f'REQ_CALLS {m.group(1) if m else None} = request.* calls {nreq}')
 pos = [re.search(r'table\.new\((position\.\w+)', x).group(1) for x in L if re.search(r'table\.new\(', x)]
-chk(len(pos) <= 4 and len(set(pos)) == len(pos) and pos.count('position.middle_right') == 1, 'table.new positions distinct, <= 4, one middle_right: ' + ', '.join(pos))
+chk(len(pos) <= 5 and len(set(pos)) == len(pos) and pos.count('position.middle_right') == 1, 'table.new positions distinct, <= 5 (R-166), one middle_right: ' + ', '.join(pos))
 chk(re.search(r'S20\s+(//\s*)?removes no assert', src) is not None, 'the E7 comment keeps the asserts (S20 removes none)')
 banCS = re.compile(r'\bEV\b|\bVaR\b|EDGE ✓|ETA\|hit|live PoT')
 ban = re.compile(r'Kelly|\bmarker|ledger|verdict|killzone|oscillator|\bedge\b|accuracy|win rate|\bstrong\b', re.I)

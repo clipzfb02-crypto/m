@@ -18,7 +18,7 @@
 #
 # The rules (ARCH §7.3; source is lexed per line: comments removed, string literals isolated):
 #   L-PCT   "%" in a string literal, or format.percent, outside the statements named in APEX_PCT_OWNERS
-#           (default "f_fmtProb f_fmtR": f_fmtProb and the R interval formatter it calls), and outside the one
+#           (default "f_fmtProb f_fmtR f_fmtPot": the K4, R and PoT (ARCH §20.2 R-168) formatters), and outside the one
 #           whitelisted cone-band constant named in APEX_BAND_CONST (default "BAND_TXT", e.g.
 #           const string BAND_TXT = "80% range"; ARCH §7.3 item 1, RT_pine P-12). The band exemption holds only
 #           for a "const string" declaration, and only in §01 once the file has section markers.
@@ -104,7 +104,7 @@ apply BLOCK "$BLOCK"; apply REPORT "$REPORT"; apply OFF "$OFF"
 
 awk -v mPCT="${MODE[L-PCT]}" -v mWORDS="${MODE[L-WORDS]}" -v mLBI="${MODE[L-LBI]}" -v mTIME="${MODE[L-TIME]}" \
     -v mREQ="${MODE[L-REQ]}" -v mTAG="${MODE[L-TAG]}" -v mBIX="${MODE[L-BIX]}" -v mMED="${MODE[L-MED]}" -v maxshow="$MAXSHOW" -v fname="$FILE" -v step="$STEP" \
-    -v pctOwners="${APEX_PCT_OWNERS:-f_fmtProb f_fmtR}" -v verdictOwners="${APEX_VERDICT_OWNERS:-f_verdict}" \
+    -v pctOwners="${APEX_PCT_OWNERS:-f_fmtProb f_fmtR f_fmtPot}" -v verdictOwners="${APEX_VERDICT_OWNERS:-f_verdict}" \
     -v bandConst="${APEX_BAND_CONST:-BAND_TXT}" \
     -v timeOwners="${APEX_TIME_OWNERS:-f_delayedLive delayedLive}" '
 function lex(s,    i, n, c, q, buf, code, strs, cmt, rnc, k) {
@@ -411,7 +411,7 @@ END {
     }
   }
   if (MODE["L-REQ"] != "OFF") {
-    if (nuniq > 8) find("L-REQ", 0 + lstart[1], "request budget: " nuniq " unique request.* calls > 8 (ARCH §16.1)")
+    if (nuniq > 11) find("L-REQ", 0 + lstart[1], "request budget: " nuniq " unique request.* calls > 11 (ARCH §16.1, §20.2 R-166)")
     if (nelem > 60) find("L-REQ", 0 + lstart[1], "request budget: " nelem " tuple elements > 60 (ARCH §16.1, §20.2 R-152)")
   }
   # L-MED (ARCH §20.2 R-121): the guard structure of stepOcc, the only writer of a SlotTab ring
@@ -436,7 +436,7 @@ END {
   for (k in BADSUP) { split(k, kk, SUBSEP); find(kk[1], kk[2], "apex-ignore for " kk[1] " without a written reason (>= 10 characters): not honoured") }
   # report
   printf "APEX lints (ARCH §7.3) on %s%s\n", fname, (step == "" ? " (all lints blocking)" : " (step S" step " schedule)")
-  printf "  section markers: %s | statements: %d | request.* calls: %d (%d unique; %d tuple elements, R7 as 3; limits 8 / 60)\n", (hasMarkers ? "present" : "none yet"), nL, nreq, nuniq, nelem
+  printf "  section markers: %s | statements: %d | request.* calls: %d (%d unique; %d tuple elements, R7 as 3; limits 11 / 60)\n", (hasMarkers ? "present" : "none yet"), nL, nreq, nuniq, nelem
   fail = 0; no = split(ORDER, ord, " ")
   for (k = 1; k <= no; k++) { l = ord[k]; nf = NF_[l] + 0
     st_ = (MODE[l] == "OFF" ? "off" : (nf == 0 ? "pass" : (MODE[l] == "BLOCK" ? "FAIL" : "findings (report-only)")))

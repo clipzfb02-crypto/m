@@ -19,21 +19,27 @@
 //  fair value gaps; optional order and breaker blocks), runs each through a
 //  14-state lifecycle, and shows one target: the leading side's best-ranked
 //  level, held by the R-142 rule until it is reached, replaced or removed. The
-//  default chart draws that target and its label only; everything else is off.
+//  default chart draws that target (Neon look, R-167: glow line, tag, newest
+//  inversion gap, session boxes) and the market data panel (order
+//  flow estimate, VIX, dollar, US 10-year, next news; context only, R-166: the
+//  DOL never reads it); everything else is off.
 //
 // ── Honesty statement (ARCH §7, §20.2 R-106, R-110) ────────────────────────────
-//  No BUY/SELL signals: this indicator shows the draw on liquidity only (user
-//  decision 2026-12-16). Alert messages say "not a trade signal".
+//  No BUY/SELL signals: this indicator shows the draw on liquidity, with market
+//  data as context only (user decisions 2026-12-16, 2026-12-23). Alert messages
+//  say "not a trade signal".
 //  No machine-learning model; one on-chart calibration estimator (OE50).
 //  Typed numbers: every value is one of K1 score, K2 rank (the Draw Score is a
 //  rank 0-100 of this chart's own history), K3 model estimate (marked "est."),
 //  K4 reach estimate after the on-chart gate, R realised record (always with
-//  n), or an L1/L2 measurement.
+//  n), an L1/L2 measurement, or PoT (R-168: a distance-only model chance of a
+//  touch, checked on past 5m data, without ±).
 //  Evidence levels: L1 observed, L2 derived, L3 defined event, L4 model-derived
 //  interpretation; every label, chart tooltip, alert and data-window title
-//  carries its tag, and L5 (discretionary hypothesis) is never shown as fact. The
-//  percent sign is printed only by f_fmtProb (K4, with ± and the horizon) and f_fmtR
-//  (R, with n); distances, ranks, scores and percentiles never carry it. The K4
+//  carries its tag, except the Neon tag, the session names and the panel cells
+//  (theirs is in the tooltip where they have one), and L5 (discretionary hypothesis) is never shown as fact. The
+//  percent sign is printed only by f_fmtProb (K4, with ± and the horizon), f_fmtR
+//  (R, with n) and f_fmtPot (PoT, R-168: checked on past 5m data); distances, ranks, scores and percentiles never carry it. The K4
 //  Reach plots are na until the gate (k4On) passes on this chart, and no
 //  held-out result for K4 is reported yet (VALIDATION_PLAN DEV-61).
 //
@@ -49,24 +55,25 @@
 //  confirmed bars with valid data (barstate.isconfirmed and dataOK), on every
 //  such bar; no last_bar_index window decides any state (it scopes drawing
 //  refresh only). Every request.security() reads [1]-offset series with
-//  lookahead_on and never requests a timeframe below the chart's; the one
-//  lower-timeframe request (R7) is read only in the confirmed-bar block. The
-//  live elements are two: the feed notice (realtime only, while the feed is late)
-//  and the opt-in provisional sweep (OFF). Neither is written to state; both are
-//  always tagged "live · provisional". Targets depend on the loaded history: a
+//  lookahead_on and never requests a timeframe below the chart's; the
+//  lower-timeframe requests (R7, R8) are read only in the confirmed-bar blocks.
+//  The live elements are: the feed notice (realtime only, while the feed is late),
+//  the opt-in provisional sweep (OFF), the running session's box and the news
+//  countdown. None is written to engine state; the first two are always tagged
+//  "live · provisional". Targets depend on the loaded history: a
 //  level formed before the chart's first bar is not known (R-69).
 //
 // ── Ledgers (re-counted at S20) ───────────────────────────────────────────────
-//  Requests (ARCH §16.1, R-29, R-97; itemised in §08; lint L-REQ): 8 unique
-//  calls of 40; 47 tuple elements of 127, R7 in the object form counted as its
-//  three fields (the recorded scalar fallback would be 10 calls).
+//  Requests (ARCH §16.1, R-29, R-97, R-166; itemised in §08; lint L-REQ): 11
+//  unique calls of 40; 49 tuple elements of 127, R7 and R8 in the object form
+//  counted as their three fields.
 //  Plots: 22 of 64 = 14 data-window plot() calls (ARCH §13.6, contracts/
 //  apex.json) + 8 alertcondition() (classes 8-15); 0 transient parity plots.
 //  Drawings (caps in indicator()): boxes 500, lines 500, labels 500,
-//  polylines 10 (path and cone); 4 tables (dash, infoT, chipT, d26T), each
+//  polylines 10 (path and cone); 5 tables (dash, infoT, chipT, d26T, mktT), each
 //  created once; the newest-N limits per object kind are §01 constants.
-//  Inputs: 68 in the groups of ARCH §17.5 (as amended by R-106), all with
-//  display = display.none; defaults draw the DOL target only.
+//  Inputs: 70 in the groups of ARCH §17.5 (as amended by R-106), all with
+//  display = display.none; defaults: the Neon look and the market data panel.
 // ═══════════════════════════════════════════════════════════════════════════════
 indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = true, max_bars_back = 500,
   max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_polylines_count = 10)
@@ -80,7 +87,8 @@ max_bars_back(time, 5000)
 // §01 CONSTANTS (ARCH §5; S3)
 // ═══════════════════════════════════════════════════════════════════════════════
 // Number types (ARCH §7.1). Type 0 is an L1/L2 measurement, which has no K type. f_tag prints the type and level;
-// f_fmtProb (NK4) and f_fmtR (NKR) are the only functions that may print a percent sign (ARCH §7.3, R-41, lint L-PCT).
+// f_fmtProb (NK4), f_fmtR (NKR) and f_fmtPot (PoT, R-168) are the only functions that may print a percent sign (ARCH
+// §7.3, R-41, lint L-PCT).
 const int NK1 = 1    // K1 feature or heuristic score: "score", never "%"
 const int NK2 = 2    // K2 rank: "DS n" or "rank r of N"
 const int NK3 = 3    // K3 uncalibrated model estimate: "≈0.62 est.", never "%"
@@ -267,7 +275,7 @@ const int   SWEPT_CAP = 20000         // inv1 memory: the keys of the latest 20,
 // OPTIONAL-OFF random-level baseline holds BL_RING H-bar excursions per side and BL_BINS survival counts per side in the
 // blended unit u (2 × 5,000 + 2 × 61 = 10,122 values, allocated only when it is on in Debug). BL_DU, the bin width, is
 // a writer decision (STEP_LOG S19): 61 edges 0, 0.1, …, 6.0 u span the 0.25-6 ATR target band. The resource caps are
-// ARCH §16.3's script caps (400 lines / labels / boxes of the declared 500, 8 polylines of 10, 4 tables of 9
+// ARCH §16.3's script caps (400 lines / labels / boxes of the declared 500, 8 polylines of 10, 5 tables of 9
 // positions); REQ_CALLS is the number of request.*() calls in §08 (ARCH §16.1; behavioural/S19.sh counts them).
 const int   LOG_CAP   = 64
 const int   BL_RING   = 5000
@@ -275,8 +283,18 @@ const int   BL_BINS   = 61
 const float BL_DU     = 0.1
 const int   OBJ_CAP   = 400
 const int   POLY_CAP  = 8
-const int   TBL_CAP   = 4
-const int   REQ_CALLS = 8
+const int   TBL_CAP   = 5
+const int   REQ_CALLS = 11
+// Market data panel (ARCH §20.2 R-166; user order 2026-12-23): context only, never read by the DOL engine. FLOW_EVEN: net
+// flow below 5 of 100 reads even. NEWS_LIST: the 2027 releases as MMDD + N (jobs report), C (CPI), both 08:30 New York
+// (OMB Principal Federal Economic Indicators, FY2027), or F (FOMC statement, 14:00; Federal Reserve calendar, tentative).
+// The 26-27 October 2027 meeting is left out: it is a strategy meeting without a rate decision.
+const float  FLOW_EVEN = 0.05
+// PoT (R-168): the chance that price trades through the shown target within the next POT_H bars, from the uncapped p₀ of
+// MATH F-28. Shown on 1m to 15m charts only. Checked on 5m NQ, ES and QQQ, 2023-2026: said 68.4, seen 68.7 of 100.
+const int    POT_H     = 60
+const int    NEWS_YEAR = 2027
+const string NEWS_LIST = "0108N 0113C 0127F 0205N 0211C 0305N 0310C 0317F 0402N 0413C 0428F 0507N 0512C 0604N 0609F 0610C 0702N 0714C 0728F 0806N 0811C 0903N 0914C 0915F 1008N 1014C 1105N 1110C 1117F 1203N 1210C"
 // Lifecycle labels (DOL §5.3; ARCH §6.2): WP / SR at 7b → 8 and 7b → 9, FB failed breakout 10 → 9, AH accepted-held
 const int   LB_NONE = 0
 const int   LB_WP   = 1
@@ -652,6 +670,7 @@ const string G_SHOW  = "Show"
 const string G_DET   = "Detailed"
 const string G_CONF  = "Sessions"
 const string G_EVT   = "Events"
+const string G_MKT   = "Market Data"
 const string G_COL   = "Theme"
 const string G_ADV   = "Advanced / Research"
 const string G_ALR   = "Alerts"
@@ -670,13 +689,13 @@ string styleIn = input.string("Day Trading", "Trading Style", options = ["Day Tr
 // Display and Look (ARCH §13.1-§13.2, §17.5 R-106 note ①; BUILD_PLAN S17 skeletons, S18 renderers): Clean is the
 // default view; Detailed adds the ⑧ layers (top targets per side, the information table, the volume context) and the
 // data-quality chip; Debug draws what Detailed draws plus M26's diagnostics (S19: the dashboard at middle right, the
-// candidate-pool lines, the log ring, the invariant counters and the optional random-level baseline). Look: APEX (one line or box and one label, the side colours of ⑩) or the Classic DOL look (ARCH §13.2:
+// candidate-pool lines, the log ring, the invariant counters and the optional random-level baseline). Look: Neon (default, R-167), APEX (one line or box and one label, the side colours of ⑩) or the Classic DOL look (ARCH §13.2:
 // the neon zone, glow, tether and Target label in the v2 lime / red pair, the Timeframe | Bias table and the iFVG
 // boxes; a dominant switch that greys the toggles it overrides). Neither changes the engine.
 string viewIn  = input.string("Clean", "Display", options = ["Clean", "Detailed", "Debug"], group = G_QUICK, display = display.none,
-  tooltip = "Clean: the DOL target only.\nDetailed: also the next targets per side, the information table at the top (volatility, volume, events, range check, history start, the target's hold and ETA50) and the data-quality chip at the bottom right. The Show layers work in every view.\nDebug: everything Detailed shows, plus a diagnostics table at the middle right (calibration gate, data quality, lifecycle events, range, target hold, invariant checks, resources, log), the candidate-pool lines and a 64-entry log. For checking the engine, not for reading the market.")
-string lookIn  = input.string("APEX", "Look", options = ["APEX", "Classic DOL look"], group = G_QUICK, display = display.none,
-  tooltip = "APEX: the target as one dashed line (a level) or one box (a zone) with one label, in the side colours.\nClassic DOL look: the target as a glowing zone with its Target label in the Classic lime / red colours, plus the Timeframe / Bias table and the iFVG boxes (their own settings are then greyed out).")
+  tooltip = "Clean: the DOL target, plus what the Look and Market Data settings add.\nDetailed: also the next targets per side, the information table at the top (volatility, volume, events, range check, history start, the target's hold and ETA50) and the data-quality chip at the bottom right. The Show layers work in every view.\nDebug: everything Detailed shows, plus a diagnostics table at the middle right (calibration gate, data quality, lifecycle events, range, target hold, invariant checks, resources, log), the candidate-pool lines and a 64-entry log. For checking the engine, not for reading the market.")
+string lookIn  = input.string("Neon", "Look", options = ["Neon", "APEX", "Classic DOL look"], group = G_QUICK, display = display.none,
+  tooltip = "Neon: a glowing target line, a dashed line from price to the target, a short tag with PoT (the chance of a touch, not of winning), the newest inversion gap box and shaded session boxes. Its colours are fixed: green above price, red below.\nAPEX: the target as one dashed line (a level) or one box (a zone) with one label, in the side colours.\nClassic DOL look: the target as a glowing zone with its Target label in the Classic lime / red colours, plus the Timeframe / Bias table and the iFVG boxes (their own settings are then greyed out).")
 string hIn     = input.string("Auto", "Horizon", options = ["Auto", "20", "40", "60", "80", "100", "120", "5 (Custom style)", "10 (Custom style)"], group = G_QUICK, display = display.none,
   tooltip = "Forecast horizon in chart bars (E17's fitted grid).\nAuto: 60, or 20 on 15m-30m charts in the Day Trading style.\n5 and 10 apply only with Trading Style = Custom; otherwise the chart uses 20.\nH counts chart bars, not clock time: on a chart with missing bars (for example a thin 1m chart) H bars span more time [L1]")
 
@@ -778,6 +797,8 @@ bool   showCone  = input.bool(false, BAND_TXT + " cone", group = G_SHOW, display
   tooltip = "The range that held past closes at each step of the horizon on this chart, from its own history.")
 bool   showTable = input.bool(false, "Bias table", group = G_SHOW, display = display.none, active = lookIn != "Classic DOL look",
   tooltip = "Timeframe / Bias table at the top right: the confirmed swing structure of each timeframe, or its internal structure while the swing is undecided. A structure state, not a forecast. Always on with the Classic DOL look.")
+bool   showBoxS  = input.bool(true, "Session boxes", group = G_SHOW, display = display.none, active = lookIn == "Neon",
+  tooltip = "Neon look only: a shaded box around each Asia, London, NY AM and NY PM session (the times are in the Sessions group), on intraday charts up to 1H. The newest 16 stay. A running session's box grows with price [L1].")
 bool   showSess  = input.bool(false, "Session levels", group = G_SHOW, display = display.none,
   tooltip = "The high and low of the latest finished Asia, London, NY AM and NY PM sessions (the Sessions group), on intraday charts up to 1H. A level marked approximate came from chart bars that straddle the session's bounds [L1].")
 bool   showHtf   = input.bool(false, "HTF levels", group = G_SHOW, display = display.none,
@@ -791,12 +812,12 @@ bool   showPool  = input.bool(false, "Liquidity map (candidate pool)", group = G
 // The iFVG boxes (S17), the FVG boxes and the OB boxes (S18b) are drawn under this toggle. The Classic DOL look greys it
 // and forces the iFVG boxes on (ARCH §13.2) but draws no FVG or OB box (BUILD_PLAN S18: Classic is 1 table, 1 zone box,
 // 6 lines, 1 label and <= 3 iFVG boxes).
-bool   showIFVG  = input.bool(false, "Imbalance boxes (FVG / OB / iFVG)", group = G_SHOW, display = display.none, active = lookIn != "Classic DOL look",
-  tooltip = "Fair value gaps (FVG) and order blocks (OB, only while Order Blocks is on in Liquidity Sources) are drawn as boxes too [L1]. FVG: the newest 10 not fully filled; OB: the newest 6.\nInversion fair value gaps: a fair value gap closed through on its far side, drawn with the opposite polarity (the newest 3; overlapping ones of the same polarity merge). An iFVG is removed on a close back through it, after more than 2 closes inside it, or 500 bars after it formed. The iFVG boxes are always on with the Classic DOL look, which draws no FVG or OB box.")
+bool   showIFVG  = input.bool(false, "Imbalance boxes (FVG / OB / iFVG)", group = G_SHOW, display = display.none, active = lookIn == "APEX",
+  tooltip = "Fair value gaps (FVG) and order blocks (OB, only while Order Blocks is on in Liquidity Sources) are drawn as boxes too [L1]. FVG: the newest 10 not fully filled; OB: the newest 6.\nInversion fair value gaps: a fair value gap closed through on its far side, drawn with the opposite polarity (the newest 3; overlapping ones of the same polarity merge). An iFVG is removed on a close back through it, after more than 2 closes inside it, or 500 bars after it formed. Neon always shows only the newest iFVG box and Classic the newest 3; neither draws FVG or OB boxes.")
 bool   showGhost = input.bool(false, "Ghosts", group = G_SHOW, display = display.none,
   tooltip = "A faint dotted outline where a shown DOL target ended: reached (✓ REACHED), replaced by a much nearer target (↺ REPLACED), more than 6.6 ATR away (⊘ EJECTED) or removed (⊘ REMOVED). The newest 12 stay [L1].")
-string lblPosIn  = input.string("+20 bars", "Label position", options = ["+20 bars", "Path end"], group = G_SHOW, display = display.none,
-  tooltip = "Where the DOL label sits: 20 bars right of the last confirmed bar, or at the end of the horizon.")
+string lblPosIn  = input.string("+20 bars", "Label position", options = ["+20 bars", "Path end"], group = G_SHOW, display = display.none, active = lookIn == "APEX",
+  tooltip = "APEX look only. Where the DOL label sits: 20 bars right of the last confirmed bar, or at the end of the horizon.")
 
 // ── ⑧ Detailed (ARCH §13.1, §17.5 R-106 note ⑧; BUILD_PLAN S18b): 3 inputs, active in Detailed and Debug ──────────
 // "Max Ghosts" and "Secondary Targets" are gone: the ghost pool is GHOST_MAX = 12 (§16.3) and the top-N layer
@@ -812,6 +833,14 @@ bool   showVol  = input.bool(true, "Volume context", group = G_DET, display = di
 // The variable name evText is also the offline harness's input key (run_pinets.mjs --inputs).
 string evText = input.text_area("", "Event List", group = G_EVT, display = display.none,
   tooltip = "One event per line, New York time: YYYY-MM-DD HH:MM TIER, with TIER = A-FOMC, A or B (e.g. 2026-01-28 14:00 A-FOMC).\nWindows: A-FOMC 5 min before to 120 min after, A 5 / 45, B 2 / 15.\nA line whose date, time or tier does not parse is rejected and counted, never given a tier.\nAn empty or stale list means event risk unknown: it is disclosed, and it does not block.")
+
+// ── Market data (ARCH §20.2 R-166): the panel at the bottom left. It never changes the DOL target.
+bool   showMkt = input.bool(true, "Market data panel", group = G_MKT, display = display.none,
+  tooltip = "At the bottom left: PoT with its calculation, an order flow estimate, fear (VIX), the dollar, the US 10-year yield and the next big US news. Context only, not a signal: it does not change the DOL target, and in our tests it had no measured edge [L2].\nA row without data is left out. On 5-minute fbcharts / dmcharts charts the dollar and the 10-year are normally missing, because the app loads only 8 data series.")
+string mktSrc  = input.string("Auto", "Data source", options = ["Auto", "fbcharts / dmcharts", "TradingView"], group = G_MKT, display = display.none, active = showMkt,
+  tooltip = "Which symbol names to use for the feeds. Auto: TradingView names on futures charts, fbcharts / dmcharts names on every other chart. If the panel shows no feeds, pick your platform here [L1].")
+string flowIn  = input.string("", "Order flow symbol", group = G_MKT, display = display.none, active = showMkt,
+  tooltip = "Optional, for example AGG:QQQUSDT.P. Empty: on fbcharts / dmcharts, NAS100 charts use the QQQ perpetual and SPX500 charts the SPY perpetual (crypto-exchange products with real traded volume, not the NQ or ES futures); every other chart uses its own volume [L1].")
 
 // ── ⑤ Sessions (ARCH §17.5 ⑤; E8 D.2) ───────────────────────────────────────────────────────────────────────────
 // S6 removed v2's single "Session Timezone" input: each session has its own home zone (Asia/Tokyo, Europe/London,
@@ -836,15 +865,15 @@ string tzCust    = input.string("America/New_York", "Custom Session Zone", group
 // The built "Theme" input (Classic / Custom) is mapped here (S17 brief E14): its neon pair is the Classic DOL look's
 // (lookIn), its Custom buy- / sell-side colours are "Custom" side colours. Its other custom colours (bullish,
 // bearish, ghost, panel, text) are fixed at their Classic values.
-string sideColIn = input.string("Green / Red", "Side colours", options = ["Green / Red", "Blue / Red", "Custom"], group = G_COL, display = display.none,
-  tooltip = "Colour of the DOL target by side: buy-side (above price) and sell-side (below). Blue / Red is easier to tell apart with red-green colour vision deficiency. Custom: the two colours below.")
-string upColIn   = input.string("Green (Western)", "Up colour", options = ["Green (Western)", "Red (East Asian)"], group = G_COL, display = display.none,
-  tooltip = "Red (East Asian) swaps the two side colours; nothing else changes.")
+string sideColIn = input.string("Green / Red", "Side colours", options = ["Green / Red", "Blue / Red", "Custom"], group = G_COL, display = display.none, active = lookIn == "APEX",
+  tooltip = "APEX look only. Colour of the DOL target by side: buy-side (above price) and sell-side (below). Blue / Red is easier to tell apart with red-green colour vision deficiency. Custom: the two colours below.")
+string upColIn   = input.string("Green (Western)", "Up colour", options = ["Green (Western)", "Red (East Asian)"], group = G_COL, display = display.none, active = lookIn == "APEX",
+  tooltip = "APEX look only. Red (East Asian) swaps the two side colours; nothing else changes.")
 string txtSzIn   = input.string("Normal", "Text size", options = ["Tiny", "Small", "Normal", "Large"], group = G_COL, display = display.none,
   tooltip = "Size of the label and table text.")
-color  uAbove    = input.color(#00E5FF, "Custom · Buy-side", group = G_COL, inline = "c1", display = display.none, active = sideColIn == "Custom",
+color  uAbove    = input.color(#00E5FF, "Custom · Buy-side", group = G_COL, inline = "c1", display = display.none, active = lookIn == "APEX" and sideColIn == "Custom",
   tooltip = "Used only with Side colours = Custom: buy-side (above price), then sell-side.")
-color  uBelow    = input.color(#FF2BD6, "Sell-side", group = G_COL, inline = "c1", display = display.none, active = sideColIn == "Custom")
+color  uBelow    = input.color(#FF2BD6, "Sell-side", group = G_COL, inline = "c1", display = display.none, active = lookIn == "APEX" and sideColIn == "Custom")
 
 // ── ⑨ Alerts (ARCH §14 with its R-106 note, §17.5 ⑨ "Alerts (8): classes 8-15"; §20.2 R-106 item 6, EP-5) ─────────
 // One toggle per class. They choose only which class lines enter the bundled alert() (§15); the class flags, the
@@ -868,13 +897,8 @@ bool alOn15 = input.bool(false, "New iFVG", group = G_ALR, display = display.non
   tooltip = "A fair value gap was closed through and flipped into an inversion gap.")
 
 // ── ⑪ Advanced / research ─────────────────────────────────────────────────────
-// Reference symbol (ARCH §16.1 R8, §17.5 ⑪; FEATURE_REGISTRY INT-03): OFF requests the chart's own symbol (inert).
-// S4 declares the request only; the intermarket readout that reads it is not built yet.
-bool   useRef = input.bool(false, "Reference Symbol", group = G_ADV, display = display.none, inline = "ref",
-  tooltip = "Optional intermarket reference (OFF by default). An invalid symbol returns no data instead of halting the script.")
-string refIn  = input.symbol("CME_MINI:ES1!", "", group = G_ADV, inline = "ref", display = display.none, active = useRef)
 // Provisional sweep (ARCH §6.2 state 7a, §14, §17.5 ⑪): the …Live tag on the target label and the PROVISIONAL alert
-// on an unconfirmed bar that trades through the committed target. OFF: nothing on the default chart moves within a bar.
+// on an unconfirmed bar that trades through the committed target. OFF: the target does not move within a bar (the running session's box does).
 bool   provSweep = input.bool(false, "Provisional Sweep Tag and Alert", group = G_ADV, display = display.none,
   tooltip = "Intrabar, before the bar closes: marks the target label \"live · provisional\" and sends a PROVISIONAL alert (once per bar) when price trades through the displayed target. Unconfirmed: about half of such bars close back inside the level. Nothing else reads it.")
 // Volatility hysteresis (ARCH §6.3, §17.5 ⑪; MATH F-18; E4 §6.1): Hys-B is the tested default, Hys-A the 1h-like option.
@@ -902,7 +926,10 @@ bool   baseIn = input.bool(false, "Random-Level Baseline (Debug)", group = G_ADV
 // Side colours (ARCH §13.3; R-106): the APEX look colours the DOL target by side, green #00C853 / red #FF1744 or blue
 // #2962FF / red #FF1744 (or the custom pair); "Red (East Asian)" swaps the pair. The Classic DOL look keeps v2's neon
 // lime / red pair. colBuy / colSell are the interface names (S17 card); cAbove / cBelow are their built aliases.
-bool  classic = lookIn == "Classic DOL look"
+// Neon (the default since 2026-12-23, ARCH §20.2 R-167) shares the Classic zone renderer; it leaves the bias table to its
+// own toggle, draws only the newest iFVG box, writes a short label and adds the session boxes.
+bool  neon    = lookIn == "Neon"
+bool  classic = neon or lookIn == "Classic DOL look"
 // Detailed (ARCH §13.1; R-106 item 7): the ⑧ layers and the data-quality chip. Debug draws everything Detailed draws
 // and adds M26 (S19): debugOn gates the dashboard, the pool lines, the log ring, log.info and the inv1 key memory.
 bool  detailed = viewIn != "Clean"
@@ -910,13 +937,13 @@ bool  debugOn  = viewIn == "Debug"
 // The Classic DOL look is a dominant switch (ARCH §13.2 mechanism, resolved here; R-106 governs §13.2's view clause:
 // the ② bias-table toggle works in every view): the bias table and the iFVG boxes are on in Classic whatever their
 // greyed toggles say
-bool  effTable = classic or showTable
+bool  effTable = (classic and not neon) or showTable
 bool  effIFVG  = classic or showIFVG
 color col1    = sideColIn == "Custom" ? uAbove : sideColIn == "Blue / Red" ? #2962FF : #00C853
 color col2    = sideColIn == "Custom" ? uBelow : #FF1744
 bool  upSwap  = upColIn == "Red (East Asian)"
 color colBuy  = classic ? #39FF14 : upSwap ? col2 : col1
-color colSell = classic ? #FF1744 : upSwap ? col1 : col2
+color colSell = neon ? #FF2B14 : classic ? #FF1744 : upSwap ? col1 : col2
 color cAbove  = colBuy
 color cBelow  = colSell
 color cIBull  = #00C864
@@ -1123,6 +1150,24 @@ type R7Bar
     float h
     float l
     int   t
+
+// Market data panel (R-166). FlowBar: one 1-minute bar of the order-flow symbol. MktState: written only by its §13 step;
+// d / v hold the net and total volume of the last hour's chart bars, dDay / vDay since 18:00 New York (day = that date);
+// vix0, dxy0, tnx0 are the feeds' first values of that day.
+type FlowBar
+    float o
+    float c
+    float v
+
+type MktState
+    array<float> d
+    array<float> v
+    float dDay = 0.0
+    float vDay = 0.0
+    int   day  = 0
+    float vix0 = na
+    float dxy0 = na
+    float tnx0 = na
 
 // M12 state (ARCH §5 scoping rules): one var object, written only by the §13 session step. Arrays are indexed by
 // session id - 1. A pending instance is the session [S, E) of one local date that a chart bar has overlapped and that
@@ -1666,6 +1711,10 @@ f_tag(int k, int lvl) =>
 // render, and when p or the half-width is na, so a K4 percentage never appears without its "±".
 f_fmtProb(float p, int k, float hw) =>
     k == NK4 and not na(p) and not na(hw) ? str.tostring(100 * p, "0") + "% ±" + str.tostring(100 * hw, "0") : ""
+// f_fmtPot (R-168): PoT as a whole percent, "—" when na. Its accuracy is measured on past data, not on this chart, so it
+// carries no "±"; the panel and the tooltip name the horizon and say that a touch is not profit.
+f_fmtPot(float p) =>
+    na(p) ? "—" : str.tostring(100 * p, "0") + "%"
 // f_fmtR: an R rate with its interval and n ("51% [40–62] · n 80"; R-41: an R value always shows n and an interval, and
 // "±" is reserved for K4). "" when any part is na.
 f_fmtR(float p, float lo, float hi, float n) =>
@@ -2078,6 +2127,66 @@ f_biasCol(int b) =>
 // Clean-style table cell: centred, small, bold, default font (matches the reference table weight)
 f_cellC(table t, int c, int r, string txt, color tc, color bg) =>
     table.cell(t, c, r, txt, text_color = tc, bgcolor = bg, text_halign = text.align_center, text_size = size.small, text_formatting = text.format_bold)
+
+// ── Market data panel helpers (R-166) ────────────────────────────────────────────────────────────────────────────
+// The order-flow symbol of a chart: the QQQ perpetual for the Nasdaq 100, the SPY perpetual for the S&P 500, else itself.
+f_flowSym(string tick, string own) =>
+    string u = str.upper(tick)
+    bool nq = str.contains(u, "NAS100") or str.contains(u, "US100") or str.contains(u, "USTEC") or str.contains(u, "NDX") or str.contains(u, "NSX")
+    bool es = str.contains(u, "SPX") or str.contains(u, "US500") or str.contains(u, "SP500")
+    nq ? "AGG:QQQUSDT.P" : es ? "AGG:SPYUSDT.P" : own
+
+// One confirmed chart bar: net volume = volume of the up minutes less volume of the down minutes (an estimate of buying
+// less selling). keep = chart bars in one hour.
+method stepMkt(MktState this, array<FlowBar> bars, int keep, int day, float vix, float dxy, float tnx) =>
+    if day != this.day
+        this.day  := day
+        this.dDay := 0.0
+        this.vDay := 0.0
+        this.vix0 := vix
+        this.dxy0 := dxy
+        this.tnx0 := tnx
+    this.vix0 := nz(this.vix0, vix)
+    this.dxy0 := nz(this.dxy0, dxy)
+    this.tnx0 := nz(this.tnx0, tnx)
+    float d = 0.0
+    float v = 0.0
+    if not na(bars)    // a missing symbol can return na, and a loop over na stops the script
+        for b in bars
+            float q = nz(b.v)
+            d += b.c > b.o ? q : b.c < b.o ? -q : 0.0
+            v += q
+    this.dDay += d
+    this.vDay += v
+    this.d.push(d)
+    this.v.push(v)
+    while this.d.size() > keep
+        this.d.shift()
+        this.v.shift()
+
+// Net flow of 100 traded: "more buying +18", "more selling -6", "even +2".
+f_flowTx(float d, float v) =>
+    float r = d / v
+    (r >= FLOW_EVEN ? "more buying " : r <= -FLOW_EVEN ? "more selling " : "even ") + (r > 0 ? "+" : "") + str.tostring(math.round(100 * r))
+
+f_flowCol(float d, float v) =>
+    d >= FLOW_EVEN * v ? cIBull : d <= -FLOW_EVEN * v ? cIBear : cGhost
+
+// A feed against its first value of the day: rising, falling or flat (a move below eps).
+f_moveTx(float x, float x0, float eps) =>
+    x - x0 >= eps ? "rising" : x0 - x >= eps ? "falling" : "flat"
+
+// The next release: its time (epoch ms) and name; a release stays "now" for 15 minutes. [na, ""] after the last one.
+f_nextNews(int t) =>
+    int    nT = na
+    string nN = ""
+    for e in str.split(NEWS_LIST, " ")
+        string k  = str.substring(e, 4)
+        int    eT = timestamp(TZ_NY, NEWS_YEAR, int(str.tonumber(str.substring(e, 0, 2))), int(str.tonumber(str.substring(e, 2, 4))), k == "F" ? 14 : 8, k == "F" ? 0 : 30)
+        if na(nT) and eT + 15 * MIN_MS > t
+            nT := eT
+            nN := k == "F" ? "FOMC" : k == "C" ? "CPI" : "Jobs report"
+    [nT, nN]
 
 // ── M12 / M14 time helpers (ARCH §3.1 rows 12, 14; MATH F-23-F-25). They read no global declared later: the
 // template, the session minutes and the §08 event arrays come in as arguments (ARCH §5, no forward references). ──
@@ -2853,8 +2962,8 @@ int dqChart = stdChart ? DQ_OK : DQ_BLOCKED
 // ═══════════════════════════════════════════════════════════════════════════════
 // §08 REQUESTS · M13 Higher-Timeframe Engine (ARCH §3.1 row 13, §16.1; MATH F-26)
 // ═══════════════════════════════════════════════════════════════════════════════
-// Request budget (ARCH §16.1; lint L-REQ): 8 unique calls of 40, 47 tuple elements of 127 (ARCH §20.2
-// R-29, R-97, R-152). Every call sits here, at
+// Request budget (ARCH §16.1; lint L-REQ): 11 unique calls of 40, 49 tuple elements of 127 (ARCH §20.2
+// R-29, R-97, R-152, R-166). Every call sits here, at
 // global scope, unconditional; calc_bars_count is set only on R7 (= 100000, ARCH §20.2 R-112). Every request.security reads [1]-shifted values with
 // lookahead_on, so a chart bar inside HTF bar j sees HTF bar j - 1's final values (KA: from the first chart bar of j).
 //   R1  request.security, tfH, f_ctxH ......................... 15  HTF row, HTF pivots, HTF FVG, new HTF period
@@ -2866,8 +2975,12 @@ int dqChart = stdChart ? DQ_OK : DQ_BLOCKED
 //   R7  request.security_lower_tf, ltfTf, R7Bar(high, low, time)  3  array of intrabar objects: exact session H/L,
 //       read only in the §13 session step (S6). The object form of ARCH §16.1 and §20.2 R-29, never the tuple form
 //       (STEP_LOG S6: the offline harness aborts on the tuple form); its three fields count as 3 elements
-//   R8  request.security, refSym, chart TF, [close[1], high[1], low[1], time[1]] .. 4  reference symbol (OFF: inert)
-//   total: 8 calls, 47 elements (R7's object counted as its three fields, as lint L-REQ counts it)
+//   R8  request.security_lower_tf, flowSym, 1m, FlowBar(open, close, volume)  3  order flow of the market data panel
+//   R9-R11  request.security, VIX / dollar / US 10-year, chart TF, close[1] ..  3  the panel's other feeds (R-166)
+//   total: 11 calls, 49 elements (each object counted as its three fields, as lint L-REQ counts it)
+//   A chart engine that loads only 8 series per script (fbcharts / dmcharts) serves them in this order: R1-R8 and R9
+//   on a 5m chart (R1-R7 need six series there), so R10 and R11 read na and their rows are left out. The DOL's own
+//   requests come first and are never the ones dropped.
 //
 // Validity rule (ARCH §16.1; MATH F-26): f_tfSafe substitutes the chart timeframe rather than discarding a request,
 // so each row and calendar level is used only when its timeframe is strictly above the chart's. A context row at or
@@ -2928,9 +3041,15 @@ var int r7From = na
 if na(r7From) and ltfBars.size() > 0  // apex-ignore: L-REQ R-112: r7From reads only the array size, for the display and the probe (never §13)
     r7From := time
 
-// ── R8 · reference symbol (OFF: the chart's own symbol, inert; FEATURE_REGISTRY INT-03) ──────────────────────────
-string refSym = useRef ? refIn : syminfo.tickerid
-[refC, refH, refL, refT] = request.security(refSym, timeframe.period, [close[1], high[1], low[1], time[1]], lookahead = barmerge.lookahead_on, ignore_invalid_symbol = true)
+// ── R8-R11 · market data panel (R-166; context only: no DOL state reads them) ─────────────────────────────────────
+// Off, or on a chart above 4h or below 1m, the calls fall back to the chart's own symbol and timeframe (inert).
+bool   mktOn    = showMkt and timeframe.isintraday and chSec >= 60 and chSec <= 14400
+bool   mktTv    = mktSrc == "TradingView" or (mktSrc == "Auto" and syminfo.type == "futures")
+string flowSym  = not mktOn ? syminfo.tickerid : flowIn != "" ? flowIn : mktTv ? syminfo.tickerid : f_flowSym(syminfo.ticker, syminfo.tickerid)
+array<FlowBar> flowBars = request.security_lower_tf(flowSym, mktOn ? "1" : timeframe.period, FlowBar.new(open, close, volume), ignore_invalid_symbol = true, ignore_invalid_timeframe = true)
+float  mktVix   = request.security(not mktOn ? syminfo.tickerid : mktTv ? "CBOE:VIX" : "FXCM:VOLX", timeframe.period, close[1], lookahead = barmerge.lookahead_on, ignore_invalid_symbol = true)
+float  mktDxy   = request.security(not mktOn ? syminfo.tickerid : mktTv ? "TVC:DXY" : "CAPITALCOM:DXY", timeframe.period, close[1], lookahead = barmerge.lookahead_on, ignore_invalid_symbol = true)
+float  mktTnx   = request.security(not mktOn ? syminfo.tickerid : mktTv ? "TVC:US10Y" : "PARAGON:PARA10Y", timeframe.period, close[1], lookahead = barmerge.lookahead_on, ignore_invalid_symbol = true)
 
 // ── Calendar levels after the validity rule (DOL AI-18: they appear on the first chart bar of the new period) ───
 float pdH = chSec < secD ? dReqH : chSec == secD ? high[1] : na
@@ -5495,6 +5614,12 @@ if barstate.isconfirmed and m12OK
         s12.stepSess(4, sS5, sE5, time, tcB, high, low, ltfBars, ltfMs)
         s12.stepSess(5, sS6, sE6, time, tcB, high, low, ltfBars, ltfMs)
 
+// ── Market data step (R-166): its own block on every confirmed bar; it writes only sMkt, which only the panel reads ──
+var MktState sMkt = MktState.new(array.new<float>(), array.new<float>())   // d, v: cap 60 (chart bars in one hour)
+if barstate.isconfirmed and mktOn
+    int nyT = time + 6 * 60 * MIN_MS   // 18:00 New York opens the next date
+    sMkt.stepMkt(flowBars, math.max(1, int(3600 / chSec)), year(nyT, TZ_NY) * 10000 + month(nyT, TZ_NY) * 100 + dayofmonth(nyT, TZ_NY), mktVix, mktDxy, mktTnx)
+
 // The history reads of E0's catch-up and of E3's skipped-bar window, on every bar at global scope (the S8 residual
 // closed at S20: a function or method with [] called only on engine bars is a CW10003 risk). s01.lastBar and
 // s06.lastBar still hold the last engine bar here: the engine block below sets them.
@@ -6830,6 +6955,14 @@ f_outLine() =>
           m17.oldWhy == DW_REMOVED ? p + " dropped (" + (m17.oldGone == DG_GAP ? "data gap" : m17.oldGone == DG_LEVELS ? "too many levels nearby" : "no longer valid") + ") [L1]" : ""
     o
 
+// The usual one-way move of POT_H bars in ATR (R-168), and PoT of the shown target: p₀ at its distance on the last
+// engine bar; na off the 1m to 15m charts.
+f_potSd() =>
+    SIGMA1 * math.sqrt(POT_H)
+
+f_pot(Liq lv) =>
+    chSec >= 60 and chSec <= 900 and not na(lv) ? f_p0(f_dt(lv.dAtr), POT_H) : na
+
 // Line 3 (R-146): the K4 Reach of the shown side, only while dolLv is T of its side and Reach is not na; where Reach
 // shows for T but dolLv is another object, the words "chance shown only for this side's nearest target"; else "".
 f_line3(Liq lv) =>
@@ -6878,7 +7011,7 @@ f_dolTip(Liq lv, string l3) =>
     t += "\nThe nearer liquidity, not a direction call: in a test on prior-day highs and lows, the day's close moved toward the nearer one about half the time (E3 H1b) [L4]"
     t += "\nOther side: " + (na(o) ? "no target within 6 ATR [L2]" : f_lvName(o) + " " + f_fmtNum(o.dAtr, "0.0", "ATR") + " away [L2]")
     t += "\nWhy this target: " + why + " [L1]"
-    t += "\nShown since " + (na(m17.hStartT) ? "—" : str.format_time(m17.hStartT, "EEE dd MMM HH:mm", "America/New_York") + " NY") + " (" + str.tostring(na(m17.hStartB) ? 0 : nz(x0Eng, bar_index) - m17.hStartB) + " bars) [L1]. Chances are counted over the next " + str.tostring(H) + " bars from this bar (≈ " + f_durTxt(H) + ") [L1]. This target stays until price reaches it, it disappears or it gets more than 6.6 ATR away, or until another target is much nearer for " + str.tostring(N_HOLD) + (N_HOLD == 1 ? " bar" : " bars") + " in a row (≈ " + f_durTxt(N_HOLD) + ") [L1]."
+    t += "\nShown since " + (na(m17.hStartT) ? "—" : str.format_time(m17.hStartT, "EEE dd MMM HH:mm", "America/New_York") + " NY") + " (" + str.tostring(na(m17.hStartB) ? 0 : nz(x0Eng, bar_index) - m17.hStartB) + " bars) [L1]. " + (neon ? "" : "Chances are counted over the next " + str.tostring(H) + " bars from this bar (≈ " + f_durTxt(H) + ") [L1]. ") + "This target stays until price reaches it, it disappears or it gets more than 6.6 ATR away, or until another target is much nearer for " + str.tostring(N_HOLD) + (N_HOLD == 1 ? " bar" : " bars") + " in a row (≈ " + f_durTxt(N_HOLD) + ") [L1]."
     if l3 == "chance shown only for this side's nearest target [L1]"
         t += "\nThe chance is shown only for this side's nearest target [L1]"
     t += "\nDraw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1]."
@@ -7001,6 +7134,53 @@ if showStruct and stdChart and e4Ran and s03s.brk != 0 and not na(s03s.lvl)
       tooltip = bw + (bd == 1 ? " up" : " down") + ": the chart's swing (5) structure broke at " + str.tostring(s03s.lvl, format.mintick) + " on this bar's close [L1]. Structure, not a forecast."))
     if stLb.size() > STRUCT_MAX
         label.delete(stLb.shift())
+// ── session boxes (Neon look; ② Session boxes; R-167): one shaded box per session, from its first to its latest chart
+// bar and over those bars' high and low, with its name above. Drawn from the chart's own bars as they come (a running
+// session's box grows), so on a chart whose bars straddle a session's bounds a box can differ from the engine's session
+// high or low (② Session levels shows those). Display only: nothing reads these objects.
+type SessBox
+    string nm
+    int   s                         // the session's start (epoch ms)
+    float h
+    float l
+    int   x0
+    box   b
+    label n
+
+var array<SessBox> sbx = array.new<SessBox>()   // cap 17 (16, plus one before the trim)
+f_sessBox(array<SessBox> q, int s, int e, string nm, color c) =>
+    if not na(s) and time >= s and time < e
+        SessBox cur = na
+        for z in q
+            if z.s == s and z.nm == nm
+                cur := z
+        if na(cur)
+            box   b0 = box.new(bar_index, high, bar_index, low, border_color = color.new(c, 40), border_width = 1, border_style = line.style_dotted, bgcolor = color.new(c, 88))
+            label n0 = label.new(bar_index, high, nm, style = label.style_label_down, color = color.new(cPanel, 100), textcolor = c, size = size.tiny)  // apex-ignore: L-TAG a session's name, no number
+            q.push(SessBox.new(nm, s, high, low, bar_index, b0, n0))
+        else
+            cur.h := math.max(cur.h, high)
+            cur.l := math.min(cur.l, low)
+            cur.b.set_top(cur.h)
+            cur.b.set_bottom(cur.l)
+            cur.b.set_right(bar_index)
+            cur.n.set_xy(int((cur.x0 + bar_index) / 2), cur.h)
+        if q.size() > 16
+            SessBox old = q.shift()
+            old.b.delete()
+            old.n.delete()
+    q.size()
+
+if neon and showBoxS and stdChart and sessOK and m12OK
+    [bS1, bE1] = f_sessBounds(time, tcB, "Asia/Tokyo", sMin1, eMin1)
+    [bS2, bE2] = f_sessBounds(time, tcB, "Europe/London", sMin2, eMin2)
+    [bS3, bE3] = f_sessBounds(time, tcB, TZ_NY, sMin3, eMin3)
+    [bS4, bE4] = f_sessBounds(time, tcB, TZ_NY, sMin4, eMin4)
+    f_sessBox(sbx, bS1, bE1, "Asia", #C2185B)
+    f_sessBox(sbx, bS2, bE2, "London", #2962FF)
+    f_sessBox(sbx, bS3, bE3, "NY AM", #00897B)
+    f_sessBox(sbx, bS4, bE4, "NY PM", #7E57C2)
+
 // The last confirmed bar and its close: the Classic tether's anchor, so it does not move within the forming bar
 int   xConf = barstate.isconfirmed ? bar_index : bar_index - 1
 float cConf = barstate.isconfirmed ? close : close[1]
@@ -7015,7 +7195,7 @@ if barstate.islast
     dB.clear()
     dLn.clear()
     dLb.clear()
-    int xR = xEnd
+    int xR = neon ? xEnd - 8 : xEnd
 
     // ── inversion FVGs (M07 imIfvg; ARCH §13.2): the newest IFVG_SHOW, from the earliest merged FVG's confirmation bar
     // to the live edge; overlapping same-polarity inversions are already merged (R-12). Classic iFVGs use a teal-green
@@ -7023,9 +7203,9 @@ if barstate.islast
     // them on (effIFVG).
     if effIFVG and stdChart and imIfvg.size() > 0
         int nIf = imIfvg.size()
-        for i = math.max(0, nIf - IFVG_SHOW) to nIf - 1
+        for i = math.max(0, nIf - (neon ? 1 : IFVG_SHOW)) to nIf - 1
             Zone  y  = imIfvg.get(i)
-            color ic = y.dir == 1 ? (classic ? #00B478 : cIBull) : cIBear
+            color ic = y.dir == 1 ? (classic ? #00B478 : cIBull) : cIBear   // Neon shares the Classic pair
             dB.push(box.new(f_x(y.x0), y.top, xR, y.bottom, border_color = color.new(ic, classic ? 50 : 55), border_width = 1,
               bgcolor = color.new(ic, classic ? 75 : 85)))
 
@@ -7060,7 +7240,7 @@ if barstate.islast
     // the iFVG CE lines (Detailed; ARCH §16.3 "+ CE lines in Detailed"): the midline of each drawn iFVG
     if effIFVG and detailed and stdChart and imIfvg.size() > 0
         int nIf2 = imIfvg.size()
-        for i = math.max(0, nIf2 - IFVG_SHOW) to nIf2 - 1
+        for i = math.max(0, nIf2 - (neon ? 1 : IFVG_SHOW)) to nIf2 - 1
             Zone y = imIfvg.get(i)
             dLn.push(line.new(f_x(y.x0), y.ce, xR, y.ce, color = color.new(y.dir == 1 ? cIBull : cIBear, 40), style = line.style_dotted, width = 1))
 
@@ -7134,7 +7314,9 @@ if barstate.islast
         int    dsS  = m17.dsDol
         string l3   = f_line3(dolLv)
         string outL = f_outLine()
-        string tip  = f_dolTip(dolLv, l3)
+        string tip  = f_dolTip(dolLv, neon ? "" : l3)
+        if neon and not na(f_pot(dolLv))
+            tip := "PoT: the chance that price reaches this target within the next " + str.tostring(POT_H) + " bars, from its distance only. It is not a win chance: price can hit your stop first. It does not say which way price will go [L4]\n" + tip
         // R-145: the bias table (on in Classic) names the side opposite the target on >= 2 of its 3 valid rows
         int nOpp = 0
         for k = 0 to 2
@@ -7147,8 +7329,10 @@ if barstate.islast
         // light backgrounds: lime / white on white vanish, so stroke with a darker ink and a solid core
         color inkC  = lightBg ? color.from_gradient(0.35, 0.0, 1.0, c, #000000) : c
         color coreC = lightBg ? inkC : color.new(color.white, 10)
-        dB.push(box.new(aX, dolLv.top, xR, dolLv.bottom, border_color = color.new(inkC, 75), border_width = 1,
-          border_style = line.style_dashed, bgcolor = color.new(inkC, 92)))
+        // Neon: a price level sits in the middle of its zone (drawing only); a real zone keeps its own edges
+        float  pad  = neon and dolLv.isPoint() ? dolLv.top - dolLv.bottom : 0.0
+        dB.push(box.new(aX, math.max(dolLv.top, dolLv.price + pad), xR, math.min(dolLv.bottom, dolLv.price - pad), border_color = color.new(inkC, neon ? 60 : 75), border_width = 1,
+          border_style = line.style_dashed, bgcolor = color.new(inkC, neon ? 86 : 92)))
         // four glow layers and the white core
         dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = color.new(inkC, 90), width = 10))
         dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = color.new(inkC, 80), width = 7))
@@ -7156,13 +7340,17 @@ if barstate.islast
         dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = color.new(inkC, 30), width = 2))
         dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = coreC, width = 1))
         // the tether from the last confirmed bar's close (not the forming bar's: it does not move within a bar)
-        dLn.push(line.new(f_x(xConf), cConf, xR, dolLv.price, color = color.new(inkC, 30), style = line.style_dashed, width = 1))
+        dLn.push(line.new(f_x(xConf), cConf, xR, dolLv.price, color = color.new(inkC, neon ? 45 : 30), style = line.style_dashed, width = 1))
         // line 2: R-146's Classic wording, "—" below 100 ring values. State 7a (opt-in, OFF): the "live · provisional" tag
-        string tTx  = "Target: " + f_lvName(dolLv) + "\n" + (na(dsS) ? "Draw Score — (rank warms up)" : "Draw Score " + str.tostring(dsS) + "/100 (nearness, not a chance) [" + f_tag(2, LV4) + "]")
-        tTx += l3 == "" ? "" : "\n" + l3
+        // Neon (R-167, R-168): PoT on a 1m to 15m chart, else the Draw Score named by what it measures; the tooltip keeps
+        // the full wording. Line 3 (the chart's own K4 number) is not shown in Neon, so the label shows one chance only
+        float  potS = f_pot(dolLv)
+        string tTx  = "Target: " + f_lvName(dolLv) + "\n" + (neon ? (na(potS) ? "Nearness rank: " + (na(dsS) ? "—" : str.tostring(dsS) + " (not a chance)") : "PoT: " + f_fmtPot(potS)) : na(dsS) ? "Draw Score — (rank warms up)" : "Draw Score " + str.tostring(dsS) + "/100 (nearness, not a chance) [" + f_tag(2, LV4) + "]")
+        tTx += l3 == "" or neon ? "" : "\n" + l3
         tTx += outL == "" ? "" : "\n" + outL
         tTx += sweepLive ? (dolLv.isZone() ? "\nZone entered" : "\nTraded through") + " · live · provisional" : ""
-        tTx += "\nnot a trade signal"
+        tTx += neon and delayedLive and not barstate.isconfirmed ? "\nfeed delayed · live · provisional [L1]" : ""
+        tTx += neon ? "" : "\nnot a trade signal"
         dLb.push(label.new(xR, dolLv.price, tTx,  // apex-ignore: L-TAG text built above with f_tag on its Draw Score number and tagged line 3 / outcome texts
           style = label.style_label_left, color = cLblBg, textcolor = c, size = txtSz, textalign = text.align_left, tooltip = tip))
 
@@ -7246,7 +7434,7 @@ if barstate.islast
 // sit in the DOL label and the Detailed information table, the delayed feed in the label's data-quality line, the
 // cone-cap note in the cone's end-label tooltip, and "no target" in the grey no-target label. It is drawn on a
 // non-standard chart too, where R-111's notice replaces its DOL content (the other side's target in the header tooltip).
-// Created once on the first bar while effTable (an input, constant per run), so the default chart has no table object.
+// Created once on the first bar while effTable (an input, constant per run), so the default chart has no bias table (it has only the market data panel).
 // Not "var dash = effTable ? table.new(...) : na": PineTS re-evaluates that initialiser on every bar (STEP_LOG S18).
 var table dash = na
 if effTable and na(dash)
@@ -7379,9 +7567,52 @@ if barstate.islast
         table.cell(chipT, 0, 0, cT, text_color = cText, text_halign = text.align_left, text_size = size.small, tooltip = "Data quality: the worst of price, volatility, chart type, events, volume and feed [L1].")
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// §16 VISUALS · market data panel (R-166)
+// ═══════════════════════════════════════════════════════════════════════════════
+// At position.bottom_left while ON (default). Two columns; a row whose feed has no data is left out. The flow rows are
+// the last confirmed bar's; VIX, dollar and yield are the feed's last completed chart bar (one bar older while the feed's market is closed). Nothing reads the panel.
+var table mktT = na
+if mktOn and na(mktT)
+    mktT := table.new(position.bottom_left, 2, 9, bgcolor = cTblBg, frame_color = cTblFrm, frame_width = 1, border_color = cTblGrd, border_width = 1)
+
+f_mRow(table t, int r, string nm, string tx, color c, string tp) =>
+    table.cell(t, 0, r, nm, text_color = cText, text_halign = text.align_left, text_size = size.tiny, tooltip = tp)  // apex-ignore: L-TAG every panel tooltip passed in carries its own tag token
+    table.cell(t, 1, r, tx, text_color = c, text_halign = text.align_left, text_size = size.tiny, tooltip = tp)  // apex-ignore: L-TAG every panel tooltip passed in carries its own tag token
+    r + 1
+
+if mktOn and barstate.islast
+    table.clear(mktT, 0, 0, 1, 8)
+    int   r  = 0
+    // PoT and its calculation (R-168): the target's distance over the usual one-way move of POT_H bars, then the chance of
+    // a random path covering it (twice the normal tail)
+    float pot = showDOL and stdChart ? f_pot(dolLv) : na
+    if not na(pot)
+        float sd = f_potSd()
+        string pTp = "PoT = probability of touch: the chance that price reaches this target within " + str.tostring(POT_H) + " bars. It comes only from distance: a level equally far on the other side gets the same number, so it does not say which way price will go. First number: distance to the target. Second: a usual move over " + str.tostring(POT_H) + " bars (" + str.tostring(SIGMA1) + " ATR x the square root of the bars). The chance is 2 x the normal-curve tail beyond their ratio, with the distance kept between 0.25 and 6 ATR. Updated at each bar close. Tested on 5-minute charts only (NQ 2023 to 2026, a few months of ES and QQQ): it said 68 of 100 on average and 67 to 71 were touched. Not a win chance: with a stop as far away as the target, a little more than half lost before costs [L4]."
+        r := f_mRow(mktT, r, "PoT", f_fmtPot(pot) + " touch in " + str.tostring(POT_H) + " bars, not a win chance", dolLv.side == 1 ? cAbove : cBelow, pTp)
+        r := f_mRow(mktT, r, "Calculation", str.tostring(dolLv.dAtr, "0.00") + " / " + str.tostring(sd, "0.00") + " ATR = " + str.tostring(dolLv.dAtr / sd, "0.00") + ", so " + f_fmtPot(pot), cText, pTp)
+    float dH = sMkt.d.sum()
+    float vH = sMkt.v.sum()
+    string src = "An estimate: volume in 1-minute bars that closed up, less volume in those that closed down, out of every 100 traded. +18 means 59 up and 41 down. It describes the past, not what comes next. Source: " + flowSym + (str.startswith(flowSym, "AGG:") ? " (a crypto-exchange product, not the futures market)" : "") + ". Not real buyer and seller data [L2]."
+    if nz(vH) > 0
+        r := f_mRow(mktT, r, "Flow est. " + (chSec <= 1800 or chSec == 3600 ? "1 hour" : "last bar"), f_flowTx(dH, vH), f_flowCol(dH, vH), src)
+    if sMkt.vDay > 0
+        r := f_mRow(mktT, r, "Flow est. today", f_flowTx(sMkt.dDay, sMkt.vDay), f_flowCol(sMkt.dDay, sMkt.vDay), "Since 18:00 New York. " + src)
+    if not na(mktVix)
+        r := f_mRow(mktT, r, mktTv ? "Fear (VIX)" : "Fear (VIX future)", str.tostring(mktVix, "0.0") + (mktVix < 15 ? " calm" : mktVix < 20 ? " normal" : mktVix < 30 ? " high" : " very high") + ", " + f_moveTx(mktVix, sMkt.vix0, 0.1), cText, (mktTv ? "VIX: how big a move S&P 500 options price in for the next 30 days." : "A broker price that follows VIX futures, so it can differ from the VIX itself.") + " Higher = more fear. Below 15 calm, 15 to 20 normal, 20 to 30 high. It does not say up or down. Rising or falling is since 18:00 New York [L2].")
+    if not na(mktDxy)
+        r := f_mRow(mktT, r, "Dollar", str.tostring(mktDxy, "0.00") + " " + f_moveTx(mktDxy, sMkt.dxy0, 0.05), cText, "The US dollar index; the direction is since 18:00 New York [L2].")
+    if not na(mktTnx)
+        r := f_mRow(mktT, r, "US 10Y yield", str.tostring(mktTnx, "0.00") + " " + f_moveTx(mktTnx, sMkt.tnx0, 0.01), cText, "The US 10-year government bond yield; the direction is since 18:00 New York [L2].")
+    [nwT, nwN] = f_nextNews(time)
+    int    nwM = na(nwT) ? na : int((nwT - time) / MIN_MS)
+    string nwX = na(nwT) ? "2027 list ended" : nwN + (nwM <= 0 ? " NOW" : nwT < time_close ? " ON THIS BAR" : nwM < 1440 and chSec <= 900 ? " in " + str.tostring(int(nwM / 60)) + "h " + str.tostring(nwM % 60) + "m" : " " + str.format_time(nwT, "d MMM HH:mm", TZ_NY) + " NY")
+    r := f_mRow(mktT, r, "Next big news", nwX, nz(nwM, 9999) <= 60 ? #FFB300 : cText, "Only the jobs report, CPI and Fed rate decisions of 2027, New York time. Other news is not listed. Dates can move: check the day before. The countdown runs from the start of the current bar. Price can jump through stops at these times [L1].")
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // §16 VISUALS · Debug dashboard (M26)
 // ═══════════════════════════════════════════════════════════════════════════════
-// ARCH §13.1 Debug (with its R-106 note: no ledgers row), §13.4 (position.middle_right; at most 4 tables, one per
+// ARCH §13.1 Debug (with its R-106 note: no ledgers row), §13.4 (position.middle_right; at most 5 tables, one per
 // position), §4.3 V3 (cells overwritten on barstate.islast); BUILD_PLAN S19. Created once while Display = Debug. One text
 // column, one row per readout, in this order: the K4 gate's clause values with the effective W_cal / W_blk (R-113);
 // calibration; data quality (R-106 item 12, ARCH §13.1's extras); the lifecycle event per side (RC_SHOCK, displacement);
@@ -7480,7 +7711,7 @@ if debugOn and barstate.islast
       " · polylines " + str.tostring(polyline.all.size()) + "/" + str.tostring(POLY_CAP) + " · tables " + str.tostring(table.all.size()) + "/" + str.tostring(TBL_CAP) + " | pool " + str.tostring(lqPool.size()) + "/" + str.tostring(POOL_CAP) + " · registry " + str.tostring(lqReg.size()) + "/" + str.tostring(REG_CAP) +
       " · park " + str.tostring(imPark.size()) + "/" + str.tostring(PARK_CAP) + " · watches " + str.tostring(lqWatch.size()) + "/" + str.tostring(WATCH_CAP) + " · dead keys " + str.tostring(deadKeys.kind.size()) + "/" + str.tostring(DEAD_CAP) + " · swept keys " + str.tostring(sweptQ.size()) + "/" + str.tostring(SWEPT_CAP + 1) +
       " · log " + str.tostring(m26.logR.size()) + "/" + str.tostring(LOG_CAP) + " · calibration blocks " + str.tostring(m21.nBlk) + "/" + str.tostring(CAL_BMAX) + " · pending probes " + str.tostring(m21.q.size()) + "/" + str.tostring(CAL_QMAX) + " · baseline " + str.tostring(m26.blUp.size()) + "/" + str.tostring(blOn ? BL_RING : 0) + " per side [L1]",
-      "Live drawings by type against the script's caps (400 of the declared 500 lines, labels and boxes; 8 of 10 polylines; 4 tables), and the fill of the engine's collections against their caps [L1].")
+      "Live drawings by type against the script's caps (400 of the declared 500 lines, labels and boxes; 8 of 10 polylines; 5 tables), and the fill of the engine's collections against their caps [L1].")
     // 10 · ARCH §8.5's conditional P↑ (K3, Debug only), R-22's prior-cell flips and R-21's target changes by tgtChgWhy
     float  d26Pd = na(ftUp) or na(ftNeither) ? na : 1.0 - ftUp - ftNeither
     float  d26Pu = na(d26Pd) or ftUp + d26Pd <= 0 ? na : ftUp / (ftUp + d26Pd)
