@@ -2,7 +2,10 @@
 
 Read this first if you are a new session picking up the work. Everything needed to continue is in `dev-notes/` and `apex/`.
 
-## Latest: head-to-head test of all 7 indicators (2026-12-23)
+## Latest: search for a way to trade the DOL (2026-12-23)
+- The user asked to "zerg our one": 13 helpers scored about 1,125 entry, filter and stop ideas for the DOL on NQ 5m at 3:1 or better. Three passed on 2023-2024 and all three failed the locked 2025 test. No profitable way was found; the indicator was not changed. Table, method and limits: `apex/validation/dol_edge_search/README.md`. The 2025-2026 data is now used up as a test set.
+
+## Head-to-head test of all 7 indicators (2026-12-23)
 - The user asked which indicator is best. Results, method and limits: `apex/validation/headtohead/README.md`. Only the opening-range breakout (`apex/legacy/mnq_orb/MNQ_5m_ORB_Signals.pine`) is above zero on NQ 5m after costs, and it is not proven. APEX and both older DOL versions lose when their targets are traded; the rest cannot be told apart from zero.
 
 ## ⚠️⚠️ GOVERNING SPEC (since 2026-11-28): APEX ∞ (APEX INFINITY)
