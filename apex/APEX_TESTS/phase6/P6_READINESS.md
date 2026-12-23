@@ -1,7 +1,8 @@
 # Phase 6 readiness (DOL only)
 
 - **Date:** 2026-12-23. **Script checked:** `apex/APEX_ULTIMATE.pine`, sha256
-  `c48b7274055e045cc8ddf9031f974bdcff992736ddac897b029e64bf617f63f4` (release candidate, frozen for the Phase 5 gate).
+  `3d5718de30d63adc8c2f60c1c791d1a7a207db53ee0e8b45e25f5730293a0252` (build with the R-162 a guard; its Phase 5 gate is running).
+  Section 3 names the build of each check.
   A changed file needs a new dry run and a new shard plan.
 - **State: tooling ready for one machine or many; the real run waits for section 4.** Nothing here is a Phase 6 result. No
   pre-registered statistic was computed on real data.
@@ -15,10 +16,15 @@ bash apex/APEX_TESTS/phase6/shard/bootstrap.sh --for run          # tools and da
 .apexvenv/bin/python -I apex/APEX_TESTS/phase6/shard/plan.py --pine apex/APEX_ULTIMATE.pine --machines 20 --out PLAN.json
 # runs data_touch_audit.py check first and refuses the plan unless it exits 0 (DEV-96); prints PLANSHA and the time of each machine; then one helper per shard with the prompt in shard/WORKER_PROMPT.md B:
 bash apex/APEX_TESTS/phase6/shard/worker.sh --shard K/20 --pine-sha SHA --plan-sha PLANSHA --real-run
-# when every helper says DONE:
+# when every helper says DONE and the gate has passed on the same .pine:
 .apexvenv/bin/python -I apex/APEX_TESTS/phase6/shard/merge.py join --plan PLAN.json --pine apex/APEX_ULTIMATE.pine \
   --out apex/APEX_TESTS/phase6/out --branches claude/determined-lovelace-erktyz-shard- --real-run
 ```
+
+**Sealed run beside the gate (DEV-99).** The shards may run while the Phase 5 gate of the same `.pine` runs. Workers print only DONE or
+FAILED, and nobody opens a shard's results. `merge.py gate --plan PLAN.json` says whether the gate record is there; `join` refuses
+without it. If the gate fails or the script changes, the old branches stay unread (they cannot be deleted from here) and the new run
+gets a new branch prefix, for example `...-shardb-`. The merge and the workers refuse a branch made for another `.pine` or plan.
 
 | Machines | Slowest machine, expected | Merge |
 |---|---|---|
@@ -62,6 +68,9 @@ The simulation does not start unless every VP-0 row passed. Read stage 1 first: 
   | S37, EURUSD | 269 | 44 | 0 | 0 | 37 | 42 / 7 | PASS | PASS |
 
   Every pair also has 1 row NOT APPLICABLE and 16 OUT OF SCOPE. DEV-92 NQ is partly recorded on 32 bars up (88 members) and 28 down (57).
+- **Both engine differences together (DEV-98)**, build `3d5718de`, SUT-R 9ee72f6: the flat markets S02 and X5 have 0 FAIL
+  (S02: 163 PASS, 4 with R-15, 141 with R-72 and R-15; X5: 234, 31, 52), each with 1 row NOT RUN (`confirmed`, not exported by the
+  rehearsal's hooked copy). All seven planted faults on S02 FAIL, and an eighth for the ATR condition.
 - **Counter controls (DEV-93), build `c48b7274`:** `invHits` with "a swept level stays alive" 113,841 hits, unmodified 0; `rankViol`
   with "the prior rises with distance" 965, unmodified 0.
 - **Bootstrap:** both modes from a fresh clone; every package, data and stress file has its pinned hash. The stress scenarios made
@@ -72,7 +81,7 @@ The simulation does not start unless every VP-0 row passed. Read stage 1 first: 
 
 | # | Blocker | State |
 |---|---|---|
-| 1 | The release candidate is not a gated build until the Phase 5 gate passes on it | **open**, gate running (Phase 5) |
+| 1 | The script is not a gated build until the Phase 5 gate passes on it | **open for `3d5718de`**, gate running; `c48b7274` passed. The shards may run meanwhile (DEV-99), the merge waits |
 | 2 | SUT-P against ARCH R-79, session trackers | settled (R-154: the script is right; SUT-R follows) |
 | 3 | Name of a merged session level, one table of level names, zone wording | settled (R-155, R-156) |
 | 4 | DEV-66's three blind controls | **controls written and wired (DEV-85), evaluation pending** in the real run. The author's disclosure: the permitted plan and ARCH text quotes the rule clauses and the existing PC-* controls |
@@ -87,14 +96,18 @@ The simulation does not start unless every VP-0 row passed. Read stage 1 first: 
 | 13 | Parity rows without a counterpart, the comparison rules | cleared (DEV-86 to DEV-95, DEV-97; R-157 to R-161) |
 | 14 | SUT-R's cap on near levels | cleared (48e02c3). The effect on the BTC 1h history was not measured |
 | 15 | SUT-R fixes of R-161 (a) and (b) | cleared (3b2b848); every synthetic pair was run again on it |
-| 16 | Data-use audit | clean; **to be repeated before the launch** on the final commit. A new file that reads real data needs its entry first |
+| 16 | Data-use audit | **exits 1 until its owner enters two new synthetic-only files**, `parity/both_controls.py` and `parity/tests/test_parity_both.py`; **to be repeated before the launch** on the final commit. A new file that reads real data needs its entry first |
+| 17 | Division by an ATR of 0 on a flat market | cleared (R-162 a, build `3d5718de`) |
+| 18 | Synthetic parity rehearsal over all stress pairs | **open**, running on the old build; the pairs with a FAIL are repeated on `3d5718de` |
+| 19 | `PLAN.json` | **to be made on the final commit** |
 
-**Will read NOT RUN whatever the script does:** `VP-C1/pine-parse` (`dev-notes/venv` is absent), the R-120 precondition (EURUSD
+**Will read NOT RUN whatever the script does:** the R-120 precondition (EURUSD
 pairs, DEV-65), 1h stress scenarios without lower-timeframe files (DEV-62), RT-18 to RT-20.
 
 **Will read NOT EXERCISED, so X-PAR reads INCOMPLETE and never a plain PASS:** `dqCode.price`, `dqCode.chart`, `dqCode.feed`, `unit`,
 `r67DecOvf`. No offline pair can make them occur (ARCH R-161 c).
 
-**Known limits:** at FX scale parity proves equality only up to PineTS's storage of the ATR, and TradingView's own number storage was
+**Known limits:** on a market whose ATR is below 1e-7 the script under PineTS and the script on TradingView differ; RESULTS.md lists
+each such target, state, alert and gate bit (DEV-98). At FX scale parity proves equality only up to PineTS's storage of the ATR, and TradingView's own number storage was
 not tested (DEV-97). If K4 opens on an FX pair, the reach rows can FAIL by up to 2.2e-8, because K4 has no R-15 path. Every result on
 D1-D7, D9 and D10 is design-in-sample (DATA_TOUCH §5 item 1), and RESULTS.md says so.

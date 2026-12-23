@@ -1,0 +1,4 @@
+# dev-notes/venv for dev-notes/tools/pine_parse.sh (VP-C1/pine-parse)
+antlr4-python3-runtime==4.13.2 --hash=sha256:fe3835eb8d33daece0e799090eda89719dbccee7aa39ef94eed3818cafa5a7e8
+click==8.5.1 --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37
+pynescript==0.3.0 --hash=sha256:0a24fac07afad68bb9e3150fa3686f7c9b6d9316c971e91f4799abd4b921c6a1

@@ -21,7 +21,7 @@ import p6_run as R  # noqa: E402
 import shardlib as SH  # noqa: E402
 
 DROP_ROW = ("seconds", "peak_rss_gb", "key", "resumed")
-DROP_HEAD = ("runid", "started_utc", "finished_utc", "argv", "memory_guard", "shards")
+DROP_HEAD = ("gate_record", "runid", "started_utc", "finished_utc", "argv", "memory_guard", "shards")
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|\+00:00)|\d+(\.\d+)? (ms|s)\b|\d+(\.\d+)?s\b")
 
 
@@ -65,13 +65,22 @@ def main():
         packs.append(os.path.join(a.work, f"p{k}"))
         print(subprocess.run(merge + ["pack", "--run", s, "--out", packs[-1]], capture_output=True, text=True).stdout.strip())
 
-    def join(parts, pine=a.pine, plan=a.plan, out="m"):
-        r = subprocess.run(merge + ["join", "--plan", plan, "--pine", pine, "--out", os.path.join(a.work, out), "--jobs", "2", "--mem-limit-gb", "3.6", "--quiet", "--parts", *parts], capture_output=True, text=True)
+    plan = R.load_json(a.plan)
+
+    def record(name, sha, end):
+        """A planted STEP_LOG.md: these runs are dry, and their build may still be waiting for its gate."""
+        p = os.path.join(a.work, name)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(f"## S20 gate · 2026-01-01T00:00:00Z\n\n- file: `apex/APEX_ULTIMATE.pine` sha256 `{sha}` (1 lines)\n- G6 record: snapshot `s` sha256 `{sha}`\n- **S20 GATE: {end}**\n" if sha else "# no record\n")
+        return p
+    good = record("gate_pass.md", plan["pine_sha256"], "PASS")
+
+    def join(parts, pine=a.pine, plan=a.plan, out="m", gate=good):
+        r = subprocess.run(merge + ["join", "--gate-log", gate, "--plan", plan, "--pine", pine, "--out", os.path.join(a.work, out), "--jobs", "2", "--mem-limit-gb", "3.6", "--quiet", "--parts", *parts], capture_output=True, text=True)
         return r.returncode, (r.stderr.strip().splitlines() or r.stdout.strip().splitlines() or [""])[-1][:260], r.stdout
     bad = 0
     rc, why, log = join(packs[::-1])
     print("join:", rc, why, "|", " | ".join(log.strip().splitlines())[:300])
-    plan = R.load_json(a.plan)
     joined = os.path.join(a.work, "m", "runner", plan["runid"])
     dirs = [a.single, joined] + a.shards
     one, many = verdicts(a.single, dirs), verdicts(joined, dirs)
@@ -120,7 +129,9 @@ def main():
         p = next(p for p, e in sorted(s["files"].items()) if e["ship"] and p.endswith(".json"))
         with open(os.path.join(d, p[7:]), "a") as f:
             f.write(" ")
-    ctl = [("a missing shard", lambda: join(packs[:-1])), ("a shard twice", lambda: join(packs + packs[:1])),
+    ctl = [("no gate record", lambda: join(packs, gate=record("g0.md", "", ""))), ("a gate record of another build", lambda: join(packs, gate=record("g1.md", "4" * 64, "PASS"))),
+           ("a gate record that says FAILED", lambda: join(packs, gate=record("g2.md", plan["pine_sha256"], "FAILED"))),
+           ("a missing shard", lambda: join(packs[:-1])), ("a shard twice", lambda: join(packs + packs[:1])),
            ("another .pine here", lambda: join(packs, pine=other)),
            ("a shard of another .pine", lambda: join(edit(0, lambda s, d: s["header"]["pine"].update(sha256="1" * 64)))),
            ("a shard of another plan", lambda: join(edit(1, lambda s, d: s.update(plan_sha256="2" * 64)))),

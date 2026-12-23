@@ -2,7 +2,13 @@
 """merge.py: send one shard's results, and join all shards into one run (VALIDATION_PLAN DEV-84).
 
   merge.py pack  --run DIR --out DIR                       SHARD.json and the files to send, as one .tar.xz in pieces < 45 MB
-  merge.py join  --plan PLAN.json --pine FILE --out OUTROOT (--parts DIR ... | --branches PREFIX) [--dry-run | --real-run]
+  merge.py join  --plan PLAN.json --pine FILE --out OUTROOT (--parts DIR ... | --branches PREFIX) [--real-run]
+  merge.py branch --plan PLAN.json --shard K --branch NAME  exit 3 when that branch holds the package of another plan or .pine
+  merge.py gate  --plan PLAN.json                           exit 0 when the gate record that `join` needs is there, else 3
+
+Sealed run (DEV-99): the shards may run while the Phase 5 gate still runs on the same bytes. Before it fetches or opens any
+package, `join` refuses unless apex/APEX_TESTS/phase5/STEP_LOG.md holds a gate record with GATE: PASS for exactly the plan's
+.pine sha256. A plan of a dry run (synthetic data) is held to the same rule; only there may --gate-log name another file.
 
 `join` refuses: a missing shard, a shard twice, one of another plan, .pine, suite, tool or package version, data file or
 machine setup, an unfinished shard, a file that differs from its recorded sha256, a task whose key (command, tools, data,
@@ -64,7 +70,7 @@ def cmd_pack(a):
         h.update(b)
         n, total = n + 1, total + len(b)
     with open(os.path.join(a.out, "MANIFEST.json"), "w", encoding="utf-8") as f:
-        json.dump({"schema": "p6-pack/1", "shard": d["shard"], "plan_sha256": d["plan_sha256"], "pieces": n, "bytes": total, "sha256": h.hexdigest()}, f, indent=1)
+        json.dump({"schema": "p6-pack/1", "shard": d["shard"], "plan_sha256": d["plan_sha256"], "pine_sha256": d["header"]["pine"]["sha256"], "pieces": n, "bytes": total, "sha256": h.hexdigest()}, f, indent=1)
     print(f"packed shard {d['shard']}: {total / 1e6:.1f} MB in {n} piece(s)")
     return 0
 
@@ -73,14 +79,31 @@ def git(*a):
     return subprocess.run(["git", "-C", R.ROOT, *a], capture_output=True)
 
 
+def branch_package(branch, name, plan, remote):
+    """The local ref of a remote branch, or None when it does not exist. Refused when its MANIFEST.json names another plan or .pine:
+    a stopped run's branches cannot be deleted, so they stay there unread (DEV-99) and a new run takes another prefix."""
+    loc = f"refs/p6-shards/{name}"
+    r = git("ls-remote", "--exit-code", remote, f"refs/heads/{branch}")
+    if r.returncode == 2:
+        return None
+    if r.returncode or git("fetch", "-q", "--no-tags", "--depth", "1", remote, f"+refs/heads/{branch}:{loc}").returncode:
+        raise Refused(f"branch {branch} could not be read from {remote}: {r.stderr.decode()[-200:].strip()}")
+    try:
+        man = json.loads(git("show", f"{loc}:phase6_shard/MANIFEST.json").stdout)
+        why = SH.other_run(man, plan) or ("" if str(man.get("shard")) == name else f"the package of shard {man.get('shard')}, not {name}")
+    except (ValueError, AttributeError):
+        why = "without a shard package"
+    if why:
+        raise Refused(f"branch {branch} is {why}; it was not opened")
+    return loc
+
+
 def fetch(prefix, plan, tmp, remote):
     """One folder per shard branch PREFIX<name>, as `pack` wrote it."""
     out = []
     for m in plan["machines"]:
-        ref = f"refs/heads/{prefix}{m['name']}"
-        loc = f"refs/p6-shards/{m['name']}"
-        r = git("fetch", "-q", "--no-tags", "--depth", "1", remote, f"+{ref}:{loc}")
-        if r.returncode:
+        loc = branch_package(prefix + m["name"], m["name"], plan, remote)
+        if loc is None:
             raise Refused(f"shard {m['name']}: no branch {prefix}{m['name']}")
         d = os.path.join(tmp, m["name"])
         os.makedirs(d)
@@ -91,10 +114,12 @@ def fetch(prefix, plan, tmp, remote):
     return out
 
 
-def unpack(d, dst):
+def unpack(d, dst, plan):
     try:
         with open(os.path.join(d, "MANIFEST.json"), encoding="utf-8") as f:
             man = json.load(f)
+        if SH.other_run(man, plan):
+            raise Refused(f"{d}: shard {man.get('shard')} is {SH.other_run(man, plan)}; it was not opened")
         raw = b"".join(open(os.path.join(d, f"part-{k:03d}"), "rb").read() for k in range(man["pieces"]))
     except (OSError, ValueError, KeyError) as e:
         raise Refused(f"{d}: no complete shard package ({type(e).__name__}: {e})")
@@ -182,10 +207,28 @@ def verify(ctx, tasks, plan, s):
     return done
 
 
+def need_gate(plan, gate_log=None):
+    """DEV-99. Refuses in code; it runs before a package is fetched or opened."""
+    if gate_log and not plan["dry"]:
+        raise Refused("--gate-log is for plans of dry runs; a real run reads STEP_LOG.md")
+    p = gate_log or os.path.join(R.ROOT, "apex", "APEX_TESTS", "phase5", "STEP_LOG.md")
+    try:
+        with open(p, encoding="utf-8") as f:
+            ok, why = SH.gate_record(f.read(), plan.get("pine_sha256"))
+    except OSError as e:
+        ok, why = False, f"no gate record: {e}"
+    if not ok:
+        raise Refused(f"sealed (DEV-99): {why}. No shard was opened")
+    return why
+
+
 def join(a):
     plan = R.load_json(a.plan)
     if not plan["dry"] and not a.real_run:
         raise Refused("the join computes statistics on real data; that needs --real-run")
+    if plan.get("sha256") != SH.plan_sha(plan):
+        raise Refused("the plan file is damaged")
+    gate = need_gate(plan, a.gate_log)
     ns = argparse.Namespace(pine=a.pine, out=a.out, dry_run=plan["dry"], only=None, jobs=a.jobs, resume=True, runid=plan["runid"], list=False, plan=False, mem_limit_gb=a.mem_limit_gb, mem_wait_min=120)
     outd = os.path.join(os.path.abspath(a.out), "runner", plan["runid"])
     if os.path.isdir(outd):
@@ -200,7 +243,7 @@ def join(a):
     SH.check_plan(R, ctx, tasks, plan)
     with tempfile.TemporaryDirectory(prefix="p6merge_", dir=os.path.dirname(outd)) as tmp:
         dirs = a.parts or fetch(a.branches, plan, tmp, a.remote)
-        shards = [unpack(d, os.path.join(tmp, f"u{k}")) for k, d in enumerate(dirs)]
+        shards = [unpack(d, os.path.join(tmp, f"u{k}"), plan) for k, d in enumerate(dirs)]
         check_shards(ctx, plan, shards)
         order = {m["name"]: k for k, m in enumerate(plan["machines"])}
         done, owner, cache, remote, metas, norm = {}, {}, {}, {}, {}, {}
@@ -229,6 +272,7 @@ def join(a):
         blind = next((s["header"]["blind_controls"] for s in shards if s["header"].get("blind_controls")), None)
         if blind and ctx.header.get("blind_controls") != blind:
             raise Refused("the blind controls' hashes differ")
+        ctx.header["gate_record"] = {"pine_sha256": plan["pine_sha256"], "gate_utc": gate}
         ctx.header["shards"] = {s["shard"]: {"git": s["header"]["git"]["sha"], "started_utc": s["header"]["started_utc"], "rows": len(s["rows"])} for s in sorted(shards, key=lambda s: order[s["shard"]])}
     assert all(i in by for i in done)
     print(f"merge: {len(shards)} shards verified, {len(done)} rows; {len(tasks) - len(done)} rows left to make here", flush=True)
@@ -257,12 +301,26 @@ def main():
     p.add_argument("--mem-limit-gb", type=float, default=None)
     p.add_argument("--real-run", action="store_true")
     p.add_argument("--quiet", action="store_true")
+    p.add_argument("--gate-log", default=None, help="dry plans only: a planted gate record")
+    p = sp.add_parser("gate")
+    p.add_argument("--plan", required=True)
+    p = sp.add_parser("branch")
+    p.add_argument("--plan", required=True)
+    p.add_argument("--branch", required=True)
+    p.add_argument("--shard", required=True)
+    p.add_argument("--remote", default="origin")
     a = ap.parse_args()
     if a.c == "pack":
         return cmd_pack(a)
-    if bool(a.parts) == bool(a.branches):
+    if a.c == "join" and bool(a.parts) == bool(a.branches):
         ap.error("--parts or --branches")
     try:
+        if a.c == "branch":
+            print("this run's package" if branch_package(a.branch, a.shard, R.load_json(a.plan), a.remote) else "no such branch yet")
+            return 0
+        if a.c == "gate":
+            print("gate record: PASS,", need_gate(R.load_json(a.plan)))
+            return 0
         return join(a)
     except Refused as e:
         print(f"REFUSED: {e}", file=sys.stderr)

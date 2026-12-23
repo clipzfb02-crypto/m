@@ -9,6 +9,8 @@ Read from the package source, not fitted to any observed difference (node_module
   ta.atr, ta.rma; their recursion state stays unrounded).
 - It is also applied to every number that array.set, array.push, array.fill and array.new_float write into an array (DEV-93).
 - It is not applied by `Context.init` (a plain declaration), by math.*, by a field assignment, or by plot().
+- A comparison operator (<, <=, >, >=, ==, !=) becomes math.__lt ... math.__neq (MainTransformer.ts, COMPARISON_METHODS): two numbers less
+  than 1e-10 apart are equal, any other two compare as doubles. A for or while header keeps the native operator (integers only) (DEV-98).
 
 So eta* of a PineTS run is a composition of the frozen formula (MATH F-28, F-29, F-33; ARCH §20.2 R-18) with roundings at
 known places. `eta_star` evaluates that composition. The coefficients come from phase5/ref/ref_s10_prior.py.
@@ -206,3 +208,93 @@ def stored_run():
     finally:
         for o, n in put:
             setattr(o, n, old[o, n])
+
+
+NEAR = 1e-10
+
+
+def near_cmp(a, op: str, b) -> bool:
+    """PineTS 0.13.1's math.__lt, __le, __gt, __ge, __eq, __neq on two numbers; na compares false."""
+    a, b = float(a), float(b)
+    if a != a or b != b:
+        return False
+    if abs(a - b) < NEAR:
+        return op in ("<=", ">=", "==")
+    return {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "==": False, "!=": True}[op]
+
+
+@contextlib.contextmanager
+def compare_run():
+    """SUT-R's "raw" mode with PineTS's comparison helpers in its comparison functions. Only the raw mode changes. The few comparisons
+    that a module writes out itself stay plain doubles, as in RAW_COMPARE; a pair of numbers less than 1e-10 apart there can only make a
+    row FAIL."""
+    import sys
+    import numpy as np
+    import sutr_calibration as cal
+    import sutr_forecast as fc
+    import sutr_foundation as fnd
+    import sutr_htf as htf
+    import sutr_liquidity as liq
+    import sutr_ranking as rank
+    import sutr_risk as risk
+    import sutr_signal as sig
+    import sutr_structure as st
+    import sutr_volatility as vol
+
+    def four(old):                                             # f(a, op, b, mode)
+        def f(a, op, b, mode=getattr(old, "__defaults__", None) and old.__defaults__[-1]):
+            return near_cmp(a, op, b) if mode == "raw" and a is not None and b is not None else old(a, op, b, mode)
+        return f
+
+    def arrays(a, op, b):                                      # sutr_htf._cmp_raw
+        x, y = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+        with np.errstate(invalid="ignore"):
+            r = {">": np.greater, ">=": np.greater_equal, "<": np.less, "<=": np.less_equal}[op](x, y)
+            r = np.where(np.abs(x - y) < NEAR, op in ("<=", ">="), r)
+        return r & ~np.isnan(x) & ~np.isnan(y)
+    new = {f: four(f) for f in (cal._c9, fnd._cmp, liq._cmp, rank._cmp, risk._cmp, st._cmp, sig.pine_cmp)}
+    new[htf._cmp_raw] = arrays
+    new[fc._pos] = lambda x, mode, _o=fc._pos: near_cmp(x, ">", 0.0) if mode == "raw" else _o(x, mode)
+    for f, op in ((fc._le, "<="), (fc._lt, "<")):
+        new[f] = lambda a, b, mode, _o=f, _p=op: near_cmp(a, _p, b) if mode == "raw" else _o(a, b, mode)
+    new[vol._gt] = lambda a, b, tv9, _o=vol._gt: _o(a, b, tv9) if tv9 else near_cmp(a, ">", b)
+    new[vol._le] = lambda a, b, tv9, _o=vol._le: _o(a, b, tv9) if tv9 else near_cmp(a, "<=", b)
+    put = [(m, n, f) for k, m in list(sys.modules.items()) if k.startswith("sutr_") for n, f in list(vars(m).items()) if callable(f) and type(f).__name__ == "function" and f in new]
+    for m, n, f in put:
+        setattr(m, n, new[f])
+    try:
+        yield
+    finally:
+        for m, n, f in put:
+            setattr(m, n, f)
+
+
+@contextlib.contextmanager
+def m09_run():
+    """M09's four places: the slot ring (array.set), the slot mean and dsRatio (:=), and the value ta.rma returns (its state stays unrounded).
+    A place more than DEV-97 lists, for the rows that the volatility percentile feeds."""
+    import sutr_volatility as vol
+    read, update, step = vol.SlotTable.read, vol.SlotTable.update, vol.WilderRma.step
+
+    def r(self, slot):
+        n, m = read(self, slot)
+        return n, store(m) if self.stat == "mean" else m
+
+    def u(self, slot, key, x):
+        k = self.commits
+        update(self, slot, key, x)
+        if self.commits != k and self.stat == "mean":
+            for ring in self.rings.values():                   # the ring that took the value; the others hold stored numbers already
+                ring[-1] = store(ring[-1])
+    vol.SlotTable.read, vol.SlotTable.update, vol.WilderRma.step = r, u, lambda self, v: store(step(self, store(v)))
+    try:
+        yield
+    finally:
+        vol.SlotTable.read, vol.SlotTable.update, vol.WilderRma.step = read, update, step
+
+
+@contextlib.contextmanager
+def engine_run():
+    """DEV-98: both named engine differences of PineTS 0.13.1, for a SUT-R run with RAW_COMPARE."""
+    with stored_run(), m09_run(), compare_run():
+        yield

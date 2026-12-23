@@ -5,6 +5,7 @@ import argparse
 import gzip
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SHARD = os.path.dirname(HERE)
 sys.path[:0] = [SHARD, os.path.join(SHARD, "..", "runner")]
 import gate_import as G  # noqa: E402
+import merge as MG  # noqa: E402
 import p6_run as R  # noqa: E402
 import plan as P  # noqa: E402
 import shardlib as SH  # noqa: E402
@@ -88,6 +90,94 @@ class TestPlan(Tmp):
         self.assertEqual((r.returncode, "--real-run" in r.stderr), (3, True))
         r = subprocess.run(["bash", os.path.join(SHARD, "worker.sh"), "--shard", "0/2", "--pine-sha", "0" * 64, "--plan-sha", "0" * 64], capture_output=True, text=True, env=dict(os.environ, SHARD_OUT=self.tmp))
         self.assertEqual((r.returncode, "refused" in r.stdout), (2, True))
+
+
+class TestSealed(Tmp):
+    """DEV-99: no package is opened before the Phase 5 gate has passed on exactly this .pine."""
+    A, B = "a" * 64, "b" * 64
+
+    def entry(self, sha, end="- **S20 GATE: PASS**", snap=None, step=20):
+        return (f"## S{step} gate · 2026-12-23T00:00:00Z\n\n- file: `apex/APEX_ULTIMATE.pine` sha256 `{sha}` (7542 lines); G2 baseline `x` sha256 `{self.B}`\n"
+                f"### G1\n```\n## S20 gate · inside a block\n- **S20 GATE: PASS**\n```\n### Summary\n- G6 record: snapshot `s` sha256 `{snap or sha}`; log\n{end}\n\n")
+
+    def test_only_the_last_passed_gate_of_these_bytes_counts(self):
+        e, bad = self.entry, "- **S20 GATE: FAILED** (no snapshot written)"
+        self.assertTrue(SH.gate_record(e(self.B) + e(self.A), self.A)[0])
+        self.assertTrue(SH.gate_record(e(self.A, bad) + e(self.A) + "## notes\n- **S20 GATE: FAILED**\n", self.A)[0])
+        for name, text in {"no record": "", "a record of another build": e(self.B), "a record that says FAILED": e(self.A, bad),
+                           "a later FAILED": e(self.A) + e(self.A, bad), "a later unfinished one": e(self.A) + e(self.A, ""), "a dry run": e(self.A, "- S20 gate (dry run, not recorded): PASS"),
+                           "a mention in a note": f"## notes\n{self.A}\n- **S20 GATE: PASS**\n", "another step": e(self.A, "- **S19 GATE: PASS**", step=19),
+                           "a snapshot of another build": e(self.A, snap=self.B), "two verdicts": e(self.A, bad + "\n- **S20 GATE: PASS**")}.items():
+            self.assertFalse(SH.gate_record(text, self.A)[0], name)
+        for sha in ("", None, self.A[:12]):
+            self.assertFalse(SH.gate_record(e(self.A), sha)[0])
+
+    def test_a_real_join_reads_the_step_log_first(self):
+        pine, plan = os.path.join(self.tmp, "x.pine"), os.path.join(self.tmp, "p.json")
+        with open(PINE, encoding="utf-8") as f, open(pine, "w", encoding="utf-8") as g:
+            g.write(f.read() + "// no gate has seen this build\n")
+        p = {"schema": "p6-plan/1", "dry": False, "pine_sha256": R.sha256_file(pine), "machines": [], "runid": "x"}
+        with open(plan, "w") as f:
+            json.dump(dict(p, sha256=SH.plan_sha(p)), f)
+        log = os.path.join(self.tmp, "log.md")
+        with open(log, "w") as f:
+            f.write(self.entry(p["pine_sha256"]))
+        join = [sys.executable, "-I", os.path.join(SHARD, "merge.py"), "join", "--plan", plan, "--pine", pine, "--out", self.tmp, "--parts", self.tmp, "--real-run"]
+        for extra, word in (([], "sealed (DEV-99)"), (["--gate-log", log], "--gate-log is for plans of dry runs")):
+            r = subprocess.run(join + extra, capture_output=True, text=True)
+            self.assertEqual((r.returncode, word in r.stderr), (3, True), r.stderr)
+        r = subprocess.run([sys.executable, "-I", os.path.join(SHARD, "merge.py"), "gate", "--plan", plan], capture_output=True, text=True)
+        self.assertEqual((r.returncode, "REFUSED" in r.stderr), (3, True))
+
+    def test_the_gate_pre_run_branches_are_never_read(self):
+        """...-shard-gate-K and ...-shard-gate2-K share the shards' prefix: a branch is asked for by its whole name."""
+        git = lambda *x: subprocess.run(["git", "-C", self.tmp, "-c", "user.name=t", "-c", "user.email=t@localhost", *x], capture_output=True, text=True, check=True)      # noqa: E731
+        git("init", "-q")
+        os.makedirs(os.path.join(self.tmp, "phase6_shard"))
+        plan = {"sha256": "c" * 64, "pine_sha256": self.A, "machines": [{"name": "0"}, {"name": "10"}]}
+        good = {"plan_sha256": plan["sha256"], "pine_sha256": self.A}
+        made = {"x-shard-gate-0": {}, "x-shard-gate2-0": {}, "x-shard-gate-1": good, "x-shard-0": good, "x-shard-10": good, "x-shard-2": dict(good, pine_sha256=self.B),
+                "x-shard-3": dict(good, plan_sha256=self.B), "x-shard-4": {"plan_sha256": plan["sha256"]}, "x-shard-5": dict(good, shard="6")}
+        for b, m in made.items():
+            with open(os.path.join(self.tmp, "phase6_shard", "MANIFEST.json"), "w") as f:
+                json.dump(dict({"shard": b.rsplit("-", 1)[1], "b": b}, **m), f)
+            git("add", "-A")
+            git("commit", "-q", "-m", b)
+            git("branch", b)
+        root, R.ROOT = R.ROOT, self.tmp
+        self.addCleanup(setattr, R, "ROOT", root)
+        out = os.path.join(self.tmp, "out")
+        dirs = MG.fetch("x-shard-", plan, out, self.tmp)
+        self.assertEqual([R.load_json(os.path.join(d, "MANIFEST.json"))["b"] for d in dirs], ["x-shard-0", "x-shard-10"])
+        self.assertIsNone(MG.branch_package("x-shard-1", "1", plan, self.tmp))                      # only gate-1 exists
+        # a stopped run's branch, for the join and for the worker's own check (merge.py branch): refused by name, not opened
+        for k, word in (("1", "no branch x-shard-1"), ("2", "x-shard-2 is made for another .pine"), ("3", "x-shard-3 is made for another plan"), ("4", "another .pine"), ("5", "shard 6, not 5")):
+            with self.assertRaisesRegex(SH.Refused, word):
+                MG.fetch("x-shard-", dict(plan, machines=[{"name": k}]), out + k, self.tmp)
+            self.assertFalse(os.path.exists(os.path.join(out + k, k)))
+        for d, word in ((dict(good, pine_sha256=self.B), "another .pine"), (dict(good, plan_sha256=self.B), "another plan")):      # --parts
+            with open(os.path.join(self.tmp, "MANIFEST.json"), "w") as f:
+                json.dump(d, f)
+            with self.assertRaisesRegex(SH.Refused, word):
+                MG.unpack(self.tmp, out + "u", plan)
+        with self.assertRaisesRegex(SH.Refused, "could not be read"):                               # an error is not "no branch"
+            MG.branch_package("x-shard-0", "0", plan, os.path.join(self.tmp, "nowhere"))
+
+    def test_the_step_log_itself(self):
+        """The log's own records: c48b7274 passed its gate; that says nothing about another build."""
+        with open(os.path.join(R.ROOT, "apex/APEX_TESTS/phase5/STEP_LOG.md"), encoding="utf-8") as f:
+            log = f.read()
+        self.assertEqual(SH.gate_record(log, "c48b7274055e045cc8ddf9031f974bdcff992736ddac897b029e64bf617f63f4"), (True, "2026-12-23T00:30:44Z"))
+        cut = log.replace("- **S20 GATE: PASS**", "- **S20 GATE: FAILED** (x)")
+        self.assertFalse(SH.gate_record(cut, "c48b7274055e045cc8ddf9031f974bdcff992736ddac897b029e64bf617f63f4")[0])
+        self.assertFalse(SH.gate_record(log, "0" * 64)[0])
+
+    def test_a_worker_prints_no_line_of_its_log(self):
+        with open(os.path.join(SHARD, "worker.sh"), encoding="utf-8") as f:
+            says = [x for x in f if re.search(r'\bfail "|echo "(DONE|FAILED)', x)]
+        self.assertTrue(says)
+        for x in says:
+            self.assertFalse(re.search(r'(tail|cat)[^)]*\$LOG', x) and "bootstrap" not in x, x)
 
 
 class TestShipped(unittest.TestCase):

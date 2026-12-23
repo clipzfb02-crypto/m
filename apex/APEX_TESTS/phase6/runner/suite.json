@@ -19,6 +19,8 @@
   "run_python_ref.py": "apex/validation/stress/run_python_ref.py",
   "lint_apex.sh": "apex/APEX_TESTS/phase5/lint_apex.sh",
   "pine_parse.sh": "dev-notes/tools/pine_parse.sh",
+  "pine_split.py": "dev-notes/tools/split.py",
+  "pine_parse_one.py": "dev-notes/tools/parse_one.py",
   "start_point_check.py": "apex/APEX_TESTS/phase6/tools/start_point_check.py",
   "run_stress_sutr.py": "apex/APEX_TESTS/phase6/ref/run_stress_sutr.py",
   "run_plain.py": "apex/APEX_TESTS/phase6/ref/tests/run_plain.py",
@@ -1763,8 +1765,11 @@
    "eval": {
     "kind": "pine_parse"
    },
+   "cpus": 2,
+   "ram_gb": 1.0,
+   "timeout_s": 10800,
    "dry": "run",
-   "note": "Called only, never edited. Needs dev-notes/venv with pynescript; it writes its chunks under dev-notes/runs/parse.*."
+   "note": "Called only, never edited. Needs dev-notes/venv with pynescript (shard/bootstrap.sh --for run makes it, hash-pinned); it writes its chunks under dev-notes/runs/parse.*. It parses two chunks at a time."
   },
   {
    "id": "VP-C1/lint-all",

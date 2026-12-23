@@ -348,7 +348,7 @@ def cmd_parity_merge(argv):
     notes += [f"{f}, stress pairs alone: {M.idle_text(i)}" for f, i in idle.items() if i]
     if missing:
         notes.append(f"{len(missing)} manifest scenario(s) not compared: {', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}")
-    _write(a.out, json.dumps({"schema": getattr(M, "SCHEMA", None), "families": fam, "tallies": _tallies(M, runs), "verdicts_identical": same, "notes": notes, "runs": runs}, indent=1))
+    _write(a.out, json.dumps({"schema": getattr(M, "SCHEMA", None), "families": fam, "tallies": _tallies(M, runs), "explained_md": M.explained_md(M.explained(runs), full=False), "verdicts_identical": same, "notes": notes, "runs": runs}, indent=1))
     print(json.dumps({"families": fam, "runs": len(runs), "notes": notes[:6]}, ensure_ascii=False))
     return M.exit_code(fam)
 
@@ -423,7 +423,7 @@ def cmd_parity_datasets(argv):
     xs = {r["dataset"]: {"x_par": r["x_par"], "alerts": {k: r["alerts"].get(k) for k in ("verdict", "n_common", "n_equal_r14")}} for r in reps + extra}
     t = _tallies(M, reps + stress)
     v3t = M.tally_text(M.tally(o["verdict"] for o in v3["outputs"].values()))
-    _write(a.out, json.dumps({"families": fam, "tallies": {"VP-R7": t["VP-R7"], "VP-C3": "outputs " + v3t + "".join(", " + x for x in [M.r15_text(reps)] if x), "X-PAR": _tallies(M, reps)["X-PAR"]}, "vp_r7": r7, "x_par": xs, "not_exercised": idle, "by_control": by_control, "missing": lost, "vpc3": v3}, indent=1))
+    _write(a.out, json.dumps({"families": fam, "tallies": {"VP-R7": t["VP-R7"], "VP-C3": "outputs " + v3t + "".join(", " + x for x in [M.r15_text(reps)] if x), "X-PAR": _tallies(M, reps)["X-PAR"]}, "explained_md": M.explained_md(M.explained(reps + extra), full=False), "vp_r7": r7, "x_par": xs, "not_exercised": idle, "by_control": by_control, "missing": lost, "vpc3": v3}, indent=1))
     print(json.dumps({"families": fam, "missing": lost, "modules": v3["modules"]}, ensure_ascii=False))
     return 1 if bad or M.FAIL in map(st, fam.values()) else 3 if lost or idle["X-PAR"] or any(st(fam[k]) != M.PASS for k in ("VP-C3", "VP-R7")) else 0
 

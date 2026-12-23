@@ -10,6 +10,7 @@ import os
 import re
 
 SCHEMA = "p6-shard/1"
+GATE_STEP = 20                                # the Phase 5 gate of the finished script
 # made again on every machine that needs them (cheap, deterministic). merge.py compares the copies.
 SHARED = re.compile(r"^(R-151/hooked-copy|X-HOLD/walks|VP-0[a-e]/.*|sim/P6-P1/(occupancy|truth)|VP-R4/dev62/ES_1h|VP-R3/DEV-66/blind/build"
                     r"|VP-R3/PC-HOLD1/(build|clean-run/NQ_1h/.*|run/NQ_1h/.*|clean-check/NQ_1h|check/NQ_1h))$")
@@ -27,6 +28,45 @@ class Refused(Exception):
 
 def sha_bytes(b):
     return hashlib.sha256(b).hexdigest()
+
+
+def gate_record(text, pine_sha, step=GATE_STEP):
+    """(True, when) if the LAST entry of that step's gate in STEP_LOG.md for exactly this .pine says GATE: PASS, else (False, why).
+
+    An entry starts at "## S<step> gate · TIME" and ends at the next "## " outside a code block. It counts as PASS only with one
+    verdict line, "GATE: PASS", and a snapshot of the same sha256 (step_gate.sh writes both together). Text elsewhere never counts."""
+    if not re.fullmatch(r"[0-9a-f]{64}", pine_sha or ""):
+        return False, "no .pine sha256 to look for"
+    entries, cur, fence = [], None, False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fence = not fence
+        if not fence and line.startswith("## "):
+            m = re.match(rf"## S{step} gate · (\S+)", line)
+            cur = {"when": m.group(1), "lines": []} if m else None
+            if cur:
+                entries.append(cur)
+        elif cur is not None and not fence:
+            cur["lines"].append(line)
+    mine = []
+    for e in entries:
+        f = [re.match(r"- file: `apex/APEX_ULTIMATE\.pine` sha256 `([0-9a-f]{64})`", x) for x in e["lines"]]
+        if [m.group(1) for m in f if m] == [pine_sha]:
+            mine.append(e)
+    if not mine:
+        return False, f"STEP_LOG.md has no S{step} gate record of {pine_sha[:12]} ({len(entries)} of other builds)"
+    e = mine[-1]
+    v = [m.group(1) for m in (re.match(rf"- \*\*S{step} GATE: (\w+)", x) for x in e["lines"]) if m]
+    snap = [x for x in e["lines"] if x.startswith("- G6 record: snapshot ") and f"sha256 `{pine_sha}`" in x]
+    if v != ["PASS"] or len(snap) != 1:
+        return False, f"the S{step} gate record of {pine_sha[:12]} ({e['when']}) says {', '.join(v) or 'nothing (unfinished)'}, not PASS with its snapshot"
+    return True, e["when"]
+
+
+def other_run(man, plan):
+    """"" when a package's MANIFEST.json was written for this plan and .pine, else what it was written for. Nothing else is read."""
+    bad = [f"{w} {str(man.get(k))[:12]}, not {plan[p][:12]}" for w, k, p in (("another .pine", "pine_sha256", "pine_sha256"), ("another plan", "plan_sha256", "sha256")) if man.get(k) != plan[p]]
+    return "made for " + " and ".join(bad) if bad else ""
 
 
 def is_process(t):

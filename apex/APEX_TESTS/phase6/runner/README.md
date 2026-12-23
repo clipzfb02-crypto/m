@@ -147,6 +147,8 @@ The task list is the same with and without shards. `shard/plan.py` splits it, `p
 - **NOT EXERCISED:** both sides were na, 0 or empty on every bar. Over all pairs, a family with a row that no pair exercised reads
   INCOMPLETE and names it. `parity-datasets` makes this verdict over the stress pairs, the four datasets and the synthetic pairs.
 - **PASS with R-15:** a series that is equal only after the mechanical storage test. The family's reason names it with bars and size.
+- **PASS with R-72 and R-15** (DEV-98): equal only to the re-run with both engine differences, on a market whose ATR is below 1e-7.
+  RESULTS.md lists each target, state, alert, gate bit and drawing with scenario, bars and both values.
 - **`VP-C3/SYN/*` and `VP-C3/SYN-NQ/*`:** the two pairs of `parity/exercise_pair.py`. They are synthetic, so a dry run makes them too.
 - **`VP-C3/SYN/counter-controls`:** planted faults for `invHits` and `rankViol`. Only these two may pass on 0, and only with it.
 - **`VP-0b/data-touch`** runs `data_touch_audit.py check` at every start; `shard/plan.py` refuses the real plan when it fails.
@@ -170,7 +172,7 @@ Simulated wall time, known work only: 79.0 h to 89.3 h on one machine. The unkno
 machines, counting each unknown process as 60 s, the slowest one takes about 10.0 h (10 machines), 6.8 h (15), 5.3 h (20) or
 4.6 h (24). The floor is 4.1 h: the default and V-LEARN stress runs, which must stay on one machine.
 
-No recorded time (unknown): R-151/hooked-copy, VP-0a/dev62-control, VP-0d/r10-check, VP-0d/r10-devsig-check, VP-0d/r10-devsig-run, VP-0d/r10-run, VP-0d/selftest, VP-0e/sutr x17, VP-C1/pine-parse, VP-C3/SYN x3, VP-C3/SYN-NQ x2, VP-C3/data x4, VP-R1/dev2 x12, VP-R1/dev62 x4, VP-R3/DEV-66 x4, VP-R3/P x9, VP-R3/PC-HOLD1 x4, VP-R3/R x7, VP-R4/dev62, VP-R5/control-validate, VP-R5/positive-control, X-HOLD/causes x8, X-HOLD/replay x8, X-HOLD/walks, plugin/check_apex x20, plugin/parity x10, plugin/parity-datasets, plugin/rt, plugin/sim, plugin/vpd, sim/P6-P1 x3, stress/P/V-ALERTS x4, stress/P/V-EVENTS, stress/P/V-FAST x4, stress/P/V-H120 x4, stress/P/V-H20 x4, stress/P/V-H5 x4, stress/P/V-LEARN x4, stress/P/V-MAXOBJ x4, stress/P/default x4, stress/R/V-ALERTS, stress/R/V-EVENTS, stress/R/V-FAST, stress/R/V-H120, stress/R/V-H20, stress/R/V-H5, stress/R/V-LEARN, stress/R/V-MAXOBJ, stress/R/default.
+No recorded time (unknown): R-151/hooked-copy, VP-0a/dev62-control, VP-0d/r10-check, VP-0d/r10-devsig-check, VP-0d/r10-devsig-run, VP-0d/r10-run, VP-0d/selftest, VP-0e/sutr x17, VP-C3/SYN x3, VP-C3/SYN-NQ x2, VP-C3/data x4, VP-R1/dev2 x12, VP-R1/dev62 x4, VP-R3/DEV-66 x4, VP-R3/P x9, VP-R3/PC-HOLD1 x4, VP-R3/R x7, VP-R4/dev62, VP-R5/control-validate, VP-R5/positive-control, X-HOLD/causes x8, X-HOLD/replay x8, X-HOLD/walks, plugin/check_apex x20, plugin/parity x10, plugin/parity-datasets, plugin/rt, plugin/sim, plugin/vpd, sim/P6-P1 x3, stress/P/V-ALERTS x4, stress/P/V-EVENTS, stress/P/V-FAST x4, stress/P/V-H120 x4, stress/P/V-H20 x4, stress/P/V-H5 x4, stress/P/V-LEARN x4, stress/P/V-MAXOBJ x4, stress/P/default x4, stress/R/V-ALERTS, stress/R/V-EVENTS, stress/R/V-FAST, stress/R/V-H120, stress/R/V-H20, stress/R/V-H5, stress/R/V-LEARN, stress/R/V-MAXOBJ, stress/R/default.
 
 ## Dry run (`--dry-run`)
 
@@ -278,8 +280,8 @@ and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at t
 
 1. **Absent inputs.** The R-120 evaluator and its EURUSD replay (G11, DEV-65) are read by file pattern; without them the
    row is NOT RUN. The SUT-R twin has the hold rule (1.3-r142); a dump without it still reads "SUT-R hold pending" (DEV-73).
-2. **`pine_parse.sh` is NOT RUN.** It needs `dev-notes/venv/bin/python` (pynescript), which is absent in this checkout.
-   The runner checks for it first, because the script would otherwise create `dev-notes/runs/parse.*`.
+2. **`pine_parse.sh` needs `dev-notes/venv`** (pynescript), which `shard/bootstrap.sh --for run` makes (DEV-99). Without it the
+   task is NOT RUN. It takes about 30 minutes with 2 processes. The runner checks for it first, because the script would otherwise create `dev-notes/runs/parse.*`.
 3. **SUT-R V-ALERTS is NOT RUN**, because the SUT-R alert switches are a dict keyed by class number and cannot be set
    from JSON.
 4. **Memory of the largest runs is a declared value.** The 20,000-bar BTC 1h run with the probe declares 13.2 GB. No such

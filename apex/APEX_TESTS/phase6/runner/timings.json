@@ -22,6 +22,7 @@
   {"id": "^VP-0e/sutr/test_r94_export\\.py$", "seconds": [43.8, 57.1], "source": "3 runner dry runs"},
   {"id": "^VP-0e/sutr/test_ranking\\.py$", "seconds": [8.4, 11.6], "source": "3 runner dry runs"},
   {"id": "^VP-0e/sutr/test_(engine_scaffold|lifecycle|liquidity|r106_alerts|signal|types)\\.py$", "seconds": [0.6, 2.1], "source": "3 runner dry runs"},
+  {"id": "^VP-C1/pine-parse$", "seconds": [1800, 1800], "source": "build c48b7274, 1,217 chunks, 2 at a time, about 30 minutes, 2026-12-23 (apex/APEX_TESTS/precompile/README.md)"},
   {"id": "^VP-C1/lint-all$", "seconds": [0.1, 0.3], "source": "5 runner dry runs"},
   {"id": "^VP-C1/validate$", "seconds": [0.5, 1.1], "source": "5 runner dry runs"},
   {"id": "^plugin/vpc2$", "seconds": [55, 120], "source": "vpc2 README: 42 runs, about 55 s idle and 2 min under load"}

@@ -28,8 +28,9 @@ Every differing bar of every series is a residual and gets a class:
 
 - **(c)** PineTS divergence: either named in a `--residuals` file against the
   register R-1..R-15 (OT §5, DEV-37, DEV-83), or resolved mechanically: SUT-R is
-  re-run with `sutr_engine.RAW_COMPARE` (all 21 keys raw) and the bar no longer
-  differs (DEV-51 nine-digit comparison). Printed as `c:nine-digit comparison`.
+  re-run with the named engine differences of PineTS and then gives SUT-P's
+  value (DEV-51, DEV-98, below). Printed as `c:nine-digit comparison`, `c:R-15`
+  or `c:R-72 and R-15`.
   The re-run happens only when residuals exist.
 - **(a)** SUT-P defect, **(b)** SUT-R defect, **(d)** architecture ambiguity:
   a human verdict, given in `--residuals` with a note citing ARCH. The tool
@@ -253,6 +254,11 @@ In a, b and c every compared hold field agrees on every bar of both windows. Cla
 - **R-15** is tested by the tool on each differing bar: η\* (`r15_setup`, DEV-88), then the closed list `STORED` of rows that hold a
   number PineTS rounds (`stored_setup`, DEV-93, DEV-95, DEV-97): SUT-R once more with PineTS's storage must give SUT-P's value. Such
   a series reads "PASS with R-15". Every other named residual needs an entry.
+- **Both engine differences together** (DEV-98): SUT-R once more with PineTS's comparison and storage (`tools/pinets_store.py`,
+  `engine_run`). It explains the float rows of `STORED` on any bar, every other row (targets, states, alerts, gate bits, counts,
+  drawings) only from the first bar with 0 <= ATR14 < 1e-7. Such a row reads "PASS with R-72 and R-15" and each bar is listed with both
+  values: there the script under PineTS and the script on TradingView differ. Before that bar only DEV-51's re-run counts; a row
+  that would need the storage half stays FAIL and is named. `both_controls.py` runs the planted faults.
 - **At FX scale** the comparison proves equality only up to PineTS's storage of the ATR (10 decimals). TradingView's own number
   storage was not tested.
 - The S11 overlay is a dry-run aid, not a contract; it is not used for any

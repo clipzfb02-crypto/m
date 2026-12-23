@@ -3,7 +3,7 @@
 #
 #   bash apex/APEX_TESTS/phase6/shard/bootstrap.sh --for gate|run [--venv DIR]
 #     gate  the venv, PineTS, and the ES and NQ files of the Phase 5 gate pre-runs
-#     run   the same and every data file of the Phase 6 suite, and the stress scenarios
+#     run   the same and every data file of the Phase 6 suite, the stress scenarios, and dev-notes/venv with pynescript (VP-C1/pine-parse)
 #
 # Pinned: Python wheels by version and sha256 (env/requirements.txt), npm packages by integrity (env/package-lock.json) and
 # the installed tree by sha256 (env/node_modules.sha256), node by exact version, raw data by git commit
@@ -18,7 +18,8 @@ say() { echo "[bootstrap $(date -u +%T)] $*"; }
 die() { echo "[bootstrap] FAILED: $*" >&2; exit 1; }
 retry() { local i; for i in 1 2 3; do "$@" && return 0; sleep $((i * 5)); done; return 1; }
 cd "$ROOT"
-grep -qxF '/.apexvenv' .git/info/exclude 2>/dev/null || echo '/.apexvenv' >> "$(git rev-parse --git-path info/exclude)"
+EXC="$(git rev-parse --git-path info/exclude)"; mkdir -p "$(dirname "$EXC")"; touch "$EXC"
+for x in /.apexvenv /dev-notes/venv /dev-notes/venv.new /dev-notes/runs; do grep -qxF "$x" "$EXC" || echo "$x" >> "$EXC"; done
 
 # 1. node, exact version (a run file names it)
 WANT_NODE=v22.23.5
@@ -39,6 +40,20 @@ if [ "$(cat "$VENV/.req.sha256" 2>/dev/null)" != "$(sha256sum < "$HERE/env/requi
   say "Python packages"
   retry "$PY" -m pip install -q --disable-pip-version-check --only-binary=:all: --no-deps --require-hashes -r "$HERE/env/requirements.txt" || die "pip"
   sha256sum < "$HERE/env/requirements.txt" > "$VENV/.req.sha256"
+fi
+
+# 2b. pynescript for dev-notes/tools/pine_parse.sh, which looks for it in dev-notes/venv only. Moved into place when complete.
+if [ "$MODE" = run ]; then
+  PV="$ROOT/dev-notes/venv"; Q="$HERE/env/requirements-parse.txt"
+  if [ "$(cat "$PV/.req.sha256" 2>/dev/null)" != "$(sha256sum < "$Q")" ]; then
+    say "pynescript"; rm -rf "$PV.new"; "$PYSYS" -m venv "$PV.new"
+    retry "$PV.new/bin/python" -m pip install -q --disable-pip-version-check --only-binary=:all: --no-deps --require-hashes -r "$Q" || die "pip (pynescript)"
+    sha256sum < "$Q" > "$PV.new/.req.sha256"; rm -rf "$PV"; mv "$PV.new" "$PV"
+  fi
+  T="$(mktemp -d)"; echo 'x = ta.sma(close, 3)' > "$T/a.pine"; echo 'x = ta.sma(close, 3' > "$T/b.pine"
+  O="$("$PV/bin/python" -I dev-notes/tools/parse_one.py "$T/a.pine" 2>/dev/null || true)"; case "$O" in "parsed OK"*) ;; *) die "pynescript does not parse" ;; esac
+  O="$("$PV/bin/python" -I dev-notes/tools/parse_one.py "$T/b.pine" 2>/dev/null || true)"; case "$O" in "PARSE ERROR"*) ;; *) die "pynescript takes an unclosed bracket" ;; esac
+  rm -rf "$T"
 fi
 
 # 3. PineTS and the validator

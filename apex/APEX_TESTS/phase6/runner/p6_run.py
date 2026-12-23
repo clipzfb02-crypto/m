@@ -1696,10 +1696,10 @@ def in_file_glob(ctx, t, done):
 
 
 def in_gated_build(ctx, t, done):
-    log = _read(ctx.paths["STEP_LOG"])
-    ok = bool(ctx.pine_sha) and ctx.pine_sha in log
-    return (PASS if ok else FAIL), ("build sha256 recorded in STEP_LOG" if ok else
-                                    "build sha256 not recorded as a gated build in STEP_LOG.md (DEV-62: a result on it is not read)"), {}, []
+    sys.path.insert(0, os.path.join(ctx.paths["P6"], "shard"))
+    import shardlib as SH
+    ok, why = SH.gate_record(_read(ctx.paths["STEP_LOG"]), ctx.pine_sha)          # DEV-99: a passed gate of this build, not a mention of its sha256
+    return (PASS if ok else FAIL), (f"STEP_LOG.md: gate PASS of this build, {why}" if ok else f"{why} (DEV-62: a result on it is not read)"), {}, []
 
 
 def in_budgets(ctx, t, done):
@@ -2668,6 +2668,13 @@ def write_report(ctx, results, fam, acs, code):
     L += ["", "## Families", "", "| Family | VP ref | DEV | Scope | Status | AC | Detail |", "|---|---|---|---|---|---|---|"]
     for r in fam:
         L.append(f"| {r['family']} | {_md(r['vp'])} | {_md(', '.join(r['dev']))} | {_md(r['scope'])} | **{r['status']}** | {_md(', '.join(r['ac']))} | {_md(r['why'])} |")
+    for p in sorted(globmod.glob(os.path.join(ctx.outd, "plugins", "*.json"))):              # DEV-98: listed line by line, never only counted
+        try:
+            md = load_json(p).get("explained_md")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if md:
+            L += ["", f"## {os.path.basename(p)}: rows that only PineTS's own arithmetic explains (DEV-98)"] + md
     L += ["", "## Tests", "", "| Test | Family | Status | Reason | Evidence | Command |", "|---|---|---|---|---|---|"]
     for r in tests:
         ev = ", ".join(f"`{e}`" for e in (r.get("evidence") or [])[:3]) or (f"`{r['log']}`" if r.get("log") else "")

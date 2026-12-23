@@ -2224,3 +2224,49 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Known limit:** at FX scale the offline comparison proves equality only up to PineTS's storage of the ATR. TradingView's own number storage was not tested.
 - **Time:** 2026-12-22, before the real run.
 - **Results seen:** no Phase 6 result. Synthetic pairs only: S33, S33 times 10,000, S37, and the four pairs of DEV-92.
+
+### DEV-98 · Both named engine differences in one re-run (§1.2 class (c), §4.2 X-PAR, VP-C3 and VP-C4; follow-up to DEV-51, DEV-93, DEV-95 and DEV-97; register R-15; ARCH R-72)
+
+- **Old text (DEV-51):** class (c) is found by a re-run of SUT-R with raw comparisons only. A differing bar that this re-run no longer shows is "c:nine-digit comparison". DEV-97 adds, for 55 float rows, a re-run with PineTS's storage only.
+- **New text:** class (c) is attributed by one whole-run re-run of SUT-R with both named engine differences on: PineTS's comparison (R-72) and PineTS 0.13.1's storage (R-15), M09's four places included. A differing bar is explained only if this re-run gives SUT-P's value at the normal tolerance, na against na. Rows explained this way read "PASS with R-72 and R-15", with bars and largest difference.
+- **Reason:** in the synthetic series S02 and X5 the ATR decays towards 0. There both differences act on one number at the same time (volatility percentile, warm window, everything after it), and neither re-run alone gives the script's value.
+- **Condition for all rows but the float rows of DEV-97's list** (targets, their prices, states, alerts, gate bits, K4 rows, counts, keys, sets, whole-step floats such as `volPct`, `fqs` and `calG`, drawings): the re-run applies only from the first bar of a run on which 0 <= ATR14 < 1e-7. The storage grid is then at least 0.1 % of the ATR. Before that bar such a row may be explained only by R-72 as before (DEV-51). If it would need the storage half, it stays FAIL and the report names it (`storage_half_needed`), for a ruling.
+- **The float rows of DEV-97's list:** first the storage tests of DEV-88 to DEV-97, then this re-run, on any bar. The comparison-only re-run no longer explains a float row.
+- **Listed, never folded into a count:** RESULTS.md gives every target, state, alert, gate bit and drawing explained this way with scenario, bars and both values. Rows that only count or measure are listed there with their number of bars, and the parity report holds each of their values.
+- **What such a bar means:** on these bars the script under PineTS and the script on TradingView differ. SUT-R's value follows TradingView's documented comparison rule. TradingView's own storage of the ATR was not tested.
+- **PineTS's comparison, read from its source (2026-12-23):** the operators do not compare raw doubles, as R-72 says. `<`, `<=`, `>`, `>=`, `==`, `!=` become `math.__lt` to `math.__neq`, which take two numbers less than 1e-10 apart as equal. Only loop headers keep the native operator. The re-run uses this rule in SUT-R's comparison functions. Comparisons that a SUT-R module writes out itself stay plain doubles; that can only make a row FAIL. DEV-51's own re-run is unchanged.
+- **M09's four places** (`tools/pinets_store.py`, `m09_run`): the writes into the slot ring, the slot mean, `dsRatio`, and the value that `ta.rma` returns. DEV-97 left them out because they feed no row of its list.
+- **Midpoints are not emulated:** PineTS does not store them (DEV-100).
+- **Guards:** only for a SUT-P run of PineTS 0.13.1 whose bars and scenario are known, and with prices on every bar. Otherwise there is no re-run and the difference stays FAIL. VP-R7 has no such path.
+- **Coded rows:** a re-run's code numbers are now turned into names like both sides (`parity.py`). Before, such a row could not be explained by any re-run.
+- **Why it is not weaker:** no tolerance changes. The re-run must reach the script's value on that bar from the prices alone, and one wrong input shows. What is new is that a target or state may be explained by storage; this is limited to an ATR below 1e-7 and listed line by line.
+- **Controls on the PineTS runs of S02, build `3d5718de`** (`parity/both_controls.py`), each must FAIL and does (rows that FAIL): the script without the test for an ATR of 0, build `c48b7274` (85); the comparison half alone (16); the storage half alone (141); ATR 13 for 14 in SUT-R (234); one integer off by 1 (1, that row); one value off by 1.5 times the tolerance (1, that row); another PineTS version (145). An eighth: with the ATR condition never met, 15 limited rows FAIL and all 15 are named. `test_parity_both.py` repeats the rules on small synthetic rows.
+- **Unmodified pairs, build `3d5718de`, SUT-R 9ee72f6:** S02: 163 PASS, 4 with R-15, 141 with R-72 and R-15, 0 FAIL, 1 NOT RUN (`confirmed`, not exported by the hooked copy of this rehearsal). X5: 234, 31, 52, 0 FAIL, 1 NOT RUN (the same). X1 and X2 (old build): 311 PASS, 5 with R-15, 0 FAIL, and no re-run needed.
+- **Time:** 2026-12-23, before the real run.
+- **Results seen:** no Phase 6 result. The parity rows of the synthetic pairs named here.
+
+### DEV-99 · Sealed parallel run: the Phase 5 gate and the Phase 6 shards at the same time (§3.0 VP-0a; ruling of 2026-12-23)
+
+- **Old text:** the real run starts after the Phase 5 gate of the build has passed.
+- **New text:** the shards may run while the gate of the same `.pine` bytes runs. Their results are sealed until the gate has passed:
+  - A worker prints only DONE or FAILED, the shard and the ids of tasks that could not run. It prints no verdict, number or log line of a test.
+  - Nobody opens a shard's results before the merge.
+  - `merge.py` refuses, before it fetches or opens anything, unless `phase5/STEP_LOG.md` holds a gate record for exactly the plan's `.pine` sha256. A record is a "S20 gate" block with one line `GATE: PASS` and one snapshot line with that sha256; the last block for the sha counts.
+- **If the gate fails or the script changes:** the run stops, its branches stay unread, and the new run uses a new branch prefix. Branches cannot be deleted from here.
+- **Branches of another run:** `merge.py` takes only branches whose MANIFEST names the plan's `.pine` sha256 and plan sha256. It refuses the others by name and does not open them. A worker makes the same check before it resumes from a branch and again before it pushes. Only the exact branch names of the plan are read, so the gate's own branches are never touched.
+- **`VP-0a/gated-build`** is made at the merge and now asks for the same record. Before, it was enough that STEP_LOG.md named the sha256.
+- **Reason:** it saves about five hours. Both runs read the same bytes, and neither can change the other.
+- **Why it is not weaker:** no test, threshold or order of judging changes. No result can be seen, so none can influence the gate, the script or the plan. The refusal is in code.
+- **Controls, all refused** (`shard/tests/test_shard.py`, `merge_proof.py`): no gate record; a record of another sha256 (STEP_LOG.md itself, which holds one for `c48b7274`); a record that says FAIL; PASS followed by a later FAIL for the same sha; a branch made for another `.pine`; a branch made for another plan, in the merge and in the worker's resume check.
+- **VP-C1/pine-parse runs:** `bootstrap.sh --for run` makes `dev-notes/venv` with pynescript 0.3.0, antlr4-python3-runtime 4.13.2 and click 8.5.1, pinned by sha256. The task has 30 minutes in the plan. Its rule is unchanged.
+- **Time:** 2026-12-23, before the real run.
+- **Results seen:** no Phase 6 result.
+
+### DEV-100 · Correction to DEV-97: midpoints
+
+- **DEV-97 says**, of prices held in `var` or arrays: "Storing it again changes nothing."
+- **Correction:** this is inexact for a midpoint (a + b) / 2. It can differ from its value on the 1e-10 grid in the last binary digit (1.1400000000000001 for 1.14).
+- **What PineTS does:** it does not store the midpoint of a gap at all. A plain declaration, an argument of `.new` and a field assignment are not rounded. A small PineTS script and the source map show it.
+- **Where the digit could matter:** in a comparison such as `low <= ce`. PineTS takes two numbers less than 1e-10 apart as equal, and TradingView's documented rule rounds both to nine decimals. Both give the same answer here.
+- **Consequence:** none for the list of DEV-97, its places or its results. No code changes.
+- **Time:** 2026-12-23, before the real run. **Results seen:** no Phase 6 result.
