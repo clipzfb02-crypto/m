@@ -1,0 +1,5 @@
+
+plot(sigDir, "X_sig", display = display.data_window)
+plot(sigSL, "X_sl", display = display.data_window)
+plot(sumR, "X_sumR", display = display.data_window)
+plot(cntR, "X_cntR", display = display.data_window)
