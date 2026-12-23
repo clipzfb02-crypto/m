@@ -1,7 +1,7 @@
-# Phase 6 rehearsal: RUNNING
+# Phase 6 rehearsal: FAILED: proof
 
 - Commit `557efda16059730ed485c26fb5b8ab3b16af496b`, .pine sha256 `3d5718de30d63adc8c2f60c1c791d1a7a207db53ee0e8b45e25f5730293a0252`
-- Machine: 4 cores, 15.7 GB. Written 2026-12-23T03:41:41Z
+- Machine: 4 cores, 15.7 GB. Written 2026-12-23T03:42:39Z
 - Synthetic data only. No result here is a Phase 6 result.
 
 | Step | rc | Minutes | Result |
@@ -15,7 +15,7 @@
 | dry shard 0/3, bounded | 0 | 7.7 | DONE shard 0/3: 1 MB on rehearsal-local-0 |
 | dry shard 1/3, bounded | 0 | 4.5 | DONE shard 1/3: 1 MB on rehearsal-local-1 |
 | dry shard 2/3, bounded | 0 | 2.6 | DONE shard 2/3: 1 MB on rehearsal-local-2 |
-| merge_proof.py | 1 | 0.1 | no verdict: 0 files identical, 0 different; 0 planted faults refused, 0 not; of the three DEV-99 gate controls 0 refused |
+| merge_proof.py | 1 | 0.9 | PROOF FAILED (2): 67 files identical, 2 different; 14 planted faults refused, 0 not; of the three DEV-99 gate controls 3 refused |
 | both_controls.py on S02 | 0 | 1.4 | CONTROLS OK: 7 planted faults FAIL, 0 not caught; S02 164 PASS, 0 FAIL, 0 NOT RUN, 41 NOT EXERCISED, 1 NOT APPLICABLE, 16 OUT OF SCOPE, 141 PASS with R-72 and R-15, 4 PASS with R-15; FAIL []; 1130 lines listed |
 
 **What the bound leaves out of the single run and the shards:** every stress scenario but S01 S02 S48b; the variants V-FAST, V-H5, V-H20,
