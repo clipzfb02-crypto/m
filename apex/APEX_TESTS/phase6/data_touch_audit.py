@@ -1611,8 +1611,6 @@ res(p6 + "shard/plan.py", 'POST', 'D4b', 'P6 main',
     'builds the p6_run task list for a shard plan (140)')
 res(p6 + "shard/ram_case.py", 'POST', 'D4b', 'P6 main',
     'starts p6_run on one shard with a larger memory need for named tasks (53); the runner opens the data')
-res(p6 + "shard/fix/merge_dev105.py", 'POST', 'D4b', 'P6 main',
-    'starts merge.py join with one more timing left out of the comparison of shared files; the join opens the data')
 res(p6 + "shard/sim_split.py", 'POST', 'D4b', 'P6 main',
     'passes its arguments to p6p1_sim.main (130), whose occupancy command reads a chosen data file')
 res(p6 + "shard/tests/merge_proof.py", 'POST', 'D4b', 'P6 main',
