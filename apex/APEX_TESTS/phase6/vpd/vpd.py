@@ -156,6 +156,18 @@ class Run:
             self.tf_min = float(np.median(np.diff(self.ohlc["time"]))) / 60000.0
         self.symbol = str(self.meta.get("symbol") or "?")
 
+    def pack(self) -> "Run":
+        """The same run in less memory: main() holds every dump at once, about 870,000 bars of 206 fields. A field of
+        numbers, booleans and None becomes the float array f() would build from it; the tuple fields (r67*, hold*),
+        which f() cannot read, keep their name only. The rows of a vpdx table become the columns of vx_table()."""
+        for k, v in self.raw.items():
+            num = all(x is None or isinstance(x, (int, float)) for x in v)
+            self.raw[k] = self.f(k) if num else None
+        for k in list((self.vpdx or {}).get("tables") or {}):
+            self.vx_table(k)
+            self.vpdx["tables"][k] = dict(self.vpdx["tables"][k], rows=None)
+        return self
+
     # -- fields ---------------------------------------------------------------------------------------------------
     def has(self, *names: str) -> bool:
         return all(n in self.raw for n in names)
@@ -2811,7 +2823,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("vpd: no --dumps given: every family NOT RUN")
         return 3
     try:
-        runs = [load_run(p) for p in a.dumps]
+        runs = [load_run(p).pack() for p in a.dumps]
     except (InputError, OSError, ValueError, json.JSONDecodeError) as e:
         print(f"vpd: input error: {e}", file=sys.stderr)
         return 4

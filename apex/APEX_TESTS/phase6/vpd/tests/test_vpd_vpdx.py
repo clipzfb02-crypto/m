@@ -104,6 +104,21 @@ class TestProbesD2D3O5(unittest.TestCase):
         self.assertEqual(row["d11"]["n"], int(o["d11"].sum()))
 
 
+class TestPack(unittest.TestCase):
+    def test_a_packed_run_gives_the_same_report(self):
+        """main() packs each dump to hold all of them in memory (2026-12-23): no number may change by it."""
+        d = [V.synthetic_dump(2600, 20, k, kind, vpdx=True) for k, kind in ((2, "coin"), (3, "gauss"))]
+        for x in d:
+            x["records"]["r67TUp"] = [None, [1, 2.0, 3, None, 0, 5.5, 1]] * (len(x["records"]["engine"]) // 2)
+        rep = [V.analyse([p(run(x, f"r{i}")) for i, x in enumerate(d)], B=B, seed=1, n_sim=20, slope_boot=5)
+               for p in (lambda r: r, lambda r: r.pack())]
+        a, b = (json.dumps(r, sort_keys=True, default=str) for r in rep)
+        self.assertEqual(a, b)
+        r = run(d[0]).pack()
+        self.assertTrue(r.has("r67TUp"))
+        self.assertTrue(all(v is None or isinstance(v, np.ndarray) for v in r.raw.values()))
+
+
 class TestLifeD6(unittest.TestCase):
     def test_planted_episodes(self):
         r = run(V.synthetic_dump(2000, 20, 1, "coin", vpdx=True))
