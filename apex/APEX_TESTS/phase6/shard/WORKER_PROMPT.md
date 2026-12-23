@@ -22,7 +22,7 @@ On the main machine, once, in the background:
 
 First on the main machine, on the final commit: `bash apex/APEX_TESTS/phase6/shard/bootstrap.sh --for run`, then
 `.apexvenv/bin/python -I apex/APEX_TESTS/phase6/shard/plan.py --pine apex/APEX_ULTIMATE.pine --machines N --out PLAN.json`.
-It prints the plan's sha256 (PLANSHA) and the expected time of each machine. No commit may follow until all helpers have pulled.
+It runs `data_touch_audit.py check` first and refuses the plan unless that exits 0 (DEV-96). It prints the plan's sha256 (PLANSHA) and the expected time of each machine. No commit may follow until all helpers have pulled.
 
 > You are a helper machine. Do only this, in the repository checkout, on branch `claude/determined-lovelace-erktyz`:
 > 1. `git pull -q`, then run `bash apex/APEX_TESTS/phase6/shard/worker.sh --shard K/N --pine-sha SHA --plan-sha PLANSHA --real-run`.

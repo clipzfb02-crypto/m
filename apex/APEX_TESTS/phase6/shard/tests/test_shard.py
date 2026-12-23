@@ -90,6 +90,25 @@ class TestPlan(Tmp):
         self.assertEqual((r.returncode, "refused" in r.stdout), (2, True))
 
 
+class TestShipped(unittest.TestCase):
+    def test_a_file_in_the_key_of_its_readers_is_shipped(self):
+        """data/, contracts/, manifests/ and the hooked copy are hashed into the keys of the tasks that read them."""
+        found = []
+
+        def walk(o):
+            if isinstance(o, dict):
+                for p in o.get("outputs") or []:
+                    if o.get("id") and (p == "{HOOKED}" or p.startswith(("{OUTD}/data/", "{OUTD}/contracts/", "{OUTD}/manifests/"))):
+                        found.append(o["id"])
+                o = list(o.values())
+            for v in o if isinstance(o, list) else ():
+                walk(v)
+        with open(R.SUITE_PATH, encoding="utf-8") as f:
+            walk(json.load(f))
+        self.assertIn("VP-C3/SYN-NQ/series", found)
+        self.assertEqual([i for i in found if SH.RAW.match(i)], [])
+
+
 class TestSimParts(Tmp):
     RUN = ["run", "--H", "60", "--bars", "400", "--patterns", "calibrated,uniform_p10", "--truth-paths", "2000", "--jobs", "1"]
 
