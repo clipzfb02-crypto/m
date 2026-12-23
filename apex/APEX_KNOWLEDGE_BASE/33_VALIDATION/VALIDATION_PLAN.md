@@ -2327,3 +2327,13 @@ The default settings and nine variants (all but V-EVENTS, which uses a real-data
 - **Disclosure:** the script's code was read before R-165 was written. SUT-R's author did not read it.
 - **Time:** 2026-12-23, before the real run.
 - **Results seen:** no Phase 6 result; synthetic scenarios only.
+
+### DEV-104 · A C5 verdict that only SUT-P fails, on drawings SUT-R does not have (§1.2, §4.1, VP-C4; follow-up to DEV-102, DEV-103)
+
+- **What was seen.** With every layer on (V-MAXOBJ), `check_stress.py` gives C5 FAIL for SUT-P and PASS for SUT-R on S02, S12 and S43b, so VP-C4 ("identical check verdicts") FAILs for this variant. X-PAR on the same 25 scenarios has 0 FAIL, and the drawings that both SUTs hold are equal.
+- **Cause.** The 4, 3 and 3 values out of bounds belong to lines and labels of the extra layers at old levels. SUT-R draws only the DOL target and what goes with it (the compared roles of `title_map_sutr.json`), so it has no such object. Each value is exactly a high or a low that a candle of the file printed (DEV-103 e). The bounds of C5 reach 10 ATR beyond the last 500 bars; an old level can lie farther away.
+- **Ruling, before the real run.** `check_stress.py`, the VP-C4 rule and their FAILs stay as they are. A VP-C4 FAIL counts for AC-3 as a documented limitation only if all of these hold: every differing verdict is C5_bounds with SUT-P FAIL and SUT-R PASS; `tools/explain_c4c5.py` names a cause for every value of it; the drawings row of the same pair is PASS. Any other differing verdict (another check, SUT-R FAIL with SUT-P PASS, a value without a cause) is a finding.
+- **Disclosure.** AC-3 allows only named PineTS divergences as residuals. This is a second named kind, written after it was seen on synthetic data. The final report lists it by name next to AC-3.
+- **Also seen, no change:** VP-0a/missing-timeframes FAILs in the dry rehearsal only, on the two synthetic files of the dry VP-R3 pair, which have no 30-minute data.
+- **Time:** 2026-12-23, before the real run.
+- **Results seen:** no Phase 6 result; synthetic scenarios only.

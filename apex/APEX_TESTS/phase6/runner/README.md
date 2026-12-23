@@ -314,9 +314,8 @@ and VP-H4 PASS, VP-C1/VP-H1/VP-H5 FAIL on S11 (L-WORDS 2, L-TAG 9, expected at t
     (`--exact-trio`) is not run here.
 11. **BTC 5m record dumps are not in the suite**, because the memory need of their readers was not measured. RT-7 and
     RT-14 need D11 data and are NOT RUN.
-12. **DEV-62 on the stress suite.** The 1h scenarios of the manifest have no lower-timeframe file, and the build asks for
-    30m bars there. Their runs list a missing timeframe, so no row that reads them can PASS (NOT RUN; a FAIL stays a FAIL)
-    and VP-0a/missing-timeframes FAILs, until the manifest gets those files or the plan is amended.
+12. **DEV-62 on the stress suite.** Since DEV-102 (a) every 1h scenario has 15-minute data, and VP-0a/missing-timeframes PASSes on
+    them. In a dry run it still FAILs on the dry VP-R3 pair (`*_SYN_NQ_1h_s0`), whose synthetic file has no 30-minute data (DEV-104).
 13. **C2(b) of check_stress.py and the S20 probe.** The check fails any plot above 1e12. The probe exports times in ms
     and packed ids that are larger, so C2 FAILs on every probed run of both SUTs seen so far. The runner reports it as is.
 14. **AC-8 tuple elements.** VALIDATION_PLAN says 60. R-97 raised the build to 66 and no DEV entry changes AC-8, so
