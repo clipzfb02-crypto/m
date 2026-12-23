@@ -28,9 +28,10 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
 
 - 2026-12-18 ~20:45 UTC: the user compiled the S16 file on fbcharts (Pine Script): **"No errors"**. Checkpoint 2 CLOSED.
 
-## Checkpoint 3 (after S20, the release candidate; closeout build, file sha256 c48b7274…, 7,542 lines; gate pending)
+## Checkpoint 3 (after S20, the release candidate; file sha256 3d5718de…, 7,542 lines; offline gate PASS 2026-12-23)
 
-- **File updated 2026-12-22 (closeout):** compile the closeout build, sha256 `c48b7274055e045cc8ddf9031f974bdcff992736ddac897b029e64bf617f63f4`, 7,542 lines. Its offline gate is still running, so wait for the gate's result before you compile. It replaces `1dc279c5…` (7,546 lines), which the next line describes.
+- **File updated 2026-12-23:** the file is `3d5718de30d63adc8c2f60c1c791d1a7a207db53ee0e8b45e25f5730293a0252`, 7,542 lines (`c48b7274…` plus R-162 a). Its offline gate passed. It replaces `1dc279c5…`, which the next line describes.
+- **Timing (user, 2026-12-22, "only give final product"):** no file is sent for a trial compile. The user compiles the final file at delivery (Phase 7) and this checkpoint is done then. Until then TradingView's compiler has seen nothing after S16, and no document may call the compile passed.
 - Requested from the user 2026-12-22 (S20b step writer; file and count updated by the S20b review the same day). The file is `apex/APEX_ULTIMATE.pine` at the commit "APEX Phase 5 S20b review fixes" (the same as `apex/APEX_TESTS/phase5/snapshots/S20.pine`; the S20b gate passed on it on 2026-12-22). Phase 6 claims nothing about TradingView until this checkpoint is done (BUILD_PLAN S20 "Acceptance").
 - New since checkpoint 2 (S16): the hold on the shown target (S17), the Clean "DOL only" default with the Classic and Detailed views (S17, S18), the Debug view (S19), and the S20 hardening (the new header, every input hidden from the status line, the test hooks removed). 14 data-window plots and 8 `alertcondition`s; no test plot is left.
 - **Checklist (do them in order; report what you see, with line numbers for any message):**

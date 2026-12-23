@@ -2,26 +2,23 @@
 
 The pre-registered harness tests T1-T10 (`research/OFFLINE_TOOLCHAIN.md` §7.1) run on the release candidate
 `apex/APEX_ULTIMATE.pine` (BUILD_PLAN S20, "Full harness dry run"). Every number below was read from a run on this
-machine. PineTS is an offline engine. **None of this is a TradingView result.** TradingView behaviour is read only at
+machine or on a helper cloud machine that ran the same script; `phase6/shard/gate_import.py` checked those before use. PineTS is an offline engine. **None of this is a TradingView result.** TradingView behaviour is read only at
 user compile checkpoint 3 (`COMPILE_FEEDBACK.md`) and in Phase 6.
 
-**Written after the gate passed (VALIDATION_PLAN DEV-62).** `step_gate.sh 20` passed on this file at 2026-12-22T18:10:17Z
-(STEP_LOG "S20 gate · 2026-12-22T18:10:17Z", the S20b review's entry). The independent S20b review changed the file and the probe,
-so every run of the release candidate listed here was made again (only S20a's and S19's runs are reused); these results are committed with that build, in the commit
-"APEX Phase 5 S20b review fixes" (the first S20b build, `6cf2af8f…`, is at `9174f6f`).
+**Written after the gate passed (VALIDATION_PLAN DEV-62).** `step_gate.sh 20` passed on this file (STEP_LOG "S20 gate · 2026-12-23T07:19:48Z",
+finished 08:44 UTC), and `rc_report.py` then read "RC REPORT: PASS". Every run of the release candidate listed here was made on this file; only the runs of
+older files (S19, S20a) are reused.
 
-**PENDING (closeout, 2026-12-22): the script changed after these results.** The closeout build is `c48b7274055e045cc8ddf9031f974bdcff992736ddac897b029e64bf617f63f4`, 7,542 lines
-(ARCH §20.2 R-152…R-155: unread request outputs and global names removed, class 9 says "zone entered" for a zone). Every
-result below is for the previous build, `1dc279c5…`, and **none of them counts for the new build** until its own runs and
-`step_gate.sh 20` finish and this file is updated from them. Until then the new build's status is NOT RUN.
+**Which build.** `3d5718de…` is the closeout build `c48b7274…` (ARCH §20.2 R-152…R-155) plus one change, R-162 (a): no FVG quality when the ATR two bars back is 0.
+`c48b7274…` passed its own gate before that. On the whole NQ 1h and ES 5m files the two builds give the same plots (1,000 per run, the test
+probe's included) and the same alerts, from bar 0 and from a later start (4 of 4 runs equal). The first release candidate, `1dc279c5…`, is in this file's git history.
 
 ## Header (VALIDATION_PLAN DEV-62)
 
 | Item | SHA-256 |
 |---|---|
-| `apex/APEX_ULTIMATE.pine` (release candidate, 7,546 lines) | `1dc279c5d55303c00f72fbbcfedcf88d5f115cc9088a30fbf2b3a3665eb275c8` |
-| Closeout build of `apex/APEX_ULTIMATE.pine` (7,542 lines), **gate pending** | `c48b7274055e045cc8ddf9031f974bdcff992736ddac897b029e64bf617f63f4` |
-| Hooked scratch copy that T5 runs (`t5/t5_hooks.py`; ARCH §20.2 R-151) | `280a5e1b6116b6b8a7676d30f5ee36d9d57eef8b8ee6de6d8893dfceb2aad111` |
+| `apex/APEX_ULTIMATE.pine` (release candidate, 7,542 lines) | `3d5718de30d63adc8c2f60c1c791d1a7a207db53ee0e8b45e25f5730293a0252` |
+| Hooked scratch copy that T5 runs (`t5/t5_hooks.py`; ARCH §20.2 R-151) | `26262fe6d136a3d85c7ce11d66360e2572ba0f575f7d66e4bcad458a1611419a` |
 | T5 probe `probes/S20_t5_probe.pine` (986 plots, PineTS only) | `b8885f1c6729076e107d1e61f621f96e975591477394c17dcc14c647a04dc38c` |
 | `apex/validation/pine/run_pinets.mjs` | `638eb010a060b23e8c1fb1c0735323aaaa390760f263968adb2b5a07e360bb6e` |
 | `apex/validation/pine/repaint_test.mjs` | `829e344767a7fceec2b0676e94f20b16fb180dd1d4bcb2650f6e4018326dd676` |
@@ -30,9 +27,9 @@ result below is for the previous build, `1dc279c5…`, and **none of them counts
 | `t5/mk_controls.py` | `a1a8c39dfbe749a1ac5f1c53d29b2b28571d66b1003f84340aec560785e86f79` |
 | `t5/t5_hooks.py` | `57e2f94ba32c68b876ee49923c92a87bab65ab4ad2c163249eb2c165c9b9f9fd` |
 | `t5/r96_check.py` | `34549e10315391bdab580e01297f0a1a2b05f15025bcf578d08260ddac38bace` |
-| `step_gate.sh` / `gate_steps.conf` / `behavioural/S20.sh` | `18e31f4ad9acadae2d6433bb5290ae5cc791b7d25d088300e031b7804c4a9059` / `d1d1172bf4170082e5f13e4115d93a1d079373e890653e77dde03d1f1e3bf3ea` / `51cfdaec8041e7c1ec49a345f439f9e752098af0772621b5fcbbb4aab9bfc8fc` |
+| `step_gate.sh` / `gate_steps.conf` / `behavioural/S20.sh` | `18e31f4ad9acadae2d6433bb5290ae5cc791b7d25d088300e031b7804c4a9059` / `d1d1172bf4170082e5f13e4115d93a1d079373e890653e77dde03d1f1e3bf3ea` / `56c84d2e3d8496c6f21c16760625e1ec4c2f28038b207816712fd3877748674a` |
 | `rc/rc_tests.sh` / `rc/perturb.py` / `rc/rc_report.py` / `rc/size_report.py` / `rc/t10_pools.pine` | `7eefbc285f5511640e338960cf608465160d7ecf3d0c62b8f447475c07ae7434` / `973c7dd5136aa3c79b964557a4a79fdcc6da0e6c6109453d8b540220c6755466` / `f0f7dfdc8593ec6a6dd369fd357163a4bf33ce3a174ec9a27dc3487f63a86613` / `64686596296005b247150132647b7613966bbbdda3fcd68bc6cdcc750f1d7a8d` / `7439819e837010711c4214b17dad28bcf46cd37f47b06fd82053687e7ead4a14` |
-| `apex/validation/stress/contracts/apex.json` | `19c789366275a7edd05f174c1346f12f1b1002ae44e83a4ec2a6eb919fa5e84f` |
+| `apex/validation/stress/contracts/apex.json` | `ba824d6c7b0449664edc489bc7035ddb389e693bea1906181aac1181ccdb1a9c` |
 
 Engine: **PineTS 0.13.1**, **node v22.23.5**. The Python tools run in the venv `apexvenv` (`python -I`).
 
@@ -68,14 +65,14 @@ prints them per row). The one exception is planted: B6 runs NQ 1h without `--low
 | T7 live approximation | 0 confirmed mismatches; alerts on unconfirmed ticks only if declared | **PASS** (approximated, offline) on NQ 1h synthetic ticks and ES 1h real 5m sub-bars |
 | T8 reference parity per module | exact for int/bool, ≤ 1e-9 for floats, ≥ 2 datasets | **PASS as cited per step** (S3-S12); not re-run here. B9 proves the shipped plots unchanged since S20a |
 | T9 data perturbation | 0 runtime errors; no NaN in signal plots; the volume notice; drawings within budget | **PASS**, 8 of 8 runs (core coverage NOT RUN on the two runs shorter than the warm-up) |
-| T10 objects and cost proxy | objects within budget; ms/bar within 2× of the previous commit, back to back | **PASS** for objects (after every bar). ms/bar ratio against S20a 1.08 and 0.89, but the back-to-back condition is **NOT RUN** on this file (it held on the first S20b build: 1.03 and 1.07) |
+| T10 objects and cost proxy | objects within budget; ms/bar within 2× of the previous commit, back to back | **PASS** for objects (after every bar). ms/bar ratio against S20a 1.12 and 0.93, but the back-to-back condition is **NOT RUN** on this file (it held on the first S20b build: 1.03 and 1.07) |
 
 ## T1 · Static gate
 
 `step_gate.sh 20` stages G1-G3 (gate log in STEP_LOG):
 - **G1:** `pinescript-v6-validator` 0.4.3 reports 0 errors, 0 warnings, 0 info. The APX lints report 0 errors,
   0 warnings, 6 info.
-- **G2:** pynescript parses all 122 changed chunks.
+- **G2:** pynescript parses all 146 changed chunks.
 - **G3:** `lint_selftest.sh` PASS: every control is caught, including R-121's L-MED and R-112's L-LBI. Every lint is
   blocking and reports 0 findings.
 - **`reality_apex.mjs --step 20`:**
@@ -113,34 +110,34 @@ Column notes:
 
 | run | bars | warnings | unknown / missing | titles | core non-na after warm-up | drawings at end | ms/bar | result |
 |---|---|---|---|---|---|---|---|---|
-| T2_BTC60_BALANCED_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 32.2 | PASS |
-| T2_BTC60_BALANCED_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 16, tables 3 | 33.4 | PASS |
-| T2_BTC60_BALANCED_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 5, tables 2 | 33.7 | PASS |
-| T2_BTC60_FAST_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 32.3 | PASS |
-| T2_BTC60_FAST_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 16, tables 3 | 29.9 | PASS |
-| T2_BTC60_FAST_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 5, tables 2 | 33.5 | PASS |
-| T2_ES5_BALANCED_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 29.4 | PASS |
-| T2_ES5_BALANCED_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 3, lines 12, tables 3 | 26.0 | PASS |
-| T2_ES5_BALANCED_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 3, lines 3, tables 2 | 26.8 | PASS |
-| T2_ES5_FAST_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 26.9 | PASS |
-| T2_ES5_FAST_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 3, lines 12, tables 3 | 26.5 | PASS |
-| T2_ES5_FAST_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 3, lines 3, tables 2 | 26.0 | PASS |
-| T2_GC60_BALANCED_Clean | 1087 | 0 | none | 14 ✓ | 574/574 | labels 1, lines 1 | 48.1 | PASS |
-| T2_GC60_BALANCED_Debug | 1087 | 0 | none | 14 ✓ | 574/574 | labels 3, lines 22, tables 3 | 50.9 | PASS |
-| T2_GC60_BALANCED_Detailed | 1087 | 0 | none | 14 ✓ | 574/574 | labels 3, lines 3, tables 2 | 49.7 | PASS |
-| T2_GC60_FAST_Clean | 1087 | 0 | none | 14 ✓ | 574/574 | labels 1, lines 1 | 53.2 | PASS |
-| T2_GC60_FAST_Debug | 1087 | 0 | none | 14 ✓ | 574/574 | labels 3, lines 22, tables 3 | 49.6 | PASS |
-| T2_GC60_FAST_Detailed | 1087 | 0 | none | 14 ✓ | 574/574 | labels 3, lines 3, tables 2 | 50.3 | PASS |
-| T2_NQ60_BALANCED_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 33.0 | PASS |
-| T2_NQ60_BALANCED_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 19, tables 3 | 30.8 | PASS |
-| T2_NQ60_BALANCED_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 5, tables 2 | 29.8 | PASS |
-| T2_NQ60_FAST_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, boxes 1 | 32.9 | PASS |
-| T2_NQ60_FAST_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 18, boxes 1, tables 3 | 39.8 | PASS |
-| T2_NQ60_FAST_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 4, boxes 1, tables 2 | 39.0 | PASS |
-| T2_NQ60_classic | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 6, boxes 4, tables 1 | 32.7 | PASS |
-| T2_NQ60_style_Custom | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 33.9 | PASS |
-| T2_NQ60_style_Scalping | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 36.0 | PASS |
-| T2_NQ60_style_Swing | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 30.2 | PASS |
+| T2_BTC60_BALANCED_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 28.6 | PASS |
+| T2_BTC60_BALANCED_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 16, tables 3 | 24.6 | PASS |
+| T2_BTC60_BALANCED_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 5, tables 2 | 25.5 | PASS |
+| T2_BTC60_FAST_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 24.3 | PASS |
+| T2_BTC60_FAST_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 16, tables 3 | 24.7 | PASS |
+| T2_BTC60_FAST_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 5, tables 2 | 25.7 | PASS |
+| T2_ES5_BALANCED_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 24.7 | PASS |
+| T2_ES5_BALANCED_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 3, lines 12, tables 3 | 24.4 | PASS |
+| T2_ES5_BALANCED_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 3, lines 3, tables 2 | 29.1 | PASS |
+| T2_ES5_FAST_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 27.3 | PASS |
+| T2_ES5_FAST_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 3, lines 12, tables 3 | 23.3 | PASS |
+| T2_ES5_FAST_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 3, lines 3, tables 2 | 21.8 | PASS |
+| T2_GC60_BALANCED_Clean | 1087 | 0 | none | 14 ✓ | 574/574 | labels 1, lines 1 | 37.2 | PASS |
+| T2_GC60_BALANCED_Debug | 1087 | 0 | none | 14 ✓ | 574/574 | labels 3, lines 22, tables 3 | 37.5 | PASS |
+| T2_GC60_BALANCED_Detailed | 1087 | 0 | none | 14 ✓ | 574/574 | labels 3, lines 3, tables 2 | 42.3 | PASS |
+| T2_GC60_FAST_Clean | 1087 | 0 | none | 14 ✓ | 574/574 | labels 1, lines 1 | 41.7 | PASS |
+| T2_GC60_FAST_Debug | 1087 | 0 | none | 14 ✓ | 574/574 | labels 3, lines 22, tables 3 | 36.9 | PASS |
+| T2_GC60_FAST_Detailed | 1087 | 0 | none | 14 ✓ | 574/574 | labels 3, lines 3, tables 2 | 39.8 | PASS |
+| T2_NQ60_BALANCED_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 27.2 | PASS |
+| T2_NQ60_BALANCED_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 19, tables 3 | 25.7 | PASS |
+| T2_NQ60_BALANCED_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 5, tables 2 | 30.1 | PASS |
+| T2_NQ60_FAST_Clean | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, boxes 1 | 25.3 | PASS |
+| T2_NQ60_FAST_Debug | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 18, boxes 1, tables 3 | 28.5 | PASS |
+| T2_NQ60_FAST_Detailed | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 5, lines 4, boxes 1, tables 2 | 24.1 | PASS |
+| T2_NQ60_classic | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 6, boxes 4, tables 1 | 31.1 | PASS |
+| T2_NQ60_style_Custom | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 34.0 | PASS |
+| T2_NQ60_style_Scalping | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 29.1 | PASS |
+| T2_NQ60_style_Swing | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 32.9 | PASS |
 
 `rc_report.py`: "T2: PASS".
 
@@ -149,9 +146,9 @@ warm-up:
 
 | Run | Bars | ms/bar | Alert events | Core non-na |
 |---|---|---|---|---|
-| NQ 1h, whole file (2025-03-21 → 2026-04-15) | 6,271 | 27.19 | 4,635 | 5,758 / 5,758 |
-| ES 5m | 8,000 | 22.24 | 3,829 | 7,487 / 7,487 |
-| BTC 1h | 8,000 | 25.59 | 4,523 | 7,487 / 7,487 |
+| NQ 1h, whole file (2025-03-21 → 2026-04-15) | 6,271 | 32.66 | 4,635 | 5,758 / 5,758 |
+| ES 5m | 8,000 | 28.33 | 3,829 | 7,487 / 7,487 |
+| BTC 1h | 8,000 | 31.18 | 4,523 | 7,487 / 7,487 |
 
 The ms/bar figures depend on the machine's load.
 
@@ -297,14 +294,14 @@ Runs:
 
 | run | bars | warnings | unknown / missing | titles | core non-na after warm-up | drawings at end | ms/bar | result |
 |---|---|---|---|---|---|---|---|---|
-| T9_ES1D | 277 | 0 | none | 14 ✓ | n/a (277 bars ≤ warm-up 513) | labels 1, boxes 1 | 36.6 | PASS · core coverage NOT RUN |
-| T9_ES1m | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 19.6 | PASS |
-| T9_bars300 | 300 | 0 | none | 14 ✓ | n/a (300 bars ≤ warm-up 513) | labels 1, lines 1 | 27.8 | PASS · core coverage NOT RUN |
-| T9_del | 2933 | 0 | none | 14 ✓ | 2420/2420 | labels 1, lines 1 | 28.2 | PASS |
-| T9_dst_autumn_ES60 | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 28.1 | PASS |
-| T9_dst_spring_ES5 | 4500 | 0 | none | 14 ✓ | 3987/3987 | labels 1, lines 1 | 22.6 | PASS |
-| T9_roll | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 26.9 | PASS |
-| T9_volnan | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 28.8 | PASS · label "◐ volume unavailable [L1]": yes |
+| T9_ES1D | 277 | 0 | none | 14 ✓ | n/a (277 bars ≤ warm-up 513) | labels 1, boxes 1 | 38.8 | PASS · core coverage NOT RUN |
+| T9_ES1m | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 23.1 | PASS |
+| T9_bars300 | 300 | 0 | none | 14 ✓ | n/a (300 bars ≤ warm-up 513) | labels 1, lines 1 | 33.8 | PASS · core coverage NOT RUN |
+| T9_del | 2933 | 0 | none | 14 ✓ | 2420/2420 | labels 1, lines 1 | 34.0 | PASS |
+| T9_dst_autumn_ES60 | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 36.1 | PASS |
+| T9_dst_spring_ES5 | 4500 | 0 | none | 14 ✓ | 3987/3987 | labels 1, lines 1 | 31.0 | PASS |
+| T9_roll | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 34.1 | PASS |
+| T9_volnan | 3000 | 0 | none | 14 ✓ | 2487/2487 | labels 1, lines 1 | 32.2 | PASS · label "◐ volume unavailable [L1]": yes |
 
 `rc_report.py`: "T9: PASS".
 
@@ -328,12 +325,12 @@ bar; "allon" is Display Debug with every drawing toggle on; NQ 1h whole, ES 5m f
 | T10_ES5_allon | 8000 | labels 52, lines 38, boxes 24, polylines 2, tables 4 | labels 400, lines 400, boxes 400, polylines 8, tables 4 | PASS |
 
 **Cost proxy.** Command: `rc_report.py --b9` on B9's four runs (`behavioural/S20.sh`), made with `run_pinets.mjs --drawings` on the whole files.
-S20a's runs are cached from 2026-12-20; the closeout pass can delete `idA_*` to repeat the pair back to back. The previous commit is the S20a file (`ed596a7`, sha256 `a018b714…`).
+The two runs of each pair ended 7 h apart, so the pair is not back to back and that condition is NOT RUN for this file. The previous commit is the S20a file (`ed596a7`, sha256 `a018b714…`).
 
-| Dataset | Bars | S20a ms/bar (2026-12-20) | First S20b build `6cf2af8f…`, back to back with S20a | This file (2026-12-22), not back to back | Drawings at the end, S20a / this file | Result |
+| Dataset | Bars | S20a ms/bar | This file ms/bar (2026-12-23) | Ratio | Drawings at the end, S20a / this file | Result |
 |---|---|---|---|---|---|---|
-| NQ 1h (whole file) | 6,271 | 22.98 | 23.58, ratio 1.03 | 24.75, ratio 1.08 | labels 1, boxes 1 / labels 1, boxes 1 | ratio <= 2 |
-| ES 5m (whole file) | 16,786 | 24.76 | 26.49, ratio 1.07 | 21.98, ratio 0.89 | labels 1, boxes 1 / labels 1, boxes 1 | ratio <= 2 |
+| NQ 1h (whole file) | 6,271 | 33.55 | 37.49 | 1.12 | labels 1, boxes 1 / labels 1, boxes 1 | ratio <= 2 |
+| ES 5m (whole file) | 16,786 | 32.63 | 30.37 | 0.93 | labels 1, boxes 1 / labels 1, boxes 1 | ratio <= 2 |
 
 `rc_report.py`: "T10: PASS". The drawings at the end are within the ARCH §16.3 budget in every run listed in this file
 (T2 and T9 tables above).
@@ -369,8 +366,7 @@ count are read only at checkpoint 3.
 |---|---|---|---|---|---|---|
 | S11 baseline (R-116) | 6,184 | 4,440 | 148 / 44 / 28 | 110 (96) | 871 | 47 |
 | S16 (compiled "No errors" at checkpoint 2) | 6,987 | 5,046 | 170 / 44 / 29 | 114 (100) | 984 | 72 |
-| **Release candidate** | **7,546** | **5,482** | 182 / 42 / 30 | 131 (115) | **998** | 80 (`if barstate.isconfirmed and dataOK`, L5499) |
-| **Closeout build** (gate pending) | **7,542** | **5,463** | 188 / 42 / 30 | 129 (115) | **943** | 80 (`if barstate.isconfirmed and dataOK`, L5503) |
+| **Release candidate** | **7,542** | **5,463** | 188 / 42 / 30 | 129 (115) | **943** | 80 (`if barstate.isconfirmed and dataOK`, L5503) |
 
 The release candidate has:
 - 8 `request.*` calls;
@@ -381,7 +377,7 @@ The T5 probe is PineTS-only and is not counted (DEV-57). The Phase 6 probe `apex
 does not exist yet (Phase 6 G12).
 
 **Risk.** Pine allows 1,000 variables per scope, the global scope is compiled inside a function, and the compiler adds
-hidden variables. The static estimate for the global scope was 998 (417 of them constants) on `1dc279c5…` and is 943 (412) on the closeout build, against 984 (419) for the S16 file that compiled. Whether the compiler counts constants, and how many it adds or drops, is not documented. The
+hidden variables. The static estimate for the global scope is 943 (412 of them constants), against 984 (419) for the S16 file that compiled. Whether the compiler counts constants, and how many it adds or drops, is not documented. The
 estimate cannot be checked offline. The compile at checkpoint 3 is the test, and the error to watch for is named there.
 
 ## Release blockers and release wording
@@ -398,8 +394,8 @@ estimate cannot be checked offline. The compile at checkpoint 3 is the test, and
   are on checkpoint 3's checklist (`COMPILE_FEEDBACK.md`).
 - **K4 identity:** NOT RUN on every SUT-P dataset (DEV-48, DEV-54, ARCH §20.2 R-95). It is reported and never counted
   as passed.
-- **The shown target in P6-S1:** NOT RUN "SUT-R hold pending" until SUT-R implements R-142 / R-144 / R-146 (BUILD_PLAN
-  S20, rulings 2026-12-18).
+- **The shown target in P6-S1:** SUT-R has had the hold of R-142 to R-150 since 2026-12-22 (`SUTR_VERSION` 1.3-r142), so Phase 6 can compare the shown target. No Phase 6 result is
+  in this file.
 - **Open architect questions (STEP_LOG S20b notes):**
   - R-82's crypto M-row;
   - the S17 probe-only fields `h sU` / `h sD` / `h nU` / `h nD`, which are not in `contracts/apex.json` because they
