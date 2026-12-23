@@ -6,16 +6,15 @@ The shared step VP-0d writes stress_results/p6_r10*/summary.json on every machin
 "ms", which shardlib.VOLATILE leaves out, and "bars_per_s", which it does not, so 19 machines could never agree. Here both are
 left out, and the fingerprint of every shipped shared file is made again from the shipped bytes (place() has checked them against
 their sha256). Every other field must still be the same on all machines.
-It is a file of its own, outside apex/APEX_TESTS/phase6, because the --resume keys of finished results cover the code files of
-shard/ (VP-R4/ES_1h-live) and of phase6/ itself (check_apex, with the audit script): a change there would make them stale.
+This is a file of its own, in a folder of its own, because the --resume key of VP-R4/ES_1h-live covers the code files of shard/:
+a change there would make finished results stale.
 """
 import os
 import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-P6 = os.path.join(os.path.dirname(HERE), "apex", "APEX_TESTS", "phase6")
-sys.path[:0] = [os.path.join(P6, "shard"), os.path.join(P6, "runner")]
+sys.path[:0] = [os.path.dirname(HERE), os.path.join(HERE, "..", "..", "runner")]
 import merge as MG  # noqa: E402
 import shardlib as SH  # noqa: E402
 

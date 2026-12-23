@@ -4,7 +4,7 @@ What changed from **DOL Engine v2** to **APEX**, in plain words.
 
 How to use it: see the [user guide](USER_GUIDE.md).
 
-<!-- Editors: the notes "P6: AC-x" mark text that waits for a Phase 6 test result. Do not strengthen the sentence next to a note until that result is in. -->
+<!-- Editors: the notes "P6: AC-16" mark text that waits for a check on the real platform. Do not strengthen the sentence next to a note until that result is in. -->
 
 ---
 
@@ -33,7 +33,7 @@ How to use it: see the [user guide](USER_GUIDE.md).
 - **BALANCED and FAST.** BALANCED holds the target longer. FAST follows price more closely.
 - **More level types.** Previous month high and low (used only with the Swing style at the start), the New York afternoon session and tight-range edges. There is also an opening range, off at the start.
 - **Detailed view.** The next targets on each side and an information table.
-- **Forward path and 80% range cone.** Both off. The path is a flat scenario line, not a forecast. The cone's test results are not reported yet. <!-- P6: AC-12 --><!-- P6: AC-13 -->
+- **Forward path and 80% range cone.** Both off. The path is a flat scenario line, not a forecast. In our tests on past data the cone held about 77 to 79% of the time overall, and about 73% on 5-minute ES and NQ in volatile times.
 - **More layers you can turn on:** the other-side target, session levels, higher-timeframe levels and structure labels.
 - **Event list.** You can type in news times yourself. It never changes the target.
 - **More alert types.** Sweep, reclaim, accepted beyond, event ahead and data warning. All off at the start.
@@ -48,8 +48,8 @@ How to use it: see the [user guide](USER_GUIDE.md).
 - **"Reached" has one rule.** Price must trade past a line, or into a box, by at least one tick. In v2 an exact touch was enough for a box.
 - **The reached alert waits for the candle to close.** In v2 it could fire in the middle of a candle.
 - **Fewer repeated alerts.** The same alert is not repeated within 10 bars, and bursts are limited.
-- **The percent.** v2 showed a touch percentage all the time, and it moved inside the open candle. APEX shows a chance line only after its own check on your chart passes. Some charts may never show it. Results of the full test are not reported yet. <!-- P6: AC-11 -->
-- **Draw Score.** It now compares the target with recent targets, mostly by nearness. It is not a chance and not a quality grade. <!-- P6: AC-15 -->
+- **The percent.** v2 showed a touch percentage all the time, and it moved inside the open candle. APEX shows a chance line only after its own check on your chart passes. Some charts may never show it. In a simulation with estimates that were wrong on purpose, the check let the line appear in about 1% of the runs at worst.
+- **Draw Score.** It now compares the target with recent targets, mostly by nearness. It is not a chance and not a quality grade. In our tests, higher scores were reached more often, about as often as nearness alone explains.
 - **Sessions use their own local time.** Tokyo, London and New York each follow their own clock and clock changes.
 - **Order blocks and breaker blocks** are now off at the start. In v2 they were on.
 - **Old targets (ghosts)** now show every ending. v2 left out targets that were replaced by another one.
@@ -70,8 +70,8 @@ These v2 parts are gone because our research found no reliable help for picking 
 
 ### Fixed
 
-- **Past targets that changed after a reload.** v2 worked only on a limited number of recent bars ("Calculation Depth"). When that window moved, old targets could change. APEX works through every loaded bar, and that setting is gone. The full test is still to come. <!-- P6: AC-4 --><!-- P6: AC-5 --><!-- P6: AC-7 -->
-- **A percent that decided what you see.** In v2, if you set a minimum percentage, a number from the open candle decided if the target was shown. That filter is gone. APEX is built to decide the target on closed candles only. <!-- P6: AC-4 -->
+- **Past targets that changed after a reload.** v2 worked only on a limited number of recent bars ("Calculation Depth"). When that window moved, old targets could change. APEX works through every loaded bar, and that setting is gone. In our offline tests, finished candles did not change when newer candles were added or the chart was loaded again. A chart that starts on a later date can still show another target for a while.
+- **A percent that decided what you see.** In v2, if you set a minimum percentage, a number from the open candle decided if the target was shown. That filter is gone. APEX decides the target on closed candles only.
 
 ### Still the same
 
@@ -84,7 +84,7 @@ These v2 parts are gone because our research found no reliable help for picking 
 
 - This final version has not yet been confirmed to load on fbcharts. An earlier test build loaded there with no errors. <!-- P6: AC-16 -->
 - Bar replay and live alerts on the real platform have not been checked. <!-- P6: AC-16 -->
-- The final validation (Phase 6) is not finished. Until then this file makes no claims about results.
+- Some details of the alerts, the tooltips and the higher-timeframe data could not be tested offline. The full list is in [RESULTS_SUMMARY.md](APEX_TESTS/phase6/RESULTS_SUMMARY.md).
 
 For developers: the line-by-line list of v2 parts is in [DOL_V2_MIGRATION.md](APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/DOL_V2_MIGRATION.md). It was written before BUY/SELL was dropped, so its trade parts were never shipped.
 

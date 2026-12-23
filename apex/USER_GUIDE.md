@@ -4,7 +4,7 @@ APEX is one chart indicator. It draws one thing: the **draw on liquidity (DOL)**
 
 It does **not** give BUY or SELL signals. It cannot trade for you.
 
-<!-- Editors: the notes "P6: AC-x" mark text that waits for a Phase 6 test result. Do not strengthen the sentence next to a note until that result is in. -->
+<!-- Editors: the notes "P6: AC-16" mark text that waits for a check on the real platform. Do not strengthen the sentence next to a note until that result is in. The other Phase 6 results are in: see APEX_TESTS/phase6/RESULTS_SUMMARY.md. -->
 
 **On this page**
 
@@ -75,14 +75,15 @@ not a trade signal
 
 - The distance is measured from the last closed candle.
 - The **Draw Score** goes from 0 to 100. It compares this target with the targets of the last 500 bars. A high number mostly means "nearer than most recent targets".
-- The Draw Score is **not a chance**. 64 does not mean 64 out of 100 times. It is also not a strength rating. <!-- P6: AC-15 -->
+- The Draw Score is **not a chance**. 64 does not mean 64 out of 100 times. It is also not a strength rating.
+- In our tests on past data, targets with a higher score were reached more often, on every chart tested. Example: Bitcoin 1h, within 60 bars. The lowest tenth of scores was reached 42% of the time, the highest tenth 93%. Random price levels at the same distances did just as well (43% and 93%). So the score tells you how near a target is, and nothing more.
 
 **The chance line (often missing).** Sometimes you see a line that starts with "PoT(60)". PoT means probability of touch. The number in brackets is how many bars ahead it looks.
 
 - It appears only after APEX has checked its own past estimates on this chart and they passed its test.
 - Some charts may never show it. That is on purpose: no number is better than a bad number.
 - It is an estimate, not a promise. The number after "±" shows how unsure it is.
-- Test results for this line are not reported yet, so this guide makes no claim about how good it is. <!-- P6: AC-11 -->
+- We tested the check itself with computer-made price data where the estimates were wrong on purpose. It let the line appear by mistake in about 1% of those runs at worst. That is a test of the check, not proof that the line is right on your chart.
 - "chance shown only for this side's nearest target" means the target on screen is being held, but another one on that side now ranks first.
 
 **The "previous" line.** For 3 bars after a change, the label says what happened to the last target. For example: "previous: PDH reached ✓".
@@ -109,7 +110,7 @@ APEX does not jump to a new target on every small move. It **holds** the target.
 | It got more than 6.6 ATR away | "dropped (now too far away)" |
 | The level disappeared or no longer counts | "dropped (…)" with the reason |
 
-- **Changes happen when a candle closes.** APEX is built not to change the target inside an open candle. <!-- P6: AC-4 -->
+- **Changes happen when a candle closes.** APEX does not change the target inside an open candle. In our offline tests the target did not move on any of them, including 24 ES candles that we built up piece by piece.
 - **Which one comes next?** The target that APEX's distance model ranks as easiest to reach. That is mostly the nearest one, between 0.25 and 6 ATR away. It can be on the other side of price.
 - **There is no time limit.** An old target can stay as long as none of the four things above happen.
 
@@ -171,7 +172,9 @@ Every extra is off at the start. Turn on only what you need. Most are in the **S
 - **Bias table:** the three-row table, without the Classic look.
 - **Liquidity map:** every level APEX is watching. It gets busy fast.
 - **Forward path:** a flat grey line. It is a "no drift" scenario, not a forecast.
-- **80% range cone:** a range built from this chart's own past moves. The name is its goal, not a promise. In our earlier research the real share was lower on some markets. The test results for this version are not reported yet. <!-- P6: AC-12 --><!-- P6: AC-13 -->
+- **80% range cone:** a range built from this chart's own past moves. The name is its goal, not a promise. In our tests on past data it held about 77 to 79% of the time overall.
+  - On 5-minute ES and NQ with 60 bars ahead, in volatile times, it held only about 73%.
+  - On charts with short history it was sometimes only about 70%. The range has a dashed outline when APEX itself is less sure of it.
 
 Two bigger views are under **Quick Setup → Display**:
 
@@ -262,7 +265,11 @@ What should happen: a target that ended on a closed candle still ends on the sam
 
 If something differs, first check that the chart history starts on the same date in replay and after the reload. **Display → Detailed** shows that date. Chart history can change the target (see [section 11](#11-honest-limits)). If they do, take a screenshot and report it.
 
-> **Status:** APEX is built so that the target is decided only on closed candles. The full test of that is still to come, so this guide does not claim it yet. <!-- P6: AC-4 --><!-- P6: AC-5 --><!-- P6: AC-7 --><!-- P6: AC-16 -->
+> **Status of our own tests (offline, on past data):**
+>
+> - **Finished candles did not change.** We ran the script on Bitcoin, NQ, ES and Gold charts and loaded each chart again later with newer candles. On ES 1h we also played 24 candles in piece by piece. The past stayed the same in every one of these tests.
+> - **A chart that starts later can show another target for a while.** This is the chart history limit from section 11. The side was the same on more than 99% of the bars, and the last 1,000 bars were identical in every pair we compared.
+> - **Not everything could be tested.** Some details of the alerts, the tooltips and the higher-timeframe data were not covered. Nothing here was tested in replay on fbcharts or TradingView. <!-- P6: AC-16 --> That is why the replay check above is worth doing.
 
 ## 11. Honest limits
 

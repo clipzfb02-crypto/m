@@ -767,6 +767,7 @@ held in a variable, and the scan cannot read the value, so it is resolved by han
 | apex/APEX_TESTS/phase6/runner/tests/test_guard_resume.py | P6 | main | BTC | POST | D4b | P6 main | runs p6_run --dry-run, whose dry tasks include harness runs on data files (278) |
 | apex/APEX_TESTS/phase6/runner/tests/test_runner.py | P6 | main | BTC | POST | D4b | P6 main | runs p6_run on the registry (193-206, 320); not shown to open no BTC file |
 | apex/APEX_TESTS/phase6/runner/tests/test_verify.py | P6 | main | BTC | POST | D4b | P6 main | builds the full task list, BTC_1h datasets included (298); not shown to open no BTC file |
+| apex/APEX_TESTS/phase6/shard/fix/merge_dev105.py | P6 | main | BTC | POST | D4b | P6 main | starts merge.py join with one more timing left out of the comparison of shared files; the join opens the data |
 | apex/APEX_TESTS/phase6/shard/merge.py | P6 | main | BTC | POST | D4b | P6 main | joins shard runs; builds and runs the p6_run task list (199) |
 | apex/APEX_TESTS/phase6/shard/plan.py | P6 | main | BTC | POST | D4b | P6 main | builds the p6_run task list for a shard plan (140) |
 | apex/APEX_TESTS/phase6/shard/ram_case.py | P6 | main | BTC | POST | D4b | P6 main | starts p6_run on one shard with a larger memory need for named tasks (53); the runner opens the data |
@@ -878,17 +879,17 @@ None: every (experiment, source) pair found by the scan is covered by a curated 
 | supp:lib | 4 |
 | supp:math | 4 |
 | supp:phase5 | 127 |
-| supp:phase6 | 146 |
+| supp:phase6 | 147 |
 | supp:pine | 3 |
 | supp:proto | 6 |
 | supp:stress | 14 |
-| total | 852 |
-| candidate-fresh readers (cross-check b) | 213 |
+| total | 853 |
+| candidate-fresh readers (cross-check b) | 214 |
 |   of which unresolved | 0 |
 | uncovered (experiment, source) pairs (cross-check a) | 0 |
 | unknown window tags (cross-check c) | 0 |
-| generated (UTC) | 2026-12-23 12:27 |
-| scratchpad sweep (token only, outside the repository) | 16324 files, 1724 hits |
+| generated (UTC) | 2026-12-23 18:51 |
+| scratchpad sweep (token only, outside the repository) | 16324 files, 1724 hits (kept from the report of 2026-12-23 12:27 UTC; that folder no longer exists) |
 <!-- END AUTO:SCAN_STATS -->
 
 ### 4.4 Scratchpad sweep (outside the repository; token match only)

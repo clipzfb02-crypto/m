@@ -4,7 +4,8 @@ APEX ∞ knowledge base, folder 39. Role: knowledge-base writer, Phase 3b. Key: 
 
 | Header item | Value |
 |---|---|
-| **Audit status** | **PENDING.** Phase 6 (validation, red team, repaint audit) and Phase 7 (delivery documents) have **not run**. No APEX output has been scored against any acceptance criterion, red-team test or repaint check. This document is a plan and an index; it records no result. |
+| **Outcome, 2026-12-23** | **Phase 6 has run on the final build `3d5718de…`. The audit did not pass in full: see §10.** Everything above §10 is the plan as written before the run, and its PENDING marks are historic. |
+| **Audit status (historic)** | **PENDING.** Phase 6 (validation, red team, repaint audit) and Phase 7 (delivery documents) have **not run**. No APEX output has been scored against any acceptance criterion, red-team test or repaint check. This document is a plan and an index; it records no result. |
 | Governing spec parts | `dev-notes/brief/APEX_INFINITY_SPEC.md` Part XXIX §37 (the 14 required deliverables), Part XXI §29 (the 60 red-team tests and the failure protocol), Part XVIII §26 and §26.1 (zero repaint, historical/live equivalence, "create a dedicated repaint audit document"), Part XXVI §34 (definition of done), Part XXX §38 (the hostile final review) |
 | Governing engine docs | `apex/APEX_ARCHITECTURE.md` (ARCH) §15 (repaint design), §19.2 (Phase 6 pre-registrations), §20.2 R-106 (the user scope decision of 2026-12-16); `33_VALIDATION/VALIDATION_PLAN.md` (VP, frozen 2026-12-04, Deviations DEV-1…DEV-56); `36_APEX_ARCHITECTURE/BUILD_PLAN.md` S16 and S20 (milestones, release candidate); `apex/MARKET_KNOWLEDGE_BASE/18_pine_v6_implementation.md` §7.2 (the 15-item repaint checklist, atlas 18) |
 | Companion docs | KB 33 `VALIDATION_PLAN.md` (the procedures and pass rules; this document does not restate them); KB 34 `PINE_SCRIPT_V6.md` (what only TradingView can prove); KB 37 `EXPERIMENTS.md` (the research evidence the audit leans on); KB 38 `FAILURE_ANALYSIS.md` (the failures the audit must re-test on APEX) |
@@ -582,3 +583,33 @@ Supporting check: C34-1 (`bash apex/APEX_KNOWLEDGE_BASE/34_PINE_SCRIPT_V6/checks
 - `apex/research/experiments/E13_stress_suite.md` (§2.2, §8, R10.3).
 
 **[DOC], [EDU], [PH], [PRE].** None.
+
+---
+
+## 10. Outcome (2026-12-23)
+
+Results: `apex/APEX_TESTS/phase6/RESULTS_SUMMARY.md`. Causes and rulings: VALIDATION_PLAN DEV-105. Reports: `APEX_REPAINT_AUDIT.md`, `APEX_STATISTICAL_VALIDATION.md`, `APEX_PERFORMANCE_REPORT.md`. All 14 deliverables of Part XXIX exist (the guide and the changelog as `USER_GUIDE.md` and `CHANGELOG.md`). Nothing has been seen on TradingView or fbcharts.
+
+The hostile questions of spec Part XXX:
+
+| Question | Answer |
+|---|---|
+| Is there actual predictive value? | Nearness predicts reach. Beyond that, none was found: random levels at the same distance do as well |
+| Does it only describe the past? | The levels are past levels. The target is a statement about where price may go, without an edge |
+| Are signals late? | There are no trade signals. A target changes at a candle's close |
+| Are pivots backdated? | A pivot counts only from the candle that confirms it. Prefix tests: 0 differences |
+| Are targets selected with later information? | No sign of it: prefix, reload and piece-by-piece tests 0 differences, planted leaks caught |
+| Are the probabilities calibrated? | Roughly: slope 0.87, mean 46.3% against 47.9%. The chance line has its own gate |
+| Are the weights defensible? | The target is ranked by one distance model, not by a sum of weights |
+| Do several features measure the same thing? | Proxies and extras carry weight 0 in the choice of the target |
+| Does it work across instruments? | Score order holds on ES, NQ, YM, RTY, GC, CL and BTC. FX, stocks and ETFs were not tested |
+| Across regimes? | Only NQ (3 years) and BTC (long) cover several regimes |
+| Does it fail in big volatility changes? | The 80% range is too narrow on ES and NQ 5m in volatile times (about 73%) |
+| Is the forecast useful over longer horizons? | The range was judged at 20, 60 and 120 bars. Beyond that, not tested |
+| Does it beat simple baselines? | Not a random level at equal distance |
+| Is it too complicated? | It is large (7,542 lines). By default only the target is shown |
+| Would removing 30% of the features help? | Not tested: the ablation was NOT RUN. BUY/SELL and its parts were removed |
+| Is the projection informative? | The range is. The forward path is a flat scenario, and the guide says so |
+| Can every major feature be explained? | Yes: feature registry and guide |
+| Can a user reproduce the claims? | The code and the plan are in the repository, the market data are not (licence) |
+| Are all failure conditions documented? | All known ones: `FAILURES.md`, `APEX_DATA_LIMITATIONS.md`, guide section 11 |
