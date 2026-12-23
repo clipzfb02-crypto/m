@@ -399,12 +399,36 @@ class TestEvaluators(TmpMixin, unittest.TestCase):
             with open(p, "w") as f:
                 json.dump({"results": results}, f)
             return R.ev_r10_controls(None, self._t(**ev), 0, None)[0]
+
+        def c7(*parity, early=(), n=None):
+            """A C7 FAIL entry as check_stress.c7_realtime writes it: names stand in text, "flicker" lists every live plot."""
+            ex = [f"bar {800 + i}: {p}: hist 1 vs live-confirmed 2" for i, p in enumerate(parity)]
+            return {"status": "FAIL", "emulation_valid": True, "parity_mismatches": len(ex) if n is None else n, "parity_examples": ex[:6],
+                    "confirmed_events_on_unconfirmed_ticks": len(early), "early_examples": [f"bar 800 seq 3: {p}" for p in early][:6],
+                    "flicker": {"800": {"cleanD": {"changes": 0, "values": [1]}, "devD": {"changes": 1, "values": [1]}}}}
         c6 = {"status": "FAIL", "per_plot": {"leakD": 3}}
         self.assertEqual(run({"S01": {"C6_repaint": c6, "C7_realtime": {"status": "n/a"}}}), R.NOT_RUN)
-        self.assertEqual(run({"S01": {"C6_repaint": c6}, "S47": {"C7_realtime": {"status": "FAIL", "per_plot": {"leakD": 1}}}}), R.PASS)
-        self.assertEqual(run({"S01": {"C6_repaint": {"status": "PASS"}}, "S47": {"C7_realtime": {"status": "FAIL", "per_plot": {"leakD": 1}}}}), R.FAIL)
+        self.assertEqual(run({"S01": {"C6_repaint": c6}, "S47": {"C7_realtime": c7("leakD")}}), R.PASS)
+        self.assertEqual(run({"S01": {"C6_repaint": {"status": "PASS"}}, "S47": {"C7_realtime": c7("leakD")}}), R.FAIL)
         self.assertEqual(run({"S01": {"C6_repaint": {"status": "FAIL", "per_plot": {"leakD": 1, "cleanD": 2}}},
-                              "S47": {"C7_realtime": {"status": "FAIL", "per_plot": {"leakD": 1}}}}), R.FAIL)
+                              "S47": {"C7_realtime": c7("leakD")}}), R.FAIL)
+
+        # what only the real S47 shows (VALIDATION_PLAN DEV-105): the names stand inside text, and the list can be cut short
+        self.assertEqual(run({"S01": {"C6_repaint": c6}, "S47": {"C7_realtime": c7("lastDep")}}), R.FAIL)
+        self.assertEqual(run({"S01": {"C6_repaint": c6}, "S47": {"C7_realtime": c7("leakD", "cleanD")}}), R.FAIL)
+        self.assertEqual(run({"S01": {"C6_repaint": c6}, "S47": {"C7_realtime": c7("leakD", n=9)}}), R.ERROR)
+        self.assertEqual(run({"S01": {"C6_repaint": c6}, "S47": {"C7_realtime": c7("leakD", early=["evUnconf"] * 28)}}), R.PASS)
+        self.assertEqual(R._flagged({"results": {"S47": {"C7_realtime": c7("leakD", early=["evUnconf"])}}}, "C7_realtime"),
+                         {"leakD": {"S47"}, "evUnconf": {"S47"}})
+
+        def devsig(entry):
+            with open(p, "w") as f:
+                json.dump({"results": {"S47": {"C7_realtime": entry}}}, f)
+            return R.ev_r10_devsig(None, self._t(summary=p, plot="devD", check="C7_realtime"), 0, None)[0]
+        self.assertEqual([devsig(c7("leakD")), devsig(c7("leakD", "devD")), devsig(c7("leakD", n=9))], [R.PASS, R.FAIL, R.ERROR])
+        for name in ("r10_planted", "r10_planted_devsig"):             # the reader's assumption on the second kind of example
+            with open(os.path.join(R.ROOT, "apex/validation/stress/contracts", name + ".json")) as f:
+                self.assertEqual(json.load(f)["confirmed_events"], ["evUnconf"])
 
     def test_combine(self):
         self.assertEqual(R._combine([R.PASS, "NOT APPLICABLE"])[0], R.PASS)

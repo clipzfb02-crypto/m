@@ -1151,6 +1151,23 @@ def ev_vp0d_log(ctx, t, rc, log):
         {"detected": det, "missed": missed, "clean": clean}
 
 
+def _c7_named(r):
+    """(names, cut): the plots that a C7_realtime FAIL entry names in its examples ("bar 800: leakD: hist ...", "bar 800 seq 3:
+    evUnconf"). check_stress prints at most six of each kind; cut = True when it printed fewer parity mismatches than it counted,
+    so a plot that is not named may still be one of them. (The second kind can only name the contract's confirmed_events.)
+    The entry's "flicker" part lists every live plot of the contract, flagged or not, and is not read."""
+    par, early = r.get("parity_examples") or [], r.get("early_examples") or []
+    names = [m.group(1) for m in (re.match(r"bar \d+: ([^:]+): hist ", x) for x in par) if m]
+    names += [m.group(1) for m in (re.match(r"bar \d+ seq \d+: (.+)$", x) for x in early) if m]
+    return names, len(par) < (r.get("parity_mismatches") or 0)
+
+
+def _c7_cut(summary):
+    """Scenarios whose C7 FAIL entry does not name every parity mismatch: "not flagged" cannot be read from them."""
+    c7 = {sid: chk.get("C7_realtime") or {} for sid, chk in (summary.get("results") or {}).items()}
+    return sorted(sid for sid, r in c7.items() if r.get("status") == FAIL and _c7_named(r)[1])
+
+
 def _flagged(summary, check):
     """{plot name: [scenario]} of plots named in a FAIL entry of `check`."""
     out = {}
@@ -1158,8 +1175,8 @@ def _flagged(summary, check):
         r = chk.get(check) or {}
         if r.get("status") != FAIL:
             continue
-        txt = json.dumps(r)
-        for name in re.findall(r'"([A-Za-z_][\w ]*)"', txt):
+        names = _c7_named(r)[0] if check == "C7_realtime" else re.findall(r'"([A-Za-z_][\w ]*)"', json.dumps(r))
+        for name in names:
             out.setdefault(name, set()).add(sid)
     return out
 
@@ -1186,6 +1203,8 @@ def ev_r10_controls(ctx, t, rc, log):
     det = {"caught": seen, "not_evaluable": unrun, "scenarios": sorted(res)}
     if missing or leak:
         return FAIL, "; ".join(missing + leak), det
+    if t.eval.get("clean") and _c7_cut(s):
+        return ERROR, f"C7 names only a part of its mismatches on {', '.join(_c7_cut(s))}: whether it flags a clean plot is unknown", det
     if unrun:
         return NOT_RUN, f"not evaluable on {', '.join(sorted(res)) or 'no scenario'}: {', '.join(unrun)} (the check ran on no scenario)", det
     return PASS, "every planted Pine control caught as DEV-36 expects; cleanD clean", det
@@ -1195,7 +1214,10 @@ def ev_r10_devsig(ctx, t, rc, log):
     p = t.eval["summary"]
     if rc != 0 or not os.path.isfile(p):
         return ERROR, f"check_stress rc {rc} or no summary", {}
-    caught = t.eval["plot"] in _flagged(load_json(p), t.eval["check"])
+    s = load_json(p)
+    caught = t.eval["plot"] in _flagged(s, t.eval["check"])
+    if not caught and t.eval["check"] == "C7_realtime" and _c7_cut(s):
+        return ERROR, f"C7 names only a part of its mismatches on {', '.join(_c7_cut(s))}: whether it flags {t.eval['plot']} is unknown", {}
     return (FAIL if caught else PASS), (f"{t.eval['plot']} caught by {t.eval['check']} (DEV-36 expects C7 not to see it)" if caught
                                         else f"{t.eval['plot']} not caught by {t.eval['check']}: C7's scope limit recorded (DEV-36)"), {"caught": caught}
 
