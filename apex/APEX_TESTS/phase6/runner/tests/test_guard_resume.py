@@ -158,6 +158,7 @@ class TestGuard(TmpMixin, unittest.TestCase):
     def test_probed_runs_declare_more(self):
         d = lambda rate, n: R.declared_ram({"rate": rate, "span": n})
         self.assertGreater(d("pinets_probe", 1243) - 0.3, 1.2)     # 1.0 GB of heap was not enough for the probed S48b
+        self.assertGreater(d("pinets_probe", 2600), 3.81)          # S43b with its 15-minute file; a 2.79 GB heap was not enough
         self.assertGreater(d("pinets_probe", 6271), 3.744)         # recorded peak, NQ 1h with the probe
         self.assertGreater((d("pinets_probe", 16786) - 0.3) * 1024, 11000)   # recorded heap, ES 5m with the probe
         self.assertLessEqual(max(d("pinets_probe", 20000), d("pinets", 20000)), 14.2)

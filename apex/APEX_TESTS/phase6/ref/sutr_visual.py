@@ -23,7 +23,7 @@ Roles (the `role` field of every exported object)
              "targetExtra" (Detailed top 3), "classicGlow", "classicTether"
     boxes    "targetZone" (the shown DOL zone; state "other" for the other side), "classicZone"
     labels   "dolLabel", "dolNone" (grey no-target label), "nonStandard" (R-111 notice), "pathEnd",
-             "targetExtraLabel" (Detailed), "classicLabel"
+             "targetExtraLabel" (Detailed), "targetLabel" (state "other": the other-side target), "classicLabel"
     polylines "path", "cone" (only when their ② toggles are on)
 
 READINGS (each also in notes/r106_alerts.md)
@@ -54,15 +54,23 @@ READINGS (each also in notes/r106_alerts.md)
   V-R7  No target: the grey label "DOL: no target within 6 ATR [L2]" at (x0 + 20, C) with the status lines, no
         line, no "not a trade signal" (R-108). R-111: on a non-standard chart only the grey label "● non-standard
         chart: DOL off; use standard candles or bars [L1]" at (x0 + 20, C); no path, cone or other object.
-  V-R8  ② Show toggles: sutr_types.Inputs has none yet (change request CR-2). M25 reads
-        getattr(inputs, "show", {}) over SHOW_DEFAULTS (the DOL target ON, everything else OFF). Modelled: dolTarget,
-        otherTarget (the same line or box at transparency 60, no label), path, cone, biasTable. The others (session
+  V-R8  ② Show toggles: Inputs.show over sutr_types.SHOW_DEFAULTS (the DOL target ON, everything else OFF; an unknown
+        key raises). Modelled: dolTarget, otherTarget (R-164: the line at transparency 60, or the box with its
+        border at 60 and its fill at 92, and the
+        label "other side ▼ <name>" / "<d> ATR away [L2]" at (x0 + 20, P), x0 + 30 when P is closer than 0.5 A to the
+        DOL label's price; not in the Classic look, §13.2 "What the preset hides"; nothing without a shown DOL),
+        path, cone, biasTable (a plain toggle in every Display, always on in Classic: R-164). The others (session
         and HTF levels, structure labels, liquidity map, imbalance boxes, ghosts) are display-only and not modelled.
   V-R9  Path: grey #8A8F98, dotted, width 2, H + 1 points at C (§9.1, R-106 item 5). Cone: ref_s11 cone_at, grey.
-        One end label at (x0 + H, C) while the path or the cone is on (item 5).
+        One end label at (x0 + H, C) while the path or the cone is on (item 5): the path line only with the path;
+        the cone line only with the cone, BAND_TXT, M20's status words (§9.2; none in NORMAL, "not enough history
+        …" in NONE, where no band is drawn) and "[L2]"; the path line has no tag (R-164). Collisions (§13.3, R-106,
+        R-164): it moves once, 10 bars right, when the DOL label's or the drawn other-side target's price is closer
+        than 0.5 A to C (prices only, at every H; A na = 0; the grey no-target label does not count).
   V-R10 Classic (item 7): §13.2 on the shown DOL (zone box, 5 glow lines, tether, label "Target: <name>" / "Draw
         Score <n>/100 (nearness, not a chance)" or PoT / the outcome line / "not a trade signal"), no scenario branch. Detailed adds the top 3 of each
-        side's ranking (excluding the shown target) as thin lines with labels "<name> ▲ <d> ATR · rank r of N".
+        side's ranking (excluding the shown target and each side's best target, R-164) as thin lines
+        with labels "<name> ▲ <d> ATR · rank r of N".
   V-R11 Tooltip of the DOL label (item 5 list, verbatim sentences of R-107, R-109, R-94, the zone and provisional
         sentences, R-115 when the ticker ends in "<digit>!" since SymbolInfo has no current_contract): no "%".
   V-R12 [R-72] Float operators compare tv9 by default (scenario "m25_compare"): A > 0 (distances), the K4 bucket
@@ -91,7 +99,8 @@ import sutr_lifecycle as LC  # noqa: E402  (state 7a on the live bar)
 import sutr_signal as SG  # noqa: E402  (format helpers, the class 9 rule and the item 12 words)
 import sutr_types as T  # noqa: E402
 from sutr_types import (  # noqa: E402
-    BAND_TXT, BarOutputs, BarView, ConeStatus, Drawings, EngineState, Key, M25State, NaN, RunContext, isna,
+    BAND_TXT, SHOW_DEFAULTS, BarOutputs, BarView, ConeStatus, Drawings, EngineState, Key, M25State, NaN, RunContext,
+    check_show, isna,
 )
 
 __all__ = ["init_m25", "events_m25", "v1_m25", "v23_m25", "drawings_m25", "M25StateX", "f_tag", "f_fmtProb",
@@ -116,10 +125,7 @@ WORST_CASE = {"lines": 127, "boxes": 39, "labels": 156, "polylines": 2}   # §16
 GLOW = ((10, 90), (7, 80), (4, 60), (2, 30), (1, 10))   # §13.2 (width, transparency); the last is the white core
 O1 = int(T.Outcome.O1)
 ZONE_TRANSP, OTHER_TRANSP = 92, 60
-#: ② Show (§17.5; R-106 item 4): the DOL target ON, everything else OFF
-SHOW_DEFAULTS: Dict[str, bool] = {"dolTarget": True, "otherTarget": False, "path": False, "cone": False,
-                                  "biasTable": False, "sessionLevels": False, "htfLevels": False, "structure": False,
-                                  "liquidityMap": False, "imbalances": False, "ghosts": False}
+COLLIDE_ATR, COLLIDE_DX = 0.5, 10          # §13.3 collisions: closer than 0.5 ATR -> 10 bars right
 STYLE_EXE = {"Scalping": "5", "Day Trading": "60", "Swing": "240"}      # §17.2 style rows: EXE
 NO_TARGET = "DOL: no target within 6 ATR [L2]"
 NON_STANDARD = "● non-standard chart: DOL off; use standard candles or bars [L1]"
@@ -210,10 +216,8 @@ def side_colour(ctx: RunContext, side: int) -> str:
 
 
 def show_flags(ctx: RunContext) -> Dict[str, bool]:
-    """② Show toggles (V-R8): SHOW_DEFAULTS overridden by inputs.show when the Inputs carry it."""
-    out = dict(SHOW_DEFAULTS)
-    out.update({k: bool(v) for k, v in (getattr(ctx.inputs, "show", None) or {}).items()})
-    return out
+    """② Show toggles (V-R8): SHOW_DEFAULTS overridden by inputs.show; an unknown key raises."""
+    return {**SHOW_DEFAULTS, **check_show(getattr(ctx.inputs, "show", None) or {})}
 
 
 def _fmt_when(t_ms: int) -> str:
@@ -470,7 +474,7 @@ def _target_object(ctx: RunContext, liq: Any, side: int, x0: int, transp: int, s
     if _is_zone(liq):
         return None, {"left": left, "top": float(liq.top), "right": right, "bottom": float(liq.bottom),
                       "role": "targetZone", "side": side, "state": state, "colour": col, "style": "dashed",
-                      "transp": ZONE_TRANSP if state == "target" else OTHER_TRANSP}
+                      "transp": ZONE_TRANSP, "borderTransp": 0 if state == "target" else OTHER_TRANSP}
     return _line(left, float(liq.price), right, float(liq.price), "target", side=side, state=state, style="dashed",
                  width=2, colour=col, transp=0 if state == "target" else OTHER_TRANSP), None
 
@@ -543,7 +547,12 @@ def build_display(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutput
             labels.append(_label(x0 + LABEL_DX, float(liq.price), "\n".join(text), "dolLabel", side=side,
                                  colour=side_colour(ctx, side), style="label_left",
                                  tooltip=tooltip(ctx, st, bo, liq, side, ds, C, dist, i, p3 == NOT_T)))
-    if show["otherTarget"] and m17 is not None and side != 0:
+    def near(a: float, b: float) -> bool:                # §13.3, R-164: strict, tv9, A na = 0
+        return SG.pine_cmp(abs(a - b), "<", COLLIDE_ATR * (A if a_ok else 0.0), md)
+
+    # the prices whose labels the path-end label gives way to (R-106: DOL label > other-side target > path-end label)
+    taken = [float(liq.price)] if show["dolTarget"] and liq is not None else []
+    if show["otherTarget"] and not classic and m17 is not None and side != 0:   # §13.2: Classic hides both lines
         other = m17.bestDn if side > 0 else m17.bestUp
         if other is not None:
             ln, bx = _target_object(ctx, other, -side, x0, OTHER_TRANSP, "other")
@@ -551,18 +560,28 @@ def build_display(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutput
                 lines.append(ln)
             if bx is not None:
                 boxes.append(bx)
+            px = float(other.price)
+            d = dist(px)
+            text = [f"other side {SG.arrow(-side)} {SG.base_name(other)}"]
+            if not isna(d):
+                text.append(f"{SG.fmt_num(d, 1)} ATR away [{f_tag(0, 2)}]")
+            labels.append(_label(x0 + LABEL_DX + (COLLIDE_DX if any(near(px, q) for q in taken) else 0), px,
+                                 "\n".join(text), "targetLabel", side=-side, state="other",
+                                 colour=side_colour(ctx, -side), style="label_left"))
+            taken.append(px)
     if detailed and m17 is not None:
         _extras(ctx, es, m17, liq, x0, dist, lines, labels)
     if show["path"] or show["cone"]:                     # one end label for both layers (item 5)
         txt = []
         if show["path"]:
-            txt.append(f"no-drift scenario · not a forecast [{f_tag(0, 4)}]")
+            txt.append("no-drift scenario · not a forecast")
         m20 = bo.m20
-        if show["cone"] and m20 is not None and int(m20.coneStatus) != int(ConeStatus.NONE):
-            txt.append(f"{BAND_TXT} · {S11.STATUS_NAME[int(m20.coneStatus)].lower()}")
+        if show["cone"]:                                 # §9.2's status words, NONE included
+            words = str(getattr(m20, "coneTextStr", "") or "")
+            txt.append((f"{BAND_TXT} · {words}" if words else BAND_TXT) + f" [{f_tag(0, 2)}]")
+        dx = COLLIDE_DX if any(near(C, q) for q in taken) else 0
         tt = ([TT_PATH] if show["path"] else []) + ([TT_CONE] if show["cone"] else [])
-        if txt:
-            labels.append(_label(x0 + H, C, "\n".join(txt), "pathEnd", colour=GREY, tooltip="\n".join(tt)))
+        labels.append(_label(x0 + H + dx, C, "\n".join(txt), "pathEnd", colour=GREY, tooltip="\n".join(tt)))
     return {"lines": lines, "labels": labels, "boxes": boxes}
 
 
@@ -593,13 +612,15 @@ def _classic(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutputs, li
 
 def _extras(ctx: RunContext, es: EngineState, m17: Any, shown: Any, x0: int, dist: Any, lines: List[Dict],
             labels: List[Dict]) -> None:
-    """Detailed: the top 3 of each side's ranking, the shown target excluded (item 7; V-R10)."""
+    """Detailed: the top 3 of each side's ranking without the shown target and the side's best (item 7; R-164)."""
     pool = _pool_lookup(es)
     skey = None if shown is None else tuple(shown.key())
     for s in (1, -1):
         keys = list((m17.ranks or {}).get(s, []))
+        best = m17.bestUp if s > 0 else m17.bestDn
+        bkey = None if best is None else tuple(best.key())
         for r, k in enumerate(keys[:3], start=1):
-            if tuple(k) == skey or tuple(k) not in pool:
+            if tuple(k) in (skey, bkey) or tuple(k) not in pool:
                 continue
             liq = pool[tuple(k)]
             px = float(liq.price)
@@ -674,7 +695,8 @@ def v1_m25(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> No
                 "style": "dotted", "width": 2, "colour": GREY, "state": "neutral"} if show["path"] else None)
     st.cone = None if cone is None else {
         "points": cone["polygon"], "role": "cone", "closed": True, "colour": GREY, "transp": 92,
-        "outline": "dashed" if status == int(ConeStatus.PROVISIONAL) else "none",
+        # FORECAST §3.6: U0 is styled as NORMAL or PROVISIONAL on the pooled n_eff (M20's coneStyle 2 = dashed)
+        "outline": "dashed" if status == int(ConeStatus.PROVISIONAL) or getattr(m20, "coneStyle", 0) == 2 else "none",
         "status": S11.STATUS_NAME[status], "pooled": bool(cone.get("pooled", False))}
 
 

@@ -149,6 +149,11 @@ probe is needed and the same plots serve the user's Data Window.
 
 ## Changelog
 
+### 2026-12-23: generator 1.3.0 (lower timeframe for the hourly scenarios)
+
+Every hourly scenario now ships `<ID>.lower15.json`: four 15-minute bars for each hourly bar, made from that bar alone (`split_15m`; VALIDATION_PLAN
+DEV-102 a). They let `request.security_lower_tf` be tested; they are not market data. All older files are byte-identical, `manifest.json` is not.
+
 ### 2026-12-06: generator 1.2.0 (S43b, S48b, S15c-S18c) and harness audit
 
 Written by the harness and stress-suite audit of 2026-12-06. No pre-registered test definition changed: `VALIDATION_PLAN.md`

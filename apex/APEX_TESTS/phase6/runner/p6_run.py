@@ -503,7 +503,9 @@ class Task:
 # A live run (repaint_test.mjs --mode live) keeps the last tick's run in memory while it computes the next one, so it needs
 # two runs' worth. On 2026-12-22 it ran out of a 1,200 MB heap at 1,500 bars, where the prefix run peaked at 1.13 GB. At
 # 600 bars the heap left after a full collection moved between 350 and 600 MB, with no growth from tick to tick.
-RAM_MODEL = {"pinets": (0.5, 0.65), "pinets_live": (0.5, 1.30), "pinets_probe": (1.5, 0.60), "sutr": (0.4, 0.015)}
+# On 2026-12-23 S43b (2,600 bars, probe, prefix run) ran out of the 2,790 MB heap of a 1.5 GB base once it had its 15-minute
+# file (DEV-102 a); with a free heap it peaked at 3.81 GB. Hence the base of 2.4 GB for the probed runs.
+RAM_MODEL = {"pinets": (0.5, 0.65), "pinets_live": (0.5, 1.30), "pinets_probe": (2.4, 0.60), "sutr": (0.4, 0.015)}
 RAM_DEFAULT_GB = 0.6
 
 
@@ -799,7 +801,7 @@ def build_stress_tasks(ctx):
                                   eval={"kind": "stress_checks", "summary": summ, "checks": ["C7_realtime"], "scenarios": c7}))
         have = {t.id: t for t in tasks}
         ctx.stress_groups.append({
-            "gid": gid, "default": bool(g["is_default"]), "ids": gids, "real": real,
+            "gid": gid, "default": bool(g["is_default"]), "ids": gids, "real": real, "extra_layers": bool(g.get("extra_layers")),
             "P": {"tag": tag_p, "runs": [i for i in have if i == pid + "/run" or i.startswith(pid + "/run/")], "check": pid + "/check"},
             "P2": {"tag": "p2_" + tag_p, "runs": [i for i in have if i.startswith(f"stress/P2/{gid}/run/")]},
             "R": {"tag": tag_r, "runs": [rid + "/run"], "check": rid + "/check"}})
@@ -851,7 +853,7 @@ def split_tasks(ctx, p, entry):
             continue
         tid, js = f"plugin/parity/part/{g['gid']}", os.path.join(out, f"parity_{g['P']['tag']}.json")
         cmd = [ctx.py, "-I", entry, "--results", ctx.vars["RESULTS"], "--manifest", ctx.paths["MANIFEST"], "--tag-p", g["P"]["tag"], "--tag-r", g["R"]["tag"],
-               "--out", js] + (["--dry-run"] if ctx.dry else [])
+               "--out", js] + (["--dry-run"] if ctx.dry else []) + (["--extra-layers"] if g["extra_layers"] else [])
         tasks.append(Task(id=tid, families=p["families"], stage=6, step=True, real=g["real"], cmd=cmd, cwd=ROOT, eval={"kind": "part_json", "json": js},
                           soft_after=g["P"]["runs"] + g["P2"]["runs"] + g["R"]["runs"] + [c for c in (g["P"]["check"], g["R"]["check"]) if c in ctx.stress_checks],
                           outputs=[js], ram_gb=3.0, timeout_s=48 * 3600, key_extra=[os.path.join(ctx.paths["P6"], "parity", "*.json")]))
@@ -2265,7 +2267,8 @@ def _combine(sts):
 
 def ev_check_apex(ctx, t, rc, log):
     """check_apex.py JSON: {verdicts: {tag: {scenario: {check: {status}}}}, runlevel, redteam}. Each family maps to
-    check ids (suite family_keys; 'X-*' = every X- check, 'redteam' = the red-team rows)."""
+    check ids (suite family_keys; 'X-*' = every X- check, '!X-PAR' = without that one, 'redteam' = the red-team rows).
+    X-PAR has its own family from parity.py, which knows R-14 and the DEV-98 re-run; check_apex.py's copy knows neither."""
     p = t.eval.get("json")
     if rc not in (0, 1) or not p or not os.path.isfile(p):
         return ERROR, f"check_apex rc {rc}; no JSON at {rel(p) if p else '-'}", {}
@@ -2282,18 +2285,21 @@ def ev_check_apex(ctx, t, rc, log):
     fams = {}
     for fam, keys in t.eval.get("family_keys", {}).items():
         sts = [NOT_RUN] * len(absent) if keys != ["redteam"] else []   # a scenario or a part without a verdict
+        out = {k[1:] for k in keys if k.startswith("!")}
         for k in keys:
             if k == "redteam":
                 # tests 57 and 60 are the separate family RT60-57,60 (NOT RUN by design, listed)
                 sts += [r.get("result") for r in d.get("redteam") or [] if r.get("test") not in (57, 60)]
             elif k.endswith("*"):
-                sts += [s for kk, s in flat if kk.startswith(k[:-1])]
+                sts += [s for kk, s in flat if kk.startswith(k[:-1]) and kk not in out]
             else:
                 sts += [s for kk, s in flat if kk == k]
         st, why = _combine(sts)
         fams[fam] = {"status": st, "reason": why}
     worst = _combine([f["status"] for f in fams.values()])[0] if fams else NOT_RUN
-    if rc == 1 and worst != FAIL:
+    judged = {k[1:] for keys in t.eval.get("family_keys", {}).values() for k in keys if k.startswith("!")}     # by another plug-in
+    fails = {k for k, x in flat if x == FAIL} | {"redteam" for r in d.get("redteam") or [] if r.get("result") == FAIL}
+    if rc == 1 and worst != FAIL and not (fails and fails <= judged):
         worst = FAIL
     return worst, "; ".join(f"{k} {v['status']} ({v['reason']})" for k, v in fams.items())[:600], {"families": fams}
 

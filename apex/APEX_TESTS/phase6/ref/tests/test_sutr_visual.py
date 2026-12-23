@@ -11,6 +11,7 @@ bit-identical; it prints nothing (no marker count or rate: VALIDATION_PLAN §3).
 
     $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/test_sutr_visual.py -v
 """
+import json
 import math
 import os
 import sys
@@ -337,6 +338,194 @@ class TestPolylines(unittest.TestCase):
         st = V.init_m25(self.ctx)
         st.dqNotOk = True
         self.assertEqual(V.count_tables(self.ctx, st), 0)                 # R-106 item 5: no chip table in Clean
+
+
+# =====================================================================================================================
+# ② Show as an input (Inputs.show) and the four opt-in layers (R-106 item 5; §9.2, §13.2-§13.4, §16.3; R-111)
+# =====================================================================================================================
+LAYERS = {"otherTarget": True, "path": True, "cone": True, "biasTable": True}
+PATH_TXT = "no-drift scenario · not a forecast"
+ROLES = ("lines", "boxes", "labels", "polylines")
+
+
+class TestShowInput(unittest.TestCase):
+    def test_overrides(self):
+        self.assertEqual(T.Inputs().show, {})
+        self.assertEqual(V.show_flags(mk_ctx(5)), T.SHOW_DEFAULTS)
+        self.assertEqual([k for k, v in T.SHOW_DEFAULTS.items() if v], ["dolTarget"])       # R-106 item 4
+        ov = json.loads(json.dumps({"Look": "Classic DOL look", "show": LAYERS}))
+        ctx = mk_ctx(5, inputs=ov)
+        self.assertEqual((ctx.inputs.look, ctx.inputs.show), ("Classic DOL look", LAYERS))
+        self.assertEqual(V.show_flags(ctx), {**T.SHOW_DEFAULTS, **LAYERS})
+        self.assertFalse(V.show_flags(mk_ctx(5, inputs={"show": {"dolTarget": False}}))["dolTarget"])
+        self.assertEqual(T.Inputs().show, {})                             # no state shared between instances
+
+    def test_bad_overrides_raise(self):
+        for bad, err in (({"othertarget": True}, KeyError), ({"cone": 1}, TypeError), ({"cone": "true"}, TypeError),
+                         (["cone"], TypeError), (None, TypeError)):
+            with self.assertRaises(err, msg=str(bad)):
+                T.Inputs().with_overrides({"show": bad})
+        ctx = mk_ctx(5)
+        ctx.inputs.show = {"cones": True}                                 # assigned past the constructor
+        with self.assertRaises(KeyError):
+            V.show_flags(ctx)
+
+    def test_stress_entry_reads_scenario_inputs(self):
+        # run_stress_sutr.py -> run_python_ref -> apex_ref.run(candles, scenario, confirmed) reads scenario["inputs"]
+        import apex_ref
+        rows = [{"openTime": T0 + i * HOUR, "closeTime": T0 + (i + 1) * HOUR, "open": 100.0, "high": 101.0, "low": 99.0,
+                 "close": 100.0, "volume": 10.0} for i in range(40)]
+        sc = {"symbol": "NQ", "tf": "60", "inputs": {"Look": "Classic DOL look", "show": dict(LAYERS)}}
+        r = apex_ref.run(rows, sc, [True] * 40)
+        self.assertEqual(r["meta"]["inputs"]["show"], LAYERS)
+        with self.assertRaises(KeyError):
+            apex_ref.run(rows, dict(sc, inputs={"show": {"tether": True}}), [True] * 40)
+
+
+class TestLayers(unittest.TestCase):
+    def draw(self, inputs, up=None, dn=None, status=T.ConeStatus.PROVISIONAL, text="range provisional (n_eff 14)",
+             std=True, a=2.0, style=0):
+        ctx = mk_ctx(40, inputs=inputs)
+        es = mk_es(ctx)
+        es.m20 = F.init_m20(ctx)
+        for k in es.m20.anchors:
+            for j in (-2, -1, 0, 1, 2):
+                es.m20.rings[(k, 1)].push(0.1 * j * k)
+        bo = mk_bo(30, up=up, dn=dn, dup=1.75, a=a)
+        bo.m01.stdChart = std
+        bo.m20 = F.M20OutX(coneStatus=int(status), terc=1, coneTextStr=text, coneStyle=style)
+        V.events_m25(ctx, es, bar(ctx, 30), bo)
+        V.v1_m25(ctx, es, bar(ctx, 39), T.BarOutputs(i=39))
+        V.v23_m25(ctx, es, bar(ctx, 39), T.BarOutputs(i=39))
+        return V.drawings_m25(ctx, es)
+
+    @staticmethod
+    def end(d):
+        return [(o["x"], o["y"], o["text"]) for o in d.labels if o["role"] == "pathEnd"]
+
+    def roles(self, d):
+        return sorted(o["role"] + (":other" if o.get("state") == "other" else "") for k in ROLES for o in getattr(d, k))
+
+    def test_each_toggle_adds_only_its_own_objects(self):
+        up, dn = liq(103.5), liq(97.0, -1, lid=2)
+        for base in ({}, {"display": "Debug"}, {"look": "Classic DOL look"},
+                     {"look": "Classic DOL look", "display": "Debug"}):
+            d0 = self.draw(base, up, dn)
+            classic = "look" in base
+            for key, want in (("path", ["path", "pathEnd"]), ("cone", ["cone", "pathEnd"]),
+                              ("otherTarget", [] if classic else ["target:other", "targetLabel:other"]), ("biasTable", [])):
+                d = self.draw(dict(base, show={key: True}), up, dn)
+                self.assertEqual(self.roles(d), sorted(self.roles(d0) + want), (base, key))
+                self.assertEqual(d.tables - d0.tables, int(key == "biasTable" and not classic), (base, key))
+            d = self.draw(dict(base, show=LAYERS), up, dn)
+            self.assertEqual(len(self.end(d)), 1, base)                   # one end label for both layers
+            self.assertEqual(len(d.polylines), 2, base)
+
+    def test_other_side_coordinates(self):
+        d = self.draw({"show": LAYERS}, liq(103.5), liq(97.0, -1, lid=2))
+        o = [x for x in d.lines if x["state"] == "other"][0]
+        self.assertEqual((o["x1"], o["y1"], o["x2"], o["y2"], o["side"], o["transp"], o["colour"]),
+                         (5, 97.0, 50, 97.0, -1, 60, "#FF1744"))
+        z = liq(97.0, -1, kind=min(T.ZONE_KINDS), lid=2)
+        d = self.draw({"show": LAYERS}, liq(103.5), z)
+        b = [x for x in d.boxes if x["state"] == "other"][0]
+        self.assertEqual((b["left"], b["right"], b["top"], b["bottom"]), (5, 50, float(z.top), float(z.bottom)))
+        self.assertEqual((b["borderTransp"], b["transp"]), (60, 92))      # R-164
+        self.assertEqual(self.roles(self.draw({"show": {"otherTarget": True}}, liq(103.5))), ["dolLabel", "target"])
+
+    def test_end_label_text(self):
+        up = liq(103.5)
+        S = T.ConeStatus                                                  # R-164: "[L2]" ends the cone line
+        none = "not enough history for a range (needs ≈ 100 more bars)"
+        for st, words, line in ((S.NORMAL, "", "80% range [L2]"),
+                                (S.PROVISIONAL, "range provisional (n_eff 14)", "80% range · range provisional (n_eff 14) [L2]"),
+                                (S.U0, "not regime-adjusted", "80% range · not regime-adjusted [L2]"),
+                                (S.NONE, none, "80% range · " + none + " [L2]")):
+            for show, want in (({"path": True}, PATH_TXT), ({"cone": True}, line),
+                               ({"path": True, "cone": True}, PATH_TXT + "\n" + line)):
+                d = self.draw({"show": show}, up, status=st, text=words)
+                self.assertEqual(self.end(d), [(90, 100.0, want)], (st, show))
+                self.assertEqual(any(p["role"] == "cone" for p in d.polylines), "cone" in show and st != S.NONE)
+        self.assertEqual(self.end(self.draw({}, up)), [])
+
+    def test_real_status_words_reach_the_label(self):
+        # M20's own words, 500 pooled origins at H = 60: 10 * 60 - 500 = 100 more bars (FORECAST §3.6)
+        self.assertEqual(F._text(5, NaN, 100), "not enough history for a range (needs ≈ 100 more bars)")
+        self.assertEqual([F._text(1, x, None) for x in (14.0, 14.5, 24.99)],                # R-164: floored
+                         [f"range provisional (n_eff {n})" for n in (14, 14, 24)])
+        self.assertEqual(F._text(5, NaN, 1240), "not enough history for a range (needs ≈ 1240 more bars)")
+
+    def test_end_label_collision(self):
+        # §13.3 / R-106: DOL label > path-end label; A = 2, so closer than 1.0 in price moves the end label 10 bars
+        for look in ("APEX", "Classic DOL look"):
+            for price, side, x in ((100.75, 1, 100), (101.0, 1, 90), (103.5, 1, 90), (99.25, -1, 100), (99.0, -1, 90)):
+                lv = liq(price, side)
+                d = self.draw({"look": look, "show": {"path": True}}, **{"up" if side > 0 else "dn": lv})
+                self.assertEqual(self.end(d), [(x, 100.0, PATH_TXT)], (look, price))
+                dol = [o for o in d.labels if o["role"] in ("dolLabel", "classicLabel")]
+                self.assertEqual((dol[0]["x"], dol[0]["y"]), (50, price))  # the higher priority stays
+        d = self.draw({"show": {"path": True, "dolTarget": False}}, liq(100.75))
+        self.assertEqual(self.end(d)[0][0], 90)                           # no DOL label, nothing to give way to
+        self.assertEqual(self.end(self.draw({"show": {"path": True}}, liq(100.75), a=NaN))[0][0], 90)
+
+    def test_collisions_dol_other_end(self):
+        # R-164, A = 2 (0.5 A = 1.0), C = 100: (DOL, other) -> x of the DOL, other-side and end label
+        for dol, oth, want in ((103.5, 97.0, (50, 50, 90)),               # none
+                               (100.5, 99.75, (50, 60, 100)),             # DOL/other, DOL/end, other/end: one shift each
+                               (100.75, 99.5, (50, 50, 100)),             # DOL/end and other/end
+                               (100.75, 97.0, (50, 50, 100)),             # DOL/end only
+                               (103.5, 99.25, (50, 50, 100)),             # other/end only
+                               (103.5, 102.75, (50, 60, 90)),             # DOL/other only (prices only)
+                               (101.0, 100.0, (50, 50, 100)),             # DOL/other exactly 0.5 A apart: no shift
+                               (101.0, 99.0, (50, 50, 90))):              # both exactly 0.5 A from C: no shift
+            d = self.draw({"show": LAYERS}, liq(dol), liq(oth, -1, lid=2))
+            x = {o["role"]: o["x"] for o in d.labels}
+            self.assertEqual((x["dolLabel"], x["targetLabel"], x["pathEnd"]), want, (dol, oth))
+        d = self.draw({"show": LAYERS}, liq(100.5), liq(99.75, -1, lid=2), a=NaN)            # A na counts as 0
+        self.assertEqual([(o["role"], o["x"]) for o in d.labels], [("dolLabel", 50), ("targetLabel", 50), ("pathEnd", 90)])
+        d = self.draw({"look": "Classic DOL look", "show": LAYERS}, liq(103.5), liq(99.5, -1, lid=2))
+        self.assertEqual(self.end(d)[0][0], 90)                           # Classic draws no other side to give way to
+
+    def test_other_side_label(self):
+        lab = lambda d: [(o["y"], o["text"]) for o in d.labels if o["role"] == "targetLabel"]  # noqa: E731
+        up, dn = liq(103.5), liq(97.0, -1, lid=2)
+        self.assertEqual(lab(self.draw({"show": LAYERS}, up, dn)), [(97.0, "other side ▼ PDL\n1.5 ATR away [L2]")])
+        ctx = mk_ctx(40, inputs={"show": {"otherTarget": True}})
+        es, bo = mk_es(ctx), mk_bo(30, up=up, dn=dn)
+        bo.m17.classicSide, bo.m17.classicTarget = -1, dn                 # the shown DOL is below
+        V.events_m25(ctx, es, bar(ctx, 30), bo)
+        self.assertEqual([o["text"] for o in es.m25.disp["labels"] if o["role"] == "targetLabel"],
+                         ["other side ▲ PDH\n1.8 ATR away [L2]"])
+        self.assertEqual(lab(self.draw({"show": LAYERS}, up, dn, a=NaN)), [(97.0, "other side ▼ PDL")])
+
+    def test_ranked_list_leaves_out_each_sides_best(self):
+        up, dn, dn2 = liq(103.5), liq(97.0, -1, lid=2), liq(96.0, -1, lid=3)
+        for show in ({}, {"otherTarget": True}):
+            ctx = mk_ctx(40, inputs={"display": "Detailed", "show": show})
+            es = mk_es(ctx)
+            es.m04.lqPool += [up, dn, dn2]
+            V.events_m25(ctx, es, bar(ctx, 30), mk_bo(30, up=up, dn=dn, ranks={1: [up.key()], -1: [dn.key(), dn2.key()]}))
+            self.assertEqual([o["text"] for o in es.m25.disp["labels"] if o["role"] == "targetExtraLabel"],
+                             ["PDL ▼ 2.0 ATR · rank 2 of 2 [K2·L4]"])
+
+    def test_no_target(self):
+        for look in ("APEX", "Classic DOL look"):
+            d = self.draw({"look": look, "show": LAYERS})
+            self.assertEqual(self.roles(d), ["cone", "dolNone", "path", "pathEnd"], look)
+            self.assertEqual(d.tables, 1)
+
+    def test_non_standard_chart(self):
+        for look in ("APEX", "Classic DOL look"):
+            for display in ("Clean", "Debug"):
+                d = self.draw({"look": look, "display": display, "show": LAYERS}, liq(103.5), liq(97.0, -1, lid=2),
+                              std=False)
+                self.assertEqual(self.roles(d), ["nonStandard"], (look, display))
+
+    def test_u0_outline(self):
+        # FORECAST §3.6: U0 drawn as PROVISIONAL (dashed) or NORMAL (no outline) on the pooled n_eff
+        for style, want in ((1, "none"), (2, "dashed")):
+            d = self.draw({"show": {"cone": True}}, status=T.ConeStatus.U0, text="not regime-adjusted", style=style)
+            self.assertEqual([p["outline"] for p in d.polylines], [want])
 
 
 # =====================================================================================================================

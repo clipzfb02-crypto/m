@@ -1223,6 +1223,9 @@ def norm_drawings(dr: Optional[dict], *, times: Optional[Sequence[int]], roles_i
         if not pts or all(p[1] is None for p in pts):
             hidden += 1
             continue
+        # R-164: a point between two neighbours of the same price draws nothing (the path may be H + 1 points or its two ends)
+        pts = tuple(p for i, p in enumerate(pts) if not (0 < i < len(pts) - 1 and None not in (p[1], pts[i - 1][1], pts[i + 1][1])
+                    and pts[i - 1][1] == p[1] == pts[i + 1][1] and None not in (pts[i - 1][0], p[0], pts[i + 1][0]) and pts[i - 1][0] < p[0] < pts[i + 1][0]))
         put(o, ("polyline", pts))
     return kept, excl, hidden
 
@@ -1249,6 +1252,12 @@ def _match(A: List[tuple], B: List[tuple]) -> Tuple[List[tuple], List[tuple]]:
     return a_only, left
 
 
+def strict_object(o: tuple) -> bool:
+    """DEV-101: an object that only a layer of the DOL-only list can draw: every polyline (path, cone) and every label that
+    names the DOL, the other side or the path's end. With extra layers on, a line, box or other label of SUT-P alone may be theirs."""
+    return o[0] == "polyline" or (o[0] == "label" and any(w in o[4] for w in ("DOL", "other side", "scenario", "% range")))
+
+
 def compare_drawings(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None,
                      res: Optional[Residuals] = None, name: str = C9) -> dict:
     """`raw`: the re-run that may explain a difference, `name` its class (C98 when the run is flat before its last bar, DEV-98)."""
@@ -1262,6 +1271,10 @@ def compare_drawings(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None
     rk, rx, rh = norm_drawings(R.drawings, times=R.times, roles_in=roles, text_chars=nch)
     p_only, r_only = _match(pk, rk)
     p_only, _ = _match(p_only, rx)                     # SUT-P objects that equal an out-of-list SUT-R object
+    n_match, extra = len(pk) - len(p_only), Counter()
+    if cfg.get("extra_layers"):                        # DEV-101: SUT-P also draws layers that are not in the DOL-only list
+        extra = Counter(o[0] for o in p_only if not strict_object(o))
+        p_only = [o for o in p_only if strict_object(o)]
     rawk = None
     if raw is not None and raw.drawings is not None and (p_only or r_only):
         rawk, _, _ = norm_drawings(raw.drawings, times=raw.times, roles_in=roles, text_chars=nch)
@@ -1280,16 +1293,16 @@ def compare_drawings(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None
             counts[c] += 1
             if len(sample[which]) < SAMPLE:
                 sample[which].append([jsonable(o)[:6] if o[0] == "polyline" else jsonable(o), c])
-    n_match = len(pk) - len(p_only)
     n = max(len(pk), len(rk))
     by_type = {t: {"p": sum(1 for o in pk if o[0] == t), "r": sum(1 for o in rk if o[0] == t)}
                for t in ("line", "box", "label", "polyline")}
     return {"status": "compared", "n_p": len(pk), "n_r": len(rk), "n_matched": n_match, "share": n_match / n if n else 1.0,
             "n_p_only": len(p_only), "n_r_only": len(r_only), "hidden_dropped": {"p": ph, "r": rh},
             "r_out_of_list": len(rx), "by_type": by_type, "classes": dict(counts), "cls": class_summary(dict(counts)),
-            "sample": sample, "verdict": FAIL if not only_c(counts) else P98 if shown else PASS if n else NEX, **({"explained": shown} if shown else {}),
+            "sample": sample, **({"extra_layers_not_compared": dict(extra)} if cfg.get("extra_layers") else {}), "verdict": FAIL if not only_c(counts) else P98 if shown else PASS if n else NEX, **({"explained": shown} if shown else {}),
             "label_text_chars": nch,
-            "note": "DOL-only list (DEV-56) on SUT-R roles " + ", ".join(roles or []) + "; DEV-51 hidden/label rules; "
+            "note": ("one way (DEV-101): every SUT-R object must be there; SUT-P's other lines, boxes and labels are counted, not judged; " if cfg.get("extra_layers") else "")
+                    + "DOL-only list (DEV-56) on SUT-R roles " + ", ".join(roles or []) + "; DEV-51 hidden/label rules; "
                     f"label text compared on its first {nch} characters (run_stress.mjs export limit)"}
 
 
@@ -1810,6 +1823,8 @@ def _tag_pairs(results: str, tag_p: Optional[str], tag_r: Optional[str]) -> List
 
 def cmd_stress(a: argparse.Namespace) -> int:
     tmap = load_map(a.map, a.overlay, _p_titles(a.p_titles))
+    if a.extra_layers:
+        tmap["drawings"] = dict(tmap["drawings"], extra_layers=True)
     res = Residuals(read_json(a.residuals) if a.residuals else None)
     contract = _contract(a)
     man = read_json(a.manifest)
@@ -1948,6 +1963,8 @@ def _p_titles(path: Optional[str]) -> Optional[Dict[str, str]]:
 
 def cmd_compare(a: argparse.Namespace) -> int:
     tmap = load_map(a.map, a.overlay, _p_titles(a.p_titles))
+    if a.extra_layers:
+        tmap["drawings"] = dict(tmap["drawings"], extra_layers=True)
     res = Residuals(read_json(a.residuals) if a.residuals else None)
     candles = load_candles(a.candles) if a.candles else None
     sc = read_json(a.scenario) if a.scenario else None
@@ -2003,6 +2020,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--map", default=None, help="title map (default parity/title_map_sutr.json)")
     ap.add_argument("--overlay", default=None, help="title-map overlay, e.g. S11 (dry run only)")
     ap.add_argument("--p-titles", default=None, help="JSON {id: SUT-P title} (or contracts/apex.json with parity_titles)")
+    ap.add_argument("--extra-layers", action="store_true", help="SUT-P also draws layers outside the DOL-only list (V-MAXOBJ, DEV-101)")
     ap.add_argument("--residuals", default=None, help="JSON with named register cases and triage verdicts")
     ap.add_argument("--contract", default=CONTRACT_PATH, help="contract whose titles must all be mapped and exported "
                     "(default contracts/apex.json; 'none' skips the check and blocks PASS; unused with --overlay)")

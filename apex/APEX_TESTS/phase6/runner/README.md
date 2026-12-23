@@ -111,7 +111,7 @@ the same file name and says so in a note.
 
 ## Memory guard (`p6_guard.py`)
 
-- Each task declares a RAM need: `ram_gb`, or base + MB per bar from recorded peaks (0.5 GB + 0.65 MB for PineTS, 1.5 GB +
+- Each task declares a RAM need: `ram_gb`, or base + MB per bar from recorded peaks (0.5 GB + 0.65 MB for PineTS, 2.4 GB +
   0.6 MB with the S20 probe, 0.4 GB + 0.015 MB for SUT-R). A live run holds two runs at once, so it declares twice the
   0.65 MB. Node gets a heap limit that fits inside the need.
 - A task starts only if the declared needs of all running tasks stay at or under the limit (default MemTotal - 1.5 GB)

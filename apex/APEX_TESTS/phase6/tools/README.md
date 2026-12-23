@@ -460,3 +460,9 @@ The report is strict JSON (NaN is written as `null`). It holds:
   disagreement's own first bar, so such an episode (the eighth above) stays unattributed. If only starts after the first
   bar were meant, its last 21 bars would be hold phase. The tool keeps the stricter reading; a ruling before P6-S1 is
   read would settle it.
+
+## explain_c4c5.py
+
+Says whether a FAIL of `check_stress.py` in C4 d or C5 has the cause that VALIDATION_PLAN DEV-102 d names (C4 d: the check's 14-bar ATR is one tick on a
+flat market; C5: 10% of the earlier moves of the same volatility third went that far, which is what an 80% range must show). The FAIL stays a FAIL. Exit 0: named cause, 1: a finding, 2: nothing to read.
+Tests with planted faults: `tests/test_explain_c4c5.py`.

@@ -44,7 +44,7 @@ UTC = dt.timezone.utc
 CT = ZoneInfo("America/Chicago")
 NY = ZoneInfo("America/New_York")
 LON = ZoneInfo("Europe/London")
-GENERATOR_VERSION = "1.2.0"  # 1.0.1: description text corrected against the data (no data change)
+GENERATOR_VERSION = "1.3.0"  # 1.3.0: 15-minute bars beside every hourly scenario (DEV-102), chart bars unchanged; 1.0.1: description text corrected against the data (no data change)
 # 1.0.2: per-scenario expected behaviour (EXPECT, manifest field "expect"); S13/S25 text corrected (no data change)
 # 1.0.3: S30 text corrected (London opens one hour LATER in New York time in the mismatch week; no data change)
 # 1.1.0: S49 (FVG mitigation/expiry) and S50 (trend exhaustion) added for APEX ∞ Part XXI tests 28-30, 37; ∞ tags added
@@ -1747,6 +1747,22 @@ def default_warmup(tf):
     return 50
 
 
+def split_15m(bars):
+    """Four 15-minute bars for each hourly bar (DEV-102). R7 asks for 30-minute intrabars on a 1h chart (15 with OR15), and the
+    hourly scenarios have no finer source of their own. The four bars have the hour's open, high, low, close and volume and
+    use no other price: the extreme against the bar's direction is in the first half hour, the other one in the second."""
+    out = []
+    for b in bars:
+        o, h, l, c, v = b["o"], b["h"], b["l"], b["c"], b["v"]
+        half = v if v is None or (isinstance(v, float) and math.isnan(v)) else v / 2
+        zero = half if half is None or half != half else 0.0
+        up = c >= o
+        rows = [(o, o, l, o, half) if up else (o, h, o, o, half), (o, o, o, o, zero),
+                (o, h, o, c, half) if up else (o, o, l, c, half), (c, c, c, c, zero)]
+        out += [{"t": b["t"] + k * 900_000, "o": x[0], "h": x[1], "l": x[2], "c": x[3], "v": x[4]} for k, x in enumerate(rows)]
+    return out
+
+
 def write_scenario(sc, out):
     bars = sc.pop("bars")
     tf = sc["tf"]
@@ -1772,6 +1788,9 @@ def write_scenario(sc, out):
         "price_min": min(b["l"] for b in bars) if bars else None,
         "price_max": max(b["h"] for b in bars) if bars else None,
     }
+    if sc["tf"] == "60" and not sc.get("lower"):
+        sc["lower"] = [{"tf": "15", "bars": split_15m(bars)}]
+        sc["provenance"] = dict(sc["provenance"], lower="split_15m: made from the hourly bars, not market data")
     if sc.get("lower"):
         files = []
         for lw in sc["lower"]:

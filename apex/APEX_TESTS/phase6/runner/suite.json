@@ -298,7 +298,52 @@
     },
     "sutr": {
      "Display": "Debug",
-     "Look": "Classic DOL look"
+     "Look": "Classic DOL look",
+     "show": {
+      "otherTarget": true,
+      "path": true,
+      "cone": true,
+      "biasTable": true
+     }
+    },
+    "extra_layers": true
+   },
+   {
+    "id": "V-DRAW",
+    "tag": "v_draw",
+    "vp": "DEV-101 (the opt-in layers of the DOL-only list alone, strict drawings)",
+    "scenarios": ["S01", "S05", "S08", "S09", "S12", "S20", "S33", "S35", "S40", "S43b", "S49"],
+    "pine": {
+     "Other-side target": true,
+     "Forward path": true,
+     "80% range cone": true
+    },
+    "sutr": {
+     "show": {
+      "otherTarget": true,
+      "path": true,
+      "cone": true
+     }
+    }
+   },
+   {
+    "id": "V-DRAWC",
+    "tag": "v_drawc",
+    "vp": "DEV-101 (the opt-in layers of the DOL-only list alone, strict drawings)",
+    "scenarios": ["S01", "S05", "S08", "S09", "S12", "S20", "S33", "S35", "S40", "S43b", "S49"],
+    "pine": {
+     "Look": "Classic DOL look",
+     "Other-side target": true,
+     "Forward path": true,
+     "80% range cone": true
+    },
+    "sutr": {
+     "Look": "Classic DOL look",
+     "show": {
+      "otherTarget": true,
+      "path": true,
+      "cone": true
+     }
     }
    },
    {
@@ -5159,7 +5204,8 @@
      "VP-H3"
     ],
     "S4.2-X": [
-     "X-*"
+     "X-*",
+     "!X-PAR"
     ],
     "RT60": [
      "redteam"

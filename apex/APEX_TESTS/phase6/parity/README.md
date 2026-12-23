@@ -136,6 +136,10 @@ $PY -I tests/test_parity.py
 ```
 
 Runner plug-in (`runner/suite.json`): the runner calls
+`--extra-layers` (V-MAXOBJ only, DEV-101) compares the drawings one way: every SUT-R object must exist on SUT-P; a line, box or
+label of SUT-P alone is counted (`extra_layers_not_compared`), a polyline or a label that names the DOL, the other side, the
+scenario or the range still FAILS. Without the flag the comparison is strict both ways.
+
 `parity.py --results R --manifest M --out O [--dry-run]`; mode defaults to
 `stress` when `--results` is given. Exit codes: 0 PASS, 1 FAIL, 3 NOT RUN,
 2 input error. The JSON carries `{"families": {"X-PAR", "VP-C3", "VP-C4",

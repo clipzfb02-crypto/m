@@ -180,7 +180,7 @@ def _tf_min(ctx: RunContext) -> Optional[int]:
 def _text(code: int, n_eff: float, wait: Optional[int]) -> str:
     s = TEXT_FMT[int(code)]
     if "{n}" in s:
-        s = s.replace("{n}", f"{n_eff:.0f}" if n_eff == n_eff else "-")
+        s = s.replace("{n}", str(math.floor(n_eff)) if n_eff == n_eff else "-")   # R-164: floored
     if "{N}" in s:
         s = s.replace("{N}", str(wait) if wait is not None else "-")
     return s

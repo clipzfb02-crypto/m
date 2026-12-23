@@ -2270,3 +2270,45 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Where the digit could matter:** in a comparison such as `low <= ce`. PineTS takes two numbers less than 1e-10 apart as equal, and TradingView's documented rule rounds both to nine decimals. Both give the same answer here.
 - **Consequence:** none for the list of DEV-97, its places or its results. No code changes.
 - **Time:** 2026-12-23, before the real run. **Results seen:** no Phase 6 result.
+
+### DEV-101 · The opt-in layers get their own strict comparison; V-MAXOBJ compares one way (§1.2 drawings, §4.1, X-PAR)
+
+- **Found:** in a synthetic run of S46 with the inputs of V-MAXOBJ, every value row passed and all 8 SUT-R objects were in the script's set. The drawings row still read FAIL, for two reasons:
+  - V-MAXOBJ turns on layers that are not in DEV-56's list (session and HTF levels, structure words, imbalance boxes, ghosts, the liquidity map). SUT-R does not draw them, so any correct script would FAIL.
+  - V-MAXOBJ did not turn on the other-side target, the path and the cone in SUT-R, although they are in the list. No variant did, so these layers were never compared.
+- **New text, §4.1:** two more variants, V-DRAW (APEX look) and V-DRAWC (Classic look): Display Clean with "Other-side target", "Forward path" and "80% range cone" ON, on S01, S05, S08, S09, S12, S20, S33, S35, S40, S43b and S49. Their drawings are compared strictly, both ways, like the default run's.
+- **New text, V-MAXOBJ:** SUT-R gets the same three layers and the bias table. The drawings are compared one way (`parity.py --extra-layers`):
+  - every SUT-R object must be in the script's set (a missing or moved one FAILS);
+  - an object of the script alone FAILS when it is a polyline, or a label that names the DOL, the other side, the scenario or the range, because only layers of the list draw those;
+  - any other line, box or label of the script alone may belong to an extra layer. It is counted in the report (`extra_layers_not_compared`) and not judged. The extra layers themselves are not verified by X-PAR. C5 and X-CAPS still count all objects.
+- **Path (R-164 d):** an inner point of a polyline at the price of both neighbours is dropped on both sides before the comparison.
+- **Why it is not weaker:** the default run and every other variant stay strict. The old rule could only FAIL on V-MAXOBJ, so it could not tell a right script from a wrong one. The three layers get a strict comparison that they never had.
+- **Controls** (`parity/tests/test_parity.py`): with the flag, an extra polyline, a second DOL, other-side, scenario or range label, a missing line and a moved line each FAIL; an extra line and an extra level label PASS and are counted; without the flag they FAIL. A bent path, a shorter path and another price FAIL.
+- **Time:** 2026-12-23, before the real run.
+- **Results seen:** no Phase 6 result. The synthetic run of S46 named here.
+
+### DEV-102 · Four gaps that the first full dry runs of C1-C7 showed (§1.3 contract, §4.1 stress runs, S4.2-X, AC-7; DEV-62, DEV-79)
+
+- **(a) Lower timeframe for the hourly scenarios.**
+  - **Old:** the 45 hourly stress scenarios shipped no lower timeframe. R7 asks for 30-minute intrabars there, so by DEV-62 every one of these runs, and every row that reads one, could only be NOT RUN.
+  - **New:** `make_stress.py` 1.3.0 ships four 15-minute bars for each hourly bar (`split_15m`). They keep the hour's open, high, low, close and volume and use no other price: the extreme against the bar's direction is in the first half hour, the other one in the second. Both SUTs read the same files. Every older file is byte-identical (120 pinned hashes); only the manifest and the 45 new files differ.
+  - **Limit:** these intrabars are made from the hourly bars, also for the scenarios cut from real data. They test how R7 is read, not real intrahour moves. Real finer data is in the dataset runs (NQ, GC, ES, BTC).
+- **(b) Contract of SUT-P** (`contracts/apex.json`), two omissions against the plan's own text:
+  - "Range q10 / q90 at H" are projection plots (§1.3 as amended by DEV-57), but the list was empty, so C5 did not test them on SUT-P. They are listed now, as in SUT-R's contract. This makes the check stricter.
+  - The probe's `t5 r7From` is a time in ms (R-112) and was not in `time_fields`, so C2 b read it as a value above 1e12. It is listed now and gets DEV-79's stricter time test.
+- **(c) S4.2-X without X-PAR.** `check_apex.py` repeats X-PAR without DEV-86's alert rule (R-14) and without DEV-98's re-run, so S4.2-X read FAIL on pairs that `parity.py` passes. X-PAR is judged by `parity.py` alone, in its own family; S4.2-X holds all other X- checks. A FAIL of any other check still decides it.
+- **(d) Two causes of expected FAILs, named before the real run.** `check_stress.py` is not changed and every such FAIL stays a FAIL in the
+  report. It counts for AC-7 as a documented limitation only if `tools/explain_c4c5.py` finds the cause named here; otherwise it is a finding.
+  - **C4 d, "target beyond 50 ATR"** (seen on S02): the check uses a 14-bar mean, which is one tick after 14 bars without a range. On all 28
+    flagged bars the target is within 6.6 of the script's ATR (at most 6.50), the band of R-142, and it is dropped when it leaves that band.
+  - **C5, "projection out of bounds"** (seen on S05, S09, S10, S11, S14, S26, S43, S46, S49, S50): the check lets the 80% range leave the range
+    of the last 500 bars by 10 ATR at most. These artificial series often move farther than that in 60 bars. The tool counts, from the
+    candles and the script's ATR alone, the earlier H-bar moves of the same volatility third (MATH F-19, F-37, F-38): on every flagged
+    bar of all ten scenarios 10% of them went at least as far, which is what an 80% range must show. A narrower range would pass the
+    check and be wrong. The bound of the count is the quantile rule's own; no number was fitted.
+  - A real-data scenario can meet the same C5 bound; the same tool decides there too.
+- **Controls:** `runner/tests/test_runner.py` (another failing X- check beside X-PAR keeps the row FAIL; nothing left to judge is NOT RUN) and
+  `tools/tests/test_explain_c4c5.py` (NOT EXPLAINED for each of: a target that is really far, a target kept outside the band, another failing
+  clause, another count, a range 1.1 times too wide, a range moved by 2 ATR, one runaway value, a calm series).
+- **Time:** 2026-12-23, before the real run.
+- **Results seen:** no Phase 6 result; synthetic scenarios only (SUT-R on all 26, SUT-P on some).

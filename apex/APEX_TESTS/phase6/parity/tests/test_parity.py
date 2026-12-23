@@ -165,6 +165,41 @@ class TestPlanted(unittest.TestCase):
         self.assertEqual(rep["x_par"], PA.PASS)
         self.assertEqual(row(rep, "stopUp")["verdict"], PA.OOS)     # DEV-56: never compared, never counted
 
+    def test_extra_layers_one_way(self):
+        """DEV-101 (V-MAXOBJ): lines, boxes and labels of other layers are counted; all else stays as strict as before."""
+        m = tmap()
+        m["drawings"] = dict(m["drawings"], extra_layers=True)
+        d = self.p["full"]["drawings"]
+        d["lines"].append({"x1": 5, "y1": 101.0, "x2": 79, "y2": 101.0, "xloc": "bi"})
+        d["labels"].append({"x": 79, "y": 101.0, "xloc": "bi", "yloc": "pr", "text": "Asia H [L1]"})
+        self.assertEqual(self.compare()["drawings"]["verdict"], PA.FAIL)                      # without the flag: strict
+        x = self.compare(m=m)["drawings"]
+        self.assertEqual((x["verdict"], x["extra_layers_not_compared"], x["n_r_only"]), (PA.PASS, {"line": 1, "label": 1}, 0))
+        for bad in ("polyline", "DOL", "other side", "scenario", "80% range", "missing", "moved"):
+            q = json.loads(json.dumps(self.p))
+            e = q["full"]["drawings"]
+            if bad == "polyline":
+                e["polylines"].append({"id": 9, "points": [{"index": 3, "price": 101.0}, {"index": 9, "price": 102.0}]})
+            elif bad == "missing":
+                e["lines"] = [o for o in e["lines"] if o["y1"] != 104.75]
+            elif bad == "moved":
+                next(o for o in e["lines"] if o["y1"] == 104.75)["x1"] += 1
+            else:
+                e["labels"].append({"x": 70, "y": 101.0, "xloc": "bi", "yloc": "pr", "text": bad + " x"})
+            self.assertEqual(self.compare(p=q, m=m)["drawings"]["verdict"], PA.FAIL, bad)
+
+    def test_flat_path_points(self):
+        """R-164: the path as H + 1 points equals the path as its two ends; a bend, another end or another price does not."""
+        ends = self.r["drawings"]["polylines"][0]["points"]
+        self.r["drawings"]["polylines"][0]["points"] = [{"index": i, "price": 104.75} for i in range(19, 80)]
+        self.assertEqual(self.compare()["drawings"]["verdict"], PA.PASS)
+        for i, dy, cut in ((30, 0.25, 0), (0, 0.0, 1), (60, 0.25, 0)):
+            pts = [{"index": k, "price": 104.75} for k in range(19 + cut, 80)]
+            pts[i]["price"] += dy
+            self.r["drawings"]["polylines"][0]["points"] = pts
+            self.assertEqual(self.compare()["drawings"]["verdict"], PA.FAIL, (i, dy, cut))
+        self.r["drawings"]["polylines"][0]["points"] = ends
+
     def test_int_one_bar(self):
         self.p["full"]["plots"]["_p Hys-B"][7] = 2
         rep = self.compare()

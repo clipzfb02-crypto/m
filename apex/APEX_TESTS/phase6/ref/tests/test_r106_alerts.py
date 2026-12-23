@@ -601,7 +601,7 @@ class TestM25(unittest.TestCase):
         self.assertEqual([(p["role"], p["colour"], p["style"], p["width"], len(p["points"])) for p in dr.polylines],
                          [("path", "#8A8F98", "dotted", 2, int(self.ctx.H) + 1)])
         pe = [x for x in dr.labels if x["role"] == "pathEnd"]
-        self.assertEqual(pe[0]["text"], "no-drift scenario · not a forecast [L4]")
+        self.assertEqual(pe[0]["text"], "no-drift scenario · not a forecast")
         self.assertEqual((pe[0]["x"], pe[0]["y"]), (10 + int(self.ctx.H), 100.0))
 
     def test_live_provisional_line(self):

@@ -562,6 +562,24 @@ H_CUSTOM = (5, 10)
 # =====================================================================================================================
 
 
+#: ② Show (ARCH §17.5; R-106 item 4): the DOL target ON, everything else OFF
+SHOW_DEFAULTS: Dict[str, bool] = {"dolTarget": True, "otherTarget": False, "path": False, "cone": False,
+                                  "biasTable": False, "sessionLevels": False, "htfLevels": False, "structure": False,
+                                  "liquidityMap": False, "imbalances": False, "ghosts": False}
+
+
+def check_show(show: Any) -> Dict[str, bool]:
+    """The ② Show overrides as given; KeyError for a key that is not in SHOW_DEFAULTS, TypeError for a non-bool."""
+    if not isinstance(show, dict):
+        raise TypeError(f"show must be a dict of ② Show toggles, not {type(show).__name__}")
+    for k, v in show.items():
+        if k not in SHOW_DEFAULTS:
+            raise KeyError(f"unknown ② Show toggle {k!r}: not one of {', '.join(SHOW_DEFAULTS)}")
+        if not isinstance(v, bool):
+            raise TypeError(f"② Show toggle {k!r} must be true or false, not {v!r}")
+    return show
+
+
 def _alert_defaults() -> Dict[int, bool]:
     return {int(c): (c in ALERT_DEFAULT_ON) for c in AlertClass}
 
@@ -569,8 +587,8 @@ def _alert_defaults() -> Dict[int, bool]:
 @dataclass
 class Inputs:
     """The inputs that change what SUT-R computes (ARCH §17.5; defaults in bold there). Pure display inputs (colours,
-    text size, label position, layer toggles) are kept only where they gate a computation (ARCH §8.5: first-touch
-    geometry only in Detailed or Debug). `INPUT_TITLES` maps each field to its ARCH §17.5 wording so contract input
+    text size, label position) are kept only where they gate a computation (ARCH §8.5: first-touch geometry only in
+    Detailed or Debug) or an exported object (`show`, the ② layer toggles). `INPUT_TITLES` maps each field to its ARCH §17.5 wording so contract input
     overrides by title (apex/validation/stress/contracts) can be applied; the integrator aligns the titles with
     contracts/apex.json once Phase 5 S20 fixes them (README open item AI-R6)."""
     # (1) Quick setup
@@ -621,6 +639,11 @@ class Inputs:
     # minval = 5000, maxval = 20000 and active = Custom"). Effective window: w_cal_setting + derive_constants.
     wCalMode: str = "Auto"                 # Auto / Custom
     wCalIn: int = 10_000                   # the Custom input, 5,000-20,000; raised to 100 H when smaller (R-113)
+    # (2) Show: overrides of SHOW_DEFAULTS, by its keys; empty = the defaults (R-106 item 4)
+    show: Dict[str, bool] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.show = dict(check_show(self.show))
 
     def with_overrides(self, overrides: Optional[Dict[str, Any]]) -> "Inputs":
         """Return a copy with overrides applied; keys may be field names or ARCH titles (INPUT_TITLES)."""

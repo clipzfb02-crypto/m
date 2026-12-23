@@ -61,7 +61,10 @@
   "side": "DOL side −1/0/+1 [K2·L4]",
   "id": "t5 T hid"
  },
- "projection_plots": [],
+ "projection_plots": [
+  "Range q10 at H [L2]",
+  "Range q90 at H [L2]"
+ ],
  "data_window_plots": [
   "DOL side −1/0/+1 [K2·L4]",
   "Target ▲ price [L1]",
@@ -118,6 +121,7 @@
   "t5 Kd wT0",
   "t5 Kd confT",
   "t5 riv formT",
+  "t5 r7From",
   "r67TUp.formT",
   "r67TUp.wS",
   "r67CUp.formT",

@@ -53,7 +53,8 @@ OFF by default, Classic on the shown DOL, tooltip sentences, R-72 operators). Ex
 ## 3. Change requests (owners other than G5)
 
 - CR-1 `sutr_types`: `ALERT_DEFAULT_ON` -> {9}; `AlertClass` names for classes 8-15 (shim `alert_toggles` until then).
-- CR-2 `sutr_types.Inputs`: add the ② Show toggles (`show` dict); M25 reads `getattr(inputs, "show", {})`.
+- CR-2 `sutr_types.Inputs`: add the ② Show toggles (`show` dict). Done 2026-12-23: `Inputs.show` over
+  `sutr_types.SHOW_DEFAULTS`; an unknown key raises.
 - CR-3 `sutr_debug` M26 `xCaps_targetLost` expects a target line on both sides; under R-106 only the shown DOL is
   drawn (other side opt-in). It now counts 1-2 on real runs and makes `run_plain` report NOT OK. Fix: check the
   shown side only (`classicSide`), and a box for a zone target.
@@ -134,5 +135,5 @@ DEV-57 / DEV-58 / DEV-71 (frozen head unchanged). No Pine opened.
 - Not changed (readings, recorded): alertconditions fire on the gated flags whatever the ⑨ toggles (R-106 item 6
   "the toggles only choose which flags enter the bundle"), so the default run has alertcondition 8 events but 0
   class 8 bundle messages; a checker that counts alertcondition events as "messages" for DEV-71's "0 class 8
-  messages" would need that distinction. The path-end text carries "[L4]" after item 5's words.
+  messages" would need that distinction. The path-end text carried "[L4]" after item 5's words until R-164.
 - Ref loop after the fixes: same 7 files fail with the same counts as §4 (all in files G5 may not edit); no new failure.

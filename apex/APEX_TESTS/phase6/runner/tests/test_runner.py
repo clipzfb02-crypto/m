@@ -434,6 +434,26 @@ class TestEvaluators(TmpMixin, unittest.TestCase):
         st, _, _ = R.ev_check_apex(None, t, 1, None)
         self.assertEqual(st, R.FAIL)
 
+    def test_check_apex_leaves_x_par_to_parity(self):
+        """DEV-102 c: check_apex.py's X-PAR does not decide S4.2-X; every other FAIL still does, alone or beside it."""
+        def run(**x):
+            p = os.path.join(self.tmp, "cx.json")
+            with open(p, "w") as f:
+                json.dump({"verdicts": {"apex": {"S01": {k.replace("_", "-"): {"status": v} for k, v in x.items()}}}, "runlevel": {}, "redteam": []}, f)
+            t = R.Task(id="plugin/check_apex/apex", families=["S4.2-X"], stage=6,
+                       eval={"json": p, "family_keys": {"S4.2-X": ["X-*", "!X-PAR"]}})
+            st, _, det = R.ev_check_apex(None, t, 1 if "FAIL" in x.values() else 0, None)
+            return st, det["families"]["S4.2-X"]["status"]
+        self.assertEqual(run(X_PAR="FAIL", X_CAPS="PASS"), (R.PASS, R.PASS))
+        self.assertEqual(run(X_PAR="FAIL", X_CAPS="FAIL"), (R.FAIL, R.FAIL))
+        self.assertEqual(run(X_PAR="PASS", X_CAPS="FAIL"), (R.FAIL, R.FAIL))
+        self.assertEqual(run(X_PAR="FAIL", VP_H2="FAIL", X_CAPS="PASS"), (R.FAIL, R.PASS))     # a FAIL outside the family keeps the row red
+        self.assertEqual(run(X_PAR="PASS"), (R.NOT_RUN, R.NOT_RUN))                          # nothing left to judge
+        with open(os.path.join(os.path.dirname(R.__file__), "suite.json"), encoding="utf-8") as f:
+            s = json.load(f)
+        fam = [p for p in s["plugins"] if "X-PAR" in (p.get("families") or [])]
+        self.assertTrue(fam and all("check_apex" not in p["id"] for p in fam))               # X-PAR keeps its own judge
+
     def test_resolve_overrides(self):
         src = ('x = input.string("Balanced", "Operating Mode", options=["Balanced", "Fast"])\n'
                'h = input.string("60", "Horizon", options=["20", "60", "120", "5 (Custom style)"])\n')

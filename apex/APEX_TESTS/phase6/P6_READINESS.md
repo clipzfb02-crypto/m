@@ -106,10 +106,15 @@ The simulation does not start unless every VP-0 row passed. Read stage 1 first: 
 | 18 | Synthetic parity rehearsal over all stress pairs | **open**, the remaining cases run on `3d5718de` with the corrected SUT-R |
 | 20 | S36: one level more in SUT-R; S14: `R1.H.fvT` on 935 bars | cleared (R-163 a and b, SUT-R 46c1079; script unchanged). Both pairs repeated on `3d5718de`: 0 FAIL |
 | 21 | Rehearsal on a fresh helper machine (`shard/rehearsal.sh`) | **open**, script written, not yet run on a helper (section 5) |
+| 22 | The opt-in layers (other-side target, path, cone) were never compared; V-MAXOBJ could only FAIL | rule and variants V-DRAW, V-DRAWC written (R-164, DEV-101); **open** until their synthetic runs are read |
+| 23 | C1-C7 on every synthetic scenario and variant (`shard/long_case.sh VARIANT`, `LONG_SCEN=all`) | **open**, one variant per helper machine |
 | 19 | `PLAN.json` | **to be made on the final commit** |
 
 **Will read NOT RUN whatever the script does:** the R-120 precondition (EURUSD
-pairs, DEV-65), 1h stress scenarios without lower-timeframe files (DEV-62), RT-18 to RT-20.
+pairs, DEV-65), RT-18 to RT-20. (The hourly stress scenarios have their lower timeframe since DEV-102 a.)
+
+**Will read FAIL, named before the run (DEV-102 d):** S02 in C4 d; S05, S09, S10, S11, S14, S26, S43, S46, S49 and S50 in C5. `tools/explain_c4c5.py --results R --tag T` says whether
+the cause is the named one; anything else is a finding.
 
 **Will read NOT EXERCISED, so X-PAR reads INCOMPLETE and never a plain PASS:** `dqCode.price`, `dqCode.chart`, `dqCode.feed`, `unit`,
 `r67DecOvf`. No offline pair can make them occur (ARCH R-161 c).
