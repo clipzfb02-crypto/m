@@ -88,7 +88,8 @@ class TestCompare(unittest.TestCase):
     def test_near(self):
         ps = M._store()
         for a, op, b, want in ((1.0, "<", 1.0 + 9e-11, False), (1.0, "<=", 1.0 - 9e-11, True), (1.0, "==", 1.0 + 9e-11, True), (1.0, "!=", 1.0 + 9e-11, False),
-                               (1.0, "<", 1.0 + 1.1e-10, True), (1.0, "==", 1.0 + 1.1e-10, False), (math.nan, "!=", 1.0, False), (2.0, ">", 1.0, True)):
+                               (1.0, "<", 1.0 + 1.1e-10, True), (1.0, "==", 1.0 + 1.1e-10, False), (math.nan, "!=", 1.0, False), (2.0, ">", 1.0, True),
+                               (1e-10, "==", 0.0, False), (1e-10, ">", 0.0, True), (9.9e-11, ">", 0.0, False)):      # a PineTS run of 2026-12-23 gives the same
             self.assertIs(ps.near_cmp(a, op, b), want, (a, op, b))
 
     def test_everything_is_put_back(self):

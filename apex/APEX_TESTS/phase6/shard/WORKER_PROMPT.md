@@ -46,3 +46,14 @@ When every shard says DONE and the gate record is committed, on the main machine
 
     .apexvenv/bin/python -I apex/APEX_TESTS/phase6/shard/merge.py join --plan PLAN.json --pine apex/APEX_ULTIMATE.pine \
       --out apex/APEX_TESTS/phase6/out --branches PREFIX --real-run
+
+## C. The rehearsal on synthetic data
+
+> You are a helper machine. Do only this, in the repository checkout, on branch `claude/determined-lovelace-erktyz`:
+> 1. `git pull -q`, then run `bash apex/APEX_TESTS/phase6/shard/rehearsal.sh --branch claude/determined-lovelace-erktyz-rehearsal`. It returns at once.
+> 2. Run `bash apex/APEX_TESTS/phase6/shard/rehearsal.sh --wait` as a background command with a timeout of 7200000 ms and end your
+>    turn. Do not poll, do not read logs, do not start anything else. If the command ends only because of its time limit, start
+>    the same --wait again and end your turn.
+> 3. When it prints a line, answer with that line. If it says the rehearsal stopped (a container restart), repeat steps 1 and 2 once.
+>    If it says FAILED, answer with that line and stop.
+> The script commits and pushes its own result file to that branch. Change no file, make no other commit, touch no other branch, open no pull request.

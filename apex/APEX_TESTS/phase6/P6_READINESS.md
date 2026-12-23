@@ -75,7 +75,12 @@ The simulation does not start unless every VP-0 row passed. Read stage 1 first: 
   with "the prior rises with distance" 965, unmodified 0.
 - **Bootstrap:** both modes from a fresh clone; every package, data and stress file has its pinned hash. The stress scenarios made
   from the public raw files alone are identical to the pinned 121 files.
-- **Not tried:** a shard on a real helper machine, and any shard on real data.
+- **Parity after R-163**, build `3d5718de`, SUT-R 46c1079: S36 311 PASS, 5 with R-15, 0 FAIL; S14 301, 17, 0 FAIL, VP-R7 25 PASS,
+  0 FAIL, 24 NOT EXERCISED.
+- **PineTS's comparison at the boundary:** two numbers exactly 1e-10 apart are different for the operators (`d == 0` false, `d > 0` true),
+  9.9e-11 apart are equal. Read in the bundle that runs and seen in a PineTS run. Only the array functions use `<= 1e-10`.
+- **Not tried:** a shard or the full bootstrap on a real helper machine, a merge proof on this commit (section 5 does both), and any shard on
+  real data.
 
 ## 4. What blocks the real run
 
@@ -96,9 +101,11 @@ The simulation does not start unless every VP-0 row passed. Read stage 1 first: 
 | 13 | Parity rows without a counterpart, the comparison rules | cleared (DEV-86 to DEV-95, DEV-97; R-157 to R-161) |
 | 14 | SUT-R's cap on near levels | cleared (48e02c3). The effect on the BTC 1h history was not measured |
 | 15 | SUT-R fixes of R-161 (a) and (b) | cleared (3b2b848); every synthetic pair was run again on it |
-| 16 | Data-use audit | **exits 1 until its owner enters two new synthetic-only files**, `parity/both_controls.py` and `parity/tests/test_parity_both.py`; **to be repeated before the launch** on the final commit. A new file that reads real data needs its entry first |
+| 16 | Data-use audit | clean (exit 0); **to be repeated before the launch** on the final commit. A new file that reads real data needs its entry first |
 | 17 | Division by an ATR of 0 on a flat market | cleared (R-162 a, build `3d5718de`) |
-| 18 | Synthetic parity rehearsal over all stress pairs | **open**, running on the old build; the pairs with a FAIL are repeated on `3d5718de` |
+| 18 | Synthetic parity rehearsal over all stress pairs | **open**, the remaining cases run on `3d5718de` with the corrected SUT-R |
+| 20 | S36: one level more in SUT-R; S14: `R1.H.fvT` on 935 bars | cleared (R-163 a and b, SUT-R 46c1079; script unchanged). Both pairs repeated on `3d5718de`: 0 FAIL |
+| 21 | Rehearsal on a fresh helper machine (`shard/rehearsal.sh`) | **open**, script written, not yet run on a helper (section 5) |
 | 19 | `PLAN.json` | **to be made on the final commit** |
 
 **Will read NOT RUN whatever the script does:** the R-120 precondition (EURUSD
@@ -111,3 +118,19 @@ pairs, DEV-65), 1h stress scenarios without lower-timeframe files (DEV-62), RT-1
 each such target, state, alert and gate bit (DEV-98). At FX scale parity proves equality only up to PineTS's storage of the ATR, and TradingView's own number storage was
 not tested (DEV-97). If K4 opens on an FX pair, the reach rows can FAIL by up to 2.2e-8, because K4 has no R-15 path. Every result on
 D1-D7, D9 and D10 is design-in-sample (DATA_TOUCH §5 item 1), and RESULTS.md says so.
+
+## 5. Rehearsal on a fresh helper machine
+
+```bash
+bash apex/APEX_TESTS/phase6/shard/rehearsal.sh --branch NAME      # returns at once; the same command resumes after a restart
+bash apex/APEX_TESTS/phase6/shard/rehearsal.sh --wait             # prints one line, DONE or FAILED
+```
+
+- **Steps:** `bootstrap.sh --for run`, the data-use audit, the dry plan of the whole suite, `VP-C1/pine-parse` through the runner, the shard,
+  runner and parity tests, one dry single run, the same as three dry shards, `merge_proof.py` with its 14 planted faults (three of them for
+  the gate record, DEV-99), the DEV-98 controls on S02. Synthetic data only.
+- **Expected time:** 1 h 20 min to 1 h 50 min on 4 cores and 15 GB. This is an estimate from the parts, not a measured run. A hard limit stops
+  it after 135 minutes per start; the same command then goes on.
+- **Result:** `phase6_rehearsal/RESULT.md` on the branch: rc, minutes and one line for each step, and what the bound leaves out.
+- **The bound:** stress S01, S02 and S48b, the variants V-ALERTS and V-LEARN, the NQ pair of DEV-92. Left out: every other scenario and variant,
+  the BTC pair of DEV-92, and the DEV-98 control that needs the old build `c48b7274`.

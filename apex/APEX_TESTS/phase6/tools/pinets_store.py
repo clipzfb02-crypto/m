@@ -10,7 +10,8 @@ Read from the package source, not fitted to any observed difference (node_module
 - It is also applied to every number that array.set, array.push, array.fill and array.new_float write into an array (DEV-93).
 - It is not applied by `Context.init` (a plain declaration), by math.*, by a field assignment, or by plot().
 - A comparison operator (<, <=, >, >=, ==, !=) becomes math.__lt ... math.__neq (MainTransformer.ts, COMPARISON_METHODS): two numbers less
-  than 1e-10 apart are equal, any other two compare as doubles. A for or while header keeps the native operator (integers only) (DEV-98).
+  than 1e-10 apart (strictly: Math.abs(a - b) < 1e-10) are equal, any other two compare as doubles. The array functions have a helper of
+  their own with <= 1e-10 (pineValuesEqual). A for or while header keeps the native operator (integers only) (DEV-98).
 
 So eta* of a PineTS run is a composition of the frozen formula (MATH F-28, F-29, F-33; ARCH §20.2 R-18) with roundings at
 known places. `eta_star` evaluates that composition. The coefficients come from phase5/ref/ref_s10_prior.py.

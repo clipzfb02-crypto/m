@@ -2,7 +2,7 @@
 """both_controls.py: the planted faults of DEV-98 on one synthetic scenario whose ATR decays below 1e-7. Each must give FAIL.
 
   both_controls.py --results DIR --manifest FILE --id S02_flatline_synth [--unguarded DIR] --out FILE
-DIR holds apex/<id>.json and p2_apex/<id>.json (run_stress.mjs with the hooked copy, and with the second probe). --unguarded: the same
+DIR holds apex/<id>.json and p2_apex/<id>.json, or both as .json.gz as the runner packs them (run_stress.mjs with the hooked copy, and with the second probe). --unguarded: the same
 two runs of build c48b7274, which divides by an ATR of 0 (ARCH §20.2 R-162 a). Synthetic input only. Exit 0: the unmodified pair has no
 FAIL and every control has one.
 """
@@ -17,8 +17,11 @@ import parity as M  # noqa: E402
 
 
 def side_p(d, sid):
-    P = M.load_side(os.path.join(d, "apex", sid + ".json"), "SUT-P")
-    M.add_probe2(P, M.load_side(os.path.join(d, "p2_apex", sid + ".json"), "SUT-P probe 2"))
+    f = [next((p for p in (os.path.join(d, t, sid + x) for x in (".json", ".json.gz")) if os.path.isfile(p)), None) for t in ("apex", "p2_apex")]
+    if None in f:
+        raise SystemExit(f"no result of {sid} in {d}")
+    P = M.load_side(f[0], "SUT-P")
+    M.add_probe2(P, M.load_side(f[1], "SUT-P probe 2"))
     return P
 
 
