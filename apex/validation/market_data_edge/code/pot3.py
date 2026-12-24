@@ -8,9 +8,9 @@ if not os.path.exists(F+"/pot3_th.npy"):
     for n,r in zip(("23-24","25-26","ES26","qx","nf"),S): Q.rep(n+" (used)",r,th)
 th=np.load(F+"/pot3_th.npy"); print("s",np.exp(th[:24]).round(1).tolist(),"b",th[24])
 if os.path.exists(F+"/long/rec/DONE"):
-    sys.argv=["x",Z]; exec(open(Z+"/build.py").read().split("x=full(")[0]); ok=[]; ys=0
+    sys.argv=["x",Z]; G=F; exec(open(Z+"/build.py").read().split("x=full(")[0]); ok=[]; ys=0
     for s in("NQ","ES"):
         R=[]
-        for y in(2012,2014,2016,2018,2020,2022): r=Q.feat(full(sorted(p for p in glob.glob(f"{F}/long/rec/{s}_{y}_??") if os.path.isdir(p)))); R.append(r); k=r.hit.values.astype(bool); ys+=Q.ll(k,Q.p(r,th))<Q.ll(k,np.clip(r.p.values,1e-4,1-1e-4)); Q.rep(f"{s} {y}",r,th)
+        for y in(2012,2014,2016,2018,2020,2022): r=Q.feat(full(sorted(p for p in glob.glob(f"{G}/long/rec/{s}_{y}_??") if os.path.isdir(p)))); R.append(r); k=r.hit.values.astype(bool); ys+=Q.ll(k,Q.p(r,th))<Q.ll(k,np.clip(r.p.values,1e-4,1-1e-4)); Q.rep(f"{s} {y}",r,th)
         ok.append(Q.rep(s+" pooled",pd.concat(R),th))
     print("market-years better",ys,"of 12","ADOPT" if all(ok) and ys>=9 else "REJECT")

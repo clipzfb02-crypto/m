@@ -30696,3 +30696,11 @@ B: PASS
 - G1=PASS G2=PASS G3=PASS G4=PASS G5=PASS MS=PASS B=PASS
 - G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S20.pine` sha256 `3d5718de30d63adc8c2f60c1c791d1a7a207db53ee0e8b45e25f5730293a0252`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
 - **S20 GATE: PASS**
+
+## R-166 to R-168: market data panel, Neon look, PoT (2026-12-24)
+
+- Build `f68ff75c85b9d08f3f82c1d9098073c80df0652516dab308db2ed2b1ff67c81c`, snapshot `snapshots/R168.pine`. Not a build step of BUILD_PLAN: `step_gate.sh` was not run; the checks below were run one by one on this file.
+- Lints PASS, lint self-test PASS, validator 0 errors, `reality_apex.mjs --step 20` PASS (960 globals, 22 of 64 plots, 11 requests).
+- `behavioural/S19.sh` PASS (86 checks). S17, S18 and S20 behavioural scripts: NOT RUN (they expect the old default look).
+- Old (`3d5718de`) against new on 9 windows: plots and alerts equal; see DEV-106.
+- Extra runs without error: Debug, Detailed, 1m, 15m, 1D, BTC 5m / 15m / 1h, GC 5m, RTY 5m.

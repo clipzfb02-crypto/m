@@ -2370,3 +2370,17 @@ The real run of build `3d5718de` was made by 19 machines (plan `876fde7e`, 1,422
 
 - **Time:** 2026-12-23, after the merge.
 - **Results seen:** all rows of the real run.
+
+### DEV-106 · The market data panel, the Neon look and PoT: what was tested and what was not (ARCH R-166 to R-168)
+
+The user ordered these after the real run of build `3d5718de`. They are display parts, and the full plan was **not run again**. The results of the real run are results of that build.
+
+- **(a) Same engine.** Old and new script ran on the same 9 windows (NQ and ES 5m, NQ, BTC and GC 1h, NQ daily; 1,500 to 1,700 bars each). Every plot and every alert event is equal; only drawings and the new table differ. With Look = APEX or Classic and the panel off, the drawings are equal too. This is a proof on these windows, not on all data.
+- **(b) PoT.** The model, its table and its test rule were fixed before the 2012 to 2022 data was opened: use it only if log loss and mean hourly error are lower than the flat model's on NQ and on ES, and log loss is lower in at least 9 of the 12 market-years. Both held; it was lower in 12 of 12. That data is the index CFD of the Nasdaq 100 and the S&P 500, not the futures. An earlier hour table was rejected by its own rule on June to December 2026. The rule for other charts was fixed before those results: |said - seen| at most 0.03 pooled and 0.08 in every tenth with 300 bars or more, for the group and for each market. Index 15m and gold failed, so PoT is not shown there. The Pine numbers equal an independent Python calculation (1,601 bars of NQ 5m, largest relative difference 2e-11).
+- **(c) What PoT is not.** It is a touch chance. With a stop as far away as the target, 44.9 of 100 won and 48.3 lost, before costs.
+- **(d) No edge.** About 726 filter and rule variants with order flow, options and macro data, an opening-range breakout (2010 to 2022) and the DOL itself (six years of 2012 to 2022): nothing is proven. Numbers in `validation/market_data_edge/README.md`. The June to December 2026 data and the six years 2012 to 2022 are now used and can not serve as a fresh test again.
+- **(e) S19 check changed.** `behavioural/S19.sh` allowed 4 table positions; R-166 adds the fifth. The other checks are as they were. Its comment check ("S20 removes no assert") was failing on build `3d5718de` already, because the comment was reworded in S20; the comment has its words again.
+- **(f) Defect found and fixed before delivery.** On a 1-minute chart, PineTS returned an empty element for a request of the chart's own symbol and timeframe, and the panel stopped on it. The panel now reads the chart's own bar there and skips empty elements.
+- **Not tested:** a compile on TradingView or in the user's chart app; the panel's live behaviour inside an open bar.
+- **Time:** 2026-12-24, after the real run.
+- **Results seen:** all of them.

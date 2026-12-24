@@ -27,11 +27,40 @@ Average result per trade in R after costs. None passed.
 
 In 2026: June to October T1 -0.119, T3 -0.233 (105 trades); October to December T1 -0.172, T3 -0.183 (41 trades). The small plus seen in the head-to-head test of 2023-2025 did not hold.
 
-## 3. The DOL target over 12 years, NQ and ES
-@LONG@ (the run is not finished yet)
+## 3. The DOL target in six years of 2012 to 2022, Nasdaq 100 and S&P 500
+5m bars of 2012, 2014, 2016, 2018, 2020 and 2022, price-only twins of the engine. NQ and ES here mean the index CFD, see the limits below. The script was fixed before any result (`code/dol_long.py`).
+
+| | Targets | Target first | Target-first minus mirror-first |
+|---|---|---|---|
+| NQ | 49,231 | 46.5 to 48.4 of 100 by year | -0.006 |
+| ES | 45,986 | 47.0 to 49.3 of 100 by year | +0.003 |
+
+So which side is touched first is a coin flip on both markets. Two trade rules made on 2023 to 2026 data, average R per trade:
+
+| Rule | NQ | ES |
+|---|---|---|
+| A big-candle push toward the DOL | -0.30 (517 trades) | -0.08 (387 trades) |
+| B big-bar reversal toward the DOL | -0.11 (274 trades) | +0.13 (192 trades, p 0.23) |
+
+None passed (Holm over the 4 tests).
 
 ## 4. PoT (the chance of a touch)
-@POTR@ (the check is not finished yet)
+The chance that price trades through the shown target within 60 bars is 2 x the normal tail beyond distance / usual move (ARCH section 20.2 R-168).
+
+- **First version** (the usual move is the same at every hour): right on average (said 68, seen 69 of 100, 2023 to 2026), but up to 18 points wrong by time of day. A separate checker found this.
+- **Second version** (hour table made on January 2023 to December 2024): better on 2025 to April 2026 and on ES, worse on June to December 2026. Rejected by the rule fixed before the fit.
+- **Final version**: the average of the hour tables of five data sets of 2023 to 2026, fixed with its test rule before the 2012 to 2022 check. Better than the first version in 12 of 12 market-years. The first start of this check stopped on a file-loading error before any result; only the loading was changed.
+
+| 2012 to 2022, 5m index CFD | Bars | Said | Seen | Mean error by hour, first version | Final version |
+|---|---|---|---|---|---|
+| NQ | 411,412 | 0.695 | 0.695 | 0.095 | 0.030 |
+| ES | 400,569 | 0.697 | 0.694 | 0.080 | 0.033 |
+
+By size, NQ and ES together: said 25, seen 28 to 30; said 45, seen 46 to 47; said 65, seen 65; said 85, seen 83 to 85; said 93 to 94, seen 92 to 93. Below 20 the real share is a little higher than PoT says. Single hours of single years were up to 20 points off.
+
+**Other charts** (rule fixed first: within 3 points overall and within 8 in every tenth, for the group and each market): 1m NQ and ES, Bitcoin 5m and 15m, and YM and RTY 5m passed. 15m index charts and gold did not, so PoT is not shown there.
+
+**A touch is not a win.** With a stop as far away as the target, 44.9 of 100 won, 48.3 lost and 6.8 did neither (276,883 bars, 2023 to 2026, before costs).
 
 ## Limits
 - The long history (2010-2022) is the cash-index CFD of the Nasdaq 100 and the S&P 500 in the free 1-minute files of a public data site, not the futures themselves. It has no volume, so order flow could not be tested before 2023. Its clock is New York time until the end of 2018 and five hours behind London from 2019; this was found and corrected before any result was read.

@@ -47,3 +47,7 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
   10. **Short ones (optional):** the EXE row of the Bias table on a 1h chart with Day Trading (expected "N/A"); whether any warning names `f_window` or `high[k]` / `low[k]` (none expected); on NQ1! whether the tooltip has the line "Continuous futures: use the chart's back-adjustment setting." (R-115); the value of `plot(array.median(array.from(1.0, na, 3.0)))` on any chart (PineTS gives 2; APEX does not depend on it).
   11. **Licence.** The file has no licence (STEP_LOG S0 D2). Tell us which one you want, if any.
 - No report yet.
+
+## Checkpoint after R-166 to R-168 (file sha256 f68ff75c…, 7795 lines)
+
+- 2026-12-23: sent to the user as the finished file (market data panel, Neon look, PoT). Offline: validator 0 errors, lints PASS, 0 undeclared names, about 956 global names (an earlier file with 984 compiled). Not compiled on TradingView or in the chart app yet; the user was asked to report any red error.

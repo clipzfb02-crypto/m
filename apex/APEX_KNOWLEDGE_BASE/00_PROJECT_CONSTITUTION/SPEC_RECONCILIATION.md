@@ -5,7 +5,7 @@
 
 This document maps every APEX ∞ requirement to the phase and file that satisfies it, and states which work was already under way when APEX ∞ arrived. It is the lead architect's control document. It records status honestly: nothing is marked done until the file exists and has been reviewed.
 
-**Status 2026-12-23:** Phases 1 to 5 are done. Phase 6 has run on the final build `3d5718de…`; the full plan did not pass, no failure was traced to a wrong target, level or alert, and every cause is written down (`apex/APEX_TESTS/phase6/RESULTS_SUMMARY.md`, VALIDATION_PLAN DEV-105). The Phase 7 documents are written. Open: the user's check on the real platform (AC-16).
+**Status 2026-12-23:** Phases 1 to 5 are done. Phase 6 has run on the final build `3d5718de…`; the full plan did not pass, no failure was traced to a wrong target, level or alert, and every cause is written down (`apex/APEX_TESTS/phase6/RESULTS_SUMMARY.md`, VALIDATION_PLAN DEV-105). The Phase 7 documents are written. After that run the user ordered a market data panel, a new look and PoT (R-166 to R-168, DEV-106): build `f68ff75c…`. Its target, alerts and plots equal the tested build's on the 9 comparison runs; the full Phase 6 plan was not run again. Open: the user's check on the real platform (AC-16).
 
 ## 1. What already existed or was running when APEX ∞ arrived
 

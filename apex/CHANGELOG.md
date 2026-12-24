@@ -8,6 +8,19 @@ How to use it: see the [user guide](USER_GUIDE.md).
 
 ---
 
+## APEX with market data and the Neon look · 23 December 2026
+
+The target itself is unchanged: on 9 comparison runs (NQ and ES 5m, NQ, Bitcoin and gold 1h, NQ daily) every plot and alert is the same as before.
+
+- **New default look: Neon.** Made after the user's picture: a glowing target line in a dashed zone, a dashed line from price to the target, a short tag, the newest inversion gap box and shaded session boxes. APEX and Classic are still there under **Look**.
+- **PoT on the tag, with its calculation.** The chance that price touches the target within 60 candles, from the distance, the time of day and the volatility. Checked on past data: on 5m prices of the Nasdaq 100 and S&P 500 index (CFD prices, not the futures) in 2012, 2014, 2016, 2018, 2020 and 2022, years that were not used to make it (811,981 candles), it said 70 of 100 on average and 69 were touched. It is not a win rate.
+- **Market data panel.** Order flow (an estimate), VIX, dollar, US 10-year yield and the next big US news. It never changes the target.
+- **No profit claim.** Order flow, options and macro data were tested as filters (about 726 variants). Two passed on training data and both failed on new data. Results: `validation/market_data_edge/README.md`.
+- **Removed:** the unused "reference symbol" inputs.
+- **Known limit:** on fbcharts / dmcharts the dollar and yield rows do not load on a 5m chart.
+
+---
+
 ## APEX (release candidate) · December 2026
 
 ### In short

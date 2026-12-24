@@ -2,7 +2,13 @@
 
 Read this first if you are a new session picking up the work. Everything needed to continue is in `dev-notes/` and `apex/`.
 
-## Latest: search for a way to trade the DOL (2026-12-23)
+## Latest: market data panel, Neon look and PoT (2026-12-23, build `f68ff75c`)
+- The user asked to put order flow, options and macro data into the indicator, sent a picture of the look they want, and asked for PoT % with its calculation. Rulings R-166 to R-168 (ARCH §20.2), VALIDATION_PLAN DEV-106. The DOL target, alerts and plots did not change (proof in DEV-106).
+- No edge: about 726 filter and rule ideas, an opening-range breakout (2010 to 2022) and the DOL in six years of 2012-2022 on Nasdaq 100 and S&P 500 index CFD prices. Results: `apex/validation/market_data_edge/README.md`. The June-December 2026 data is now used up as a test set.
+- PoT is the chance of a touch, not of a win. It is shown only where it was checked. Order flow is an estimate; there is no dark-pool, options-flow or level 3 feed in the user's chart app, and the user was told so.
+- Open: the user's paste into the real chart app (compile and look). fbcharts / dmcharts load only 8 series, so the dollar and yield rows are missing on 5m there.
+
+## Search for a way to trade the DOL (2026-12-23)
 - The user asked to "zerg our one": 13 helpers scored about 1,125 entry, filter and stop ideas for the DOL on NQ 5m at 3:1 or better. Three passed on 2023-2024 and all three failed the locked 2025 test. No profitable way was found; the indicator was not changed. Table, method and limits: `apex/validation/dol_edge_search/README.md`. The 2025-2026 data is now used up as a test set.
 
 ## Head-to-head test of all 7 indicators (2026-12-23)

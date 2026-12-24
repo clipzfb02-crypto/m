@@ -13,8 +13,8 @@ It does **not** give BUY or SELL signals. It cannot trade for you.
 3. [The label, line by line](#3-the-label-line-by-line)
 4. [When the target changes](#4-when-the-target-changes)
 5. [What "reached" means](#5-what-reached-means)
-6. [The Classic DOL look](#6-the-classic-dol-look)
-7. [Extras (all off)](#7-extras-all-off)
+6. [The three looks](#6-the-three-looks)
+7. [Extras](#7-extras)
 8. [Alerts](#8-alerts)
 9. [First settings](#9-first-settings)
 10. [Check it yourself with replay](#10-check-it-yourself-with-replay)
@@ -42,10 +42,13 @@ If you see a red error, copy the exact message and the line number and report it
 
 ## 2. What you see
 
-With the default settings you see only two things:
+With the default settings (the **Neon** look) you see:
 
-- **One target.** A dashed line if the target is a single price. A dashed box if the target is a zone.
-- **One label** to the right of the last candle.
+- **One target.** A glowing line inside a dashed zone, with a thin dashed line from price to it.
+- **One tag** at the end of the target: its name and its **PoT**.
+- **One gap box:** the newest inversion fair value gap, if there is one.
+- **Session boxes:** Asia, London, NY AM and NY PM, shaded, with their names. The newest 16 stay.
+- **The market data panel** at the bottom left.
 
 Colours:
 
@@ -56,11 +59,38 @@ Green does not mean buy. Red does not mean sell. The colour only tells you which
 
 If there is no fitting target, a grey label says **"DOL: no target within 6 ATR"**. That is normal.
 
+### PoT and how it is worked out
+
+**PoT** is the chance that price **touches** the target within the next 60 candles (5 hours on a 5m chart). It changes with every closed candle.
+
+- **It is not a win rate.** Price can hit your stop first. In our tests, with a stop as far away as the target, a little more than half of the trades lost, before costs.
+- **The calculation is in the panel**, for example `2.05 / 4.84 ATR = 0.42, so 67%`. First number: how far the target is. Second: how far price usually moves in the next 60 candles at this time of day (most from 5 to 9 in the morning New York time, with the open still ahead; less from midday on). The chance is twice the normal-curve tail beyond their ratio.
+- **It depends on distance, time of day and how wild the market is.** Near targets get a high PoT, far targets a low one. It says nothing about direction: a level equally far on the other side gets the same number.
+- **It was checked on past data:** on 5m prices of the Nasdaq 100 and S&P 500 index (CFD prices, not the futures) in 2012, 2014, 2016, 2018, 2020 and 2022, years that were not used to make it (811,981 candles), it said 70 of 100 on average and 69 were touched.
+- It shows only where it passed our check: NQ, ES, YM and RTY (also NAS100, US500 and similar) on 5m and 1m, and Bitcoin on 5m and 15m. The 1m check used NQ and ES only. On other charts the tag shows "Nearness rank" (the Draw Score) instead, which is not a chance.
+
+### The market data panel
+
+It is there to inform you. **It never changes the target and it is not a signal.** We tested order flow, options and macro data as filters for the target; nothing held up on new data.
+
+| Row | What it tells you |
+|---|---|
+| Flow est. 1 hour / today | Of every 100 traded, how much more was traded in minutes that closed up (more buying +) or down (more selling −). It is an **estimate**, not a real record of buyers and sellers. NAS100 charts use the QQQ perpetual and SPX500 charts the SPY perpetual; futures charts use their own volume. "Today" starts at 18:00 New York |
+| Fear (VIX) | How big a move S&P 500 options price in for the next 30 days. On fbcharts / dmcharts it is a price that follows VIX futures, so it can differ a little. Below 15 calm, 15 to 20 normal, 20 to 30 high |
+| Dollar, US 10Y yield | Their level, and whether they rose or fell since 18:00 New York |
+| Next big news | The next jobs report, CPI or Fed rate decision of 2027, New York time. Other news is not listed. Dates can move, so check the day before |
+
+- A row without data on your chart is left out. **On fbcharts / dmcharts a 5m chart has room for order flow and VIX, but not for the dollar and the yield** (the app loads only 8 data series per script). On TradingView all rows can load.
+- It is not level 3 data, and there is no dark-pool or options-flow feed. No chart script can read the full order book, and the chart app has no feed for the other two.
+- Turn it off under **Market Data → Market data panel**. If rows are missing, pick your platform under **Data source**.
+
 **What is ATR?** The average size of a recent candle (the last 14). "2.0 ATR away" means about two average candles away.
 
 ## 3. The label, line by line
 
-A typical label looks like this (example numbers):
+The Neon tag has two lines: the target's name and its PoT. For 3 candles after a change it also says what happened to the last target. The **APEX** look has a longer label.
+
+A typical APEX label looks like this (example numbers):
 
 ```
 DOL ▲ PDH
@@ -133,9 +163,15 @@ It is a trade-off. A calmer target can sit farther away than the best one of the
 
 "Reached" only means price got there. It does not mean that a trade would have made money. Price may have moved far the other way first.
 
-## 6. The Classic DOL look
+## 6. The three looks
 
-Do you like the older DOL style? One setting brings it back:
+**Settings → Quick Setup → Look.** Only the look changes. The target is the same.
+
+- **Neon** (default): the glowing line, the tag with PoT, the newest gap box and the session boxes.
+- **APEX:** one thin line or box and one longer label. Nothing else, apart from the data panel while it is on.
+- **Classic DOL look:** the older DOL style, described here.
+
+To get the Classic look:
 
 **Settings → Quick Setup → Look → "Classic DOL look"**
 
@@ -159,12 +195,13 @@ The bias table shows **past structure** on three timeframes. It is not a forecas
 
 To go back, set **Look** to **APEX**.
 
-## 7. Extras (all off)
+## 7. Extras
 
-Every extra is off at the start. Turn on only what you need. Most are in the **Show** group.
+Every extra below is off at the start, except the session boxes of the Neon look. Turn on only what you need. Most are in the **Show** group.
 
 - **Other-side target:** the best target on the other side of price, drawn fainter. APEX look only.
 - **Ghosts:** a faint outline where old targets ended: reached, replaced, too far away or removed. Good for checking (newest 12).
+- **Session boxes** (on, Neon look only): turn them off here if the chart gets busy.
 - **Session levels:** highs and lows of the last Asia, London and New York sessions. Charts up to 1 hour.
 - **HTF levels:** previous day, week and month highs and lows.
 - **Structure labels:** BOS and CHoCH marks.
@@ -294,9 +331,9 @@ If something differs, first check that the chart history starts on the same date
 
 **It needs some bars first.** On a new symbol with little history, the Draw Score and other numbers are missing at first.
 
-**It only sees prices, times and volume.** It sees no order book, no order flow, no open interest and no news. Volume is used only for optional extra information, never to pick the target.
+**The target comes from price levels only.** The order flow, VIX, dollar, yield and news rows are for you to read; they never pick the target. APEX sees no order book, no real buyer/seller record of the futures exchange and no open interest.
 
-**It does not know the calendar.** You can type events into the **Event List** setting, one per line, in New York time. Example: `2026-01-28 14:00 A-FOMC`. If the list is empty, the label says "event risk unknown". An event never blocks or changes the target.
+**It knows only the 2027 dates of the jobs report, CPI and the Fed** (in the panel). You can also type events into the **Event List** setting, one per line, in New York time. Example: `2026-01-28 14:00 A-FOMC`. If the list is empty, the label says "event risk unknown". An event never blocks or changes the target.
 
 **It is not AI.** No machine-learning model; one on-chart calibration estimator (named OE50 in the code). In plain words: it compares its own past estimates on your chart with what happened, and corrects them. That affects only the chance line, not which target you see.
 
