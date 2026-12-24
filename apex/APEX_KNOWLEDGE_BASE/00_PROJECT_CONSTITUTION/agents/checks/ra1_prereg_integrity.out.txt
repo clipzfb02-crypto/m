@@ -1,0 +1,35 @@
+# command: python3 -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/ra1_prereg_integrity.py   (run from the repo root)
+# git HEAD: 2960b8d0f99beb4a403e3c6502ec40f1af572078   run_utc: 2026-12-17T10:45:00Z
+record: hash 95f9b2dae7d5… frozen_utc 2026-12-04T09:18:53Z commit a711092bc
+1. frozen text at a711092bc: sha256 95f9b2dae7d5… -> MATCHES the record
+   current file: 223,636 bytes, sha256 47334841a06b… (frozen 66,831 bytes)
+2. the frozen text is an exact byte prefix of the current file: nothing above the appendix changed
+3. deviations appended: 58
+   'Results seen' classes: no 53, yes 5
+   entries whose 'Results seen' line starts with 'yes':
+     DEV-50  P6-S1=Y | P6-S1: the 2·H rule for the targets applies to disagreements not attributed by a recorded cause; the seed-law 
+             seen: yes — the S9 milestone runs on ES 5m / NQ 1h.
+     DEV-52  P6-S1=Y | P6-S1: DEV-50 corrected by the S9 T5 ruling check: S does not chain; P matches presence without the key; the n
+             seen: yes — the S9 T5 ruling check's scratch runs (STEP_LOG, "S9 T5 ruling check"). PineTS 0.13.1 ran the S9 file with the FOLLOW-UP hooks (no plots) and an
+     DEV-53  P6-S1=Y | P6-S1: a Draw Score difference caused by an attributed target difference in its ring is attributed (the ring c
+             seen: yes — the S10 gate (STEP_LOG "S10 gate · 2026-12-11T14:57:36Z", git HEAD `eaa7013`) and its behavioural re-run (from 15:31Z).
+     DEV-55  P6-S1=Y | P6-S1 and the build's start-point gates: where DEV-50's tail and cap are read (NOT APPLICABLE never passes); t
+             seen: yes — the S10 fix (STEP_LOG "S10 fix · 2026-12-11", commit `49b3ec5`) and the independent S10 re-review (verdict pass_with_issues; every number reprod
+     DEV-58  P6-S1=n | Alert scope rules built into the class flags: class 8 is announced by the shown target's (side, key) within X-
+             seen: yes, before this entry was written. No Phase 6 run has been made, and classes 8-15 are first built at S16. The numbers below come from the S10 T5 prob
+   entries with another wording:
+4. deviations that amend the start-point pre-registration (title names P6-S1 or start-point): 9
+     DEV-3   results seen: no    | P6-S1: the strict convergence reading (§3.4)
+     DEV-48  results seen: no    | P6-S1: "K4 gate on" identity needs two calibration windows (§3.4, as amended by DEV-3)
+     DEV-49  results seen: no    | P6-S1: the 2·H rule for marker event, state, stop and CRR′ applies to unattributed disagreements (§3.4 as amended by DEV
+     DEV-50  results seen: yes   | P6-S1: the 2·H rule for the targets applies to disagreements not attributed by a recorded cause; the seed-law class for 
+     DEV-52  results seen: yes   | P6-S1: DEV-50 corrected by the S9 T5 ruling check: S does not chain; P matches presence without the key; the numerator i
+     DEV-53  results seen: yes   | P6-S1: a Draw Score difference caused by an attributed target difference in its ring is attributed (the ring class); the
+     DEV-54  results seen: no    | P6-S1: which start-point pairs bind on which dataset, and what a K4 identity that is NOT RUN does to a verdict; C2's pri
+     DEV-55  results seen: yes   | P6-S1 and the build's start-point gates: where DEV-50's tail and cap are read (NOT APPLICABLE never passes); the files t
+     DEV-56  results seen: no    | User scope decision (2026-12-16): the DOL only; BUY/SELL, risk and marker tests are out of scope; P6-S1, the assertions 
+5. deviations whose title does not name P6-S1 but whose text does (read each to see whether it amends it): 4
+     DEV-1   results seen: no    | VP-0c on the pinned post-H-17 harness (§3.0)
+     DEV-47  results seen: no    | T5 history-dependent displays include the volatility state (§1.3)
+     DEV-51  results seen: no    | SUT-R integration rulings: class (c) names the nine-digit comparison; X-MERGE judges creation-bar pairs at insertion pri
+     DEV-57  results seen: no    | R-106 verifier fixes (2026-12-16): class 9 is "reached" (the shown target leaves the live states; a Z4 crop is not reach

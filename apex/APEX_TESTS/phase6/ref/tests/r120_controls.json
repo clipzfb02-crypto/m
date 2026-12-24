@@ -1,0 +1,39 @@
+{
+  "about": "R-120 / VALIDATION_PLAN DEV-65 planted controls PC-EU1 and PC-EU2 (G11). Pre-ruling specification, quoted from DEV-65: 'Until the ruling, each must leave its named bars unattributed. After the ruling, each is re-specified by the ruling's text before any binding run, and must give the ruling's verdict. A control that does not behave as specified blocks the P6-S1 verdict (DEV-50, DEV-52).' The bars are later-chart bars j of agent 10's RA5 / RA5L PineTS runs on the S11 build (10_INDEPENDENT_AUDIT.md; agents/checks/ra5_startpoint_attribution.out.txt l.35-36 and 92, ra5L_startpoint_attribution.out.txt l.47). 'DOL Price' was an S11 plot that R-106 removed; field 'dolPrice' is the shown target's price derived from 'DOL side' and the side's 'Target price' (notes/r120.md, R120-2). Edit only by a ruling: set 'phase' to 'post-ruling', name the ruling in 'ruling', and give each item's 'expect' as the ruling's verdict ({\"cause_prefix\": ...} or \"unattributed\").",
+  "version": 1,
+  "phase": "pre-ruling",
+  "ruling": null,
+  "controls": [
+    {
+      "id": "PC-EU1",
+      "pair": {
+        "data": "EURUSD_1H_1h",
+        "symbol": "EURUSD",
+        "tf": "60",
+        "skip": 1000,
+        "lower": [],
+        "source": "RA5 (no --lower: EURUSD_1H has no lower-TF file in the data lab)"
+      },
+      "items": [
+        {"plot": "Target ▲ price [L1]", "field": "tgtUp", "j": [163, 172, 173, 174], "expect": "unattributed"},
+        {"plot": "DOL Price (S11; derived)", "field": "dolPrice", "j": [172], "expect": "unattributed"}
+      ],
+      "case": "the 2017-06-26 NY AM level (src 5 NYAM, kind 0 BSL, formT 1498483800000) holds price set [1.12186] in the full chart and [1.12186, 1.12197] in the later chart; pre-start levels 1.12203 and 1.12285 (formed 2017-06-14/15) exist only in the full chart; mechanism not established (RA5 L5)"
+    },
+    {
+      "id": "PC-EU2",
+      "pair": {
+        "data": "EURUSD_15M_1h",
+        "symbol": "EURUSD",
+        "tf": "60",
+        "skip": 2000,
+        "lower": [{"tf": "15", "data": "EURUSD_15M_15m"}],
+        "source": "RA5L (--lower EURUSD_15M_15m.csv.gz@15)"
+      },
+      "items": [
+        {"plot": "DOL Price (S11; derived)", "field": "dolPrice", "j": [567, 568], "expect": "unattributed"}
+      ],
+      "case": "both charts hold the same buy-side (1.05644, then 1.0596) and sell-side (1.05335, then 1.05244) targets and show opposite sides; the full chart keeps the side an earlier class-P difference gave it (j = 555-566); reading: display-stability carry-over (RA5L L4, not traced)"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+Self-test: PASS (touch formula; re-scoring at sigma1 = 0.625 reproduces QM1's printed means within 0.072 pp)
+
+Agent-05 check QM4 - mean over d in {0.5, 1, 1.5, 2, 3, 4, 5} ATR of (formula - observed strict-touch rate), pp,
+on QM1's every-bar observed rates. Columns: s = 0.625 (MATH F-28 as shipped) | s = SD of the one-bar close change
+in ATR units (E17 T2 L1's scale) | the ratio SD/0.625.
+
+dataset                                        SD  SD/0.625 | H=5   0.625 / SD   H=20  0.625 / SD   H=60  0.625 / SD   H=120 0.625 / SD 
+NQL 1m (last 60,000 bars)                   0.786      1.26 |   -0.7 /  +5.6      -0.8 /  +7.0      -1.1 /  +5.5      -1.0 /  +4.2  
+NQL 5m (last 60,000 bars)                   0.726      1.16 |   -0.3 /  +3.7      -0.8 /  +4.4      -1.1 /  +3.3      -1.4 /  +2.1  
+ES 5m panama (2026-01-20..2026-04-15)       0.749      1.20 |   -0.4 /  +4.6      -0.6 /  +5.7      -0.8 /  +4.5      -1.3 /  +2.9  
+CL 5m clean (2026-01-20..2026-04-15)        0.892      1.43 |   -0.9 /  +9.2      -1.8 / +10.3      -1.4 /  +8.4      -1.1 /  +6.5  
+NQL 1h (2022-12-26..2025-12-12)             0.784      1.25 |   -0.9 /  +5.3      -5.5 /  +2.3      -5.5 /  +1.0      -5.2 /  -0.1  
+ES 1h panama (2025-03-21..2026-04-15)       0.770      1.23 |   -1.0 /  +4.7      -5.1 /  +2.1      -5.5 /  +0.5      -5.8 /  -1.0  
+BTC 1h clean (last 60,000 bars)             0.750      1.20 |   -0.5 /  +4.5      -1.5 /  +4.7      -1.7 /  +3.6      -1.5 /  +2.7  
+control                                     0.653      1.04 |   -0.7 /  +0.5      -1.1 /  +0.4      -0.9 /  +0.5      -0.4 /  +0.7  
+
+Real sets, H =   5: SD-scaled formula mean error +3.7 to +9.2 pp; shipped 0.625: -1.0 to -0.3 pp
+Real sets, H =  20: SD-scaled formula mean error +2.1 to +10.3 pp; shipped 0.625: -5.5 to -0.6 pp
+Real sets, H =  60: SD-scaled formula mean error +0.5 to +8.4 pp; shipped 0.625: -5.5 to -0.8 pp
+Real sets, H = 120: SD-scaled formula mean error -1.0 to +6.5 pp; shipped 0.625: -5.8 to -1.0 pp

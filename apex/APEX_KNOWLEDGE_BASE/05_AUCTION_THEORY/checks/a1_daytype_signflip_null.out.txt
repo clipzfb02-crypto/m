@@ -1,0 +1,19 @@
+A1 check, KB 05. File: Dataset_NQ_1min_2022_2025.csv | RTH sessions (>= 380 bars, 09:30 bar): 735
+Null: sign flip of each minute (with its gap), 200 replications, seed 20261211.
+
+           day type at the close  observed  null mean    null 95% band  obs - null (pp)  p (2-sided)
+                normal variation     0.548      0.492   [0.461, 0.531]              5.6        0.015
+                         neutral     0.220      0.249   [0.215, 0.279]             -2.9        0.100
+                           trend     0.129      0.129   [0.106, 0.154]              0.0        1.000
+     large ext, no extreme close     0.076      0.095   [0.075, 0.116]             -1.9        0.095
+                       non-trend     0.026      0.035   [0.020, 0.050]             -0.9        0.189
+
+                            any IB break observed 0.974 | null 0.965 [0.950, 0.980]
+                           both IB sides observed 0.220 | null 0.249 [0.215, 0.279]
+    median extension / IBR (broken days) observed 0.657 | null 0.669 [0.620, 0.723]
+        close in top/bottom 20% of range observed 0.493 | null 0.467 [0.430, 0.501]
+          IB share of day range (median) observed 0.597 | null 0.589 [0.571, 0.607]
+
+The null band is the spread of the day-type frequency over sign-flipped copies of the same sessions, i.e.
+its sampling distribution under 'no directional dependence'. p = share of replications at least as far
+from the null mean as the observed value (+1 smoothing); 5 categories, no multiplicity correction.

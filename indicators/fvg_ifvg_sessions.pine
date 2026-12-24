@@ -1,0 +1,158 @@
+//@version=6
+// FVG + IFVG + Session Highs/Lows: marks only. No signals, no targets.
+//   FVG   three-candle gap: this low is above the high two candles back (bullish), or this high is below the low two candles back (bearish).
+//   IFVG  an FVG that a candle CLOSED all the way through. It flips side. It ends when a candle closes back through it.
+//   Sessions  each high and low is marked, and its line runs until price trades through it.
+// Gaps and flips are decided on closed candles only. A session's own lines move while that session is still open.
+indicator("FVG + IFVG + Session Highs/Lows", shorttitle = "FVG IFVG SESS", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500)
+
+string G1 = "Gaps"
+bool  showFvg  = input.bool(true, "Show FVGs", group = G1)
+bool  showIfvg = input.bool(true, "Show IFVGs", group = G1)
+bool  showOld  = input.bool(true, "Keep finished gaps (faded)", group = G1)
+float minGap   = input.float(0.0, "Smallest gap to mark (points, 0 = all)", minval = 0.0, step = 0.25, group = G1)
+color cBull    = input.color(#089981, "Bullish FVG", group = G1)
+color cBear    = input.color(#f23645, "Bearish FVG", group = G1)
+color cIBull   = input.color(#2962ff, "Bullish IFVG", group = G1)
+color cIBear   = input.color(#ff9800, "Bearish IFVG", group = G1)
+
+string G2 = "Sessions (each in its own local time)"
+bool   onAsia = input.bool(true, "Asia", inline = "a", group = G2)
+string sAsia  = input.session("0900-1300", "Tokyo time", inline = "a", group = G2)
+bool   onLdn  = input.bool(true, "London", inline = "l", group = G2)
+string sLdn   = input.session("0700-1000", "London time", inline = "l", group = G2)
+bool   onAm   = input.bool(true, "NY AM", inline = "m", group = G2)
+string sAm    = input.session("0930-1200", "New York time", inline = "m", group = G2)
+bool   onPm   = input.bool(true, "NY PM", inline = "p", group = G2)
+string sPm    = input.session("1330-1600", "New York time", inline = "p", group = G2)
+color  cAsia  = input.color(#ab47bc, "Asia", group = G2)
+color  cLdn   = input.color(#00bcd4, "London", group = G2)
+color  cAm    = input.color(#fdd835, "NY AM", group = G2)
+color  cPm    = input.color(#ff7043, "NY PM", group = G2)
+
+// ── Gaps ──
+type Zone
+    box   bx
+    float top
+    float bot
+    bool  bull
+    bool  inv
+
+const int MAX_ZONES = 480
+var array<Zone> live   = array.new<Zone>()
+var array<box>  done   = array.new<box>()   // boxes of finished gaps, oldest first
+
+f_zone(int x1, float top, float bot, bool bull, bool inv) =>
+    color c = inv ? (bull ? cIBull : cIBear) : (bull ? cBull : cBear)
+    bool  s = inv ? showIfvg : showFvg
+    box   b = na
+    if s
+        b := box.new(x1, top, bar_index, bot, border_color = color.new(c, 40), bgcolor = color.new(c, 82), text = inv ? "IFVG" : "FVG", text_size = size.tiny, text_color = color.new(c, 0), text_halign = text.align_right)
+    Zone.new(b, top, bot, bull, inv)
+
+f_finish(Zone z) =>
+    if not na(z.bx)
+        if showOld
+            color c = z.inv ? (z.bull ? cIBull : cIBear) : (z.bull ? cBull : cBear)
+            box.set_right(z.bx, bar_index)
+            box.set_border_color(z.bx, color.new(c, 75))
+            box.set_bgcolor(z.bx, color.new(c, 93))
+            box.set_text_color(z.bx, color.new(c, 55))
+            done.push(z.bx)
+        else
+            box.delete(z.bx)
+    true
+
+if barstate.isconfirmed
+    if live.size() > 0
+        for i = live.size() - 1 to 0
+            Zone z = live.get(i)
+            if z.bull ? close < z.bot : close > z.top
+                f_finish(z)
+                if z.inv
+                    live.remove(i)
+                else
+                    live.set(i, f_zone(bar_index, z.top, z.bot, not z.bull, true))
+    if bar_index >= 2
+        if low > high[2] and low - high[2] >= minGap
+            live.push(f_zone(bar_index - 2, low, high[2], true, false))
+        if high < low[2] and low[2] - high >= minGap
+            live.push(f_zone(bar_index - 2, low[2], high, false, false))
+    // The chart allows 500 boxes: the oldest finished gaps go first, so open gaps stay marked.
+    while live.size() + done.size() > MAX_ZONES
+        if done.size() > 0
+            box.delete(done.shift())
+        else
+            Zone old = live.shift()
+            if not na(old.bx)
+                box.delete(old.bx)
+
+if barstate.islast and live.size() > 0
+    for z in live
+        if not na(z.bx)
+            box.set_right(z.bx, bar_index + 5)
+
+// ── Session highs and lows ──
+type Lvl
+    line  ln
+    label lb
+    float px
+    bool  hi
+    color c
+
+var array<Lvl> levels = array.new<Lvl>()
+bool tfOk = timeframe.isintraday and timeframe.in_seconds() <= 3600
+
+f_lvl(string nm, float px, bool hi, color c) =>
+    line  l = line.new(bar_index, px, bar_index + 1, px, color = c, width = 1)
+    label t = label.new(bar_index + 1, px, nm + (hi ? " H" : " L"), style = label.style_label_left, color = color.new(c, 100), textcolor = c, size = size.tiny)
+    Lvl.new(l, t, px, hi, c)
+
+f_move(Lvl v, float px) =>
+    v.px := px
+    line.set_xy1(v.ln, bar_index, px)
+    line.set_y2(v.ln, px)
+    label.set_y(v.lb, px)
+    true
+
+f_right(Lvl v, int x) =>
+    line.set_x2(v.ln, x)
+    label.set_x(v.lb, x)
+    true
+
+f_session(string nm, string ses, string tz, color c, bool on) =>
+    var Lvl H = na
+    var Lvl L = na
+    bool ins  = tfOk and on and not na(time(timeframe.period, ses, tz))
+    bool prev = nz(ins[1], false)
+    if not ins and prev
+        levels.push(H)
+        levels.push(L)
+    if ins and not prev
+        H := f_lvl(nm, high, true, c)
+        L := f_lvl(nm, low, false, c)
+    else if ins
+        if high > H.px
+            f_move(H, high)
+        if low < L.px
+            f_move(L, low)
+        f_right(H, bar_index + 1)
+        f_right(L, bar_index + 1)
+    ins
+
+f_session("ASIA", sAsia, "Asia/Tokyo", cAsia, onAsia)
+f_session("LDN", sLdn, "Europe/London", cLdn, onLdn)
+f_session("NY AM", sAm, "America/New_York", cAm, onAm)
+f_session("NY PM", sPm, "America/New_York", cPm, onPm)
+
+if levels.size() > 0
+    for i = levels.size() - 1 to 0
+        Lvl v = levels.get(i)
+        if v.hi ? high > v.px : low < v.px
+            f_right(v, bar_index)
+            line.set_color(v.ln, color.new(v.c, 55))
+            line.set_style(v.ln, line.style_dotted)
+            label.set_textcolor(v.lb, color.new(v.c, 45))
+            levels.remove(i)
+        else if barstate.islast
+            f_right(v, bar_index + 5)

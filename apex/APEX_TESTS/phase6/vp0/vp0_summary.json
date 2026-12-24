@@ -1,0 +1,1098 @@
+{
+ "VP-0c": {
+  "status": "PASS",
+  "datasets": {
+   "NQ_1h": {
+    "status": "PASS",
+    "assertions_ok": 12,
+    "assertions": 12,
+    "failed": [],
+    "data": "../data/NQ_1h.csv.gz",
+    "data_sha256": "d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74",
+    "bars": 6271,
+    "chart_tf": "60",
+    "symbol": "CME_MINI:NQ1!",
+    "aggregation": "session",
+    "pinets": "0.13.1",
+    "node": "v22.23.5",
+    "harness_sha256": "15797e0ef5b32b562db183a6797b6c71445653c7f5f58142943f8e32ec378fde",
+    "started": "2026-12-04T09:20:47.683Z",
+    "finished": "2026-12-04T09:21:44.219Z",
+    "report_sha256": "826291373d0aa7359ba00ef419d84f0bc86bfb954d52c352687de97c6ee4aada",
+    "wall": {
+     "start_utc": "2026-12-04T09:20:47Z",
+     "end_utc": "2026-12-04T09:21:44Z",
+     "rc": 0,
+     "wall_s": 58
+    },
+    "prefix_cuts": [
+     5771,
+     5861,
+     5938,
+     6028,
+     6104,
+     6195
+    ],
+    "prefix_cut_times": [
+     "2026-03-16T22:00:00Z",
+     "2026-03-20T18:00:00Z",
+     "2026-03-26T03:00:00Z",
+     "2026-04-01T01:00:00Z",
+     "2026-04-06T15:00:00Z",
+     "2026-04-10T14:00:00Z"
+    ],
+    "prefix_mismatches": {
+     "safeHTF": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "lastPH": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "leakHTF": [
+      1,
+      0,
+      0,
+      4,
+      0,
+      17
+     ],
+     "offHTF": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "winDep": [
+      301,
+      301,
+      301,
+      243,
+      167,
+      76
+     ],
+     "backHi": [
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+     ],
+     "cumUp": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "start_agree_pct": {
+     "safeHTF": [
+      100,
+      100
+     ],
+     "lastPH": [
+      99.7509,
+      99.2376
+     ],
+     "leakHTF": [
+      100,
+      100
+     ],
+     "offHTF": [
+      100,
+      100
+     ],
+     "winDep": [
+      100,
+      100
+     ],
+     "backHi": [
+      99.917,
+      99.9134
+     ],
+     "cumUp": [
+      0,
+      0
+     ]
+    },
+    "start_bars_to_converge": {
+     "safeHTF": [
+      0,
+      0
+     ],
+     "lastPH": [
+      15,
+      44
+     ],
+     "leakHTF": [
+      0,
+      0
+     ],
+     "offHTF": [
+      0,
+      0
+     ],
+     "winDep": [
+      0,
+      0
+     ],
+     "backHi": [
+      5,
+      5
+     ],
+     "cumUp": [
+      6021,
+      5771
+     ]
+    },
+    "live": {
+     "window_first_bar": 5647,
+     "hist_bars": 6247,
+     "live_bars": 24,
+     "tick_source": "synthetic x3",
+     "confirmed_mismatches": {
+      "safeHTF": 0,
+      "lastPH": 0,
+      "leakHTF": 21,
+      "offHTF": 22,
+      "winDep": 0,
+      "backHi": 0,
+      "cumUp": 0
+     },
+     "provisional_churn": {
+      "safeHTF": 0,
+      "lastPH": 0,
+      "leakHTF": 9,
+      "offHTF": 9,
+      "winDep": 48,
+      "backHi": 9,
+      "cumUp": 24
+     },
+     "provisional_ticks": 72
+    }
+   },
+   "GC_1h": {
+    "status": "PASS",
+    "assertions_ok": 12,
+    "assertions": 12,
+    "failed": [],
+    "data": "../data/GC_1h.csv.gz",
+    "data_sha256": "1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce",
+    "bars": 1087,
+    "chart_tf": "60",
+    "symbol": "COMEX:GC1!",
+    "aggregation": "session",
+    "pinets": "0.13.1",
+    "node": "v22.23.5",
+    "harness_sha256": "15797e0ef5b32b562db183a6797b6c71445653c7f5f58142943f8e32ec378fde",
+    "started": "2026-12-04T09:21:44.815Z",
+    "finished": "2026-12-04T09:22:11.780Z",
+    "report_sha256": "519003743e2ce2b4eba9a3929e81db5e79ee607d5218cbf258935648af59563a",
+    "wall": {
+     "start_utc": "2026-12-04T09:21:44Z",
+     "end_utc": "2026-12-04T09:22:11Z",
+     "rc": 0,
+     "wall_s": 27
+    },
+    "prefix_cuts": [
+     587,
+     677,
+     754,
+     844,
+     920,
+     1011
+    ],
+    "prefix_cut_times": [
+     "2026-02-25T04:00:00Z",
+     "2026-03-03T02:00:00Z",
+     "2026-03-06T10:00:00Z",
+     "2026-03-12T07:00:00Z",
+     "2026-03-17T14:00:00Z",
+     "2026-03-23T13:00:00Z"
+    ],
+    "prefix_mismatches": {
+     "safeHTF": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "lastPH": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "leakHTF": [
+      6,
+      0,
+      12,
+      10,
+      0,
+      0
+     ],
+     "offHTF": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "winDep": [
+      301,
+      301,
+      301,
+      243,
+      167,
+      76
+     ],
+     "backHi": [
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+     ],
+     "cumUp": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "start_agree_pct": {
+     "safeHTF": [
+      100,
+      100
+     ],
+     "lastPH": [
+      98.0884,
+      98.2964
+     ],
+     "leakHTF": [
+      100,
+      100
+     ],
+     "offHTF": [
+      100,
+      100
+     ],
+     "winDep": [
+      100,
+      100
+     ],
+     "backHi": [
+      99.4026,
+      99.1482
+     ],
+     "cumUp": [
+      0,
+      0
+     ]
+    },
+    "start_bars_to_converge": {
+     "safeHTF": [
+      0,
+      0
+     ],
+     "lastPH": [
+      16,
+      10
+     ],
+     "leakHTF": [
+      0,
+      0
+     ],
+     "offHTF": [
+      0,
+      0
+     ],
+     "winDep": [
+      0,
+      0
+     ],
+     "backHi": [
+      5,
+      5
+     ],
+     "cumUp": [
+      837,
+      587
+     ]
+    },
+    "live": {
+     "window_first_bar": 463,
+     "hist_bars": 1063,
+     "live_bars": 24,
+     "tick_source": "synthetic x3",
+     "confirmed_mismatches": {
+      "safeHTF": 0,
+      "lastPH": 0,
+      "leakHTF": 3,
+      "offHTF": 22,
+      "winDep": 0,
+      "backHi": 0,
+      "cumUp": 0
+     },
+     "provisional_churn": {
+      "safeHTF": 0,
+      "lastPH": 0,
+      "leakHTF": 2,
+      "offHTF": 2,
+      "winDep": 48,
+      "backHi": 0,
+      "cumUp": 23
+     },
+     "provisional_ticks": 72
+    }
+   },
+   "ES_5m": {
+    "status": "PASS",
+    "assertions_ok": 12,
+    "assertions": 12,
+    "failed": [],
+    "data": "../data/ES_5m.csv.gz",
+    "data_sha256": "f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c",
+    "bars": 16786,
+    "chart_tf": "5",
+    "symbol": "CME_MINI:ES1!",
+    "aggregation": "session",
+    "pinets": "0.13.1",
+    "node": "v22.23.5",
+    "harness_sha256": "15797e0ef5b32b562db183a6797b6c71445653c7f5f58142943f8e32ec378fde",
+    "started": "2026-12-04T09:22:12.380Z",
+    "finished": "2026-12-04T09:24:05.534Z",
+    "report_sha256": "e731136e732e2c9ba123324f690d25d304435ce75e002f79567d8a03ab23d135",
+    "wall": {
+     "start_utc": "2026-12-04T09:22:11Z",
+     "end_utc": "2026-12-04T09:24:05Z",
+     "rc": 0,
+     "wall_s": 114
+    },
+    "prefix_cuts": [
+     16286,
+     16376,
+     16453,
+     16543,
+     16619,
+     16710
+    ],
+    "prefix_cut_times": [
+     "2026-04-14T03:45:00Z",
+     "2026-04-14T11:15:00Z",
+     "2026-04-14T17:40:00Z",
+     "2026-04-15T02:10:00Z",
+     "2026-04-15T08:30:00Z",
+     "2026-04-15T16:05:00Z"
+    ],
+    "prefix_mismatches": {
+     "safeHTF": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "lastPH": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "leakHTF": [
+      70,
+      160,
+      237,
+      51,
+      127,
+      218
+     ],
+     "offHTF": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "winDep": [
+      301,
+      301,
+      301,
+      243,
+      167,
+      76
+     ],
+     "backHi": [
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+     ],
+     "cumUp": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "start_agree_pct": {
+     "safeHTF": [
+      100,
+      100
+     ],
+     "lastPH": [
+      99.8125,
+      99.8649
+     ],
+     "leakHTF": [
+      100,
+      100
+     ],
+     "offHTF": [
+      100,
+      100
+     ],
+     "winDep": [
+      100,
+      100
+     ],
+     "backHi": [
+      99.9698,
+      99.9693
+     ],
+     "cumUp": [
+      0,
+      0
+     ]
+    },
+    "start_bars_to_converge": {
+     "safeHTF": [
+      0,
+      0
+     ],
+     "lastPH": [
+      31,
+      22
+     ],
+     "leakHTF": [
+      0,
+      0
+     ],
+     "offHTF": [
+      0,
+      0
+     ],
+     "winDep": [
+      0,
+      0
+     ],
+     "backHi": [
+      5,
+      5
+     ],
+     "cumUp": [
+      16536,
+      16286
+     ]
+    },
+    "live": {
+     "window_first_bar": 16162,
+     "hist_bars": 16762,
+     "live_bars": 24,
+     "tick_source": "synthetic x3",
+     "confirmed_mismatches": {
+      "safeHTF": 0,
+      "lastPH": 0,
+      "leakHTF": 13,
+      "offHTF": 22,
+      "winDep": 0,
+      "backHi": 0,
+      "cumUp": 0
+     },
+     "provisional_churn": {
+      "safeHTF": 0,
+      "lastPH": 2,
+      "leakHTF": 7,
+      "offHTF": 7,
+      "winDep": 47,
+      "backHi": 7,
+      "cumUp": 23
+     },
+     "provisional_ticks": 72
+    }
+   },
+   "BTC_1h": {
+    "status": "PASS",
+    "assertions_ok": 12,
+    "assertions": 12,
+    "failed": [],
+    "data": "../data/BTC_1h.csv.gz",
+    "data_sha256": "3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f",
+    "bars": 130206,
+    "chart_tf": "60",
+    "symbol": "BINANCE:BTCUSDT",
+    "aggregation": "grid",
+    "pinets": "0.13.1",
+    "node": "v22.23.5",
+    "harness_sha256": "15797e0ef5b32b562db183a6797b6c71445653c7f5f58142943f8e32ec378fde",
+    "started": "2026-12-04T09:20:49.690Z",
+    "finished": "2026-12-04T09:29:34.221Z",
+    "report_sha256": "6f122d6696a8dd83ee0cb3c209d8c9635365aa92844ad44998072c12c517b56a",
+    "wall": {
+     "start_utc": "2026-12-04T09:20:46Z",
+     "end_utc": "2026-12-04T09:29:34Z",
+     "rc": 0,
+     "wall_s": 528
+    },
+    "prefix_cuts": [
+     129706,
+     129796,
+     129873,
+     129963,
+     130039,
+     130130
+    ],
+    "prefix_cut_times": [
+     "2026-11-08T07:00:00Z",
+     "2026-11-12T01:00:00Z",
+     "2026-11-15T06:00:00Z",
+     "2026-11-19T00:00:00Z",
+     "2026-11-22T04:00:00Z",
+     "2026-11-25T23:00:00Z"
+    ],
+    "prefix_mismatches": {
+     "safeHTF": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "lastPH": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "leakHTF": [
+      8,
+      0,
+      7,
+      1,
+      5,
+      0
+     ],
+     "offHTF": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      0
+     ],
+     "winDep": [
+      301,
+      301,
+      301,
+      243,
+      167,
+      76
+     ],
+     "backHi": [
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+     ],
+     "cumUp": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "start_agree_pct": {
+     "safeHTF": [
+      100,
+      100
+     ],
+     "lastPH": [
+      99.9923,
+      99.9877
+     ],
+     "leakHTF": [
+      100,
+      100
+     ],
+     "offHTF": [
+      100,
+      100
+     ],
+     "winDep": [
+      100,
+      100
+     ],
+     "backHi": [
+      99.9962,
+      99.9961
+     ],
+     "cumUp": [
+      0,
+      0
+     ]
+    },
+    "start_bars_to_converge": {
+     "safeHTF": [
+      0,
+      0
+     ],
+     "lastPH": [
+      10,
+      16
+     ],
+     "leakHTF": [
+      0,
+      0
+     ],
+     "offHTF": [
+      0,
+      0
+     ],
+     "winDep": [
+      0,
+      0
+     ],
+     "backHi": [
+      5,
+      5
+     ],
+     "cumUp": [
+      129956,
+      129706
+     ]
+    },
+    "live": {
+     "window_first_bar": 129582,
+     "hist_bars": 130182,
+     "live_bars": 24,
+     "tick_source": "synthetic x3",
+     "confirmed_mismatches": {
+      "safeHTF": 0,
+      "lastPH": 0,
+      "leakHTF": 3,
+      "offHTF": 22,
+      "winDep": 0,
+      "backHi": 0,
+      "cumUp": 0
+     },
+     "provisional_churn": {
+      "safeHTF": 0,
+      "lastPH": 0,
+      "leakHTF": 1,
+      "offHTF": 1,
+      "winDep": 48,
+      "backHi": 0,
+      "cumUp": 22
+     },
+     "provisional_ticks": 72
+    }
+   }
+  }
+ },
+ "VP-0c_supplementary": {
+  "ES_1h_ticks5m": {
+   "status": "PASS",
+   "assertions_ok": 12,
+   "assertions": 12,
+   "failed": [],
+   "data": "../data/ES_1h.csv.gz",
+   "data_sha256": "fd429eb86a1b5dac8ca2f81008aa9f4b93adf25345b05c9f5cc440fe52fbbc21",
+   "bars": 6270,
+   "chart_tf": "60",
+   "symbol": "CME_MINI:ES1!",
+   "aggregation": "session",
+   "pinets": "0.13.1",
+   "node": "v22.23.5",
+   "harness_sha256": "15797e0ef5b32b562db183a6797b6c71445653c7f5f58142943f8e32ec378fde",
+   "started": "2026-12-04T09:24:24.407Z",
+   "finished": "2026-12-04T09:26:29.436Z",
+   "report_sha256": "92dd5b41c7d92ed6d65b86fd23514de96158a723316e6b0ca51ea4978ce6acc2",
+   "wall": {
+    "start_utc": "2026-12-04T09:24:24Z",
+    "end_utc": "2026-12-04T09:26:29Z",
+    "rc": 0,
+    "wall_s": 125
+   },
+   "prefix_cuts": [
+    5770,
+    5860,
+    5937,
+    6027,
+    6103,
+    6194
+   ],
+   "prefix_cut_times": [
+    "2026-03-16T20:00:00Z",
+    "2026-03-20T18:00:00Z",
+    "2026-03-26T03:00:00Z",
+    "2026-04-01T01:00:00Z",
+    "2026-04-06T15:00:00Z",
+    "2026-04-10T14:00:00Z"
+   ],
+   "prefix_mismatches": {
+    "safeHTF": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "lastPH": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "leakHTF": [
+     0,
+     0,
+     0,
+     4,
+     0,
+     0
+    ],
+    "offHTF": [
+     0,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "winDep": [
+     301,
+     301,
+     301,
+     243,
+     167,
+     76
+    ],
+    "backHi": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ],
+    "cumUp": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "start_agree_pct": {
+    "safeHTF": [
+     100,
+     100
+    ],
+    "lastPH": [
+     99.5349,
+     99.2374
+    ],
+    "leakHTF": [
+     100,
+     100
+    ],
+    "offHTF": [
+     100,
+     100
+    ],
+    "winDep": [
+     100,
+     100
+    ],
+    "backHi": [
+     99.9169,
+     99.9133
+    ],
+    "cumUp": [
+     0,
+     0
+    ]
+   },
+   "start_bars_to_converge": {
+    "safeHTF": [
+     0,
+     0
+    ],
+    "lastPH": [
+     28,
+     44
+    ],
+    "leakHTF": [
+     0,
+     0
+    ],
+    "offHTF": [
+     0,
+     0
+    ],
+    "winDep": [
+     0,
+     0
+    ],
+    "backHi": [
+     5,
+     5
+    ],
+    "cumUp": [
+     6020,
+     5770
+    ]
+   },
+   "live": {
+    "window_first_bar": 5646,
+    "hist_bars": 6246,
+    "live_bars": 24,
+    "tick_source": "../data/ES_5m.csv.gz@5",
+    "confirmed_mismatches": {
+     "safeHTF": 0,
+     "lastPH": 0,
+     "leakHTF": 21,
+     "offHTF": 22,
+     "winDep": 0,
+     "backHi": 0,
+     "cumUp": 0
+    },
+    "provisional_churn": {
+     "safeHTF": 0,
+     "lastPH": 0,
+     "leakHTF": 85,
+     "offHTF": 85,
+     "winDep": 249,
+     "backHi": 85,
+     "cumUp": 52
+    },
+    "provisional_ticks": 288
+   }
+  }
+ },
+ "VP-0d": {
+  "selftest_clean": {
+   "summary_sha256": "684603a61d2a336634678346ffc4ea6b686568829bc2a27f5f47b5cf2e1d0921",
+   "per_scenario": {
+    "S01_lowvol_synth": {
+     "C1_run": "PASS",
+     "C2_defined": "PASS",
+     "C3_alerts": "FAIL",
+     "C4_target_side": "PASS",
+     "C5_bounds": "PASS",
+     "C6_repaint": "PASS",
+     "C9_perf": "info"
+    },
+    "S33_tick_fx_scale": {
+     "C1_run": "PASS",
+     "C2_defined": "PASS",
+     "C3_alerts": "FAIL",
+     "C4_target_side": "PASS",
+     "C5_bounds": "PASS",
+     "C6_repaint": "PASS",
+     "C9_perf": "info",
+     "C8_scale": "PASS"
+    },
+    "S34_tick_nq_scale": {
+     "C1_run": "PASS",
+     "C2_defined": "PASS",
+     "C3_alerts": "FAIL",
+     "C4_target_side": "PASS",
+     "C5_bounds": "PASS",
+     "C6_repaint": "PASS",
+     "C9_perf": "info",
+     "C8_scale": "PASS"
+    },
+    "S35_tick_btc_scale": {
+     "C1_run": "PASS",
+     "C2_defined": "PASS",
+     "C3_alerts": "FAIL",
+     "C4_target_side": "PASS",
+     "C5_bounds": "PASS",
+     "C6_repaint": "PASS",
+     "C9_perf": "info",
+     "C8_scale": "PASS"
+    },
+    "S47_realtime_replay_real": {
+     "C1_run": "PASS",
+     "C2_defined": "PASS",
+     "C3_alerts": "FAIL",
+     "C4_target_side": "PASS",
+     "C5_bounds": "PASS",
+     "C7_realtime": "PASS",
+     "C9_perf": "info"
+    }
+   },
+   "C8_scale": {
+    "status": "PASS",
+    "pairs": [
+     [
+      "S33_tick_fx_scale vs S34_tick_nq_scale",
+      1.0,
+      1.0
+     ],
+     [
+      "S33_tick_fx_scale vs S35_tick_btc_scale",
+      0.9941,
+      0.9995
+     ],
+     [
+      "S34_tick_nq_scale vs S35_tick_btc_scale",
+      0.9941,
+      0.9995
+     ]
+    ]
+   }
+  },
+  "selftest_planted": {
+   "summary_sha256": "27c5bd115010d4ee9f3b478fd5c373f9d0677d1479366aaa383ca35c566f8eb3",
+   "per_scenario": {
+    "S01_lowvol_synth": {
+     "C1_run": "PASS",
+     "C2_defined": "FAIL",
+     "C3_alerts": "FAIL",
+     "C4_target_side": "FAIL",
+     "C5_bounds": "FAIL",
+     "C6_repaint": "FAIL",
+     "C9_perf": "info"
+    },
+    "S33_tick_fx_scale": {
+     "C1_run": "PASS",
+     "C2_defined": "FAIL",
+     "C3_alerts": "FAIL",
+     "C4_target_side": "FAIL",
+     "C5_bounds": "FAIL",
+     "C6_repaint": "FAIL",
+     "C9_perf": "info",
+     "C8_scale": "FAIL"
+    },
+    "S34_tick_nq_scale": {
+     "C1_run": "PASS",
+     "C2_defined": "FAIL",
+     "C3_alerts": "FAIL",
+     "C4_target_side": "FAIL",
+     "C5_bounds": "FAIL",
+     "C6_repaint": "FAIL",
+     "C9_perf": "info",
+     "C8_scale": "FAIL"
+    },
+    "S35_tick_btc_scale": {
+     "C1_run": "PASS",
+     "C2_defined": "FAIL",
+     "C3_alerts": "FAIL",
+     "C4_target_side": "FAIL",
+     "C5_bounds": "FAIL",
+     "C6_repaint": "FAIL",
+     "C9_perf": "info",
+     "C8_scale": "FAIL"
+    },
+    "S47_realtime_replay_real": {
+     "C1_run": "PASS",
+     "C2_defined": "FAIL",
+     "C3_alerts": "FAIL",
+     "C4_target_side": "FAIL",
+     "C5_bounds": "FAIL",
+     "C7_realtime": "FAIL",
+     "C9_perf": "info"
+    }
+   },
+   "C8_scale": {
+    "status": "FAIL",
+    "pairs": [
+     [
+      "S33_tick_fx_scale vs S34_tick_nq_scale",
+      0.3152,
+      1.0
+     ],
+     [
+      "S33_tick_fx_scale vs S35_tick_btc_scale",
+      0.2994,
+      0.9995
+     ],
+     [
+      "S34_tick_nq_scale vs S35_tick_btc_scale",
+      0.9541,
+      0.9995
+     ]
+    ]
+   }
+  },
+  "planted_detected": 13,
+  "planted_total": 13,
+  "selftest_lines": [
+   "DETECTED  na in always-defined plot                [S01_lowvol_synth C2_defined]   clean control: PASS",
+   "DETECTED  Inf value                                [S01_lowvol_synth C2_defined]   clean control: PASS",
+   "DETECTED  out-of-range value                       [S01_lowvol_synth C2_defined]   clean control: PASS",
+   "DETECTED  duplicate alert on one bar               [S01_lowvol_synth C3_alerts]   clean control: FAIL",
+   "DETECTED  alert storm (5 consecutive bars)         [S01_lowvol_synth C3_alerts]   clean control: FAIL",
+   "DETECTED  touched target still active              [S01_lowvol_synth C4_target_side]   clean control: PASS",
+   "DETECTED  target 100 ATR from price                [S01_lowvol_synth C4_target_side]   clean control: PASS",
+   "DETECTED  target on the wrong side                 [S01_lowvol_synth C4_target_side]   clean control: PASS",
+   "DETECTED  drawing out of bounds                    [S01_lowvol_synth C5_bounds]   clean control: PASS",
+   "DETECTED  lookahead repaint                        [S01_lowvol_synth C6_repaint]   clean control: PASS",
+   "DETECTED  confirmed event on unconfirmed tick      [S47_realtime_replay_real C7_realtime]   clean control: PASS",
+   "DETECTED  live/historical parity break             [S47_realtime_replay_real C7_realtime]   clean control: PASS",
+   "DETECTED  scale-dependent alert rule               [trio C8]   clean control: PASS [('S33/S34', 1.0, 1.0), ('S33/S35', 0.9941, 0.9995), ('S34/S35', 0.9941, 0.9995)]",
+   "clean control S01_lowvol_synth C1_run: PASS",
+   "clean control S01_lowvol_synth C2_defined: PASS",
+   "clean control S01_lowvol_synth C4_target_side: PASS",
+   "clean control S01_lowvol_synth C5_bounds: PASS",
+   "clean control S01_lowvol_synth C6_repaint: PASS",
+   "clean control S47_realtime_replay_real C7_realtime: PASS",
+   "SELFTEST PASS",
+   "rc=0"
+  ],
+  "status": "PASS"
+ }
+}

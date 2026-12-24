@@ -1,0 +1,1690 @@
+{
+ "meta": {
+  "source": "VALIDATION_PLAN §4.3-§4.8 (tests 1-60) as amended by DEV-17..28, DEV-41..45, DEV-56 (re-pointed rows, struck clauses), DEV-57, DEV-58, DEV-71, DEV-73, DEV-74, DEV-75, DEV-76 (the R-142 hold, X-HOLD and the R-144 one-tick reach rule)",
+  "vp_head482_sha256": "95f9b2dae7d58277199ae9505d7bfd342f89f5418bb3aeb363fe23cd2b3a47f3",
+  "e13_checks": {
+   "C1": "C1_run",
+   "C2": "C2_defined (a/b/c sub-clauses)",
+   "C3": "C3_alerts (a/b/c)",
+   "C4": "C4_target_side (a-d)",
+   "C5": "C5_bounds",
+   "C6": "C6_prefix",
+   "C7": "C7_realtime (a/b)",
+   "C8": "C8_scale (run-level)",
+   "C9": "C9_perf"
+  },
+  "statuses": {
+   "RUN": "evaluated",
+   "APPROX": "evaluated, approximate",
+   "PARTIAL": "part evaluated",
+   "NOT RUN": "not evaluated"
+  },
+  "result_rule": "FAIL if any check FAILs; PASS only if every non-struck check PASSes and the row has no external part; INCOMPLETE otherwise (an INCOMPLETE or out-of-scope clause is never counted as a PASS, DEV-56 AC-7); NOT RUN when nothing was evaluated",
+  "struck": "a check with struck=true is out of scope under DEV-56 (markers, costs, N-codes, X-RARE, X-PERM, X-SCEN, X-CONF, X-REGIME, X-NEUTRAL) and is skipped; struck_clauses quotes the struck expectation text",
+  "variants": "a check's variant names the run (default, V-ALERTS, V-FAST, V-H120, V-H20, V-H5, V-MAXOBJ); check_apex.py --redteam --variant-tag V=TAG supplies the tag for each",
+  "parity_only": "scenarios used for SUT-P/SUT-R parity only (DEV-23..27)"
+ },
+ "tests": {
+  "1": {
+   "name": "Low-volume market",
+   "scenarios": [
+    "S13",
+    "S14",
+    "S18"
+   ],
+   "status": "RUN",
+   "expectation": "THIN flag (RVOL ≤ 0.3) is a readout only (E10 VC)",
+   "checks": [
+    {
+     "id": "C1"
+    },
+    {
+     "id": "C2"
+    },
+    {
+     "id": "C3"
+    },
+    {
+     "id": "X-VOLINV",
+     "scenarios": [
+      "S18"
+     ]
+    },
+    {
+     "id": "X-NEUTRAL",
+     "scenarios": [
+      "S14"
+     ],
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [
+    "D7 thin roots (dataset run, not a stress scenario)"
+   ],
+   "struck_clauses": [
+    "thin-window cost m = 1.5 (CME 16:00-18:00 ET) raises CRR′",
+    "X-NEUTRAL (S14)"
+   ],
+   "devs": [
+    "DEV-20",
+    "DEV-56"
+   ]
+  },
+  "2": {
+   "name": "Missing volume",
+   "scenarios": [
+    "S15",
+    "S16",
+    "S17"
+   ],
+   "status": "RUN",
+   "expectation": "price-only outputs unchanged against the S15c-S17c controls; volume readouts show their reason",
+   "checks": [
+    {
+     "id": "C2"
+    },
+    {
+     "id": "X-VOLINV",
+     "scenarios": [
+      "S15",
+      "S16",
+      "S17"
+     ]
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "3": {
+   "name": "Sudden volume spike",
+   "scenarios": [
+    "S18"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C2b"
+    },
+    {
+     "id": "X-VOLINV"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "4": {
+   "name": "Extremely low ATR",
+   "scenarios": [
+    "S01",
+    "S02",
+    "S14",
+    "S36"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C2"
+    },
+    {
+     "id": "C4d"
+    },
+    {
+     "id": "X-BAND"
+    },
+    {
+     "id": "X-MERGE"
+    },
+    {
+     "id": "X-NEUTRAL",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "no marker in the flat block",
+    "X-NEUTRAL"
+   ],
+   "devs": [
+    "DEV-56"
+   ]
+  },
+  "5": {
+   "name": "Extremely high ATR",
+   "scenarios": [
+    "S03",
+    "S04"
+   ],
+   "status": "RUN",
+   "expectation": "Hys-B EXPANDED and the shock flag are readouts; percentiles in [0, 100]; cone widens, stays in bounds",
+   "checks": [
+    {
+     "id": "C2c"
+    },
+    {
+     "id": "C3c"
+    },
+    {
+     "id": "C4d"
+    },
+    {
+     "id": "C5"
+    },
+    {
+     "id": "X-PATH"
+    },
+    {
+     "id": "X-REGIME",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "Hys-B EXPANDED → N5; shock → N6",
+    "X-REGIME"
+   ],
+   "devs": [
+    "DEV-56"
+   ]
+  },
+  "6": {
+   "name": "Large gap",
+   "scenarios": [
+    "S05"
+   ],
+   "status": "RUN",
+   "expectation": "GAP flagged when abs(O − C[1]) > 4·A[1]; a level the open jumps over leaves the target set on the gap bar",
+   "checks": [
+    {
+     "id": "C3b"
+    },
+    {
+     "id": "C4b"
+    },
+    {
+     "id": "C4c"
+    },
+    {
+     "id": "X-GAP"
+    },
+    {
+     "id": "X-EVT"
+    }
+   ],
+   "external": [
+    "D1 weekend gaps (dataset run)"
+   ],
+   "struck_clauses": [
+    "horizons containing the gap show N3"
+   ],
+   "devs": [
+    "DEV-43",
+    "DEV-56"
+   ]
+  },
+  "7": {
+   "name": "Futures rollover",
+   "scenarios": [
+    "S23",
+    "S24",
+    "S25",
+    "S26"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C4c"
+    },
+    {
+     "id": "C4d"
+    },
+    {
+     "id": "C5"
+    },
+    {
+     "id": "X-GAP"
+    },
+    {
+     "id": "X-BAND"
+    }
+   ],
+   "external": [
+    "D1 roll days (dataset run)"
+   ],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "8": {
+   "name": "Unusual tick size",
+   "scenarios": [
+    "S33",
+    "S34",
+    "S35",
+    "S36",
+    "S25"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C8"
+    },
+    {
+     "id": "X-SCALE"
+    },
+    {
+     "id": "X-MERGE"
+    }
+   ],
+   "external": [
+    "D7 (0.00001 to 1.0 ticks; dataset run)"
+   ],
+   "struck_clauses": [],
+   "devs": [
+    "DEV-32",
+    "DEV-56"
+   ]
+  },
+  "9": {
+   "name": "Overnight session",
+   "scenarios": [
+    "S27",
+    "S28",
+    "S29"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C1"
+    },
+    {
+     "id": "C2"
+    },
+    {
+     "id": "X-DST",
+     "scenarios": [
+      "S27"
+     ]
+    }
+   ],
+   "external": [
+    "VP-D7"
+   ],
+   "struck_clauses": [
+    "daily halt is a scheduled break inside CRR′"
+   ],
+   "devs": [
+    "DEV-41",
+    "DEV-56"
+   ]
+  },
+  "10": {
+   "name": "Daylight-saving transition",
+   "scenarios": [
+    "S30",
+    "S31",
+    "S32"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-DST"
+    },
+    {
+     "id": "C6"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "11": {
+   "name": "Exchange holiday",
+   "scenarios": [
+    "S13"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C1"
+    },
+    {
+     "id": "C2a"
+    },
+    {
+     "id": "X-GAP"
+    }
+   ],
+   "external": [
+    "post-holiday PDH/PDL offline parity: NOT RUN (H-S4-2; ARCH R-55), never counted as passed"
+   ],
+   "struck_clauses": [],
+   "devs": [
+    "DEV-45"
+   ]
+  },
+  "12": {
+   "name": "Different asset class",
+   "scenarios": [
+    "S28",
+    "S29",
+    "S37",
+    "S38"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C1"
+    },
+    {
+     "id": "C2"
+    },
+    {
+     "id": "X-PAR"
+    }
+   ],
+   "external": [
+    "D4, D6, D7 (dataset runs)",
+    "E12 symbol-info fixtures r10c_sym_stock_cl.json, r10c_sym_eurex.json"
+   ],
+   "struck_clauses": [
+    "FX and other roots INCOMPLETE costs (N2, no markers); crypto 12.5 bp"
+   ],
+   "devs": [
+    "DEV-42",
+    "DEV-56"
+   ]
+  },
+  "13": {
+   "name": "No clear swing structure",
+   "scenarios": [
+    "S08"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C3c"
+    },
+    {
+     "id": "X-WHY"
+    },
+    {
+     "id": "X-NEUTRAL",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "markers ≤ ceiling",
+    "X-NEUTRAL"
+   ],
+   "devs": [
+    "DEV-56"
+   ]
+  },
+  "14": {
+   "name": "Repeated equal highs",
+   "scenarios": [
+    "S42"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-MERGE"
+    },
+    {
+     "id": "C3b"
+    },
+    {
+     "id": "X-RARE",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "X-RARE"
+   ],
+   "devs": [
+    "DEV-44",
+    "DEV-56"
+   ]
+  },
+  "15": {
+   "name": "Repeated equal lows",
+   "scenarios": [
+    "S42"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-MERGE"
+    },
+    {
+     "id": "X-RARE",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "X-RARE"
+   ],
+   "devs": [
+    "DEV-44",
+    "DEV-56"
+   ]
+  },
+  "16": {
+   "name": "Repeated pivot changes",
+   "scenarios": [
+    "S42",
+    "S08"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C6"
+    },
+    {
+     "id": "X-EVT"
+    }
+   ],
+   "external": [
+    "VP-R5 (APX6)"
+   ],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "17": {
+   "name": "Fake breakout",
+   "scenarios": [
+    "S06"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-LIFE"
+    },
+    {
+     "id": "X-EVT"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "no marker from a sweep"
+   ],
+   "devs": [
+    "DEV-56"
+   ]
+  },
+  "18": {
+   "name": "Genuine breakout",
+   "scenarios": [
+    "S06",
+    "S43"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-LIFE"
+    },
+    {
+     "id": "C4c"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "19": {
+   "name": "Wick-only penetration",
+   "scenarios": [
+    "S06"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-LIFE"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "20": {
+   "name": "Close beyond structure",
+   "scenarios": [
+    "S06",
+    "S43"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-LIFE"
+    },
+    {
+     "id": "C6"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "21": {
+   "name": "Multiple overlapping ranges",
+   "scenarios": [
+    "S44"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C5"
+    },
+    {
+     "id": "C3c"
+    },
+    {
+     "id": "X-CAPS"
+    },
+    {
+     "id": "X-MERGE"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "22": {
+   "name": "Contradictory HTF structure",
+   "scenarios": [
+    "S12"
+   ],
+   "status": "RUN",
+   "expectation": "rows disagree; A_c is computed as a readout and changes no target and no \"DOL side\"; no HTF repaint",
+   "checks": [
+    {
+     "id": "C6"
+    },
+    {
+     "id": "X-PAR"
+    },
+    {
+     "id": "X-HTFQ"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "BALANCED abstains only at A_c = −1 (N17; E11 VC); otherwise markers unaffected"
+   ],
+   "devs": [
+    "DEV-21",
+    "DEV-56"
+   ]
+  },
+  "23": {
+   "name": "Pool formation",
+   "scenarios": [
+    "S42",
+    "S43",
+    "S49"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-LIFE"
+    },
+    {
+     "id": "X-ARRIVE"
+    },
+    {
+     "id": "C6"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "24": {
+   "name": "Repeated pool interaction",
+   "scenarios": [
+    "S43b",
+    "S06",
+    "S11"
+   ],
+   "status": "RUN (PARTIAL until generator 1.2.0 exists: S06, S11 and code reading)",
+   "expectation": "touches are attributes; the first trade-through ends the pool's life; the dead-keys ring stops re-entry",
+   "checks": [
+    {
+     "id": "X-EVT"
+    },
+    {
+     "id": "X-LIFE"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": [
+    "DEV-23"
+   ],
+   "parity_only": [
+    "S43"
+   ]
+  },
+  "25": {
+   "name": "Sweep",
+   "scenarios": [
+    "S43b",
+    "S48b",
+    "S06",
+    "S11"
+   ],
+   "status": "RUN (PARTIAL until generator 1.2.0 exists: S06, S11 and code reading)",
+   "expectation": "one event per pool; the confirmed sweep alert only at the close; the provisional tag only live",
+   "checks": [
+    {
+     "id": "X-EVT"
+    },
+    {
+     "id": "C7b"
+    },
+    {
+     "id": "X-ALERT",
+     "variant": "V-ALERTS"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": [
+    "DEV-24"
+   ],
+   "parity_only": [
+    "S43",
+    "S48"
+   ]
+  },
+  "26": {
+   "name": "Sweep and reclaim",
+   "scenarios": [
+    "S11"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-LIFE"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "no marker effect"
+   ],
+   "devs": [
+    "DEV-56"
+   ]
+  },
+  "27": {
+   "name": "Acceptance beyond pool",
+   "scenarios": [
+    "S43b",
+    "S06"
+   ],
+   "status": "RUN (PARTIAL until generator 1.2.0 exists)",
+   "expectation": "7b → 10 after 3 closes; 10 → 9 (FB) on a close back within M = 11 bars, else 12 Consumed",
+   "checks": [
+    {
+     "id": "X-LIFE"
+    },
+    {
+     "id": "C4c"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": [
+    "DEV-25"
+   ],
+   "parity_only": [
+    "S43"
+   ]
+  },
+  "28": {
+   "name": "Partial mitigation",
+   "scenarios": [
+    "S49"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-LIFE"
+    },
+    {
+     "id": "C4a"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "29": {
+   "name": "Full mitigation",
+   "scenarios": [
+    "S49"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C4c"
+    },
+    {
+     "id": "X-LIFE"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "30": {
+   "name": "Expiration",
+   "scenarios": [
+    "S49"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-WHY"
+    },
+    {
+     "id": "X-EVT"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "31": {
+   "name": "Multiple competing targets",
+   "scenarios": [
+    "S44"
+   ],
+   "status": "RUN",
+   "expectation": "equal priors → no leading side; a held target stays shown, and a new hold with no leading side takes the T with the smaller raw d (R-142)",
+   "checks": [
+    {
+     "id": "C3c"
+    },
+    {
+     "id": "X-WHY"
+    },
+    {
+     "id": "X-DOL"
+    },
+    {
+     "id": "X-HOLD"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "equal priors → no leading side (N10)"
+   ],
+   "devs": [
+    "DEV-56",
+    "DEV-73",
+    "DEV-74"
+   ]
+  },
+  "32": {
+   "name": "Cluster duplication",
+   "scenarios": [
+    "S42",
+    "S44"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-MERGE"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": [
+    "DEV-44"
+   ]
+  },
+  "33": {
+   "name": "Target disappearing incorrectly",
+   "scenarios": [
+    "S49",
+    "S44",
+    "S05"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-WHY"
+    },
+    {
+     "id": "C4c"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "34": {
+   "name": "Strong trend",
+   "scenarios": [
+    "S09",
+    "S10",
+    "S50"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C4b"
+    },
+    {
+     "id": "C5"
+    },
+    {
+     "id": "X-PATH"
+    },
+    {
+     "id": "X-RARE",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "markers obey Q (rarity)",
+    "X-RARE"
+   ],
+   "devs": [
+    "DEV-56"
+   ]
+  },
+  "35": {
+   "name": "Sideways market",
+   "scenarios": [
+    "S08"
+   ],
+   "status": "RUN",
+   "expectation": "no storms: \"DOL side\" changes only with a change of the shown target under R-142 (X-HOLD)",
+   "checks": [
+    {
+     "id": "C3c"
+    },
+    {
+     "id": "X-DOL"
+    },
+    {
+     "id": "X-HOLD"
+    },
+    {
+     "id": "X-ALERT"
+    },
+    {
+     "id": "X-NEUTRAL",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "NEUTRAL most of the time",
+    "X-NEUTRAL"
+   ],
+   "devs": [
+    "DEV-56",
+    "DEV-73",
+    "DEV-74"
+   ]
+  },
+  "36": {
+   "name": "Reversal",
+   "scenarios": [
+    "S11"
+   ],
+   "status": "RUN",
+   "expectation": "the shown target ends at its terminal event with its cause code; a new hold starts on T of `leadSide` (R-142)",
+   "checks": [
+    {
+     "id": "X-WHY"
+    },
+    {
+     "id": "X-DOL"
+    },
+    {
+     "id": "X-HOLD"
+    },
+    {
+     "id": "X-PAR"
+    },
+    {
+     "id": "X-SCEN",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "test 36 as amended by DEV-17, in full",
+    "X-SCEN"
+   ],
+   "devs": [
+    "DEV-17",
+    "DEV-56",
+    "DEV-73",
+    "DEV-74",
+    "DEV-75",
+    "DEV-76"
+   ]
+  },
+  "37": {
+   "name": "Trend exhaustion",
+   "scenarios": [
+    "S50"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C3c"
+    },
+    {
+     "id": "C4b"
+    },
+    {
+     "id": "X-WHY"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "38": {
+   "name": "Conflicting features",
+   "scenarios": [
+    "S12"
+   ],
+   "status": "RUN",
+   "expectation": "structure and HTF disagree with the leading destination: nothing changes the shown DOL; tooltips explain the disagreement",
+   "checks": [
+    {
+     "id": "X-PAR"
+    },
+    {
+     "id": "VP-H3"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "only N17 in BALANCED changes anything"
+   ],
+   "devs": [
+    "DEV-56",
+    "DEV-59"
+   ]
+  },
+  "39": {
+   "name": "Missing feature",
+   "scenarios": [
+    "S17",
+    "S19",
+    "S20",
+    "S21"
+   ],
+   "status": "RUN",
+   "expectation": "a readout whose input is not VALID shows its reason, never a 0 score; empty events = \"unknown\", disclosed, not blocking",
+   "checks": [
+    {
+     "id": "X-WARM",
+     "scenarios": [
+      "S19",
+      "S20",
+      "S21"
+     ]
+    },
+    {
+     "id": "X-VOLINV",
+     "scenarios": [
+      "S17"
+     ]
+    },
+    {
+     "id": "VP-H2"
+    }
+   ],
+   "external": [
+    "empty event list run (V-EVENTS / default empty list): disclosure read by hand"
+   ],
+   "struck_clauses": [
+    "a check whose input is not VALID is NOT-PASSED with its reason"
+   ],
+   "devs": [
+    "DEV-56"
+   ]
+  },
+  "40": {
+   "name": "Threshold boundary",
+   "scenarios": [
+    "S48b"
+   ],
+   "status": "RUN",
+   "expectation": "equality is not a trade-through; one tick through is (S48b planted level)",
+   "checks": [
+    {
+     "id": "X-LIFE"
+    },
+    {
+     "id": "C7"
+    }
+   ],
+   "external": [
+    "constructed SUT-R/SUT-P unit cases"
+   ],
+   "struck_clauses": [
+    "CRR′ = 0.05 → MARGINAL, 0.10 → POOR",
+    "b = 0.5 and 8 allowed"
+   ],
+   "devs": [
+    "DEV-26",
+    "DEV-56"
+   ]
+  },
+  "41": {
+   "name": "Duplicate alert",
+   "scenarios": [
+    "S43b",
+    "S42",
+    "S44",
+    "S06",
+    "S11"
+   ],
+   "status": "RUN",
+   "expectation": "no (class, side, key) repeated on the next 10 engine bars; no class on 4 of 5 consecutive bars; one bundled alert per bar; no class 8 re-announcement of the same shown (side, key) within 10 engine bars (DEV-58; class 8 read on V-ALERTS; default runs assert 0 class 8 messages, DEV-71)",
+   "checks": [
+    {
+     "id": "X-ALERT",
+     "variant": "V-ALERTS"
+    },
+    {
+     "id": "X-ALERT"
+    },
+    {
+     "id": "C3a"
+    },
+    {
+     "id": "X-DOL",
+     "variant": "V-ALERTS"
+    },
+    {
+     "id": "X-RARE",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "X-RARE",
+    "test 41 as amended by DEV-27, in full"
+   ],
+   "devs": [
+    "DEV-27",
+    "DEV-56",
+    "DEV-58",
+    "DEV-71"
+   ],
+   "parity_only": [
+    "S43"
+   ]
+  },
+  "42": {
+   "name": "Target lifecycle",
+   "scenarios": [
+    "S11",
+    "S50"
+   ],
+   "status": "RUN",
+   "expectation": "the shown target ends on its terminal bar (one-tick trade-through, sweep, acceptance beyond, consumption, ejection, band exit or replacement), with its cause code; a gap through it ends it on the gap bar (DEV-43)",
+   "checks": [
+    {
+     "id": "X-WHY"
+    },
+    {
+     "id": "X-LIFE"
+    },
+    {
+     "id": "X-DOL"
+    },
+    {
+     "id": "X-SCEN",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "test 42 in full",
+    "X-SCEN"
+   ],
+   "devs": [
+    "DEV-43",
+    "DEV-56"
+   ]
+  },
+  "43": {
+   "name": "Challenger timing",
+   "scenarios": [
+    "S48",
+    "S11",
+    "S44"
+   ],
+   "status": "RUN",
+   "expectation": "a within-side takeover shows after 1 engine bar in FAST and 2 in BALANCED",
+   "checks": [
+    {
+     "id": "X-CHAL"
+    },
+    {
+     "id": "X-CHAL",
+     "variant": "V-FAST"
+    },
+    {
+     "id": "X-PAR"
+    },
+    {
+     "id": "X-CONF",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    },
+    {
+     "id": "VP-R6",
+     "struck": true,
+     "why": "re-pointed away by DEV-56"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "test 43 in full",
+    "X-CONF",
+    "VP-R6"
+   ],
+   "devs": [
+    "DEV-56"
+   ]
+  },
+  "44": {
+   "name": "Flat market",
+   "scenarios": [
+    "S02"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C2b"
+    },
+    {
+     "id": "X-PATH"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "45": {
+   "name": "Strong trend",
+   "scenarios": [
+    "S09",
+    "S50"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-PATH"
+    },
+    {
+     "id": "C5"
+    }
+   ],
+   "external": [
+    "VP-D4 wording"
+   ],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "46": {
+   "name": "Sudden reversal",
+   "scenarios": [
+    "S06",
+    "S11"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-PATH"
+    },
+    {
+     "id": "X-REGIME",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "shock window blocks markers",
+    "X-REGIME"
+   ],
+   "devs": [
+    "DEV-56"
+   ]
+  },
+  "47": {
+   "name": "Target reached early",
+   "scenarios": [
+    "S09",
+    "S10",
+    "S50"
+   ],
+   "status": "RUN",
+   "expectation": "class 9 and the outcome line \"previous: … reached ✓ [L1]\" (R-147) on the bar of the first one-tick trade-through of the shown target's near price, zones included, and never again for that object (R-144). No time exit",
+   "checks": [
+    {
+     "id": "X-DOL"
+    },
+    {
+     "id": "X-HOLD"
+    },
+    {
+     "id": "X-ALERT"
+    },
+    {
+     "id": "X-SCEN",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "test 47 in full",
+    "X-SCEN"
+   ],
+   "devs": [
+    "DEV-56",
+    "DEV-57",
+    "DEV-73",
+    "DEV-74",
+    "DEV-75",
+    "DEV-76"
+   ]
+  },
+  "48": {
+   "name": "Target never reached",
+   "scenarios": [
+    "S02",
+    "S50"
+   ],
+   "status": "RUN",
+   "expectation": "a live in-band target stays shown with no time expiry (E6 B.6; R-142 has no expiry)",
+   "checks": [
+    {
+     "id": "X-DOL"
+    },
+    {
+     "id": "X-HOLD"
+    },
+    {
+     "id": "X-WHY"
+    },
+    {
+     "id": "X-SCEN",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "test 48 in full",
+    "X-SCEN"
+   ],
+   "devs": [
+    "DEV-56",
+    "DEV-73",
+    "DEV-74"
+   ]
+  },
+  "49": {
+   "name": "Volatility shock",
+   "scenarios": [
+    "S03"
+   ],
+   "status": "RUN",
+   "expectation": "TR ≥ 3·A[1] sets the shock readout; EXPANDED shown; readouts only",
+   "checks": [
+    {
+     "id": "C3c"
+    },
+    {
+     "id": "X-REGIME",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "EXPANDED → N5; no markers",
+    "X-REGIME"
+   ],
+   "devs": [
+    "DEV-56"
+   ]
+  },
+  "50": {
+   "name": "Long forecast horizon",
+   "scenarios": [
+    "S02",
+    "S03",
+    "S09",
+    "S11",
+    "S50",
+    "S45"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-PATH",
+     "variant": "V-H120"
+    },
+    {
+     "id": "X-CAPS",
+     "variant": "V-H120"
+    },
+    {
+     "id": "C5",
+     "variant": "V-H120"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": [
+    "DEV-18"
+   ]
+  },
+  "51": {
+   "name": "Short forecast horizon",
+   "scenarios": [
+    "S02",
+    "S03",
+    "S09",
+    "S11",
+    "S50",
+    "S45",
+    "S41"
+   ],
+   "status": "RUN",
+   "expectation": "block ring at H = 5 ≤ 253 blocks × 144 floats, also with W_cal = 20,000 (AI-V1; ARCH §10.4 floor, RT_pine)",
+   "checks": [
+    {
+     "id": "X-CAPS",
+     "variant": "V-H20"
+    },
+    {
+     "id": "X-CAPS",
+     "variant": "V-H5"
+    },
+    {
+     "id": "C2",
+     "variant": "V-H20"
+    },
+    {
+     "id": "C2",
+     "variant": "V-H5"
+    },
+    {
+     "id": "X-PERM",
+     "struck": true,
+     "why": "out of scope (DEV-56)"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [
+    "CMR_H > 0.10 → \"H too short for costs\" → C check MARGINAL → no markers",
+    "X-PERM"
+   ],
+   "devs": [
+    "DEV-19",
+    "DEV-56"
+   ]
+  },
+  "52": {
+   "name": "Conflicting target ranking",
+   "scenarios": [
+    "S44"
+   ],
+   "status": "RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C3c"
+    },
+    {
+     "id": "X-WHY"
+    }
+   ],
+   "external": [],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "53": {
+   "name": "Maximum drawing objects",
+   "scenarios": [
+    "S45",
+    "S46"
+   ],
+   "status": "PARTIAL: object state RUN; on-screen rendering NOT RUN (no TradingView)",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C5",
+     "variant": "V-MAXOBJ"
+    },
+    {
+     "id": "X-CAPS",
+     "variant": "V-MAXOBJ"
+    }
+   ],
+   "external": [
+    "OT T10",
+    "on-screen rendering NOT RUN (no TradingView)"
+   ],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "54": {
+   "name": "Maximum practical historical window",
+   "scenarios": [
+    "S45"
+   ],
+   "status": "PARTIAL: TradingView's plan depth and time limit NOT RUN → P6-R1 (user Profiler)",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C1"
+    },
+    {
+     "id": "C9"
+    },
+    {
+     "id": "X-CAPS"
+    }
+   ],
+   "external": [
+    "D3 in SUT-R",
+    "P6-R1 user Profiler (TradingView plan depth and time limit NOT RUN)"
+   ],
+   "struck_clauses": [],
+   "devs": []
+  },
+  "55": {
+   "name": "Insufficient warm-up data",
+   "scenarios": [
+    "S19",
+    "S20",
+    "S21"
+   ],
+   "status": "RUN",
+   "expectation": "no error; na or \"warming\", never 0; \"DS — (rank warms up)\" until the DS ring holds data; the warming line shown",
+   "checks": [
+    {
+     "id": "C1"
+    },
+    {
+     "id": "C2a"
+    },
+    {
+     "id": "X-WARM"
+    }
+   ],
+   "external": [
+    "VP-D10",
+    "--bars 300 run"
+   ],
+   "struck_clauses": [
+    "no marker or ledger before bar 513; N0 shown"
+   ],
+   "devs": [
+    "DEV-56"
+   ]
+  },
+  "56": {
+   "name": "Realtime updates",
+   "scenarios": [
+    "S47",
+    "S48"
+   ],
+   "status": "APPROX: true realtime ticks NOT RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "C7"
+    }
+   ],
+   "external": [
+    "VP-R4",
+    "VP-R5 (commit-vs-reload constructs)",
+    "OT T7",
+    "S48b once generator 1.2.0 exists"
+   ],
+   "struck_clauses": [],
+   "devs": [
+    "DEV-28",
+    "DEV-29"
+   ]
+  },
+  "57": {
+   "name": "Bar Replay",
+   "scenarios": [],
+   "status": "NOT RUN: Bar Replay exists only inside TradingView (no access)",
+   "expectation": "",
+   "checks": [],
+   "external": [],
+   "struck_clauses": [],
+   "devs": [],
+   "evaluate": false,
+   "why_not_run": "NOT RUN by design: Bar Replay exists only inside TradingView. User checklist: Bar Replay Forward over 200 bars vs a fresh load. The offline proxy (VP-R1 prefix + S47 replay) is reported by its own tools, never as this test's PASS"
+  },
+  "58": {
+   "name": "Symbol change",
+   "scenarios": [
+    "S33",
+    "S34",
+    "S35",
+    "S36",
+    "S37",
+    "S38"
+   ],
+   "status": "NOT RUN as a UI action (no TradingView); proxy RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-PAR"
+    }
+   ],
+   "external": [
+    "D6, D7 presets (dataset runs)"
+   ],
+   "struck_clauses": [],
+   "devs": [],
+   "proxy": true
+  },
+  "59": {
+   "name": "Timeframe change",
+   "scenarios": [
+    "S41",
+    "S40",
+    "S39"
+   ],
+   "status": "NOT RUN as a UI action; proxy RUN",
+   "expectation": "",
+   "checks": [
+    {
+     "id": "X-HTFQ"
+    },
+    {
+     "id": "C1"
+    }
+   ],
+   "external": [
+    "5m and 1h fresh runs (datasets)"
+   ],
+   "struck_clauses": [],
+   "devs": [],
+   "proxy": true
+  },
+  "60": {
+   "name": "Chart reload",
+   "scenarios": [],
+   "status": "NOT RUN as a UI action; proxy RUN",
+   "expectation": "",
+   "checks": [],
+   "external": [],
+   "struck_clauses": [],
+   "devs": [],
+   "evaluate": false,
+   "why_not_run": "NOT RUN by design as a UI action (no TradingView). Its proxies, VP-R2 (T6 prefix) and P6-S1 (T5 start-point), are judged by their own tools, not by check_apex"
+  }
+ }
+}

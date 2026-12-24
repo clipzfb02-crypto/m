@@ -1,0 +1,12 @@
+
+plot(primId < 0 ? na : primTrig, "X_trig", display = display.data_window)
+plot(primId < 0 ? 0 : primSide, "X_side", display = display.data_window)
+plot(primId, "X_id", display = display.data_window)
+plot(primPot, "X_pot", display = display.data_window)
+plot(takeBull ? 1 : takeBear ? -1 : 0, "X_take", display = display.data_window)
+plot(vtSL, "X_sl", display = display.data_window)
+plot(vtTP, "X_tp", display = display.data_window)
+plot(evExit ? vtXR : na, "X_exR", display = display.data_window)
+plot(effCost, "X_cost", display = display.data_window)
+plot(ofBuyOk ? 1 : 0, "X_ofb", display = display.data_window)
+plot(ofSellOk ? 1 : 0, "X_ofs", display = display.data_window)

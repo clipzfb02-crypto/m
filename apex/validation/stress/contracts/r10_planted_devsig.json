@@ -1,0 +1,32 @@
+{
+ "name": "R10 Pine positive controls (devD as signal)",
+ "inputs": {},
+ "warmup": 30,
+ "always_defined": [],
+ "ranges": {},
+ "joint_defined": [],
+ "target": {},
+ "projection_plots": [],
+ "signal_plots": [
+  "leakD",
+  "cleanD",
+  "devD",
+  "lastDep",
+  "evUnconf",
+  "rtCount"
+ ],
+ "confirmed_events": [
+  "evUnconf"
+ ],
+ "live_events": [],
+ "live_plots": [
+  "rtCount"
+ ],
+ "confirmed_plot": "_p confirmed",
+ "max_drawings": {
+  "lines": 500,
+  "boxes": 500,
+  "labels": 500,
+  "polylines": 100
+ }
+}

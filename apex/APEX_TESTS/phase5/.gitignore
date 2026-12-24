@@ -1,0 +1,2 @@
+# PineTS run outputs, gate scratch files and logs are reproducible; never commit them.
+out/

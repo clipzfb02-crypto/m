@@ -1,0 +1,145 @@
+[
+ {
+  "k": "time",
+  "r": {
+   "rules": [],
+   "variants_tried": 84,
+   "finding": "No rule delivered: no time-of-day, session or weekday condition passes. I scored 84 variants, after a descriptive map of 4 stop types by hour and weekday (about 116 more cells looked at). In the map every hour loses after costs, and hours that look good in one half-year fail in another. Opening-range, Asia, London and overnight breaks or sweeps, macro windows and open-price filters also fail.\nOnly near miss: Sunday 20:00-24:00 NY, 1 ATR stop, target DOL. n=217, win 29%, +0.233R, 95% range -0.052 to +0.549, all half-years positive, flip -0.442R. Neighbouring settings are positive (+0.05 to +0.19R), but every range includes zero, and it was picked after 78 variants. Treat it as likely luck; it does not merit a locked-data run."
+  }
+ },
+ {
+  "k": "htf",
+  "r": {
+   "rules": [
+    {
+     "file": "rules/htf_1.py",
+     "idea": "New DOL (age 0-1 bars) at least 40 points away, on the side of the 4h trend (960-bar EMA side and slope), entered while the close is on the pullback side of the 20-bar EMA. Stop = distance/3.05, target = DOL, no flat time.",
+     "n": 403,
+     "win": 0.308,
+     "avgR": 0.211,
+     "R95": "[0.025, 0.397]"
+    }
+   ],
+   "variants_tried": 113,
+   "finding": "One rule passes all train checks, but it is a weak candidate. Trend alignment alone, or with a pullback, stays negative (-0.09 to -0.17R). Only adding a fresh DOL and distance of 40+ points turned it positive: half-years +0.16/+0.34/+0.19/+0.18, flip -0.15, causal true; same setup against the 4h trend -0.13R. All 16 neighbouring settings tested stayed positive (+0.07 to +0.33R), but many ranges touch zero and it fades at DOL age 2-3 (+0.07/+0.03R). I tried 113 variants, above the 80 suggested, and picked this after seeing results, so its lower bound of 0.025 is not significant after selection. Longs (+0.32R) beat shorts (+0.09R) in a mostly rising market. At 2 points cost: +0.16R, range includes zero."
+  },
+  "a": {
+   "ok": true,
+   "problems": "rules/htf_1.py has no look-ahead, breaks no hard brief rule, and its numbers reproduce exactly. The weak spots below are overfitting warnings, not failures.\n\nLOOK-AHEAD: none found.\n- The code uses only recursive EMAs (spans 960 and 20), a positive shift(48), and same-bar columns. It has no day or week grouping, centred windows or negative shifts.\n- z.causal is True on the default cuts and on 41 cuts of my own, 25 of them placed right after signal bars.\n- No signal used a DOL whose formation time (dolTFormT) was later than the bar.\n- Limit: causal() only truncates the finished table. It cannot prove that the upstream indicator columns (dol, dol_age) are free of repainting. The README says they are known at the close.\n\nBRIEF RULES: met.\n- tgt equals the DOL exactly, OPTS is empty, EMA spans are under 1500, nothing is fitted at run time, and there are no NaNs on signals.\n\nRE-RUN: matches the claim.\n- n 403, win 0.308, avgR 0.211, R95 [0.025, 0.397], 4.79 pts per trade.\n- Half-years: +0.156, +0.338, +0.192, +0.178, all positive. The flip gives -0.153R. No trade hit the 1200-bar limit. All the train pass rules are met.\n\nROBUSTNESS WARNINGS (one setting changed at a time):\n1. The age limit has no plateau on the loose side. age<=0 gives 0.223 (R95 low -0.027), <=1 gives 0.211, <=2 gives 0.074 (2023H1 negative), <=3 gives 0.027, <=6 gives -0.014.\n2. The 40-point minimum sits just above an edge. >=20 gives -0.009, >=30 gives 0.079 (2023H1 negative), >=35 gives 0.152 (R95 low -0.014), >=45 gives 0.223, >=50 gives 0.325, >=60 gives 0.235 (2023H1 negative). It is a fixed point value, not scaled to ATR, so the rule trades more as volatility rises (68 trades in 2023H1, 151 in 2024H2).\n3. The slow EMA peaks at the chosen 960. 480 gives 0.069 (two half-years not positive), 720 gives 0.140, 1200 gives 0.170, 1440 gives 0.156. The R95 low is below 0 for 480, 720 and 1440.\n4. The stop divisor weakens when changed. 3.2 gives 0.105, 3.5 gives 0.097, 4 gives 0.057, and all three have an R95 low below 0.\n5. More stable settings: slope lag 12 to 96 gives 0.179 to 0.199. Fast EMA 10 to 50 gives 0.162 to 0.303, and the chosen 20 is not the best of these.\n6. The whole edge depends on the combination. Without the pullback condition avgR is 0.009 (n 1026). Without the trend condition it is -0.043 (n 1416).\n7. Longs carry most of it: +0.325R (n 209) against +0.088R for shorts (n 194). The best 5 weeks give about 58R of the 85R total.\n8. The helper's scripts in lab/htf show dozens of variants tried on the same data before this one was chosen. The R95 lower bound of 0.025 is not corrected for that, so expect the locked result to be weaker than 0.211R."
+  }
+ },
+ {
+  "k": "sweep",
+  "r": {
+   "rules": [],
+   "variants_tried": 71,
+   "finding": "No rule delivered: nothing passed the train rules. Generic sweeps (12 to 276-bar extremes, single or 3-bar reclaim, target at the DOL or 3.4R) lose 0.11 to 0.33R per trade. Wider stops and 24 context filters did not rescue them. Prior-day, London and overnight sweeps also lose; Asia is mixed.\nOnly lead: after 10:00 NY, a sweep of the 09:30-10:00 opening range, minimum risk 8 points: n=159, win 25.8%, +0.28R, 95% range -0.08 to +0.66, 2023H2 negative, flip -0.45R. Ranges of 15 to 90 minutes stay positive (+0.09 to +0.33R), but every range includes zero. Raising minimum risk to 12 gives +0.48R (range 0.05 to 0.93), but only 115 trades and 2023H2 slightly negative. As the best of 71 variants, it may be luck."
+  }
+ },
+ {
+  "k": "pullback",
+  "r": {
+   "rules": [],
+   "variants_tried": 80,
+   "finding": "No edge found, so no rule is delivered. I tested two pullback types: a dip of 0.5 to 2 ATR after the DOL is set, and a 30 to 95% retracement of the last leg. Each had several confirmation candles, a stop beyond the pullback extreme, and trend, session, volatility, target and probability filters. Most variants won 17 to 22% and lost 0.05 to 0.30R; flips mostly lost too.\nBest result: 30 to 70% retracement, strong close, stop 0.5 ATR beyond the extreme: n 189, win 29%, +0.224R, 95% range -0.067 to +0.516, first half-year negative. Similar settings do not hold: a 0.4 ATR stop gives -0.046R, 0.75 ATR -0.035R, a plain candle -0.005R. It is the best of 80 tries, so likely luck. None passed the train rules."
+  }
+ },
+ {
+  "k": "momentum",
+  "r": {
+   "rules": [],
+   "variants_tried": 80,
+   "finding": "No edge found, so no rule delivered. I tried 80 variants on train: displacement candles, 3- to 96-bar range breaks and opening-range breaks toward the DOL. Stops were at the candle or range edge or middle; filters covered session, trend, structure, volatility and target source. Every variant with n >= 150 had negative average R; the two best were -0.013R (candle in low volatility, n=276; 12-bar break in regular hours, n=282). Win rates were mostly 16-22%. The flip did better in most cases, though mostly also below zero. The few positive variants had n <= 137, 95% ranges spanning zero and unstable half-years. A structural limit: the median DOL is only 1.85 ATR away, so strong candles rarely leave 3:1 with a natural stop."
+  }
+ },
+ {
+  "k": "quality",
+  "r": {
+   "rules": [
+    {
+     "file": "rules/quality_1.py",
+     "idea": "Long only: first bar of a new DOL that is a liquidity high above price, trend state up, target at least 30 points away; target = DOL, stop = distance/3.05, no flat time.",
+     "n": 290,
+     "win": 0.345,
+     "avgR": 0.362,
+     "R95": "[0.151, 0.569]"
+    }
+   ],
+   "variants_tried": 155,
+   "finding": "Target quality alone (kind, source, probability, score, state, age, distance, confluence) gave no edge; every slice hovered near zero before costs. One long-only rule passes train: new liquidity high, uptrend, 30+ points away. Half-years +0.52/+0.32/+0.46/+0.20, flip -0.06, causal true. Thresholds 30 to 60 points, entries up to 6 bars late and wider reward/risk also work; 20 points is weaker.\nDoubts: about 155 backtests plus roughly 190 bucket cells, above the suggested range. Long-only was chosen after seeing results: both sides together missed (+0.144, range from -0.031) and shorts lost (-0.148). 2023-24 was a bull market, though random uptrend longs averaged only +0.04. The newest half-year is weakest. The trend filter borrows from another family. Treat as a candidate, not proven."
+  },
+  "a": {
+   "ok": true,
+   "problems": "No blocking problem found in rules/quality_1.py. All results are train only.\n\nREPRODUCES EXACTLY: n 290, win 0.345, avgR 0.362, R95 [0.151, 0.569]. Half-years are +0.522 / +0.318 / +0.462 / +0.201. The flip gives n 284, win 0.243, avgR -0.057. All train pass rules are met.\n\nLOOK-AHEAD: none found.\n- The rule uses only same-bar columns: no shifts, rolling windows or day/week grouping.\n- z.causal is True with the default cuts and with 11 of my own (1500 to 140743). This is a weak test here, because the rule is purely per-bar and reads precomputed columns.\n- So I also checked the columns. At all 479 signals the target equals an earlier high (at least 2 bars back), its formation time is at least 30 minutes before the signal, the DOL really changed on that bar, and the target is above the bar's high. Trend flips show no abnormal return on the next bar. I could not audit how the columns were built upstream; that is outside the lab folder.\n\nBRIEF RULES: target = DOL exactly, no flat time, constants written in, self-contained. OK.\n\nWARNINGS (not failures):\n1. The 30-point floor was picked after looking at the data, but it sits on a plateau. avgR by floor: 0 pts +0.04, 20 +0.17, 25 +0.26, 28 +0.32, 30 +0.36, 32 +0.36, 35 +0.39, 40 +0.39, 50 +0.41, 60 +0.45. Below about 20 points there is no edge. The floor is in fixed points, so it depends on price level and volatility.\n2. The 3.05 divisor is mildly favourable. 3.02 gives +0.32, 3.1 +0.28, 3.2 +0.24, 3.5 +0.21, 4 +0.27, 5 +0.34. All have a 95% range above 0. At 3.05 the scorer takes only 290 of 479 signals; some of the rest are dropped because the next open leaves reward/risk under 3, others because a trade is already open.\n3. The edge is long only and does not mirror. The same rule short in a down trend gives -0.22R (n 291), and long without the trend filter gives +0.04R. The side and trend choices are therefore selected on 2023-24, a rising market. Drift alone does not explain it: random up-trend longs with the same distances average +0.015R (sd 0.098, best of 40 is +0.238).\n4. It depends on fast entry: 1 bar late +0.23R, 2 bars +0.19R, 3 bars +0.01R.\n5. The latest half-year is the weakest (+0.20R). With a 2-point cost avgR is +0.30R, range [0.09, 0.51].\n6. The helper scripts in lab/quality show many variants were tried, and the claim gives no count. The 95% range is not corrected for that, so expect shrinkage on the locked test.\n7. Wording only: the docstring calls kinds 0 and 1 both \"HIGH\", but the README defines kind 1 as low-side liquidity (SSL). It has no effect, since all 479 signals are kind 0."
+  }
+ },
+ {
+  "k": "vol",
+  "r": {
+   "rules": [],
+   "variants_tried": 84,
+   "finding": "No rule delivered. 84 setups plus 54 quintile scans (18 features x 3 views). No volatility filter lifts DOL trades above zero; the best, shock age 3 at 1 ATR (+0.19R, n 247), vanishes at neighbouring ages.\n\nLead for you to rule on, outside the README's target condition: trade AWAY from a DOL over 2x expected move off, stop 1.5 ATR, mirrored target. Train n 444, win 29.5%, +0.291R, R95 [0.090, 0.492], all half-years positive (2024H1 only +0.08), flip -0.126, causal. Positive for thresholds 2 to 2.5 and stops 0.75 to 1.5 ATR, but weak at 1.5x. It is mostly momentum (86% follow the prior hour's move). I found it by reading flips, so selection bias is real. Code: vol/lead_away.py"
+  }
+ },
+ {
+  "k": "orb",
+  "r": {
+   "rules": [
+    {
+     "file": "rules/orb_1.py",
+     "idea": "First 5m close outside the 9:30-9:45 NY range (9:45-12:00) that agrees with both the DOL side and the structure side (sStr); stop 75% back through the range, target 3R from entry, flat 15:55 NY",
+     "n": 393,
+     "win": 0.458,
+     "avgR": 0.17,
+     "R95": "[0.045, 0.297]"
+    }
+   ],
+   "variants_tried": 76,
+   "finding": "One rule passes every train check: +0.170R, all half-years positive (+0.138, +0.077, +0.238, +0.232), flip -0.021R, causal true, +0.153R at 2-point cost. Neighbouring settings all stay positive, but some ranges touch zero, and it is the best of 76 variants, so expect shrinkage.\nThe DOL adds nothing: structure filter without DOL scores +0.176R (n=444), and breakouts against the DOL also won (+0.152R, slightly different settings). This is an opening-range-plus-structure edge, not a DOL edge.\nOnly about 10% of trades reach 3R; most winners exit at 15:55, averaging 1.4R.\nMedian stop is wide, about 71 points. Tighter stops (range edge to half-way back) were weaker or uneven. The DOL price as target gave at most 18 trades, all losing on average."
+  },
+  "a": {
+   "ok": true,
+   "problems": "orb_1.py: no look-ahead found and the numbers reproduce exactly. ok=true depends on one point I could not check (item 1).\n\nTO CONFIRM\n1. The target is beyond the DOL in 393 of 393 trades. The README says \"never beyond, unless your brief says otherwise\". The file's docstring says the brief allows a 3R target, but that brief is not in the lab folder, so I only have the file's word for it. If the brief does not allow it, treat this as ok=false: with the target capped at the DOL, zero trades reach 3:1. Median distance to the DOL is only 0.29R (90th percentile 0.77R, max 2.81R).\n\nCHECKS PASSED\n- Code: the opening range uses only the 9:30-9:45 bars via cummax/cummin plus forward fill within the NY day. Signals start at the 9:45 bar. There are no negative shifts or centred windows, and the one-signal-a-day count only looks back.\n- z.causal: True with the default cuts and with 18 of my own (mid-session cuts, and cuts at, 1 and 2 bars after signal bars).\n- Extra test: reversing all later bars (OHLC, dolside, sStr) after 25 random signal bars changed nothing up to those bars.\n- Limit: I cannot check whether the supplied dolside and sStr columns are themselves causal. I took the README's word. Results do not depend much on either (see below).\n- z.test: n 393, win 0.458, avgR 0.170, R95 [0.045, 0.297], same as the claim. Half-years +0.138, +0.077, +0.238, +0.232; flip -0.021. It meets the train pass rules.\n\nWEAKNESSES (not failures)\n2. The DOL filter adds nothing. Without it: n 444, avgR 0.176, R95 [0.061, 0.292]. With neither filter: n 506, avgR 0.123, R95 [0.004, 0.239]. The structure filter appears to help a little (dropping sStr alone gives 0.113, R95 [-0.006, 0.237]), but the ranges overlap heavily. This is an opening-range breakout edge, not evidence of a DOL edge.\n3. It is not really a 3R system. Only 9.4% of trades hit the target and 43.8% are stopped; about 47% close on time. 3R hits give +114R and time exits +128R, against a total of +67R. The result leans on the 15:55 exit.\n4. Selection: the scripts in the lab's orb folder contain roughly 75 variants by my count, and the claim does not mention a number. The final settings (0.75 stop, 0.5 close position, sStr) came from those sweeps, so 0.170 is probably optimistic and the lower bound of 0.045 is overstated.\n5. The constants do sit on a plateau. Stop fractions 0.5/0.6/0.9/1.0 give 0.126/0.170/0.168/0.127; at 0.5 the range includes zero (R95 [-0.016, 0.270]) and 2023H2 is negative (-0.060). Range length 10/20/30 min gives 0.153/0.159/0.131. End time 11:00/13:00 gives 0.191/0.150. A 4R target gives 0.178. Dropping the close-position filter gives 0.170.\n6. Costs: avgR is 0.153 at 2 points and 0.137 at 3 points, both with R95 above 0. Median risk is large, about 71 NQ points.\n7. Minor: 8 trades exit outside the day session (7 at 18:00, 1 at 20:00), probably early-close days with no 15:55 bar, so \"flat 15:55\" does not hold for them."
+  }
+ },
+ {
+  "k": "location",
+  "r": {
+   "rules": [],
+   "variants_tried": 77,
+   "finding": "No edge found, so no rule delivered. Besides the 77 scored rules, I first scanned 13 location features in 6 bins, with 3 stops, all hours and RTH. No RTH or all-hours pattern held up: any positive bins were isolated.\nCrosses, retests and turns at VWAP, prior-day, overnight and day/week levels mostly lost or had too few trades.\nClosest: RTH, price 15-50% of the day's range toward the target, stop at a third of the distance, risk 20+ points: n=781, win 26.4%, +0.033R [-0.077, 0.146], two half-years negative. At 30+ points: n=284, +0.113R [-0.083, 0.308], all half-years positive, but shorts lose and the range includes zero. This threshold was chosen after seeing results.\nAvoid: turn bars from the day's far quarter with a tight stop, -0.41R (n=203)."
+  }
+ },
+ {
+  "k": "gap",
+  "r": {
+   "rules": [],
+   "variants_tried": 81,
+   "finding": "No rule delivered: nothing passes. Plain retests of 5m gaps toward the DOL lose about 0.12 to 0.24R, like their flip. Order blocks are no better.\n\nNearest lead: first retest, 09:30-12:00 NY, displacement of 0.75 ATR or more, stop past the gap, flat 15:55. n=224, win 19.2%, +0.232R, range [-0.11, 0.60], all half-years positive, flip -0.281R. It is the best of 81 tries, its range includes zero, and neighbours fall to +0.09/+0.10R.\n\nOne 1h-gap variant (enter in the lower half) gave +0.75R, range [0.08, 1.45], but n=45 and neighbours were -0.23 to +0.53R.\n\nThe DOL is a median 1.85 ATR away, so 3:1 forces stops of about 8 points, and cost takes about 0.13R. Inverted gaps not tested."
+  }
+ },
+ {
+  "k": "fade",
+  "r": {
+   "rules": [],
+   "variants_tried": 87,
+   "finding": "No rule delivered. Fading a reached or rejected DOL is about break-even before costs and -0.07R to -0.17R after. Session, volatility, source, score and confirmation filters did not fix it.\nBest lead, not a pass: the DOL is rejected against both trend and structure, volPct>50, stop 1.5 ATR beyond the bar's extreme, nearest opposing level at least 3R away. n=219, win 19%, +0.49R [0.008, 1.04], all half-years positive, flip -0.15R. It is the only one of 87 variants with a range above 0. All six neighbouring settings are positive, but their ranges include 0. The top 5 trades carry it (+0.05R without them), so I held it back, as my pre-set plateau condition failed. London-hours rejection was weaker."
+  }
+ },
+ {
+  "k": "model",
+  "r": {
+   "rules": [],
+   "variants_tried": 60,
+   "finding": "No rule delivered: nothing worked out of fold. I tried 60 walk-forward models (logistic, ridge, small boosted trees; 5 stop layouts), each at 2-3 pass marks, giving 156 results. None had an avgR 95% range above 0; only 12 had a positive average. Best: ridge on day-session bars with a 1-ATR stop, top 10%: n=218, +0.133R [-0.063, 0.32], which is no better than expected from the best of 156. Its looser pass mark gave +0.021R, and fold correlations ran from -0.18 to +0.11. The models mostly learned to avoid small stops, where the 1-point cost weighs most. With cost added back, correlation with outcome was about 0 to 0.035 and changed sign between folds. Test folds covered Sep 2023 to Dec 2024 only."
+  }
+ },
+ {
+  "k": "stops",
+  "r": {
+   "rules": [],
+   "variants_tried": 77,
+   "finding": "No rule delivered: no stop or exit placement passed. Of 71 trades-toward-DOL variants (4 entry types; ATR, swing, structure, candle and distance stops; 3-8R caps; NY-session entries flat 15:55; risk at least 15 points), only one was positive after costs: new target with structure stop, +0.56R, but 55 trades and two losing half-years, so noise. Before costs most sit between -0.11R and +0.04R. Costs take about 0.03-0.17R, less with wider stops; best sizeable case is -0.017R (0.75 ATR, risk at least 15 points, NY session). Swing stops were usually worst. Six post-hoc checks against the DOL when it is over 4.7 ATR away (1.5 ATR stop) gave +0.06 to +0.11R, but ranges include zero and 2024H1 lost. A lead only, outside the target rule."
+  }
+ }
+]

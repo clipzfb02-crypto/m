@@ -1,0 +1,64 @@
+PART A · budget arithmetic (inputs are the cited source numbers)
+A1 requests: calls 8 of 40 (64 on the top plan) -> headroom 32 (56); tuple elements 18 + 13 + 13 + 3 + 3 + 3 + 3 + 4 = 60 of 127 -> headroom 67
+   with R-29's scalar fallback for R7 (3 calls instead of 1): 10 calls of 40
+A2 plots (ARCH design): 18 data-window + 15 alertcondition = 33 of 64 -> transient budget 31
+   S11 build (STEP_LOG S11 item 17, RC-PLOT): 48 of 64, transient 31 of 31 -> headroom 16, transient headroom 0
+   R-106 reading (L4): data-window rows [1, 2, 11, 12] (+[17] if the reason code goes) and alert classes 1-7 -> frees 11-12 counts; design total 21-22 of 64
+   ARCH R-106 (item 10): 18 - 5 + 1 = 14 data-window + 15 - 7 = 8 alertcondition = 22 of 64 (ARCH: 22) -> transient cap 42 (ARCH: 42)
+A3 drawings worst case (ARCH 16.3 rows): lines 127 (ARCH: ~127), boxes 39 (~39), labels 156 (~156); script cap 400 = 80% of the declared 500
+   without the R-106 rows (markers, outcome tags/traces, invalidation): lines 76, labels 55, boxes 39
+   ARCH R-106 (16.3 as amended; also removes the status line, adds 2 target boxes): lines 76, boxes 41, labels 54, polylines 2 (ARCH: ~76 / 41 / 54 / 2)
+A4 future x: x0 + H + 20 <= x0 + 140; with the collision shift <= x0 + 150 (< 500 documented future limit: True)
+   past clamp bar_index - 4999 stays inside a 5,000-bar time buffer and the 10,000-bar xloc.bar_index limit
+   1m chart: 24/7 week = 10,080 bars; a CME month of 1m bars ~ 23 h x 60 x 21 days = 28,980 bars (ARCH: ~30,000) -> both exceed 5,000 without the clamp
+A5 restart demo: 162,560 / 20,320 = 8.00x executions per bar; merge demo: (228.3 - 340.8) / 340.8 = -33.0%
+   ops estimate: 7,000 ops/bar x 40,000 bars = 2.8e+08 (ARCH 16.4: ~3e8)
+   after R-106 (ARCH 16.4 as amended, ~5.7k average): 5,700 x 40,000 = 2.28e+08
+A6 decayed sums: lambda | W | Kish n_K | n for 5% residual | n for 1%
+   0.99   |     100 |     199 |    299 |    459
+   0.995  |     200 |     399 |    598 |    919
+   0.999  |    1000 |    1999 |   2995 |   4603
+   lambda=0.99 after 300 events: residual 0.049
+A7 LTF sizing on a 1H chart, k = floor(cap / 2 / window):
+   cap 100,000 (non-professional) window  5,000: k <= 10 -> intrabar >= 6 min
+   cap 100,000 (non-professional) window 10,000: k <=  5 -> intrabar >= 12 min
+   cap 125,000 (Expert          ) window  5,000: k <= 12 -> intrabar >= 5 min
+   cap 125,000 (Expert          ) window 10,000: k <=  6 -> intrabar >= 10 min
+   cap 200,000 (Ultimate        ) window  5,000: k <= 20 -> intrabar >= 3 min
+   cap 200,000 (Ultimate        ) window 10,000: k <= 10 -> intrabar >= 6 min
+   without calc_bars_count (atlas reading, unverified): ~5,000 / 60 = 83 chart bars of 1m intrabars on a 1H chart
+
+PART B · inventory of apex/APEX_ULTIMATE.pine at f31e003 (f31e003); sha256 3f8d214db6c133ee60486bc2220faf2b06830b8e3e183adcbde16910d827e931
+B1 lines 6,184; lines with code after masking comments 4,440 (ARCH 16.5 estimate: 3,600-4,000 lines)
+B2 indicator() at line 150: {'max_bars_back': '500', 'max_lines_count': '500', 'max_boxes_count': '500', 'max_labels_count': '500', 'max_polylines_count': '10', 'behind_chart': 'true', 'overlay': 'true'}
+B3 request.* call sites in code: 8 {'security': 7, 'security_lower_tf': 1}
+   line 2666: request.security · lookahead_on
+   line 2667: request.security · lookahead_on
+   line 2668: request.security · lookahead_on
+   line 2671: request.security · lookahead_on
+   line 2672: request.security · lookahead_on
+   line 2673: request.security · lookahead_on
+   line 2701: request.security_lower_tf · no lookahead arg
+   line 2705: request.security · lookahead_on
+B4 construct counts in code (comments and strings masked):
+   varip                               0
+   barstate.isrealtime                 1 lines [1508]
+   barstate.isnew                      0
+   barstate.ishistory                  0
+   timenow                             1 lines [1508]
+   time_tradingday                     0
+   session.isfirstbar/islastbar        0
+   last_bar_index                      0
+   calc_bars_count                     0
+   timeframe.change(                   0
+   lookahead_off                       0
+   max_bars_back(                      1 lines [156]
+   barstate.isconfirmed               11 lines [2611, 4891, 4923, 4934, 4939, 5768, 5786, 5803] ...
+   barstate.islast                     7 lines [5786, 5829, 5877, 5881, 5984, 6016, 6035]
+   barstate.islastconfirmedhistory     3 lines [5786, 5829, 5984]
+B5 output call sites: {'plot': 45, 'plotshape': 0, 'plotchar': 0, 'plotarrow': 0, 'plotbar': 0, 'plotcandle': 0, 'bgcolor': 0, 'barcolor': 0, 'fill': 0, 'hline': 0, 'alertcondition': 3, 'alert': 4}
+   drawing *.new sites: {'line': 9, 'box': 3, 'label': 5, 'polyline': 2, 'table': 1, 'linefill': 0}
+   plot() sites whose title starts with PARITY (transient): 31
+   loops: {'for': 112, 'while': 26}
+   top-level function definitions (single-line header heuristic): 148
+B6 input call sites: 54; with a display argument 33; with an active argument 16; by kind {'.string': 19, '.timeframe': 3, '.bool': 14, '.int': 4, '.text_area': 1, '.session': 5, '.color': 7, '.symbol': 1}

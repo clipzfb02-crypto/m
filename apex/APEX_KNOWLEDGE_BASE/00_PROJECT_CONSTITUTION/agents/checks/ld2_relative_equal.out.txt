@@ -1,0 +1,41 @@
+LD2 relative-equal pairs vs the engine's merge (agent 03). Frozen rule in the file header.
+
+-- NQL 5m: bars 209752, pivots (both sides) 25511, pairs within 0.10*A 2009 (0.079 of pivots)
+   EXACT 226 (0.112) | INSIDE 1060 (0.528) | BEYOND 723 (0.360) -> engine counts as EQ: 0.640
+   BEYOND overshoot (ATR): median 0.056, q80 0.083
+   first trade-throughs 25265; relative-equal pokes 784 (0.031); with pen < 0.33: 10177, pokes 784 (0.077)
+   S1 yes | S2 no
+
+-- NQL 1h: bars 17488, pivots (both sides) 2054, pairs within 0.10*A 145 (0.071 of pivots)
+   EXACT 3 (0.021) | INSIDE 77 (0.531) | BEYOND 65 (0.448) -> engine counts as EQ: 0.552
+   BEYOND overshoot (ATR): median 0.051, q80 0.086
+   first trade-throughs 1980; relative-equal pokes 70 (0.035); with pen < 0.33: 796, pokes 70 (0.088)
+   S1 yes | S2 no
+
+-- ES 5m: bars 16786, pivots (both sides) 2024, pairs within 0.10*A 173 (0.085 of pivots)
+   EXACT 45 (0.260) | INSIDE 69 (0.399) | BEYOND 59 (0.341) -> engine counts as EQ: 0.659
+   BEYOND overshoot (ATR): median 0.057, q80 0.083
+   first trade-throughs 1993; relative-equal pokes 59 (0.030); with pen < 0.33: 819, pokes 59 (0.072)
+   S1 yes | S2 no
+
+-- GC 5m: bars 13000, pivots (both sides) 1598, pairs within 0.10*A 109 (0.068 of pivots)
+   EXACT 6 (0.055) | INSIDE 65 (0.596) | BEYOND 38 (0.349) -> engine counts as EQ: 0.651
+   BEYOND overshoot (ATR): median 0.060, q80 0.080
+   first trade-throughs 1540; relative-equal pokes 39 (0.025); with pen < 0.33: 524, pokes 39 (0.074)
+   S1 yes | S2 no
+
+-- BTC 1h: bars 52565, pivots (both sides) 6861, pairs within 0.10*A 484 (0.071 of pivots)
+   EXACT 17 (0.035) | INSIDE 253 (0.523) | BEYOND 214 (0.442) -> engine counts as EQ: 0.558
+   BEYOND overshoot (ATR): median 0.048, q80 0.080
+   first trade-throughs 6650; relative-equal pokes 220 (0.033); with pen < 0.33: 1876, pokes 220 (0.117)
+   S1 yes | S2 yes
+
+-- BTC 15m: bars 210255, pivots (both sides) 26531, pairs within 0.10*A 1974 (0.074 of pivots)
+   EXACT 151 (0.076) | INSIDE 992 (0.503) | BEYOND 831 (0.421) -> engine counts as EQ: 0.579
+   BEYOND overshoot (ATR): median 0.046, q80 0.077
+   first trade-throughs 26112; relative-equal pokes 862 (0.033); with pen < 0.33: 8107, pokes 862 (0.106)
+   S1 yes | S2 yes
+
+POOLED (unweighted sum over the six series): pairs 4894; EXACT 0.092, INSIDE 0.514, BEYOND 0.394; pokes 0.032 of all first trade-throughs, 0.091 of those with pen < 0.33
+VERDICT S1: material (6 of 6 series with BEYOND >= 0.25)
+VERDICT S2: minor (2 of 6 series with poke share >= 0.10 at pen < 0.33)

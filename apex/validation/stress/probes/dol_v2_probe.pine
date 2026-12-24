@@ -1,0 +1,18 @@
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// E13 STRESS PROBE (appended by run_stress.mjs at run time; NOT part of the indicator)
+// Exposes the active target and the four alert conditions as data-window plots so
+// the stress checks can read them. Reads globals only; changes no state.
+// ═══════════════════════════════════════════════════════════════════════════════
+plot(na(activeLv) ? na : activeLv.side, "_p side", display = display.data_window)
+plot(na(activeLv) ? na : activeLv.top, "_p top", display = display.data_window)
+plot(na(activeLv) ? na : activeLv.bottom, "_p bottom", display = display.data_window)
+plot(na(activeLv) ? na : activeLv.id, "_p id", display = display.data_window)
+plot(na(activeLv) ? na : activeLv.kind, "_p kind", display = display.data_window)
+plot(annNow ? 1 : 0, "_p annNow", display = display.data_window)
+plot(liveSweep ? 1 : 0, "_p liveSweep", display = display.data_window)
+plot(drawFlip ? 1 : 0, "_p drawFlip", display = display.data_window)
+plot(newIfvgEvent ? 1 : 0, "_p newIfvg", display = display.data_window)
+plot(atr, "_p atr", display = display.data_window)
+plot(pool.size(), "_p pool", display = display.data_window)
+plot(barstate.isconfirmed ? 1 : 0, "_p confirmed", display = display.data_window)

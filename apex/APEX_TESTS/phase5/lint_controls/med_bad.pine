@@ -1,0 +1,24 @@
+//@version=6
+// med_bad.pine: the L-MED self-test control (ARCH §20.2 R-121; lint_selftest.sh). stepOcc lacks the "this.n > 0"
+// guard, so an empty slot would store 0 / 0 = na and the median could read it: L-MED must report exactly 1 finding.
+indicator("med_bad", overlay = true)
+// §01 CONSTANTS
+const int SLOT_RING = 20
+type SlotTab
+    array<float> ring
+    array<int>   head
+    array<int>   cnt
+    float        sum = 0.0
+    int          n   = 0
+method stepOcc(SlotTab this, bool isNew, int oldSlot, float x) =>
+    if isNew
+        if not na(oldSlot)
+            int p = this.head.get(oldSlot)
+            this.ring.set(oldSlot * SLOT_RING + p, this.sum / this.n)
+            this.head.set(oldSlot, (p + 1) % SLOT_RING)
+        this.sum := 0.0
+        this.n   := 0
+    if not na(x)
+        this.sum := this.sum + x
+        this.n   := this.n + 1
+    this.n

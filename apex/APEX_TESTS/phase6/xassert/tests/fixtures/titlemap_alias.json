@@ -1,0 +1,5 @@
+{
+ "_comment": "Test fixture for check_apex.load_titlemap: an alias title is tried before the contract title, and a non-plot key (htf_rows) replaces the default.",
+ "plots": {"dol_side": ["DOL side (alias)"]},
+ "htf_rows": [{"tf_minutes": 60, "q": "fixture htf q 60"}]
+}

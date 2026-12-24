@@ -1,0 +1,32 @@
+MS1b burst by close (agent 02). Descriptive; definitions in the file header.
+
+== NQL 5m: sweep bars 19078; closed-through 9753 (51.1%), closed-back 9325; median x closed-through 1.59, closed-back 1.24
+  K= 3: closed-through R2 0.993 [0.981, 1.005] n 9718 | closed-back R2 1.017 [1.003, 1.030] n 9323
+  K=10: closed-through R2 0.973 [0.961, 0.987] n 9718 | closed-back R2 1.005 [0.992, 1.017] n 9323
+  K=30: closed-through R2 0.974 [0.960, 0.988] n 9718 | closed-back R2 1.001 [0.986, 1.017] n 9322
+
+== NQL 1h: sweep bars 1560; closed-through 793 (50.8%), closed-back 767; median x closed-through 1.92, closed-back 1.62
+  K= 3: closed-through R2 0.994 [0.953, 1.035] n 690 | closed-back R2 0.999 [0.956, 1.045] n 680
+  K=10: closed-through R2 1.014 [0.973, 1.059] n 690 | closed-back R2 1.028 [0.977, 1.084] n 680
+  K=30: closed-through R2 0.990 [0.955, 1.028] n 688 | closed-back R2 1.032 [0.983, 1.083] n 678
+
+== ES 5m: sweep bars 1521; closed-through 769 (50.6%), closed-back 752; median x closed-through 1.48, closed-back 1.25
+  K= 3: closed-through R2 1.008 [0.974, 1.040] n 670 | closed-back R2 1.008 [0.965, 1.050] n 671
+  K=10: closed-through R2 0.997 [0.965, 1.030] n 670 | closed-back R2 1.029 [0.977, 1.080] n 671
+  K=30: closed-through R2 0.963 [0.919, 1.011] n 669 | closed-back R2 1.018 [0.986, 1.060] n 671
+
+== GC 5m: sweep bars 1155; closed-through 591 (51.2%), closed-back 564; median x closed-through 1.56, closed-back 1.38
+  K= 3: closed-through R2 1.109 [1.048, 1.187] n 498 | closed-back R2 1.003 [0.950, 1.060] n 445
+  K=10: closed-through R2 1.046 [0.993, 1.110] n 498 | closed-back R2 1.016 [0.973, 1.056] n 444
+  K=30: closed-through R2 1.004 [0.951, 1.060] n 497 | closed-back R2 0.997 [0.947, 1.046] n 444
+
+== BTC 1h: sweep bars 4695; closed-through 2425 (51.7%), closed-back 2270; median x closed-through 2.12, closed-back 1.52
+  K= 3: closed-through R2 1.039 [1.011, 1.068] n 2345 | closed-back R2 0.999 [0.973, 1.027] n 2211
+  K=10: closed-through R2 1.021 [0.989, 1.054] n 2344 | closed-back R2 1.001 [0.972, 1.031] n 2211
+  K=30: closed-through R2 0.994 [0.961, 1.027] n 2344 | closed-back R2 0.977 [0.945, 1.012] n 2211
+
+== BTC 15m: sweep bars 18614; closed-through 10111 (54.3%), closed-back 8503; median x closed-through 1.88, closed-back 1.42
+  K= 3: closed-through R2 1.116 [1.099, 1.134] n 10085 | closed-back R2 1.029 [1.014, 1.044] n 8495
+  K=10: closed-through R2 1.043 [1.025, 1.059] n 10085 | closed-back R2 1.007 [0.989, 1.027] n 8495
+  K=30: closed-through R2 1.006 [0.986, 1.026] n 10084 | closed-back R2 0.996 [0.975, 1.016] n 8495
+

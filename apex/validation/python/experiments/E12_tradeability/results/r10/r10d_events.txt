@@ -1,0 +1,8 @@
+FOMC 14:00 NQL 1m: event days 24, other weekdays 712, TR ratio 3.663 [3.17, 4.26]  (E12 3.66 [3.16, 4.27])
+08:30 first Friday NQL 1m: event days 36, other weekdays 729, TR ratio 2.693 [2.19, 3.26]  (E12 2.69 [2.12, 3.26])
+
+Weekend gap-through of the primary 1h swing stop (C1H), counted per position and per weekend:
+  NQ: per position 15/91 = 0.165; per weekend (either side) 15/50 = 0.300
+  ES: per position 13/92 = 0.141; per weekend (either side) 13/50 = 0.260
+  YM: per position 12/94 = 0.128; per weekend (either side) 12/50 = 0.240
+  RTY: per position 15/99 = 0.152; per weekend (either side) 15/50 = 0.300

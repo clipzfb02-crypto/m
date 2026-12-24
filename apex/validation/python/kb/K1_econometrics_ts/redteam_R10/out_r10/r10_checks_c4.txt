@@ -1,0 +1,5 @@
+
+=== C4 Holm correction of T3c E-vs-ATR14 DM tests ===
+  cells 36; E better (dQ<0) 34; raw |t|>2 better 19; Holm one-sided p<0.05 17; raw t>2 worse 0
+   1h: Holm-significant 13/18
+   5m: Holm-significant 4/18

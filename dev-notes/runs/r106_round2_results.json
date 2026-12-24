@@ -1,0 +1,477 @@
+{
+ "finish:R-106": {
+  "summary": "The interrupted round-1 fix pass is finished, committed as a620f04 and pushed to claude/determined-lovelace-erktyz.\n\nOf the 29 findings:\n- 9 were already fixed by the interrupted pass (b88ad43/c09638b).\n- 18 were still open or only half fixed, and are fixed now.\n- 2 are owned by named step cards with exact .pine text.\n\n**Fixed in this pass**\n- **Class 9 (B1).** The S8 gate `bestLv.id == lastAnnId` (.pine L5068) is dropped. Class 9 and \"Reached ✓\" now fall on the same bars. The erratum now names DOL_V2_MIGRATION M154, M190 and RP4.\n- **Class 14 key.** The dedupe key is now (14, j, engine bar time of the transition). This makes it consistent in ARCH item 6, S16 and DEV-57 VP-C3.\n- **Data-quality volatility state and words.**\n  - The state reads the global `warm` (L2620), not `bar_index < 513`, so L-BIX stays clean.\n  - The interrupted pass's wrong \"<slotN>/20 sessions\" is replaced by \"○ volatility slots <k>/5 sessions [L1]\", with k = `s09.slotMin` (L1347, L3439; SLOT_WARM = 5). Otherwise the text is \"○ volatility warming [L1]\".\n  - S16 composes these words once, for the suffix, the label and the chip. S17 checks them on ES 5m from bar 513 to the latch, and on a 1m fixture.\n- **Events subsystem.** With the empty default list it is DEGRADED from the first engine bar and never WARMING (L2869, L5476). Class 14 therefore fires exactly once on such a run.\n- **leadSide (M1).** The DEV-56 claim that tick-grid priors differ by far more than 1e-6 is false at the `f_dt` clamp 0.25/6.0 (L4513-4514, L5534). The rule still fails closed, knowingly. The probe adds `pUp`/`pDn`, and t5_eval lists every bar where the targets agree but leadSide differs, before PC-CZ1 is read. S17's replay reads the probe leadSide.\n- **PC-CZ1 pairs.** T5 pairs the whole-file run with each later start (repaint_test.mjs L155-164). Only the skip 1,009 changes `bar_index` parity, so the control must FAIL on the (full, skip 1,009) pair of both whole files. The 250 and 1,000 pairs are recorded as not expected to detect it.\n- **M20 clause.** The fail-closed rule (\"at least one pair binds on each SUT\") is added to BUILD_PLAN §1 and ARCH item 8.\n- **Plot budgets.** The probe budget ≤ 42 applies only to a probe compiled on TradingView. The T5 probe is PineTS-only and has 387 plots.\n- **Lints.**\n  - L-WORDS at S16 finds 2 lines: L662 (removed at S12) and L734, reworded at S16 to \"range boundary\".\n  - L-TAG at S17 finds 9 call sites, each with a named owner:\n    - L5853, L5856, L5859 are removed at S16.\n    - L5862 is rewritten at S16 with a reasoned apex-ignore.\n    - L5950, L6093, L6097 are removed at S17.\n    - L4422 gains \" [L1]\" inside the call at S17.\n    - L5970 gets a reasoned apex-ignore at S17.\n    - The `K4 gate on [—]` plot gets a reasoned apex-ignore.\n  - I applied these changes to a scratch copy and ran lint_apex.sh --step 17: every lint passes with 0 findings.\n- **Text fixes.**\n  - The zone tooltip now says \"near boundary\", because the bare word \"edge\" trips L-WORDS.\n  - The L835 tooltip becomes \"…descriptive context, not a forecast; it does not change the DOL target.\"\n  - S17 adds a static grep of every string literal for marker/qualified/ledger/BUY/SELL/R:R.\n  - The register lists stale comments that name markers or the ledger, and S20's grep covers them.\n- **Other.** Class 8 is checked on the probe fields \"t5 T hid\"/\"t5 T side\". The S12 transient clause is reworded and its debug titles carry type tags. EM_H's role is stated. The §6.3 Hys-B note is corrected (the cone tercile comes from psi, L2983). D6's role is re-pointed in DEV-57.\n\n**Consistency and checks**\n- ARCH R-106, BUILD_PLAN (§1, register, S12, S16-S20) and DEV-56/57 now say the same thing.\n- Budgets: 22 shipped plot counts, transients ≤ 42, total ≤ 64. At S16 the worst case is exactly 64: 22 non-transient + 31 S11 transients + up to 11 S12 debug plots. Requests 8/60. Drawings about 76/41/54/2.\n- DEV-57 was amended in place and says so in its own text.\n- The VALIDATION_PLAN head-482 sha256 is unchanged at HEAD, and both .pine files are untouched.\n- DOL_V2_MIGRATION was not edited; the ARCH erratum governs it.",
+  "newSteps": [
+   "S12 · M21 calibration (probes, block ring, OE50, gate, intervals, readouts) + v2 accuracy-ledger removal; no S9-S11 transient retired (31 + at most 11 typed debug plots ≤ 42)",
+   "S16 · M24 DOL alerts: classes 8-15 + provisional sweep (class 9 without the lastAnnId gate; class 14 keyed by transition time), the six data-quality subsystem states and words, 'DOL side' plot, L-WORDS blocking (L734 reworded) · MILESTONE (T5 controls incl. PC-CZ1 on skip 1,009; M20 length condition from probe; leadSide report) + user compile checkpoint 2",
+   "S17 · M25 Clean 'DOL only' view, colours, 14-plot data window, data-quality line, path/cone toggles; L-TAG blocking (all nine S11 call sites cleared), L835 and L6020 tooltips, static string grep",
+   "S18 · M25 Classic DOL look and Detailed layers (info table with §9.3, R-69 and R-94 sentences, ETA50 R-63, chip, tfWarn row, toggle re-test)",
+   "S19 · M26 Debug (dq per subsystem, event row RC_SHOCK, sweptKeys Debug-only), random-level baseline, invariants",
+   "S20 · Hardening and release candidate · FINAL MILESTONE (probe dqCode/M20 fields in contracts/apex.json, transient removal after probe carries them, comment greps, f_window, L-REQ R7, docs) + user compile checkpoint 3"
+  ],
+  "closure": [
+   {
+    "id": "B1",
+    "lens": "dol-dependencies",
+    "status": "fixed_now",
+    "where": "The class 9 mapping was already done (b88ad43/c09638b: ARCH R-106 item 6, BUILD_PLAN S16, register, DEV-57 VP-R6). Done now: the lastAnnId gate (.pine L5068) is dropped in ARCH item 6, the S16 note, the S16 Remove list and the register. The erratum in ARCH item 6 and in S16 now covers M154, M190 and RP4."
+   },
+   {
+    "id": "B2",
+    "lens": "dol-dependencies",
+    "status": "assigned_to_step",
+    "where": "S16 'Lint switched on' and register row L734. Exact text: \"A chart swing or range boundary within 0.10 ATR of a live level on the same side merges into it. On counts the merge as an equal high / low (EQx); Off merges without counting.\\nAuto: On in every style.\". ARCH item 3 names both L-WORDS findings (L662 at S12, L734 at S16). On a scratch copy, L-WORDS gives 0 findings."
+   },
+   {
+    "id": "B3",
+    "lens": "dol-dependencies",
+    "status": "fixed_now",
+    "where": "ARCH R-106 item 12 words: '○ warming <n>/513 [L1]' while warm is false, then '○ volatility slots <k>/5 sessions [L1]' with k = s09.slotMin, else '○ volatility warming [L1]'. This replaces the wrong '/20 sessions'. S16 composes the words. S17 checks ES 5m from bar 513 to the latch and a 1m fixture. The S16b probe adds slotMin."
+   },
+   {
+    "id": "B4",
+    "lens": "dol-dependencies",
+    "status": "fixed_now",
+    "where": "L6020 was already fixed (register, S17, ARCH item 5). Done now: L835 goes in the register and the S17 Remove list, with the exact text \"The state is descriptive context, not a forecast; it does not change the DOL target.\". S17's runtime scan adds marker, qualified and 'scenario colour', plus a static grep of string literals."
+   },
+   {
+    "id": "B5",
+    "lens": "dol-dependencies",
+    "status": "assigned_to_step",
+    "where": "S17 'Lint switched on' lists all 9 L-TAG findings with owners. L4422: reason + \" · \" + f_levelName(…) + \" [L1]\" inside the call. L5970: reasoned apex-ignore. The 'K4 gate on [—]' plot: reasoned apex-ignore. S16 adds the alert() apex-ignore rule. On a scratch copy, L-TAG gives 0 findings at step 17."
+   },
+   {
+    "id": "M1",
+    "lens": "dol-dependencies",
+    "status": "fixed_now",
+    "where": "ARCH R-106 item 9 rationale corrected (the f_dt clamp; fails closed knowingly) and an ARCH §8.3 note. BUILD_PLAN §1 and S16b: the probe adds pUp/pDn and t5_eval lists the bars. The S17 replay reads the probe leadSide. DEV-57 amends DEV-56's sentence with old/new quotes."
+   },
+   {
+    "id": "M2",
+    "lens": "dol-dependencies",
+    "status": "fixed_before",
+    "where": "ARCH R-106 item 12 (six subsystems, R-73 slots, chart type at j=2), §6.3 note, S16 states, S17/S18/S19/S20 and DEV-57 (b88ad43/c09638b)"
+   },
+   {
+    "id": "M3",
+    "lens": "dol-dependencies",
+    "status": "fixed_now",
+    "where": "The ARCH §6.3 Hys-B note is reworded: the label gates nothing and is a context readout only. The cone tercile comes from the continuous percentile psi (.pine L2983)."
+   },
+   {
+    "id": "M4",
+    "lens": "dol-dependencies",
+    "status": "fixed_now",
+    "where": "ARCH R-106 item 3 adds EM_H's role: kept as registry row FX_EMH (FC-05, weight 0) and as a T5 probe field, with no view, and kept by S20's grep. Also an ARCH §9.3 note."
+   },
+   {
+    "id": "M5",
+    "lens": "dol-dependencies",
+    "status": "fixed_now",
+    "where": "The S13-S15 comment row and S20's grep were already done. Done now: a new register row for comments about markers, the ledger, scenarios, M22 or M23 (L27, L137, L526-528, L645, L675, L862-865, L1071, L2615, L2618, L2629, L3078, L5975, L6014), rewritten at S17 where touched (L645, L6014 in the S17 Remove list). S20's grep is extended."
+   },
+   {
+    "id": "M6",
+    "lens": "dol-dependencies",
+    "status": "fixed_now",
+    "where": "DEV-57, amended in place, re-points the frozen §2.1 D6 role from 'FX smoke (costs INCOMPLETE by design)' to 'FX smoke (no costs subsystem after R-106)'."
+   },
+   {
+    "id": "M7",
+    "lens": "dol-dependencies",
+    "status": "fixed_before",
+    "where": "ARCH R-106 item 6 Messages (dq suffix, feed excluded), S16 message rules and acceptance, DEV-57 VP-H3 (d) (b88ad43/c09638b)"
+   },
+   {
+    "id": "B1",
+    "lens": "completeness",
+    "status": "fixed_now",
+    "where": "The zone rule, class 9 from tradedBest restricted to 7/8/12, classes 10-12 from selTo/selRank with acceptance, and the S8 residual were already done. Done now: the lastAnnId gate is dropped, and the erratum covers M154, M190 and RP4 (ARCH item 6, S16, register)."
+   },
+   {
+    "id": "B2",
+    "lens": "completeness",
+    "status": "fixed_before",
+    "where": "ARCH item 8, BUILD_PLAN §1, S16b probe M20 fields, S20 'transients go only after the probe carries them', DEV-57 P6-S1 (b88ad43/c09638b)"
+   },
+   {
+    "id": "B3",
+    "lens": "completeness",
+    "status": "fixed_before",
+    "where": "S17 cone tooltip and path-end tooltip, S18 §9.3 detection-limit tooltip with string scans, register row L6020 (b88ad43)"
+   },
+   {
+    "id": "B4",
+    "lens": "completeness",
+    "status": "fixed_before",
+    "where": "ARCH item 6 Messages, S16 message rules, acceptance against probe dqCode, DEV-57 VP-H3 (d) (b88ad43/c09638b)"
+   },
+   {
+    "id": "B5",
+    "lens": "completeness",
+    "status": "fixed_before",
+    "where": "ARCH items 5 and 7; S17 tooltip and scan, S18 history-start cell, S20 docs including DATA_LIMITATIONS §6.1; DEV-57 VP-H3 (a) (b88ad43). The zone wording was fixed separately this pass ('near boundary')."
+   },
+   {
+    "id": "B6",
+    "lens": "completeness",
+    "status": "fixed_now",
+    "where": "The subsystem list, R-73 packing, constant mapping and worst rule were already fixed (ARCH item 12). Done now: the volatility state uses the global warm flag (L-BIX safe) and the volatility words are corrected (ARCH item 12, S16)."
+   },
+   {
+    "id": "M1",
+    "lens": "completeness",
+    "status": "fixed_before",
+    "where": "S16 milestone reads Reach and the K4 gate from the S16b probe fields; DEV-57 probe list (b88ad43/c09638b)"
+   },
+   {
+    "id": "M2",
+    "lens": "completeness",
+    "status": "fixed_now",
+    "where": "S16 builds all subsystem states (already done). Done now: the dedupe key is (14, j, transition bar time) in ARCH item 6, the S16 Dedupe line and DEV-57 VP-C3, amended in place."
+   },
+   {
+    "id": "M3",
+    "lens": "completeness",
+    "status": "fixed_before",
+    "where": "The S17 toggle test is limited to its own renderers; S18 re-runs it for session, HTF, structure and FVG/OB (b88ad43)"
+   },
+   {
+    "id": "M4",
+    "lens": "completeness",
+    "status": "fixed_before",
+    "where": "ARCH item 6 'Where' at E16; S16 'Where' with the L5838/L5843 comment rewrite (b88ad43)"
+   },
+   {
+    "id": "M5",
+    "lens": "completeness",
+    "status": "fixed_before",
+    "where": "Register row evEntry1/evEntry2/evPack/evInH/f_evInH at S16; ARCH item 3 (b88ad43)"
+   },
+   {
+    "id": "M6",
+    "lens": "completeness",
+    "status": "fixed_before",
+    "where": "S16 residuals list (a: S19, c: S16/S17), S19 sweptKeys Debug-only (b), S20 f_window and L-REQ (d, e), S17/S18 tfWarn (f) (b88ad43)"
+   },
+   {
+    "id": "M7",
+    "lens": "completeness",
+    "status": "fixed_before",
+    "where": "S18 ETA50 'model, unconditional' / '> 120 bars' and R-69's exact Detailed sentence, with a string scan (b88ad43)"
+   },
+   {
+    "id": "M8",
+    "lens": "completeness",
+    "status": "fixed_now",
+    "where": "S16 acceptance: the class 8 check reads the probe's 't5 T hid' (key) and 't5 T side', including a key change at an unchanged price"
+   },
+   {
+    "id": "M9",
+    "lens": "completeness",
+    "status": "fixed_now",
+    "where": "BUILD_PLAN §1, S16b and ARCH item 9: PC-CZ1 must FAIL on the (full, skip 1,009) pair of both whole files. The 250 and 1,000 pairs are recorded as not expected to detect it. T5 pairs are full vs later start (repaint_test.mjs L155-164), so the verifier's 250/1,009 pairs do not exist. DEV-57 amended."
+   },
+   {
+    "id": "M10",
+    "lens": "completeness",
+    "status": "fixed_now",
+    "where": "The 'at least one pair binds on each SUT, else not a pass' clause is added to BUILD_PLAN §1 (M20 bullet) and ARCH R-106 item 8"
+   },
+   {
+    "id": "M11",
+    "lens": "completeness",
+    "status": "fixed_now",
+    "where": "S12 acceptance: 'every plot that exists at S11 and that S12 keeps' is bit-identical. No transient is retired (31 + at most 11 debug plots ≤ 42). Any retired plot is listed by name and excluded. Debug titles carry type tags."
+   }
+  ],
+  "docsChanged": [
+   "/home/user/m/apex/APEX_ARCHITECTURE.md",
+   "/home/user/m/apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md",
+   "/home/user/m/apex/APEX_KNOWLEDGE_BASE/33_VALIDATION/VALIDATION_PLAN.md"
+  ],
+  "commit": "a620f04",
+  "hashOk": true,
+  "openQuestions": []
+ },
+ "verify2:buildability": {
+  "verdict": "fail",
+  "findings": [
+   {
+    "id": "V2-B1",
+    "severity": "blocking",
+    "where": "apex/APEX_TESTS/phase5/reality_apex.mjs L61 (`PARITY_LIMIT = 31`) and L316 (RC-PLOT, always blocking); lint_selftest.sh + reality_bad.pine (32 PARITY plots, selftest expects RC-PLOT=2); BUILD_PLAN.md L31 (R-106 note: transient cap 42 from S12) and S12 card L468/L470 ('≤ 42 transient', 'at most 11 debug plots')",
+    "problem": "The plan raises the transient cap to 42 from S12, but no card or §1 tools item assigns the tool change. reality_apex.mjs still hard-codes PARITY_LIMIT = 31 and raises RC-PLOT, which always blocks, when there are more than 31 'PARITY*' plots. S11 already has 31, so S12's first PARITY debug plot fails G3 (step_gate.sh L118). If the builder raises only the constant, lint_selftest breaks: reality_bad.pine trips the cap with 32 PARITY plots, which would then pass. The S12 card as written cannot pass its own gate.",
+    "fix": "Add to the S12 card (S12a tools work, before any debug plot is added): make PARITY_LIMIT step-dependent (31 for --step <= 11, 42 from --step 12), or set it to 42. Extend reality_bad.pine (or add a step-12 fixture) to 43 PARITY plots so lint_selftest still expects RC-PLOT=2. Update the RC-PLOT message text and record the new tool and fixture SHA-256 in STEP_LOG.md."
+   },
+   {
+    "id": "V2-B2",
+    "severity": "blocking",
+    "where": "BUILD_PLAN.md S16: Dedupe L636-639 ('a `var` key per class'), acceptance L677 ('0 duplicate (class, key) events per run') vs L678 ('class 8 fires exactly where (`dolLv` key, `czSide`) changes'); APEX_ARCHITECTURE.md §14 L1209 ('fires only when its key differs from that class's last key'); VALIDATION_PLAN.md L263 X-ALERT ('classes 8-12: 10 bars' scope, inside the frozen first 482 lines) and L1364 test 41",
+    "problem": "The plan has three incompatible dedupe definitions: last-key per class (card and ARCH), unique per run (acceptance L677), and a 10-bar scope (VP X-ALERT). Class 8 must fire on every (key, side) change. A shown-target sequence A -> B -> A, which is routine because czSide flips after its 2-3 bar hold, legitimately re-announces A, so 'per run' uniqueness fails on real data. A builder who enforces per-run uniqueness instead breaks L678's 'exactly where' check. Classes 10-12 can also repeat on one object (reject -> reclaim -> reject). The S16 behavioural check cannot be implemented to pass as written.",
+    "fix": "State one rule in the card and the acceptance, e.g. 'an event fires only when its key differs from that class's previous fired key (ARCH §14 L1209)'. Reword L677 to '0 events whose key equals the previous fired key of the same class'. Class 9 stays at most once per target. VP L263 is frozen, so record the reconciliation with the X-ALERT 10-bar scope as a new DEV entry, and either update test 41 (L1364) in the editable part or point it to that DEV entry."
+   },
+   {
+    "id": "V2-M1",
+    "severity": "minor",
+    "where": "APEX_ULTIMATE.pine L5592-5602 (`newDolEvent := newDolId >= 0 and newDolId != lastAnnId`, `lastAnnId := -1` when no DOL) and L5844 (`annNow ... dolLv.id == annPend`); BUILD_PLAN.md S16 L601 (class 8 = key or side change) and L645 ('`annNow` ... become the class 8 ... flags')",
+    "problem": "The built class-8 flag keys on the object id, through an annPend/lastAnnId handshake. The card's trigger and acceptance key on (dolLv key, czSide). They disagree when an object is re-inserted with the same kind/keyTk/formT under a new id (R-53 re-entry): built fires, card says no change. They also disagree when the side changes but the id does not. The card also leaves A -> none -> A undefined. Reusing `annNow` as told reproduces the id semantics.",
+    "fix": "Have the card rebuild class 8 explicitly: alC8 = confirmed engine bar and not na(dolLv) and ((kind, keyTk, formT) or czSide differs from the previous engine bar's shown target). This matches the probe fields 't5 T kind/keyTk/formT/side'. State the none-gap rule, and move annPend/lastAnnId/newDolEvent to the dead-code register."
+   },
+   {
+    "id": "V2-M2",
+    "severity": "minor",
+    "where": "BUILD_PLAN.md S16 L625 ('volume is new (DEGRADED when unavailable, WARMING before bar 99)'); APEX_ULTIMATE.pine L508 (WV_FROM = 99), L2995-3000 (wV/noVol/constV, global §10), L5476 (dqWorst inside §13), L5487 (FX_WV `apex-ignore: L-BIX`, justified by 'fxReg rows are written, never read'); §13 starts L4912",
+    "problem": "The card gives the volatility state explicit L-BIX guidance (read global `warm`), but none for volume. A builder who puts the volume state next to dqWorst in §13 compares bar_index with WV_FROM there, and L-BIX blocks that from S9. The existing FX_WV suppression does not carry over, because its reason ('never read') is false for a value that alerts read.",
+    "fix": "Add: compute the volume warm-up flag (bar_index < WV_FROM) and the volume subsystem state at global scope in §10, beside wV/noVol/constV (as `warm` is at L2619 in §07), and have §13 read only that flag."
+   },
+   {
+    "id": "V2-M3",
+    "severity": "minor",
+    "where": "BUILD_PLAN.md S12, S16, S17 (L690-798), S20 (0 mentions of gate_steps.conf); apex/APEX_TESTS/phase5/gate_steps.conf S11 line (core plots 'DOL Price,DOL Dist ATR [L2]'; G5 list with 'DOL Price,Swept DOL Price'; milestone probe probes/S10_t5_probe.pine; fields 'Swept DOL Price@DOL Price', 'DOL Dist ATR [L2]@DOL Price/atr14')",
+    "problem": "step_gate.sh uses the last gate_steps.conf line with step <= k, but no card says to append one. S17 removes 'DOL Price', 'DOL Dist ATR [L2]' and 'Swept DOL Price', so the inherited S11 line then makes G4, G5 and the milestone look for missing titles. S16's milestone would still run the S10 probe, which lacks the S16b fields (M20, Reach/K4, dqCode, selTo). S12's G5 'IDENTICAL on pDisp/k4On' needs those debug titles in the G5 list.",
+    "fix": "Add a Tools bullet to each card. S12: append a line whose G5 list adds the pDisp/k4On debug titles. S16: append a line with the S16b probe path, PC-CZ1 in the controls, and 'DOL side −1/0/+1 [K2·L4]' in G5 and the milestone. S17: append a line with new core plots (e.g. DOL side, Target ▲/▼ price) and the three removed titles dropped from G5 and the milestone fields. S20: append a line with no PARITY titles."
+   },
+   {
+    "id": "V2-M4",
+    "severity": "minor",
+    "where": "BUILD_PLAN.md S12 Interfaces L466 ('`pDisp*`; `k4On`; ...'), S12 L434 (role-1 probe and frozen `pDisp` for T_σ only), S16b L667 ('the two Reach values'), S17 L749 ('Reach ▲/▼ H [K4·L4, na until calibrated]'); APEX_ARCHITECTURE.md §13.6 rows 9-10",
+    "problem": "No card names the per-bar, per-side Reach values (T₊ and T₋) or who computes them. S12 wires f_shift/f_isK4 and freezes pDisp for the T_σ probe only. S16b's probe must export 'the two Reach values' and S17 must plot them, so the builder has to invent the formula and its owning step.",
+    "fix": "In the S12 interfaces, define reachUp/reachDn = k4On ? clamp(bestUp.pPrior + f_shift(b(d̃₊)), 0.01, 0.99) : na (and the same for the down side), or state explicitly that `pDispUp`/`pDispDn` are these values. S16b and S17 then reference those names."
+   },
+   {
+    "id": "V2-M5",
+    "severity": "minor",
+    "where": "BUILD_PLAN.md S16 L640-641 ('Toggles: group ⑨, one per class plus the provisional sweep' / 'Its input is in ⑪'); APEX_ARCHITECTURE.md §17.5 R-106 note L1465 ('⑨ Alerts (8)', '⑪ Advanced (8) unchanged'); APEX_ULTIMATE.pine L831 (`provSweep`, group G_ADV)",
+    "problem": "The card implies 9 toggles in ⑨, but ARCH fixes ⑨ at 8 and keeps the provisional-sweep input in ⑪. The builder could add a second provisional-sweep toggle, or move L831 and change the ⑪ count.",
+    "fix": "Reword to 'group ⑨: 8 toggles, one per class 8-15; the provisional sweep keeps its existing ⑪ input `provSweep` (L831)'."
+   },
+   {
+    "id": "V2-M6",
+    "severity": "minor",
+    "where": "BUILD_PLAN.md S16 L625 ('the global `warm`, L2620')",
+    "problem": "Wrong line reference: `bool warm = bar_index >= WARM_BARS` is at APEX_ULTIMATE.pine L2619 (.pine sha256 3f8d214d…e931).",
+    "fix": "Change L2620 to L2619."
+   }
+  ]
+ },
+ "verify2:documents": {
+  "verdict": "fail",
+  "findings": [
+   {
+    "id": "R2-B1",
+    "severity": "blocking",
+    "where": "ARCH §20.2 R-106 item 6 (L1800: class 8 'the shown target's key or side changes. ON') and §14 L1209 (last-key dedupe); BUILD_PLAN S16 L601 and L643; VALIDATION_PLAN X-ALERT L263 (frozen), kept by DEV-56 L1350 ('(classes 8-12: 10 bars). The rest stands.'); DEV-56 test 41 L1364 ('no re-announcement of the same shown target'); DEV-57 X-DOL third bullet L1459 ('class 8 fires exactly where the shown target's key or side changes')",
+    "problem": "The Phase 6 invariants for class 8 contradict each other on this engine. X-DOL requires class 8 on every bar where the shown target's (key, side) changes. Class 8 is default ON, and ARCH §14, S16 and sutr_signal.py all dedupe by last key only. X-ALERT, kept by DEV-56, forbids the same (class, side, key) inside a 10-bar scope and forbids any class firing on 4 or more of 5 consecutive bars. Test 41 forbids 're-announcement of the same shown target'. The shown target flips far too often for both rules to hold. I re-ran class 8 with last-key dedupe on the same probe fields DEV-57 names ('t5 T hid', 't5 T side'), using the existing S10 build runs (dolLv/czSide logic is unchanged since S10; the script is in scratchpad as c8sim_v3.py):\n- apex/APEX_TESTS/phase5/out/S10P_NQ60.json: 6,271 bars, 2,002 fires (share 0.319), 202 five-bar windows with at least 4 fires, 297 re-fires of the same (side, key) within 10 bars, 330 fires in the last 1,000 bars.\n- S10P_ES5F.json: 16,786 bars, 3,613 fires (0.215), 89 windows, 525 re-fires within 10 bars.\nFor example, around bars 5003-5007 of NQ60 the side goes −1→+1→−1 and then the key changes. So the default run, and test 41, fail X-ALERT by construction. A debounce added to pass X-ALERT would instead fail X-DOL's 'exactly where'. The alert-fatigue rationale of ARCH §14 is also defeated: about 1 alert every 3 bars on NQ 1h with default settings.",
+    "fix": "The architect rules on one consistent class 8 definition and writes it into ARCH R-106 item 6, BUILD_PLAN S16 and DEV-57 X-DOL together. Options:\n(a) Give class 8 a 10-bar (class, side, key) dedupe memory plus a rate limit, and restate X-DOL as 'fires at a key/side change unless the same (side, key) fired within 10 bars'.\n(b) Fire class 8 only on a new key (never on a return to a recently announced key).\n(c) Default class 8 OFF.\n(d) Amend X-ALERT and test 41 for class 8 with a new DEV entry. The frozen text stays; the DEV entry states why alert fatigue is acceptable.\nWhichever is chosen, bring sutr_signal.py M24 into line before G5 reads alerts, and re-measure the fire rate on NQ 1h and ES 5m."
+   },
+   {
+    "id": "R2-M1",
+    "severity": "minor",
+    "where": "BUILD_PLAN S17 L731-736 and acceptance L785; ARCH R-106 item 5 (cone tooltip); .pine L6005-6023",
+    "problem": "S17 L736 says 'the cone ... carries §9.2's tooltip', and L785 requires a string scan to find '§9.2's cone tooltip whenever the cone is drawn'. But the cone is a polyline (L6008), and polylines have no tooltip. The only built object carrying the cone status text is the path-end label: f_coneText is on line 2, L6017-6023. Its tooltip is the path's, not §9.2's, and S17 L732 moves that label behind the path toggle. With cone ON and path OFF, neither the §9.2 tooltip nor the status words (PROVISIONAL, the cap text) have a carrier, so the L785 check cannot pass. Even with both toggles ON, no object is specified to hold §9.2's text.",
+    "fix": "In S17 (and ARCH item 5), name the carrier. For example: a cone-end label shown whenever the cone toggle is on, whose text is the status words and whose tooltip is §9.2's sentence. The path-end label then keeps only the path tooltip. Re-word L736 and L785 to test that label."
+   },
+   {
+    "id": "R2-M2",
+    "severity": "minor",
+    "where": "ARCH §17.3 L1435 ('with any other style the chart uses 20 and the amber note says why') and L1445 ('outside the evidence' amber note); .pine L6060-6076 (hFell '⚠ HORIZON 20 BARS', coneCap '⚠ RANGE PROVISIONAL' rows); R-106 items 5 and 7; BUILD_PLAN S17/S18",
+    "problem": "R-106 moved tfWarn and the feed flag out of the bias table, which is now OFF by default, into the Clean label. It did not move the two other amber notes, which exist only as bias-table rows: the horizon fallback (Horizon 5/10 outside Custom → 20 bars) and the cone-cap 'outside the evidence' note. With defaults, a user who picks Horizon 5 without Custom gets no explanation, which breaks the §17.3 promise. The cap note has a carrier only if R2-M1's cone label exists.",
+    "fix": "Add the hFell note to the Clean label as a settings warning, like tfWarn (not a dq subsystem). Either place the cap note on the cone carrier from R2-M1 or say explicitly that it shows only with the cone. Record both in R-106 items 5/7 and in the S17 acceptance."
+   },
+   {
+    "id": "R2-M3",
+    "severity": "minor",
+    "where": "VALIDATION_PLAN DEV-57 L1449; BUILD_PLAN S20 size report L918-921; frozen VP §1.3 L49",
+    "problem": "DEV-57 says 'S20's size report counts the probe against it (≤ 42)'. The S20 size report lists only lines/functions/vars per scope and the transient count (must be 0); it does not count the probe. DEV-57 also names the probe ambiguously. The ≤ 42 bound concerns the §1.3 Phase 6 probe apex/validation/stress/probes/apex_probe.pine. S16b adds fields to the T5 probe probes/S10_t5_probe.pine, which already has 387 plots and is never meant to compile on TradingView.",
+    "fix": "Either add 'plot count of apex_probe.pine (≤ 42 if it is ever compiled on TradingView)' to the S20 size report, or drop that sentence from DEV-57. Name which probe each bound and field list applies to (§1.3 apex_probe vs the T5 probe)."
+   },
+   {
+    "id": "R2-M4",
+    "severity": "minor",
+    "where": "ARCH §20.2 R-106 item 12 (event state and tie rule) with BUILD_PLAN S16 L625; .pine L795 (empty default Event List), L2869, L5476",
+    "problem": "The event list is empty by default, so the events subsystem (j = 3) is DEGRADED on every bar. Ties go to the lowest j, so it always beats volume DEGRADED (j = 4) and the live feed flag. With default inputs the Clean label's dq line, and the suffix on every class 8/9 alert, always read '◐ event risk unknown [L1]'. '◐ volume unavailable [L1]' and '◐ feed delayed or no recent trade · live · provisional [L1]' can never show. The feed warning was a bias-table row that R-106 meant to relocate, so the relocation has no effect on defaults.",
+    "fix": "Choose one and record it in item 12 and S16:\n- give the feed and volume reasons priority over EMPTY events, for example by ranking an EMPTY list below other DEGRADED reasons;\n- or let the label show more than one dq reason;\n- or state explicitly that this masking is accepted."
+   },
+   {
+    "id": "R2-M5",
+    "severity": "minor",
+    "where": "ARCH R-106 item 12 (volume: 'WARMING before bar 99'); BUILD_PLAN S16 L625; lint_apex.sh L-BIX (L42-48)",
+    "problem": "Item 12 says the volatility WARMING state is computed at global scope so that no bar_index comparison enters §13 (L-BIX). It gives no such rule for the new volume state 'WARMING before bar 99'. L-BIX flags in §13 any bar_index compared with a literal or a const, for example 'bar_index < 99' or 'WV_FROM <= bar_index' (WV_FROM = 99, .pine L508). Built inside the S16 alert/dq block, the volume state would make L-BIX (blocking since S9) fail.",
+    "fix": "In item 12 and S16, state that the volume warm-up flag is a global computed outside §13 (or derived from an existing global such as the wV state), and that §13 reads only the flag."
+   },
+   {
+    "id": "R2-M6",
+    "severity": "minor",
+    "where": "BUILD_PLAN S16 Interfaces L672",
+    "problem": "The Interfaces line lists only 'alC8…alC15; alKey[]; dolSide; the toggles'. S16 L625 also builds the six dq subsystem states, the worst-subsystem index, dqCode and the composed words string, and S17 (label line), S18 (Detailed chip), S19 (Debug) and the S16b/S20 probe export (dqCode) read them. The step contract does not name them.",
+    "fix": "Add the dq state vector (price, volatility, chart, events, volume, feed), dqWorst/j, dqCode and the words string to the S16 Interfaces."
+   },
+   {
+    "id": "R2-M7",
+    "severity": "minor",
+    "where": "BUILD_PLAN S16 L625",
+    "problem": "Wrong line citation. 'global `warm`, L2620': in the frozen S11 .pine, `bool warm = bar_index >= WARM_BARS` is at L2619. L2620 is not that line.",
+    "fix": "Change 'L2620' to 'L2619'."
+   },
+   {
+    "id": "R2-M8",
+    "severity": "minor",
+    "where": "BUILD_PLAN S17 L776 vs acceptance L793; ARCH §13.6 row 18",
+    "problem": "L776 says the `K4 gate on [—]` plot is untyped ('no tag token') and gives it an apex-ignore for L-TAG. The S17 acceptance at L793 says 'data-window titles all carry a type tag'. One of the two statements is false for row 18.",
+    "fix": "Re-word L793 to 'every data-window title carries a type tag except row 18 (K4 gate on [—], reasoned apex-ignore)', or give row 18 a tag."
+   },
+   {
+    "id": "R2-M9",
+    "severity": "minor",
+    "where": "ARCH §17.5 R-106 note L1465 ('imbalance boxes (FVG/OB/iFVG)' as one ② toggle, 12 ② items); BUILD_PLAN S17 L704 (showIFVG default false), L784 ('iFVG boxes' tested at S17) and S18 L835 ('FVG/OB toggles')",
+    "problem": "ARCH has one ② toggle for all imbalance boxes. BUILD_PLAN treats iFVG as its own S17 toggle (the built showIFVG) and FVG/OB as separate S18 toggles. The ② input count, the toggle names and the per-toggle object tests no longer match between the two documents.",
+    "fix": "Choose one and align both documents. Either rename showIFVG to the single 'imbalance boxes (FVG/OB/iFVG)' toggle, whose S18 renderer adds FVG/OB, with one toggle test; or amend ARCH §17.5 to list separate toggles and the input count."
+   },
+   {
+    "id": "R2-M10",
+    "severity": "minor",
+    "where": "ARCH §6.3 L398",
+    "problem": "Stale pre-R-106 text with no R-106 note. It still says 'Scalping markers on 1m need a ≥ 10,000-bar plan' and 'N0 prints the binding counter (\"volatility slots 3/5 sessions\")'. Markers and M23/N0 are removed. Item 12 hands the composition to the volatility subsystem words (k = s09.slotMin), and §6.3 has no section-level 'R-106 binding over' banner. The next bullet (L399) was annotated; this one was not.",
+    "fix": "Add an R-106 note to L398: no markers; the counter is printed by item 12's volatility words ('○ volatility slots <k>/5 sessions [L1]'), not N0. Keep the 1m bar-plan point as a cone/volatility warm-up limitation."
+   },
+   {
+    "id": "R2-M11",
+    "severity": "minor",
+    "where": "SPEC_RECONCILIATION.md L41 (R-106 row, Where column)",
+    "problem": "The row points only to 'VALIDATION_PLAN.md DEV-56'. DEV-57 (the round-1 amendment that re-points X-DOL, D6 and the §1.3 probe fields) and ARCH R-106 item 12 (the data-quality subsystems) are not cited. The control document is therefore incomplete for the re-plan.",
+    "fix": "Add 'VALIDATION_PLAN.md DEV-57' and 'ARCH §20.2 R-106 items 1-12 (item 12: data-quality subsystems)' to the row's Where column."
+   }
+  ]
+ },
+ "fix2:R-106": {
+  "summary": "I checked every visible round-2 finding against the four documents and the built APEX_ULTIMATE.pine (read only; sha256 3f8d214d… unchanged). All of them are real, and all are fixed in the documents; none was marked not real. The rest of this summary gives the evidence and the fixes.\n\nBlocking findings R2-B1 and V2-B2 (class 8 fails X-ALERT):\n- Simulated on the S10 T5 probe runs, \"fire when the shown target's key or side changes\" gives the following, and the built v2 records match it:\n  - NQ 1h: 2,002 fires, 202 windows of 5 bars with 4 or more fires, and 297 repeats of the same key within 10 bars.\n  - ES 5m: 3,613 fires, 89 windows and 525 repeats.\n- The fix applies X-ALERT's own numbers to every class flag:\n  - (R1) a fired key does not fire again on the next 10 engine bars;\n  - (R2) a class that fired on 3 of the previous 4 engine bars does not fire on this one.\n- Engine bars are counted with m17.nEng, never bar_index, so lint L-BIX is not touched.\n- Class 8 is keyed by (side, key), not by object id. Its last announced key resets on an engine bar with no shown target. A change held back by R1 or R2 is announced later if the target is still shown.\n- Classes 9-15: an event held back by R2 is dropped, counted and flagged in the probe's held mask. It is not sent late, because a late message would sit on the wrong bar.\n- Where it is written: ARCH R-106 item 6, the ARCH §14 note, BUILD_PLAN S16 (class table, scope rules, acceptance checks, a rate report), and a new VALIDATION_PLAN entry DEV-58.\n- DEV-58 restates X-DOL, VP-R6 and test 41. It leaves X-ALERT unchanged and discloses every simulation number. Results seen: yes.\n\nOther buildability findings:\n- V2-B1: the S11 file uses 31 of its 31 transient plots, so S12's first debug plot would fail the always-blocking RC-PLOT check. The S12 card now makes reality_apex.mjs's limit depend on the step:\n  - 31 up to step 11, and when no step is given, so the lint self-test still passes;\n  - 42 for steps 12-19;\n  - 0 from step 20.\n  It also adds self-test controls and the \"PARITY S12\" titles.\n- V2-M1: the built object-id bookkeeping (annNow, annPend, lastAnnId, newDolEvent) is replaced and goes to the dead-code register. dolId stays, because the EJECTED ghosts read it.\n- V2-M2: a global vWarm flag carries the volume warm-up.\n- V2-M3 (reconstructed): gate_steps.conf gets appended lines at S12, S16 (milestone 1, 2H 120), S17 (the core plot becomes DOL side) and S20.\n\nDocument findings R2-M1 to R2-M11:\n- One end label carries the path and cone tooltips and the cone-cap note.\n- The hFell warning goes into the Clean label and the Detailed table.\n- DEV-57 was amended in place (no Phase 6 run has been made) so that its ≤ 42 bound names which probe it binds.\n- Ties among DEGRADED subsystems now go to the highest j.\n- The S16 interfaces now list the data-quality outputs.\n- The warm line reference is corrected from L2620 to L2619.\n- The K4 gate plot is the stated exception to the type-tag rule.\n- There is one imbalance toggle, with exact title and tooltip text.\n- ARCH §6.3 gets an R-106 note.\n- SPEC_RECONCILIATION lists DEV-57 and DEV-58 and R-106 items 1-12.\n\nText that only the .pine can fix is assigned to the S16, S17 and S18 cards with exact wording: the hFell line, the end-label tooltip order, the imbalance toggle title and its S18 tooltip sentence, and the comments at L5838 and L5843.\n\nChecks: the VALIDATION_PLAN head-482 hash was checked after every edit and is still 95f9b2da…a47f3. Neither .pine file changed. Only the four documents were committed.",
+  "newSteps": [
+   "S12 · M21 calibration and the v2 ledger removal. First, the tools work: reality_apex.mjs's transient cap depends on the step (31 up to step 11 and with no step, 42 for steps 12-19, 0 from step 20), lint_selftest gains controls with 42 and 43 PARITY plots, debug plots are titled 'PARITY S12 …', and an S12 line is appended to gate_steps.conf (G5 on pDisp and k4On). Then probes, block ring, OE50, the gate, and the R-103…R-105 tools work.",
+   "S16 · M24 DOL alerts, new milestone, user compile checkpoint 2. Classes 8-15 with X-ALERT's scope rules built into the flags: R1 (no repeat within 10 engine bars) and R2 (no 4 of 5 bars). Class 8 is keyed by (side, key) and resets on a bar with no target; held-back events of classes 9-15 are counted and flagged. The object-id bookkeeping is removed. The six data-quality subsystems, with vWarm for volume and highest-j ties among DEGRADED. The DOL side plot; the interfaces for the data-quality outputs; a rate report. S16b: probe gains the held mask and data-quality fields, SUT-R class rules updated, gate_steps.conf S16 line (milestone, 2H 120), step_gate usage text 'S9, S16, S20'.",
+   "S17 · M25 Clean 'DOL only'. One label for the DOL target, with the tfWarn and hFell warning lines; a single end label carries path and cone, with the path sentence, §9.2's sentence and the cone-cap note in its tooltip; one imbalance toggle that draws iFVG boxes only at this step; the data window has 14 typed plots, with the K4 gate flag as the stated exception; the v2 plots are removed; a gate_steps.conf S17 line makes DOL side the core plot.",
+   "S18 · Classic and Detailed. Detailed gains the tfWarn and hFell rows; FVG and OB boxes are drawn under the single imbalance toggle (with the exact tooltip sentence); the data-quality chip; the toggle test is re-run.",
+   "S19 · M26 Debug, the random-level baseline, invariants (unchanged).",
+   "S20 · hardening and release candidate, final milestone. A gate_steps.conf S20 line; 0 transient plots (reality_apex.mjs with step 20, limit 0); the size report counts the Phase 6 apex_probe.pine (≤ 42 only if it is compiled on TradingView), never the T5 probe; T1-T10; user compile checkpoint 3."
+  ],
+  "closure": [
+   {
+    "id": "R2-B1",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "ARCH R-106 item 6 (class 8 rule, scope rules, Where bullet) and §14 R-106 note; BUILD_PLAN S16 class table, scope rules and acceptance; VALIDATION_PLAN DEV-58 (X-DOL, VP-R6, test 41, results seen)"
+   },
+   {
+    "id": "R2-M1",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "ARCH R-106 item 5 ('one end label for both layers'); BUILD_PLAN S17 path and cone bullets and the toggle and string-scan acceptance checks"
+   },
+   {
+    "id": "R2-M2",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "ARCH R-106 items 5 and 7 (hFell line; cone-cap note in the end-label tooltip); BUILD_PLAN S17 label line and hFell fixture; S18 hFell row and acceptance"
+   },
+   {
+    "id": "R2-M3",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "VALIDATION_PLAN DEV-57 amended in place (names apex_probe.pine vs S10_t5_probe.pine with 387 plot calls); ARCH R-106 item 10; BUILD_PLAN S20 size report"
+   },
+   {
+    "id": "R2-M4",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "ARCH R-106 item 12 (highest j wins among DEGRADED subsystems); BUILD_PLAN S16 worst-subsystem bullet; S17 data-quality acceptance (volume-unavailable fixture)"
+   },
+   {
+    "id": "R2-M5",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "ARCH R-106 item 12 volume state (R-74 rule; global vWarm in §10); BUILD_PLAN S16 data-quality bullet"
+   },
+   {
+    "id": "R2-M6",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "BUILD_PLAN S16 Interfaces (six subsystem states, vWarm, worst j and its state, dqCode, words string, class-8 state, held mask)"
+   },
+   {
+    "id": "R2-M7",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "BUILD_PLAN S16 data-quality bullet: the global warm reference L2620 corrected to L2619 (APEX_ULTIMATE.pine L2619)"
+   },
+   {
+    "id": "R2-M8",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "BUILD_PLAN S17 acceptance: every data-window title is tagged except 'K4 gate on [—]' (row 18, reasoned apex-ignore)"
+   },
+   {
+    "id": "R2-M9",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "ARCH R-106 item 5 OFF list; BUILD_PLAN S17 inputs (showIFVG becomes 'Imbalance boxes (FVG / OB / iFVG)') and toggle test; S18 layers (exact tooltip sentence) and acceptance"
+   },
+   {
+    "id": "R2-M10",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "ARCH §6.3 (L398) R-106 note: no N0; the 1m warm-up limitation; counter printed by item 12's volatility words"
+   },
+   {
+    "id": "R2-M11",
+    "lens": "documents",
+    "status": "fixed_now",
+    "where": "SPEC_RECONCILIATION row L41: Where column now lists R-106 items 1-12 (item 12), DEV-57 and DEV-58"
+   },
+   {
+    "id": "V2-B1",
+    "lens": "buildability",
+    "status": "fixed_now",
+    "where": "BUILD_PLAN S12 'Tools work first' (reality_apex.mjs L61/L316 limit by step; lint_selftest controls; PARITY S12 titles; S12 gate line); split point; S20 size report (step 20, limit 0)"
+   },
+   {
+    "id": "V2-B2",
+    "lens": "buildability",
+    "status": "fixed_now",
+    "where": "Same fix as R2-B1: scope rules R1 and R2 on every class flag; ARCH R-106 item 6; BUILD_PLAN S16; VALIDATION_PLAN DEV-58 (simulated: R1+R2 leave 0 windows of 4 in 5 and 0 repeats within 10 bars on NQ 1h and ES 5m)"
+   },
+   {
+    "id": "V2-M1",
+    "lens": "buildability",
+    "status": "fixed_now",
+    "where": "BUILD_PLAN S16 Where and Remove bullets plus a new dead-code register row (annNow, annPend, lastAnnId, newDolEvent at L3082-3083, L4900, L5593-5595, L5601-5602, L5843-5847; dolId kept for the ghosts); ARCH R-106 item 6 Where"
+   },
+   {
+    "id": "V2-M2",
+    "lens": "buildability",
+    "status": "fixed_now",
+    "where": "BUILD_PLAN S16 data-quality bullet and ARCH R-106 item 12: global vWarm (bar_index >= WV_FROM) in §10 beside wV (L3000); the FX_WV apex-ignore (L5487) does not carry over"
+   },
+   {
+    "id": "V2-M3",
+    "lens": "buildability",
+    "status": "fixed_now",
+    "where": "BUILD_PLAN S12 (G5 line), S16b (milestone line, field 5 = 1, 2H 120, fields 7-13, step_gate usage text), S17 tools (core plot DOL side; drops DOL Price, DOL Dist ATR and Swept DOL Price), S16 acceptance (DOL side non-zero exactly where DOL Price is non-na), S20 gate configuration"
+   }
+  ],
+  "docsChanged": [
+   "/home/user/m/apex/APEX_ARCHITECTURE.md",
+   "/home/user/m/apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md",
+   "/home/user/m/apex/APEX_KNOWLEDGE_BASE/33_VALIDATION/VALIDATION_PLAN.md",
+   "/home/user/m/apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/SPEC_RECONCILIATION.md"
+  ],
+  "commit": "96ab8d1",
+  "hashOk": true,
+  "openQuestions": [
+   "The task text was cut off partway through finding V2-M3. I rebuilt V2-M3 from gate_steps.conf, which no step card mentioned and whose S11 line every later step would inherit. Any findings after V2-M3 (V2-M4 and on) were not visible and are not closed here.",
+   "Class 8 stays ON by default, as the user chose. Under the new rules it still fires on about 0.28 of NQ 1h bars (1,758 of 6,271 simulated) and 0.20 of ES 5m bars. Should the user be asked whether class 8 should default OFF?",
+   "DEV-58 applies X-ALERT's 4-of-5 rule to classes 9-15 by dropping the held-back event; it is counted and flagged, not sent late. On the class-9 approximation this drops 6 events per file. The alternative is a reasoned exemption from the frozen clause. An architect or user ruling is needed if dropping these events is not acceptable.",
+   "With rules R1 and R2, 233 shown targets on NQ 1h and 258 on ES 5m are never announced; 74 and 97 of them are shown for 3 or more bars. This is the cost of X-ALERT's 10-bar scope, disclosed in DEV-58. S16's rate report measures it on the built alerts.",
+   "SUT-R's sutr_signal.py still implements the pre-R-106 class rules. S16b must bring it to DEV-58's scope rules and the held mask before G5's alert comparison can count as passed."
+  ]
+ }
+}

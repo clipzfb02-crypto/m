@@ -1,0 +1,5 @@
+//@version=6
+indicator("ctl fn")
+float a = ta.foo(close, 14)
+plot(a)
+plot(ta.sma(close))

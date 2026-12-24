@@ -1,0 +1,28 @@
+// S17_text_probe.pine: extra fields for the S17b label rebuild (BUILD_PLAN S17 acceptance: "the label's lines … equal a
+// Python rebuild from the exported plots on every bar of a 3,000-bar window"; the data-quality and slot-word
+// bullets). Appended after probes/S17_hold_probe.pine (run_pinets.mjs --append twice; PineTS only, never shipped).
+// Read by apex/APEX_TESTS/phase5/tools/dol_hold_eval.py labels.
+//   t dsDol        m17.dsDol, the Draw Score of the shown target (line 2)
+//   t slotMin      s09.slotMin (the slot words "○ volatility slots k/5 sessions [L1]")
+//   t dqWj         the worst data-quality subsystem (−1 all OK)
+//   t warm         1 once the engine warm-up has passed (warm)
+//   t firstBarT    firstBarTime (the R-69 sentence "Formed before this chart's first bar")
+//   t T confBar    dolLv.confBar (the tooltip's age)
+//   t sweepLive    1 while the live breach tag shows (the 7a sentence)
+//   t dqWs         the worst subsystem's state (DQ_DEGRADED vs DQ_WARMING decides the j = 4 words)
+//   t tfWarn       1 when the chart TF is above the execution TF with auto-fit off (the ⚠ line)
+//   t bias H/S/E   the bias table's three rows (sH, sS, sE: +1 BULL, −1 BEAR, 0 none; FX-NQ5-1218's BEAR rows)
+//   t hFell        1 when Horizon "5 (Custom style)" falls back under another Trading Style (the ⚠ line)
+plot(m17.dsDol, "t dsDol", display = display.data_window)
+plot(s09.slotMin, "t slotMin", display = display.data_window)
+plot(dqWj, "t dqWj", display = display.data_window)
+plot(warm ? 1 : 0, "t warm", display = display.data_window)
+plot(firstBarTime, "t firstBarT", display = display.data_window)
+plot(na(dolLv) ? na : dolLv.confBar, "t T confBar", display = display.data_window)
+plot(sweepLive ? 1 : 0, "t sweepLive", display = display.data_window)
+plot(dqWs, "t dqWs", display = display.data_window)
+plot(tfWarn ? 1 : 0, "t tfWarn", display = display.data_window)
+plot(hFell ? 1 : 0, "t hFell", display = display.data_window)
+plot(sH, "t bias H", display = display.data_window)
+plot(sS, "t bias S", display = display.data_window)
+plot(sE, "t bias E", display = display.data_window)

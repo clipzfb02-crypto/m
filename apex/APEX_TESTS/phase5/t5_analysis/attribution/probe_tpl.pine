@@ -1,0 +1,61 @@
+// ── T5 attribution probe (scratch only; analyst A; never in APEX_ULTIMATE.pine) ──────────────────────────────────
+// T0A / T0B: open times of the later runs' first bars (skip 250, skip 1000) for the post-start pool hashes.
+int PRB_T0A = __T0A__
+int PRB_T0B = __T0B__
+var int prbAid  = -2
+var int prbSelT = na
+if barstate.isconfirmed and activeId != prbAid
+    prbSelT := time
+    prbAid  := activeId
+float prbNearF = na
+float prbNearC = na
+float prbChF   = na
+float prbBandF = na
+float prbBandC = na
+float prbPoolF = na
+float prbPoolC = na
+float prbNA = 0.0
+float prbHA = 0.0
+float prbNB = 0.0
+float prbHB = 0.0
+float prbNd = 1e100
+for l in lqPool
+    if l.isLiveTgt() and l.dAtr >= BAND_LO and l.dAtr <= BAND_HI and l.dAtr < prbNd
+        prbNd    := l.dAtr
+        prbNearF := l.formT
+        prbNearC := l.confT
+    if l.id == challId
+        prbChF := l.formT
+    if l.isLiveTgt() and l.dAtr >= BAND_LO and l.dAtr <= RETAIN_HI
+        prbBandF := na(prbBandF) ? l.formT : math.min(prbBandF, l.formT)
+        prbBandC := na(prbBandC) ? l.confT : math.min(prbBandC, l.confT)
+    prbPoolF := na(prbPoolF) ? l.formT : math.min(prbPoolF, l.formT)
+    prbPoolC := na(prbPoolC) ? l.confT : math.min(prbPoolC, l.confT)
+    float prbHv = (l.kind + 1) * 7919.0 + (l.keyTk % 100003) * 31.0 + (math.floor(l.formT / 60000.0) % 100003) * 3.0 + (l.isLiveTgt() ? 1.0 : 0.0)
+    if l.formT >= PRB_T0A
+        prbNA += 1
+        prbHA += prbHv
+    if l.formT >= PRB_T0B
+        prbNB += 1
+        prbHB += prbHv
+bool prbHas = not na(activeLv)
+plot(prbHas ? activeLv.kind : na, "probe tgtKind", display = display.data_window)
+plot(prbHas ? activeLv.keyTk : na, "probe tgtTk", display = display.data_window)
+plot(prbHas ? activeLv.formT : na, "probe tgtFormT", display = display.data_window)
+plot(prbHas ? activeLv.confT : na, "probe tgtConfT", display = display.data_window)
+plot(prbHas ? activeLv.src : na, "probe tgtSrc", display = display.data_window)
+plot(prbHas ? activeLv.rc : na, "probe tgtRc", display = display.data_window)
+plot(prbHas ? prbSelT : na, "probe tgtSelT", display = display.data_window)
+plot(prbNearF, "probe nearF", display = display.data_window)
+plot(prbNearC, "probe nearC", display = display.data_window)
+plot(prbChF, "probe chF", display = display.data_window)
+plot(prbBandF, "probe bandF", display = display.data_window)
+plot(prbBandC, "probe bandC", display = display.data_window)
+plot(prbPoolF, "probe poolF", display = display.data_window)
+plot(prbPoolC, "probe poolC", display = display.data_window)
+plot(prbNA, "probe nA", display = display.data_window)
+plot(prbHA, "probe hA", display = display.data_window)
+plot(prbNB, "probe nB", display = display.data_window)
+plot(prbHB, "probe hB", display = display.data_window)
+plot(atr14, "probe atr14", display = display.data_window)
+plot(e4Ran ? 1 : 0, "probe e4Ran", display = display.data_window)

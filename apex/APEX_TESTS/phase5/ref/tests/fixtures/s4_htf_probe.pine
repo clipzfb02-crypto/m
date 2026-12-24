@@ -1,0 +1,42 @@
+//@version=6
+// S4 HTF probe (apex/APEX_TESTS/phase5/ref/tests). Independent of apex/APEX_ULTIMATE.pine: written from ARCH §16.1
+// (R4-R6 = [high[1], low[1], time[1]] with lookahead_on) and MATH F-26 only, to check ref_s4_htf_levels.py against
+// PineTS's request.security under run_pinets.mjs --agg session|grid. Fixed timeframe strings, no f_tfSafe: the
+// validity rule (TF strictly above / equal / below the chart) is a Python parameter, checked on intraday charts.
+indicator("s4 htf probe", overlay = true)
+
+[dH, dL, dT] = request.security(syminfo.tickerid, "D", [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+[wH, wL, wT] = request.security(syminfo.tickerid, "W", [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+[mH, mL, mT] = request.security(syminfo.tickerid, "M", [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+[fH, fL, fT] = request.security(syminfo.tickerid, "240", [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+[hH, hL, hT] = request.security(syminfo.tickerid, "60", [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+
+plot(dH, "pdH")
+plot(dL, "pdL")
+plot(dT, "pdT")
+plot(wH, "pwH")
+plot(wL, "pwL")
+plot(wT, "pwT")
+plot(mH, "pmH")
+plot(mL, "pmL")
+plot(mT, "pmT")
+plot(fH, "h1_240")
+plot(fL, "l1_240")
+plot(fT, "t1_240")
+plot(hH, "h1_60")
+plot(hL, "l1_60")
+plot(hT, "t1_60")
+
+// three spellings of "the request's own time[1] changed" (ARCH §15 rule 3): docs semantics make them equal
+// (a comparison with na is false; ta.change of na is na); PineTS may differ on the na bars
+plot(dT != dT[1] ? 1 : 0, "newD_raw")
+plot(ta.change(dT) != 0 ? 1 : 0, "newD_chg")
+plot(not na(dT) and not na(dT[1]) and dT != dT[1] ? 1 : 0, "newD")
+plot(wT != wT[1] ? 1 : 0, "newW_raw")
+plot(not na(wT) and not na(wT[1]) and wT != wT[1] ? 1 : 0, "newW")
+plot(mT != mT[1] ? 1 : 0, "newM_raw")
+plot(not na(mT) and not na(mT[1]) and mT != mT[1] ? 1 : 0, "newM")
+plot(fT != fT[1] ? 1 : 0, "new_240_raw")
+plot(ta.change(fT) != 0 ? 1 : 0, "new_240_chg")
+plot(not na(fT) and not na(fT[1]) and fT != fT[1] ? 1 : 0, "new_240")
+plot(not na(hT) and not na(hT[1]) and hT != hT[1] ? 1 : 0, "new_60")

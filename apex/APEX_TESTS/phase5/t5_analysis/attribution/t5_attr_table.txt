@@ -1,0 +1,78 @@
+## proposed: W199, key tgt+near, lag 1, tenure
+run | signal | all n / btc | attributed n (post-W n, %, longest) | causes | unattributed n / btc | tail % | verdict
+ES5 s250 | DOL Price | 23 / 188 | 23 (0, 0.0, 0) | {'warm': 23} | 0 / 0 | 100.0 | PASS
+ES5 s250 | Swept DOL Price | 1 / 8 | 1 (0, 0.0, 0) | {'warm': 1} | 0 / 0 | 100.0 | PASS
+ES5 s250 | DOL Dist ATR [L2] | 285 / 287 | 285 (0, 0.0, 0) |  | 0 / 0 | 100.0 | PASS
+ES5 s1000 | DOL Price | 61 / 2289 | 61 (22, 0.1411, 10) | {'warm': 39, 'prestart': 22} | 0 / 0 | 100.0 | PASS
+ES5 s1000 | Swept DOL Price | 7 / 2290 | 7 (2, 0.0128, 1) | {'warm': 5, 'prestart': 2} | 0 / 0 | 100.0 | PASS
+ES5 s1000 | DOL Dist ATR [L2] | 268 / 2289 | 268 (22, 0.1411, 10) |  | 0 / 0 | 100.0 | PASS
+NQ60 s250 | DOL Price | 34 / 52 | 34 (0, 0.0, 0) | {'warm': 34} | 0 / 0 | 100.0 | PASS
+NQ60 s250 | Swept DOL Price | 4 / 52 | 4 (0, 0.0, 0) | {'warm': 4} | 0 / 0 | 100.0 | PASS
+NQ60 s250 | DOL Dist ATR [L2] | 272 / 282 | 272 (0, 0.0, 0) |  | 0 / 0 | 100.0 | PASS
+NQ60 s1000 | DOL Price | 32 / 52 | 32 (0, 0.0, 0) | {'warm': 32} | 0 / 0 | 100.0 | PASS
+NQ60 s1000 | Swept DOL Price | 5 / 53 | 5 (0, 0.0, 0) | {'warm': 5} | 0 / 0 | 100.0 | PASS
+NQ60 s1000 | DOL Dist ATR [L2] | 272 / 273 | 272 (0, 0.0, 0) |  | 0 / 0 | 100.0 | PASS
+GC5 s250 | DOL Price | 40 / 1992 | 40 (1, 0.008, 1) | {'warm': 39, 'prestart': 1} | 0 / 0 | 100.0 | PASS
+GC5 s250 | Swept DOL Price | 2 / 1993 | 2 (1, 0.008, 1) | {'warm': 1, 'prestart': 1} | 0 / 0 | 100.0 | PASS
+GC5 s250 | DOL Dist ATR [L2] | 263 / 1992 | 263 (1, 0.008, 1) |  | 0 / 0 | 100.0 | PASS
+GC5 s1000 | DOL Price | 69 / 1242 | 69 (20, 0.1695, 8) | {'warm': 49, 'prestart': 20} | 0 / 0 | 100.0 | PASS
+GC5 s1000 | Swept DOL Price | 8 / 1243 | 8 (5, 0.0424, 2) | {'warm': 3, 'prestart': 5} | 0 / 0 | 100.0 | PASS
+GC5 s1000 | DOL Dist ATR [L2] | 271 / 1242 | 271 (20, 0.1695, 8) |  | 0 / 0 | 100.0 | PASS
+BTC60 s250 | DOL Price | 30 / 332 | 30 (5, 0.0524, 2) | {'warm': 25, 'prestart': 5} | 0 / 0 | 100.0 | PASS
+BTC60 s250 | Swept DOL Price | 7 / 333 | 7 (1, 0.0105, 1) | {'warm': 6, 'prestart': 1} | 0 / 0 | 100.0 | PASS
+BTC60 s250 | DOL Dist ATR [L2] | 257 / 332 | 257 (5, 0.0524, 2) |  | 0 / 0 | 100.0 | PASS
+BTC60 s1000 | DOL Price | 25 / 37 | 25 (0, 0.0, 0) | {'warm': 25} | 0 / 0 | 100.0 | PASS
+BTC60 s1000 | Swept DOL Price | 6 / 38 | 6 (0, 0.0, 0) | {'warm': 6} | 0 / 0 | 100.0 | PASS
+BTC60 s1000 | DOL Dist ATR [L2] | 258 / 260 | 258 (0, 0.0, 0) |  | 0 / 0 | 100.0 | PASS
+## alt: W199, key tgt only, lag 0, K2, no tenure
+run | signal | all n / btc | attributed n (post-W n, %, longest) | causes | unattributed n / btc | tail % | verdict
+ES5 s250 | DOL Price | 23 / 188 | 23 (0, 0.0, 0) | {'warm': 23} | 0 / 0 | 100.0 | PASS
+ES5 s250 | Swept DOL Price | 1 / 8 | 1 (0, 0.0, 0) | {'warm': 1} | 0 / 0 | 100.0 | PASS
+ES5 s250 | DOL Dist ATR [L2] | 285 / 287 | 285 (0, 0.0, 0) |  | 0 / 0 | 100.0 | PASS
+ES5 s1000 | DOL Price | 61 / 2289 | 61 (22, 0.1411, 10) | {'warm': 39, 'prestart': 22} | 0 / 0 | 100.0 | PASS
+ES5 s1000 | Swept DOL Price | 7 / 2290 | 7 (2, 0.0128, 1) | {'warm': 5, 'prestart': 2} | 0 / 0 | 100.0 | PASS
+ES5 s1000 | DOL Dist ATR [L2] | 268 / 2289 | 268 (22, 0.1411, 10) |  | 0 / 0 | 100.0 | PASS
+NQ60 s250 | DOL Price | 34 / 52 | 34 (0, 0.0, 0) | {'warm': 34} | 0 / 0 | 100.0 | PASS
+NQ60 s250 | Swept DOL Price | 4 / 52 | 4 (0, 0.0, 0) | {'warm': 4} | 0 / 0 | 100.0 | PASS
+NQ60 s250 | DOL Dist ATR [L2] | 272 / 282 | 272 (0, 0.0, 0) |  | 0 / 0 | 100.0 | PASS
+NQ60 s1000 | DOL Price | 32 / 52 | 32 (0, 0.0, 0) | {'warm': 32} | 0 / 0 | 100.0 | PASS
+NQ60 s1000 | Swept DOL Price | 5 / 53 | 5 (0, 0.0, 0) | {'warm': 5} | 0 / 0 | 100.0 | PASS
+NQ60 s1000 | DOL Dist ATR [L2] | 272 / 273 | 272 (0, 0.0, 0) |  | 0 / 0 | 100.0 | PASS
+GC5 s250 | DOL Price | 40 / 1992 | 40 (1, 0.008, 1) | {'warm': 39, 'prestart': 1} | 0 / 0 | 100.0 | PASS
+GC5 s250 | Swept DOL Price | 2 / 1993 | 2 (1, 0.008, 1) | {'warm': 1, 'prestart': 1} | 0 / 0 | 100.0 | PASS
+GC5 s250 | DOL Dist ATR [L2] | 263 / 1992 | 263 (1, 0.008, 1) |  | 0 / 0 | 100.0 | PASS
+GC5 s1000 | DOL Price | 69 / 1242 | 69 (20, 0.1695, 8) | {'warm': 49, 'prestart': 20} | 0 / 0 | 100.0 | PASS
+GC5 s1000 | Swept DOL Price | 8 / 1243 | 8 (5, 0.0424, 2) | {'warm': 3, 'prestart': 5} | 0 / 0 | 100.0 | PASS
+GC5 s1000 | DOL Dist ATR [L2] | 271 / 1242 | 271 (20, 0.1695, 8) |  | 0 / 0 | 100.0 | PASS
+BTC60 s250 | DOL Price | 30 / 332 | 28 (3, 0.0314, 2) | {'warm': 25, 'prestart': 3} | 2 / 223 | 100.0 | FAIL
+BTC60 s250 | Swept DOL Price | 7 / 333 | 7 (1, 0.0105, 1) | {'warm': 6, 'prestart': 1} | 0 / 0 | 100.0 | PASS
+BTC60 s250 | DOL Dist ATR [L2] | 257 / 332 | 255 (3, 0.0314, 2) |  | 2 / 223 | 100.0 | FAIL
+BTC60 s1000 | DOL Price | 25 / 37 | 25 (0, 0.0, 0) | {'warm': 25} | 0 / 0 | 100.0 | PASS
+BTC60 s1000 | Swept DOL Price | 6 / 38 | 6 (0, 0.0, 0) | {'warm': 6} | 0 / 0 | 100.0 | PASS
+BTC60 s1000 | DOL Dist ATR [L2] | 258 / 260 | 258 (0, 0.0, 0) |  | 0 / 0 | 100.0 | PASS
+## alt: W13 (engine warm-up only), key tgt+near, lag 1, tenure
+run | signal | all n / btc | attributed n (post-W n, %, longest) | causes | unattributed n / btc | tail % | verdict
+ES5 s250 | DOL Price | 23 / 188 | 20 (7, 0.0424, 5) | {'warm': 13, 'prestart': 7} | 3 / 188 | 100.0 | FAIL
+ES5 s250 | Swept DOL Price | 1 / 8 | 1 (0, 0.0, 0) | {'warm': 1} | 0 / 0 | 100.0 | PASS
+ES5 s250 | DOL Dist ATR [L2] | 285 / 287 | 282 (7, 0.0424, 5) |  | 3 / 188 | 100.0 | FAIL
+ES5 s1000 | DOL Price | 61 / 2289 | 61 (48, 0.3043, 10) | {'warm': 13, 'prestart': 48} | 0 / 0 | 100.0 | PASS
+ES5 s1000 | Swept DOL Price | 7 / 2290 | 7 (5, 0.0317, 3) | {'warm': 2, 'prestart': 5} | 0 / 0 | 100.0 | PASS
+ES5 s1000 | DOL Dist ATR [L2] | 268 / 2289 | 268 (48, 0.3043, 10) |  | 0 / 0 | 100.0 | PASS
+NQ60 s250 | DOL Price | 34 / 52 | 34 (21, 0.3495, 10) | {'warm': 13, 'warmform': 7, 'prestart': 14} | 0 / 0 | 100.0 | PASS
+NQ60 s250 | Swept DOL Price | 4 / 52 | 4 (4, 0.0666, 2) | {'prestart': 4} | 0 / 0 | 100.0 | PASS
+NQ60 s250 | DOL Dist ATR [L2] | 272 / 282 | 272 (21, 0.3495, 10) |  | 0 / 0 | 100.0 | PASS
+NQ60 s1000 | DOL Price | 32 / 52 | 32 (19, 0.3614, 13) | {'warm': 13, 'prestart': 17, 'warmform': 2} | 0 / 0 | 100.0 | PASS
+NQ60 s1000 | Swept DOL Price | 5 / 53 | 5 (5, 0.0951, 1) | {'prestart': 5} | 0 / 0 | 100.0 | PASS
+NQ60 s1000 | DOL Dist ATR [L2] | 272 / 273 | 272 (19, 0.3614, 13) |  | 0 / 0 | 100.0 | PASS
+GC5 s250 | DOL Price | 40 / 1992 | 40 (27, 0.212, 6) | {'warm': 13, 'prestart': 27} | 0 / 0 | 100.0 | PASS
+GC5 s250 | Swept DOL Price | 2 / 1993 | 2 (1, 0.0079, 1) | {'warm': 1, 'prestart': 1} | 0 / 0 | 100.0 | PASS
+GC5 s250 | DOL Dist ATR [L2] | 263 / 1992 | 263 (27, 0.212, 6) |  | 0 / 0 | 100.0 | PASS
+GC5 s1000 | DOL Price | 69 / 1242 | 69 (56, 0.4672, 8) | {'warm': 13, 'warmform': 18, 'prestart': 38} | 0 / 0 | 100.0 | PASS
+GC5 s1000 | Swept DOL Price | 8 / 1243 | 8 (8, 0.0667, 2) | {'warmform': 1, 'prestart': 7} | 0 / 0 | 100.0 | PASS
+GC5 s1000 | DOL Dist ATR [L2] | 271 / 1242 | 271 (56, 0.4672, 8) |  | 0 / 0 | 100.0 | PASS
+BTC60 s250 | DOL Price | 30 / 332 | 30 (17, 0.1746, 7) | {'warm': 13, 'warmform': 1, 'prestart': 16} | 0 / 0 | 100.0 | PASS
+BTC60 s250 | Swept DOL Price | 7 / 333 | 7 (6, 0.0616, 3) | {'warm': 1, 'prestart': 6} | 0 / 0 | 100.0 | PASS
+BTC60 s250 | DOL Dist ATR [L2] | 257 / 332 | 257 (17, 0.1746, 7) |  | 0 / 0 | 100.0 | PASS
+BTC60 s1000 | DOL Price | 25 / 37 | 25 (12, 0.1335, 8) | {'warm': 13, 'warmform': 2, 'prestart': 10} | 0 / 0 | 100.0 | PASS
+BTC60 s1000 | Swept DOL Price | 6 / 38 | 6 (2, 0.0223, 1) | {'warm': 4, 'warmform': 1, 'prestart': 1} | 0 / 0 | 100.0 | PASS
+BTC60 s1000 | DOL Dist ATR [L2] | 258 / 260 | 258 (12, 0.1335, 8) |  | 0 / 0 | 100.0 | PASS

@@ -1,0 +1,78 @@
+// s8_life_probe.pine · appended to apex/APEX_ULTIMATE.pine by behavioural/S8.sh (run_pinets.mjs --append). Test-only:
+// never part of the shipped file. It reads the engine's globals after the bar's engine block (BUILD_PLAN S8; ARCH §3.1
+// rows 06-07, §6.1-§6.2, §13.2; DOL §5.2-§5.5, §6.1; §20.2 R-2-R-7, R-12, R-56).
+// Per engine bar (e4Ran):
+//   inv1 inv3 inv4 inv6 badSt dup8   the M06 invariant counters that "PARITY S8 inv" sums, one plot each (0 every bar)
+//   state  objects after E6 in a state their collection cannot hold: lqPool outside {3, 4, 6, 11} (5 is M17's, S10),
+//          state 11 on a point or on a zone with fill >= DELIV or an empty range; imPark not a zone or outside {3, 11};
+//          lqWatch outside {7, 10}, a 7 with k > 1, a 10 with j > M − 1, an na key or an accBar on a 7
+//   tgt    the committed target after step 19 is not na and not a live target (4, 5, 6, 11) or not in lqPool
+//   acct   episode accounting: nEp − nGapEp − nRej − nK1 − nK2 − nFB − nAH − nHoleW − nEvictW − (non-GAP watches in
+//          lqWatch); 0 when every non-GAP first trade-through of a point is rejected, resolved, invalidated, evicted
+//          or still watched (DOL §6.1; R-7)
+//   zone   M07 records that break their rules: an FVG tracker with top < bottom, a bound outside its original bounds,
+//          mitigation outside 0-3, kind / dir disagreeing or older than TRACK_AGE; an iFVG with more than
+//          IFVG_MAX_IN closes inside, an empty range or older than TRACK_AGE
+//   flags  per side, the exported flags of the selected event (evSweep, evReject, evReclaim, evAccept, evConsume,
+//          evZonePartial; ARCH §20.2 R-5) that disagree with the selected destination
+//   nEp nGapEp nRej nK1 nK2 nAcc nFB nAH nHoleW nEvictW   the cumulative E6 share counters (s06; DOL §6.1)
+// Every tick (not gated): live = 1 while the provisional sweep tag (state 7a, §14 sweepLive) is shown.
+int prS8State = 0
+int prS8Tgt   = 0
+int prS8Acct  = 0
+int prS8Zone  = 0
+int prS8Flags = 0
+if e4Ran
+    for q = 0 to 1
+        int dq = s06.selTo.get(q)
+        prS8Flags += (s06.evSweep(q) != (dq == 7 or dq == 8) ? 1 : 0) + (s06.evReject(q) != (dq == 8) ? 1 : 0) + (s06.evReclaim(q) != (dq == 9) ? 1 : 0) +
+          (s06.evAccept(q) != (dq == 10) ? 1 : 0) + (s06.evConsume(q) != (dq == 12) ? 1 : 0) + (s06.evZonePartial(q) != (dq == 11) ? 1 : 0)
+    for l in lqPool
+        bool okS = l.st == ST_CONFIRMED or l.st == ST_ACTIVE or l.st == ST_TOUCHED or l.st == ST_PARTIAL
+        if not okS or (l.st == ST_PARTIAL and (not l.isZone() or l.fill >= DELIV or l.top <= l.bottom))
+            prS8State += 1
+    for l in imPark
+        if not l.isZone() or not (l.st == ST_CONFIRMED or l.st == ST_PARTIAL)
+            prS8State += 1
+    int nWng = 0
+    for w in lqWatch
+        if not (w.st == ST_SWEPT or w.st == ST_ACCEPTED) or (w.st == ST_SWEPT and (w.k > LIFE_K - 2 or not na(w.accBar))) or (w.st == ST_ACCEPTED and w.j > LIFE_M - 1) or na(w.keyTk) or na(w.formT)
+            prS8State += 1
+        nWng += w.gap ? 0 : 1
+    if not na(activeLv)
+        bool inP = false
+        for l in lqPool
+            if l.id == activeLv.id
+                inP := true
+        if not inP or not activeLv.isLiveTgt()
+            prS8Tgt += 1
+    prS8Acct := s06.nEp - s06.nGapEp - s06.nRej - s06.nK1 - s06.nK2 - s06.nFB - s06.nAH - s06.nHoleW - s06.nEvictW - nWng
+    for z in imFvg
+        bool kOk = z.dir == 1 ? z.kind == KD_FVG_UP : z.kind == KD_FVG_DN
+        if z.top < z.bottom or z.top > z.oTop or z.bottom < z.oBot or z.mitig < 0 or z.mitig > 3 or not kOk or bar_index - z.confBar > TRACK_AGE
+            prS8Zone += 1
+    for y in imIfvg
+        if y.nIn > IFVG_MAX_IN or y.top <= y.bottom or bar_index - y.confBar > TRACK_AGE
+            prS8Zone += 1
+plot(e4Ran ? s06.inv1 : na, "PROBE S8 inv1", display = display.data_window)
+plot(e4Ran ? s06.inv3 : na, "PROBE S8 inv3", display = display.data_window)
+plot(e4Ran ? s06.inv4 : na, "PROBE S8 inv4", display = display.data_window)
+plot(e4Ran ? s06.inv6 : na, "PROBE S8 inv6", display = display.data_window)
+plot(e4Ran ? s06.badSt : na, "PROBE S8 badSt", display = display.data_window)
+plot(e4Ran ? dbgDup8 : na, "PROBE S8 dup8", display = display.data_window)
+plot(e4Ran ? prS8State : na, "PROBE S8 state", display = display.data_window)
+plot(e4Ran ? prS8Tgt : na, "PROBE S8 tgt", display = display.data_window)
+plot(e4Ran ? prS8Acct : na, "PROBE S8 acct", display = display.data_window)
+plot(e4Ran ? prS8Zone : na, "PROBE S8 zone", display = display.data_window)
+plot(e4Ran ? prS8Flags : na, "PROBE S8 flags", display = display.data_window)
+plot(e4Ran ? s06.nEp : na, "PROBE S8 nEp", display = display.data_window)
+plot(e4Ran ? s06.nGapEp : na, "PROBE S8 nGapEp", display = display.data_window)
+plot(e4Ran ? s06.nRej : na, "PROBE S8 nRej", display = display.data_window)
+plot(e4Ran ? s06.nK1 : na, "PROBE S8 nK1", display = display.data_window)
+plot(e4Ran ? s06.nK2 : na, "PROBE S8 nK2", display = display.data_window)
+plot(e4Ran ? s06.nAcc : na, "PROBE S8 nAcc", display = display.data_window)
+plot(e4Ran ? s06.nFB : na, "PROBE S8 nFB", display = display.data_window)
+plot(e4Ran ? s06.nAH : na, "PROBE S8 nAH", display = display.data_window)
+plot(e4Ran ? s06.nHoleW : na, "PROBE S8 nHoleW", display = display.data_window)
+plot(e4Ran ? s06.nEvictW : na, "PROBE S8 nEvictW", display = display.data_window)
+plot(sweepLive ? 1 : 0, "PROBE S8 live", display = display.data_window)

@@ -1,0 +1,62 @@
+// tests/fixtures/s4_verifier_probe.pine: the S4 VERIFIER's own Pine twin (2026-12-06), written from ARCH §16.1 R4-R6
+// (+ the validity rule in seconds), §15 rule 3 and MATH F-26, independently of s4_htf_probe.pine and never from
+// apex/APEX_ULTIMATE.pine. Card titles + two planted defects (NEG ...) that the card's section 4 says must fail.
+//@version=6
+// S4 verifier probe: written from ARCH §16.1 R4-R6 + validity rule, §15 rule 3, MATH F-26 (not from the reference's
+// own probe and not from APEX_ULTIMATE.pine).
+indicator("S4 verifier probe", overlay = true)
+
+chSec = timeframe.in_seconds()
+f_rel(string tf) => timeframe.in_seconds(tf) > chSec ? 1 : timeframe.in_seconds(tf) == chSec ? 0 : -1
+
+[dH0, dL0, dT0] = request.security(syminfo.tickerid, "D", [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+[wH0, wL0, wT0] = request.security(syminfo.tickerid, "W", [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+[mH0, mL0, mT0] = request.security(syminfo.tickerid, "M", [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+[h4, l4, t4] = request.security(syminfo.tickerid, "240", [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+
+rD = f_rel("D")
+rW = f_rel("W")
+rM = f_rel("M")
+cH1 = high[1]
+cL1 = low[1]
+cT1 = time[1]
+dH = rD > 0 ? dH0 : rD == 0 ? cH1 : na
+dL = rD > 0 ? dL0 : rD == 0 ? cL1 : na
+dT = rD > 0 ? dT0 : rD == 0 ? cT1 : na
+wH = rW > 0 ? wH0 : rW == 0 ? cH1 : na
+wL = rW > 0 ? wL0 : rW == 0 ? cL1 : na
+wT = rW > 0 ? wT0 : rW == 0 ? cT1 : na
+mH = rM > 0 ? mH0 : rM == 0 ? cH1 : na
+mL = rM > 0 ? mL0 : rM == 0 ? cL1 : na
+mT = rM > 0 ? mT0 : rM == 0 ? cT1 : na
+
+dTp = dT[1]
+wTp = wT[1]
+mTp = mT[1]
+t4p = t4[1]
+newD = not na(dT) and not na(dTp) and dT != dTp
+newW = not na(wT) and not na(wTp) and wT != wTp
+newM = not na(mT) and not na(mTp) and mT != mTp
+new4 = not na(t4) and not na(t4p) and t4 != t4p
+// wrong variants (negative controls)
+newDnz = nz(dT) != nz(dTp)
+var float pdVar = na
+if newD
+    pdVar := dH
+
+plot(dH, "PDH [L1]", color.gray)
+plot(dL, "PDL [L1]", color.gray)
+plot(wH, "PWH [L1]", color.gray)
+plot(wL, "PWL [L1]", color.gray)
+plot(mH, "PMH [L1]", color.gray)
+plot(mL, "PML [L1]", color.gray)
+plot(newD ? 1 : 0, "new D [L1]", color.gray)
+plot(newW ? 1 : 0, "new W [L1]", color.gray)
+plot(newM ? 1 : 0, "new M [L1]", color.gray)
+plot(new4 ? 1 : 0, "new STF [L1]", color.gray)
+plot(dT, "pdT [L1]", color.gray)
+plot(t4, "t STF [L1]", color.gray)
+plot(h4, "h4", color.gray)
+plot(l4, "l4", color.gray)
+plot(newDnz ? 1 : 0, "NEG newD nz", color.gray)
+plot(pdVar, "NEG pdH var", color.gray)

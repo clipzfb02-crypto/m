@@ -1,0 +1,14 @@
+//@version=6
+// lbi_r7.pine: the L-LBI self-test control for ARCH §20.2 R-112 (lint_selftest.sh). The first lower-timeframe call in
+// §08 carries the one allowed "calc_bars_count = 100000"; a second such call and a call with another literal are each
+// a finding, so L-LBI must report exactly 2.
+indicator("lbi_r7", overlay = true)
+// §01 CONSTANTS
+type R7Bar
+    float h
+    float l
+    int   t
+// §08 REQUESTS
+array<R7Bar> a1 = request.security_lower_tf(syminfo.tickerid, "5", R7Bar.new(high, low, time), ignore_invalid_timeframe = true, calc_bars_count = 100000)
+array<R7Bar> a2 = request.security_lower_tf(syminfo.tickerid, "15", R7Bar.new(high, low, time), ignore_invalid_timeframe = true, calc_bars_count = 100000)
+array<R7Bar> a3 = request.security_lower_tf(syminfo.tickerid, "1", R7Bar.new(high, low, time), ignore_invalid_timeframe = true, calc_bars_count = 5000)

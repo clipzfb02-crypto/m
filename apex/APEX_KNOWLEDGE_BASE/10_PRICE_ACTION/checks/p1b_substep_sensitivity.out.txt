@@ -1,0 +1,9 @@
+P1b check, KB 10. Seed 20261211 | bars 200000 | nominal ATR = s1/0.625 = 1.600 s1
+theta = mean overshoot / delta (continuous Brownian motion: 1.000); se ~ 1/sqrt(legs)
+sub-steps mean TR/s1 delta/TR k2 |         H/L k2         H/L k3 |      closes k2      closes k3
+       32      1.401        2.28 |  1.037 (0.008)  1.051 (0.011) |  1.376 (0.010)  1.241 (0.013)
+      128      1.496        2.14 |  1.001 (0.007)  1.033 (0.011) |  1.384 (0.010)  1.254 (0.013)
+      512      1.546        2.07 |  0.969 (0.007)  0.998 (0.011) |  1.355 (0.010)  1.245 (0.013)
+     2048      1.569        2.04 |  0.958 (0.007)  0.995 (0.011) |  1.362 (0.010)  1.244 (0.013)
+Real data (price_action lens T1): k = 2 theta 1.055 (1h), 1.095 (5m), 1.078 (daily); k = 3 1.051 / 1.080 /
+1.038; bar-shuffled real-bar null at k = 2: 1.205 / 1.172 / 1.167.

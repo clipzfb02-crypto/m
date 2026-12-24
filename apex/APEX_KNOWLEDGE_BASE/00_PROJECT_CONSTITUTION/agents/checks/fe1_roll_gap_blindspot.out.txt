@@ -1,0 +1,116 @@
+FE1 roll steps vs the engine GAP flag (|O - C[1]| > 4 ATR14[1]); unadjusted raw files, clean=True
+O7 effect at median geometry b = 1.9 ATR stop, a = 2.0 ATR target (E12 T2)
+
+root  tf           switch  mode  hrs  A_pts  J_pts  D_pts     JA     DA   gen   gap  beyond wk_pct  n_wk short_r  long_r
+  ES  1m 2026-03-15T22:00  open 49.0   1.74  34.50  49.56 +19.78 +28.42 -8.64  True    True     50    12 -10.41R +10.41R
+  ES  5m 2026-03-15T22:00  open 49.1   5.29  34.50  49.56  +6.53  +9.37 -2.85  True    True     50    12  -3.43R  +3.43R
+  ES 15m 2026-03-15T22:00  open 49.2  12.85  34.50  49.56  +2.69  +3.86 -1.17 False    True     50    12  -1.41R  +1.41R
+  ES  1h 2025-05-22T00:00  open  1.0  18.89  57.25  54.85  +3.03  +2.90 +0.13 False    True     88    57  -1.60R  +1.60R
+  ES  1h 2025-09-01T00:00  open  1.0  10.55  57.25  51.47  +5.43  +4.88 +0.55  True    True     98    57  -2.86R  +2.86R
+  ES  1h 2025-12-14T23:00  open 50.0  18.21  56.50  58.65  +3.10  +3.22 -0.12 False    True     89    57  -1.63R  +1.63R
+  ES  1h 2026-03-15T22:00  open 50.0  25.18  34.50  49.56  +1.37  +1.97 -0.60 False   False     67    57       -       -
+  ES  4h 2025-05-22T00:00 intra  4.0  32.61  -0.75  54.85  -0.02  +1.68 -1.70 False   False      5    57       -       -
+  ES  4h 2025-09-01T00:00 intra 52.0  20.06   4.75  51.47  +0.24  +2.57 -2.33 False    True     40    57  -1.00R  +1.05R
+  ES  4h 2025-12-14T23:00  open 52.0  31.19  56.50  58.65  +1.81  +1.88 -0.07 False   False     88    57       -       -
+  ES  4h 2026-03-15T22:00  open 52.0  51.32  34.50  49.56  +0.67  +0.97 -0.29 False   False     70    57       -       -
+  ES  1D 2025-05-22T00:00 intra 24.0 112.99  -0.75  54.85  -0.01  +0.49 -0.49 False   False      7    55       -       -
+  ES  1D 2025-09-01T00:00 intra 72.0  61.40   4.75  51.47  +0.08  +0.84 -0.76 False   False     36    55       -       -
+  ES  1D 2025-12-14T23:00  open 72.0  81.12  56.50  58.65  +0.70  +0.72 -0.03 False   False     91    55       -       -
+  ES  1D 2026-03-15T22:00  open 72.0 108.79  34.50  49.56  +0.32  +0.46 -0.14 False   False     73    55       -       -
+  NQ  1m 2026-03-15T22:00  open 49.0   7.06 164.75 230.50 +23.35 +32.66 -9.32  True    True     58    12 -12.29R +12.29R
+  NQ  5m 2026-03-15T22:00  open 49.1  20.88 164.75 230.50  +7.89 +11.04 -3.15  True    True     67    12  -4.15R  +4.15R
+  NQ 15m 2026-03-15T22:00  open 49.2  52.64 164.75 230.50  +3.13  +4.38 -1.25 False    True     58    12  -1.65R  +1.65R
+  NQ  1h 2025-06-08T22:00  open 50.0  72.82 236.00 229.25  +3.24  +3.15 +0.09 False    True     91    57  -1.71R  +1.71R
+  NQ  1h 2025-09-01T00:00  open  1.0  55.83 247.25 234.25  +4.43  +4.20 +0.23  True    True     98    57  -2.33R  +2.33R
+  NQ  1h 2025-12-14T23:00  open 50.0  96.19 260.75 270.17  +2.71  +2.81 -0.10 False    True     82    57  -1.43R  +1.43R
+  NQ  1h 2026-03-15T22:00  open 50.0 109.88 164.75 230.50  +1.50  +2.10 -0.60 False   False     70    57       -       -
+  NQ  4h 2025-06-08T22:00  open 52.0 133.99 236.00 229.25  +1.76  +1.71 +0.05 False   False     95    57       -       -
+  NQ  4h 2025-09-01T00:00 intra 52.0 106.26  24.50 234.25  +0.23  +2.20 -1.97 False    True     40    57  -1.00R  +1.05R
+  NQ  4h 2025-12-14T23:00  open 52.0 171.66 260.75 270.17  +1.52  +1.57 -0.05 False   False     82    57       -       -
+  NQ  4h 2026-03-15T22:00  open 52.0 218.36 164.75 230.50  +0.75  +1.06 -0.30 False   False     72    57       -       -
+  NQ  1D 2025-06-08T22:00  open 72.0 417.58 236.00 229.25  +0.57  +0.55 +0.02 False   False     85    55       -       -
+  NQ  1D 2025-09-01T00:00 intra 72.0 304.97  24.50 234.25  +0.08  +0.77 -0.69 False   False     40    55       -       -
+  NQ  1D 2025-12-14T23:00  open 72.0 420.66 260.75 270.17  +0.62  +0.64 -0.02 False   False     95    55       -       -
+  NQ  1D 2026-03-15T22:00  open 72.0 506.44 164.75 230.50  +0.33  +0.46 -0.13 False   False     76    55       -       -
+ MES  1m 2026-03-15T22:00  open 49.0   1.77  36.00  49.56 +20.31 +27.97 -7.65  True    True     58    12 -10.69R +10.69R
+ MES  5m 2026-03-15T22:00  open 49.1   5.33  36.00  49.56  +6.75  +9.30 -2.54  True    True     67    12  -3.56R  +3.56R
+ MES 15m 2026-03-15T22:00  open 49.2  12.87  36.00  49.56  +2.80  +3.85 -1.05 False    True     58    12  -1.47R  +1.47R
+ MES  1h 2025-06-08T22:00  open 50.0  16.39  54.75  54.25  +3.34  +3.31 +0.03 False    True     95    57  -1.76R  +1.76R
+ MES  1h 2025-09-01T00:00  open  1.0  10.59  56.75  51.47  +5.36  +4.86 +0.50  True    True    100    57  -2.82R  +2.82R
+ MES  1h 2025-12-14T23:00  open 50.0  18.31  58.00  58.65  +3.17  +3.20 -0.04 False    True     91    57  -1.67R  +1.67R
+ MES  1h 2026-03-15T22:00  open 50.0  25.25  36.00  49.56  +1.43  +1.96 -0.54 False   False     68    57       -       -
+ MES  4h 2025-06-08T22:00  open 52.0  30.15  54.75  54.25  +1.82  +1.80 +0.02 False   False     91    57       -       -
+ MES  4h 2025-09-01T00:00 intra 52.0  20.16   5.50  51.47  +0.27  +2.55 -2.28 False    True     39    57  -1.00R  +1.05R
+ MES  4h 2025-12-14T23:00  open 52.0  31.24  58.00  58.65  +1.86  +1.88 -0.02 False   False     93    57       -       -
+ MES  4h 2026-03-15T22:00  open 52.0  51.35  36.00  49.56  +0.70  +0.97 -0.26 False   False     68    57       -       -
+ MES  1D 2025-06-08T22:00  open 72.0  94.47  54.75  54.25  +0.58  +0.57 +0.01 False   False     87    55       -       -
+ MES  1D 2025-09-01T00:00 intra 72.0  61.67   5.50  51.47  +0.09  +0.83 -0.75 False   False     36    55       -       -
+ MES  1D 2025-12-14T23:00  open 72.0  81.25  58.00  58.65  +0.71  +0.72 -0.01 False   False     96    55       -       -
+ MES  1D 2026-03-15T22:00  open 72.0 109.00  36.00  49.56  +0.33  +0.45 -0.12 False   False     73    55       -       -
+ MNQ  1m 2026-03-15T22:00  open 49.0   7.32 158.25 224.00 +21.62 +30.60 -8.98  True    True     67    12 -11.38R +11.38R
+ MNQ  5m 2026-03-15T22:00  open 49.1  21.00 158.25 224.00  +7.54 +10.67 -3.13  True    True     67    12  -3.97R  +3.97R
+ MNQ 15m 2026-03-15T22:00  open 49.2  52.56 158.25 224.00  +3.01  +4.26 -1.25 False    True     67    12  -1.58R  +1.58R
+ MNQ  1h 2025-06-08T22:00  open 50.0  73.61 226.25 229.25  +3.07  +3.11 -0.04 False    True     93    57  -1.62R  +1.62R
+ MNQ  1h 2025-09-01T00:00  open  1.0  55.72 234.00 234.25  +4.20  +4.20 -0.00  True    True     96    57  -2.21R  +2.21R
+ MNQ  1h 2025-12-14T23:00  open 50.0  96.14 271.75 281.17  +2.83  +2.92 -0.10 False    True     88    57  -1.49R  +1.49R
+ MNQ  1h 2026-03-15T22:00  open 50.0 109.82 158.25 224.00  +1.44  +2.04 -0.60 False   False     72    57       -       -
+ MNQ  4h 2025-06-08T22:00  open 52.0 135.36 226.25 229.25  +1.67  +1.69 -0.02 False   False     93    57       -       -
+ MNQ  4h 2025-09-01T00:00 intra 52.0 106.16  24.00 234.25  +0.23  +2.21 -1.98 False    True     40    57  -1.00R  +1.05R
+ MNQ  4h 2025-12-14T23:00  open 52.0 172.37 271.75 281.17  +1.58  +1.63 -0.05 False   False     89    57       -       -
+ MNQ  4h 2026-03-15T22:00  open 52.0 218.15 158.25 224.00  +0.73  +1.03 -0.30 False   False     74    57       -       -
+ MNQ  1D 2025-06-08T22:00  open 72.0 418.33 226.25 229.25  +0.54  +0.55 -0.01 False   False     87    55       -       -
+ MNQ  1D 2025-09-01T00:00 intra 72.0 305.19  24.00 234.25  +0.08  +0.77 -0.69 False   False     40    55       -       -
+ MNQ  1D 2025-12-14T23:00  open 72.0 421.19 271.75 281.17  +0.65  +0.67 -0.02 False   False     96    55       -       -
+ MNQ  1D 2026-03-15T22:00  open 72.0 505.64 158.25 224.00  +0.31  +0.44 -0.13 False   False     76    55       -       -
+ MYM  1m 2026-03-15T22:00  open 49.0  10.65 206.00 295.28 +19.34 +27.73 -8.38  True    True     50    12 -10.18R +10.18R
+ MYM  5m 2026-03-15T22:00  open 49.1  36.39 206.00 295.28  +5.66  +8.12 -2.45  True    True     58    12  -2.98R  +2.98R
+ MYM 15m 2026-03-15T22:00  open 49.2  88.53 206.00 295.28  +2.33  +3.34 -1.01 False    True     58    12  -1.22R  +1.22R
+ MYM  1h 2025-06-08T22:00  open 50.0 108.49 355.00 323.67  +3.27  +2.98 +0.29 False    True     93    57  -1.72R  +1.72R
+ MYM  1h 2025-08-31T22:00  open 50.0  68.26 339.00 310.72  +4.97  +4.55 +0.41  True    True     98    57  -2.61R  +2.61R
+ MYM  1h 2025-12-14T23:00  open 50.0 110.08 382.00 394.89  +3.47  +3.59 -0.12 False    True     96    57  -1.83R  +1.83R
+ MYM  1h 2026-03-15T22:00  open 50.0 164.10 206.00 295.28  +1.26  +1.80 -0.54 False   False     72    57       -       -
+ MYM  4h 2025-06-08T22:00  open 52.0 208.85 355.00 323.67  +1.70  +1.55 +0.15 False   False     95    57       -       -
+ MYM  4h 2025-08-31T22:00  open 52.0 132.12 339.00 310.72  +2.57  +2.35 +0.21 False    True     98    57  -1.35R  +1.35R
+ MYM  4h 2025-12-14T23:00  open 52.0 209.19 382.00 394.89  +1.83  +1.89 -0.06 False   False     96    57       -       -
+ MYM  4h 2026-03-15T22:00  open 52.0 367.00 206.00 295.28  +0.56  +0.80 -0.24 False   False     67    57       -       -
+ MYM  1D 2025-06-08T22:00  open 72.0 627.97 355.00 323.67  +0.57  +0.52 +0.05 False   False     89    55       -       -
+ MYM  1D 2025-08-31T22:00  open 72.0 434.82 339.00 310.72  +0.78  +0.71 +0.07 False   False     98    55       -       -
+ MYM  1D 2025-12-14T23:00  open 72.0 567.37 382.00 394.89  +0.67  +0.70 -0.02 False   False     96    55       -       -
+ MYM  1D 2026-03-15T22:00  open 72.0 799.20 206.00 295.28  +0.26  +0.37 -0.11 False   False     71    55       -       -
+ M2K  1h 2025-06-08T22:00  open 50.0   7.33  19.70  17.50  +2.69  +2.39 +0.30 False    True     91    57  -1.41R  +1.41R
+ M2K  1h 2025-12-14T23:00  open 50.0   9.16  19.70  20.66  +2.15  +2.25 -0.10 False    True     84    57  -1.13R  +1.13R
+ M2K  1h 2026-03-08T22:00  open 49.0  16.00   7.80  13.60  +0.49  +0.85 -0.36 False   False     46    57       -       -
+ M2K  4h 2025-06-08T22:00  open 52.0  14.69  19.70  17.50  +1.34  +1.19 +0.15 False   False     86    57       -       -
+ M2K  4h 2025-12-14T23:00  open 52.0  16.80  19.70  20.66  +1.17  +1.23 -0.06 False   False     82    57       -       -
+ M2K  4h 2026-03-08T22:00  open 51.0  30.60   7.80  13.60  +0.25  +0.44 -0.19 False   False     49    57       -       -
+ M2K  1D 2025-06-08T22:00  open 72.0  43.64  19.70  17.50  +0.45  +0.40 +0.05 False   False     85    55       -       -
+ M2K  1D 2025-12-14T23:00  open 72.0  45.94  19.70  20.66  +0.43  +0.45 -0.02 False   False     84    55       -       -
+ M2K  1D 2026-03-08T22:00  open 71.0  62.71   7.80  13.60  +0.12  +0.22 -0.09 False   False     58    55       -       -
+  YM  1m 2026-03-15T22:00  open 49.0  10.26 289.00 378.49 +28.18 +36.91 -8.73  True    True     58    12 -14.83R +14.83R
+  YM  5m 2026-03-15T22:00  open 49.1  35.88 289.00 378.49  +8.06 +10.55 -2.49  True    True     67    12  -4.24R  +4.24R
+  YM 15m 2026-03-15T22:00  open 49.2  87.80 289.00 378.49  +3.29  +4.31 -1.02 False    True     67    12  -1.73R  +1.73R
+  YM  1h 2026-03-15T22:00  open 50.0 162.95 289.00 378.49  +1.77  +2.32 -0.55 False   False     67    12       -       -
+  YM  4h 2026-03-15T22:00  open 52.0 365.85 289.00 378.49  +0.79  +1.03 -0.24 False   False     58    12       -       -
+  YM  1D 2026-03-15T22:00  open 72.0 805.41 289.00 378.49  +0.36  +0.47 -0.11 False   False     50    10       -       -
+ RTY  1m 2026-03-15T22:00  open 49.0   0.86   9.90  15.70 +11.47 +18.18 -6.72  True    True     33    12  -6.03R  +6.03R
+ RTY  5m 2026-03-15T22:00  open 49.1   2.82   9.90  15.70  +3.51  +5.56 -2.05 False    True     50    12  -1.84R  +1.84R
+ RTY 15m 2026-03-15T22:00  open 49.2   7.13   9.90  15.70  +1.39  +2.20 -0.81 False   False     42    12       -       -
+ RTY  1h 2026-03-15T22:00  open 50.0  13.78   9.90  15.70  +0.72  +1.14 -0.42 False   False     33    12       -       -
+ RTY  4h 2026-03-15T22:00  open 52.0  30.84   9.90  15.70  +0.32  +0.51 -0.19 False   False     33    12       -       -
+ RTY  1D 2026-03-15T22:00  open 72.0  66.46   9.90  15.70  +0.15  +0.24 -0.09 False   False     40    10       -       -
+
+Summary by timeframe (all root-switch cells):
+   1m: n =  7; median J/A +20.31 (range +11.47 .. +28.18); median D/A +28.42; intrabar switches 0/7; GAP fires 7/7; artefact beyond b (1.9): 7/7; undetected AND beyond b: 0/7; median weekend-gap percentile 58
+   5m: n =  7; median J/A +6.75 (range +3.51 .. +8.06); median D/A +9.37; intrabar switches 0/7; GAP fires 6/7; artefact beyond b (1.9): 7/7; undetected AND beyond b: 1/7; median weekend-gap percentile 67
+  15m: n =  7; median J/A +2.80 (range +1.39 .. +3.29); median D/A +3.86; intrabar switches 0/7; GAP fires 0/7; artefact beyond b (1.9): 6/7; undetected AND beyond b: 6/7; median weekend-gap percentile 58
+   1h: n = 25; median J/A +3.03 (range +0.49 .. +5.43); median D/A +2.92; intrabar switches 0/25; GAP fires 5/25; artefact beyond b (1.9): 17/25; undetected AND beyond b: 12/25; median weekend-gap percentile 89
+   4h: n = 25; median J/A +0.79 (range -0.02 .. +2.57); median D/A +1.63; intrabar switches 5/25; GAP fires 0/25; artefact beyond b (1.9): 5/25; undetected AND beyond b: 5/25; median weekend-gap percentile 74
+   1D: n = 25; median J/A +0.36 (range -0.01 .. +0.78); median D/A +0.55; intrabar switches 5/25; GAP fires 0/25; artefact beyond b (1.9): 0/25; undetected AND beyond b: 0/25; median weekend-gap percentile 76
+
+E-mini parents only (ES, NQ, YM, RTY):
+   1m: n = 4; GAP fires 4/4; undetected AND beyond b 0/4; J/A median +21.56
+   5m: n = 4; GAP fires 3/4; undetected AND beyond b 1/4; J/A median +7.21
+  15m: n = 4; GAP fires 0/4; undetected AND beyond b 3/4; J/A median +2.91
+   1h: n = 10; GAP fires 2/10; undetected AND beyond b 4/10; J/A median +2.87
+   4h: n = 10; GAP fires 0/10; undetected AND beyond b 2/10; J/A median +0.71
+   1D: n = 10; GAP fires 0/10; undetected AND beyond b 0/10; J/A median +0.32

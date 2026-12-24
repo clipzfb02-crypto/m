@@ -1,0 +1,21 @@
+(1) weekend gap-through, primary 1h swing stop at the pre-gap bar (R10 code)
+  C1H NQ 1h: weekends 50, per position 15/91 = 0.1648, per weekend (either side) 15/50 = 0.300, median excess 1.23R, both sides gapped on one weekend: 0
+  C1H ES 1h: weekends 50, per position 13/92 = 0.1413, per weekend (either side) 13/50 = 0.260, median excess 1.58R, both sides gapped on one weekend: 0
+  C1H YM 1h: weekends 50, per position 12/94 = 0.1277, per weekend (either side) 12/50 = 0.240, median excess 0.92R, both sides gapped on one weekend: 0
+  C1H RTY 1h: weekends 50, per position 15/99 = 0.1515, per weekend (either side) 15/50 = 0.300, median excess 1.26R, both sides gapped on one weekend: 0
+  NQL NQ 1h: weekends 149, per position 10/271 = 0.0369, per weekend (either side) 10/149 = 0.067, median excess 1.29R, both sides gapped on one weekend: 0
+    NQL 2023: weekends 50, weekends with a gap-through 0
+    NQL 2024: weekends 51, weekends with a gap-through 1
+    NQL 2025: weekends 48, weekends with a gap-through 9
+(2) events on NQL 1m (R10 code)
+  FOMC 14:00: days 24, TR ratio 3.66 [3.17, 4.27]; 5m stop hit <=30 min per position 33/48 = 0.688, per day 0.958 (24 days); first breach in the release minute 27/33; breach bar opened beyond the stop 0/33; median breach-bar excess 1.26R
+  08:30 first Friday: days 36, TR ratio 2.69 [2.16, 3.27]; 5m stop hit <=30 min per position 47/69 = 0.681, per day 0.889 (36 days); first breach in the release minute 37/47; breach bar opened beyond the stop 0/47; median breach-bar excess 1.56R
+  control 14:00 (non-FOMC weekdays): days 712, TR ratio 1.00 [0.93, 1.07]; 5m stop hit <=30 min per position 363/1309 = 0.277, per day 0.479 (712 days); first breach in the release minute 73/363; breach bar opened beyond the stop 0/363; median breach-bar excess 0.18R
+  control 08:30 (not first Friday): days 729, TR ratio 1.00 [0.90, 1.11]; 5m stop hit <=30 min per position 596/1338 = 0.445, per day 0.680 (729 days); first breach in the release minute 260/596; breach bar opened beyond the stop 3/596; median breach-bar excess 0.36R
+(3) CME 1m timestamp alignment: mean 1m TR (ticks) at 08:28..08:32 ET
+  C1M NQ Thursdays: 08:28=30.8 08:29=35.9 08:30=96.8 08:31=78.6 08:32=63.3
+  C1M NQ first Fridays: 08:28=46.7 08:29=39.0 08:30=403.3 08:31=145.3 08:32=137.7
+  C1M NQ Mon-Wed: 08:28=40.3 08:29=41.2 08:30=86.9 08:31=59.0 08:32=55.6
+  C1M ES Thursdays: 08:28=7.8 08:29=9.2 08:30=21.7 08:31=16.8 08:32=14.0
+  C1M ES first Fridays: 08:28=14.3 08:29=11.0 08:30=102.3 08:31=35.0 08:32=26.0
+  C1M ES Mon-Wed: 08:28=9.7 08:29=9.2 08:30=19.9 08:31=13.2 08:32=12.6

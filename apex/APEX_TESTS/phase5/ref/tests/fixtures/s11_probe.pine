@@ -1,0 +1,385 @@
+//@version=6
+// S11 probe (apex/APEX_TESTS/phase5/ref/tests). Independent of apex/APEX_ULTIMATE.pine: written from ARCH §9.2, §9.3,
+// §6.1, §6.3, §4.2 E0/E12, §4.3 V1 and MATH F-02, F-06, F-19, F-37..F-43 only, to check ref_s11_cone.py's semantics
+// in PineTS: 24 cone rings (8 anchors x 3 terciles, capacity 33 H, flat storage), the HOLE skip, sorted mirrors at
+// k = H with a hand-written lower bound (array.binary_search_leftmost returns "the next smallest element to the left"
+// when not found), Hazen by hand, the two-sorted-run median of abs(z), the status machine, the pooled U0 band, the
+// tau-keyed coverage ring, FQS and the last-bar polygon (other anchors sorted once), the two §6.3 caps (15m-30m and
+// CME 5m-1h, from syminfo.type / syminfo.root, MATH F-05) with the status text code and the NONE / N7 wait counts.
+// HOLE here is the plain "dt" rule (the open more than 240 min after the previous bar's close): run the reference with
+// --params '{"hole_rule": "dt"}'. On NQ 1h that makes every weekend a HOLE, which exercises the skip heavily.
+// Engine = dataOK (historical bars are confirmed). Plot titles = reference column names (a test fixture, not the
+// product; the product's titles are in ref_s11_cone.md).
+indicator("s11 probe", overlay = true, max_polylines_count = 10)
+
+int tfSec = timeframe.in_seconds()
+int tfMs = tfSec * 1000
+int H = tfSec >= 900 and tfSec <= 1800 ? 20 : 60
+// ARCH §6.3 / MATH F-05, F-40 caps: 15m-30m beyond H = 20 (code 1) wins over CME 5m-1h at H >= 40 (code 2)
+bool futs = syminfo.type == "futures"
+string aCls = futs and array.includes(array.from("ES", "MES", "NQ", "MNQ", "YM", "MYM", "RTY", "M2K"), syminfo.root) ? "EQIDX" : futs and (syminfo.root == "CL" or syminfo.root == "MCL") ? "ENERGY" : "OTHER"
+int capC = tfSec >= 900 and tfSec <= 1800 and H > 20 ? 1 : (aCls == "EQIDX" or aCls == "ENERGY") and tfSec >= 300 and tfSec <= 3600 and H >= 40 ? 2 : 0
+bool cap = capC != 0
+int W = 33 * H
+int S = math.max(1, math.round(H / 12.0))
+int NCOV = math.ceil(25.0 * H / S)
+float EMC = 0.42156 * math.sqrt(H)
+
+// ---- inputs (F-02, F-06, F-19; ARCH §4.2 E0)
+float A = ta.atr(14)
+bool dataOK = not na(open) and not na(high) and not na(low) and not na(close) and not na(time) and A > 0
+bool engine = dataOK
+float ac = close > 0 and A > 0 ? A / close : na
+float psR = ta.percentrank(ac, 500)
+var int runAc = 0
+runAc := na(ac) ? 0 : runAc + 1
+float psi = runAc > 500 ? psR : na
+float terc = na(psi) ? na : psi < 33.33 ? 0 : psi < 66.67 ? 1 : 2
+var float gAge = na
+if na(terc)
+    gAge := na
+else
+    gAge := terc == terc[1] ? gAge + 1 : 0
+bool hole = bar_index > 0 and (time - (time[1] + tfMs)) > 240 * 60000
+bool gapB = math.abs(open - close[1]) > 4 * A[1]
+var int holeCum = 0
+holeCum += hole ? 1 : 0
+var int integCum = 0
+integCum += (hole or gapB) ? 1 : 0
+
+// ---- helpers
+lowerBound(array<float> m, float x) =>
+    int lo = 0
+    int hi = array.size(m)
+    while lo < hi
+        int mid = math.floor((lo + hi) / 2)
+        if array.get(m, mid) < x
+            lo := mid + 1
+        else
+            hi := mid
+    lo
+
+mirUpdate(array<float> m, bool hasOld, float old, float z) =>
+    if hasOld
+        array.remove(m, lowerBound(m, old))
+    array.insert(m, lowerBound(m, z), z)
+    0
+
+hazen(array<float> m, float p) =>
+    int n = array.size(m)
+    float r = na
+    if n > 0
+        float kap = p * n / 100.0 - 0.5
+        if kap <= 0
+            r := array.get(m, 0)
+        else if kap >= n - 1
+            r := array.get(m, n - 1)
+        else
+            int i = math.floor(kap)
+            float f = kap - i
+            r := array.get(m, i) * (1.0 - f) + array.get(m, i + 1) * f
+    r
+
+// i-th smallest abs value of the ascending array s whose first mneg entries are negative
+kthAbs(array<float> s, int mneg, int i) =>
+    int n = array.size(s)
+    int la = mneg
+    int lb = n - mneg
+    int lo = math.max(0, i + 1 - lb)
+    int hi = math.min(i + 1, la)
+    while lo < hi
+        int x = math.floor((lo + hi) / 2)
+        int y = i + 1 - x
+        bool right = false
+        if x < la and y > 0
+            right := -array.get(s, mneg - 1 - x) < array.get(s, mneg + y - 1)
+        if right
+            lo := x + 1
+        else
+            hi := x
+    int xa = lo
+    int yb = i + 1 - xa
+    float r = na
+    if xa > 0
+        r := -array.get(s, mneg - xa)
+    if yb > 0
+        float bv = array.get(s, mneg + yb - 1)
+        r := na(r) ? bv : math.max(r, bv)
+    r
+
+medAbs(array<float> s) =>
+    int n = array.size(s)
+    float r = na
+    if n > 0
+        int mneg = lowerBound(s, 0.0)
+        float kap = 50.0 * n / 100.0 - 0.5
+        if kap <= 0
+            r := kthAbs(s, mneg, 0)
+        else if kap >= n - 1
+            r := kthAbs(s, mneg, n - 1)
+        else
+            int i = math.floor(kap)
+            float f = kap - i
+            r := kthAbs(s, mneg, i) * (1.0 - f) + kthAbs(s, mneg, i + 1) * f
+    r
+
+// ---- state (ARCH §6.1)
+var array<int> K = array.new_int()
+var array<float> rv = array.new_float()
+var array<int> rn = array.new_int()
+var array<int> rh = array.new_int()
+var array<float> m0 = array.new_float()
+var array<float> m1 = array.new_float()
+var array<float> m2 = array.new_float()
+if barstate.isfirst
+    array<int> cand = array.from(1, 3, int(math.round(H / 6.0)), int(math.round(H / 3.0)), int(math.round(H / 2.0)), int(math.round(2 * H / 3.0)), int(math.round(5 * H / 6.0)), H)
+    for v in cand
+        if v >= 1 and v <= H and not array.includes(K, v)
+            array.push(K, v)
+    array.sort(K, order.ascending)
+    for r = 0 to array.size(K) * 3 - 1
+        array.push(rn, 0)
+        array.push(rh, 0)
+    rv := array.new_float(array.size(K) * 3 * W, 0.0)
+int nK = array.size(K)
+int iH = nK - 1
+
+// ---- 1. ring appends (F-37; HOLE skip, GAP kept)
+if engine
+    for ai = 0 to nK - 1
+        int k = array.get(K, ai)
+        if bar_index - k >= 0
+            float As = A[k]
+            float gs = terc[k]
+            if not na(As) and As > 0 and not na(gs) and holeCum - holeCum[k] == 0
+                float z = (close - close[k]) / As
+                int r = ai * 3 + int(gs)
+                int n = array.get(rn, r)
+                bool hasOld = n >= W
+                float old = na
+                if n < W
+                    array.set(rv, r * W + n, z)
+                    array.set(rn, r, n + 1)
+                else
+                    int hd = array.get(rh, r)
+                    old := array.get(rv, r * W + hd)
+                    array.set(rv, r * W + hd, z)
+                    array.set(rh, r, (hd + 1) % W)
+                if k == H
+                    if gs == 0
+                        mirUpdate(m0, hasOld, old, z)
+                    else if gs == 1
+                        mirUpdate(m1, hasOld, old, z)
+                    else
+                        mirUpdate(m2, hasOld, old, z)
+
+// ---- 2. coverage scoring (F-42): first engine bar with bar - bar0 >= H; HOLE windows discarded
+var array<int> pB0 = array.new_int()
+var array<float> pC = array.new_float()
+var array<float> pA = array.new_float()
+var array<float> pLo = array.new_float()
+var array<float> pHi = array.new_float()
+var array<int> pG = array.new_int()
+var array<int> cCov = array.new_int()
+var array<int> cBel = array.new_int()
+var array<int> cAbv = array.new_int()
+var array<int> cG = array.new_int()
+var int nDisc = 0
+var int nIn = 0
+var int nBel = 0
+var int nAbv = 0
+var array<int> gN = array.from(0, 0, 0)
+var array<int> gIn = array.from(0, 0, 0)
+int scored = 0
+if engine
+    while array.size(pB0) > 0 and bar_index - array.get(pB0, 0) >= H
+        int b0 = array.shift(pB0)
+        float oc = array.shift(pC)
+        float oa = array.shift(pA)
+        float lo = array.shift(pLo)
+        float hi = array.shift(pHi)
+        int og = array.shift(pG)
+        int off = bar_index - b0
+        if holeCum[off - H] - holeCum[off] > 0
+            nDisc += 1
+        else
+            float z = (close[off - H] - oc) / oa
+            int cv = lo <= z and z <= hi ? 1 : 0
+            int bl = z < lo ? 1 : 0
+            int ab = z > hi ? 1 : 0
+            array.push(cCov, cv)
+            array.push(cBel, bl)
+            array.push(cAbv, ab)
+            array.push(cG, og)
+            nIn += cv
+            nBel += bl
+            nAbv += ab
+            array.set(gN, og, array.get(gN, og) + 1)
+            array.set(gIn, og, array.get(gIn, og) + cv)
+            scored += 1
+            if array.size(cCov) > NCOV
+                int c0 = array.shift(cCov)
+                int g0 = array.shift(cG)
+                nIn -= c0
+                nBel -= array.shift(cBel)
+                nAbv -= array.shift(cAbv)
+                array.set(gN, g0, array.get(gN, g0) - 1)
+                array.set(gIn, g0, array.get(gIn, g0) - c0)
+
+// ---- 3. read-outs (F-38, F-40, F-41)
+int n0 = array.get(rn, iH * 3)
+int n1 = array.get(rn, iH * 3 + 1)
+int n2 = array.get(rn, iH * 3 + 2)
+int pooled = n0 + n1 + n2
+int nT = na(terc) ? 0 : terc == 0 ? n0 : terc == 1 ? n1 : n2
+float q10T = na(terc) ? na : terc == 0 ? hazen(m0, 10.0) : terc == 1 ? hazen(m1, 10.0) : hazen(m2, 10.0)
+float q50T = na(terc) ? na : terc == 0 ? hazen(m0, 50.0) : terc == 1 ? hazen(m1, 50.0) : hazen(m2, 50.0)
+float q90T = na(terc) ? na : terc == 0 ? hazen(m0, 90.0) : terc == 1 ? hazen(m1, 90.0) : hazen(m2, 90.0)
+float mT = na(terc) ? na : terc == 0 ? medAbs(m0) : terc == 1 ? medAbs(m1) : medAbs(m2)
+int st = 0
+int stRaw = 0
+int style = 0
+bool emModel = true
+if not na(terc)
+    stRaw := nT >= 25 * H ? 3 : nT >= 10 * H ? 2 : pooled >= 10 * H ? 1 : 0
+    st := cap and stRaw == 3 ? 2 : stRaw
+    style := st == 0 ? 0 : st == 3 ? 1 : st == 2 ? 2 : (pooled >= 25 * H and not cap ? 1 : 2)
+    emModel := not (nT >= 10 * H)
+float b10 = na
+float b50 = na
+float b90 = na
+if st == 3 or st == 2
+    b10 := q10T
+    b50 := q50T
+    b90 := q90T
+else if st == 1
+    array<float> u = array.copy(m0)
+    array.concat(u, m1)
+    array.concat(u, m2)
+    array.sort(u, order.ascending)
+    b10 := hazen(u, 10.0)
+    b50 := hazen(u, 50.0)
+    b90 := hazen(u, 90.0)
+bool aOK = not na(A) and A > 0
+float rangeQ10 = aOK ? close + A * b10 : na
+float rangeQ90 = aOK ? close + A * b90 : na
+float EM_H = aOK ? A * (emModel ? EMC : mT) : na
+
+// ---- 4. coverage origin (F-42, FI-13)
+float tau = math.floor(time / tfMs)
+int origin = 0
+if engine and tau % S == 0 and bar_index >= 513 and (st == 2 or st == 3) and aOK and not na(q10T) and not na(q90T)
+    array.push(pB0, bar_index)
+    array.push(pC, close)
+    array.push(pA, A)
+    array.push(pLo, q10T)
+    array.push(pHi, q90T)
+    array.push(pG, int(terc))
+    origin := 1
+int ncov = array.size(cCov)
+float neff = float(ncov) * S / H
+float chat = ncov > 0 ? float(nIn) / ncov : na
+
+// ---- 5. FQS (F-43)
+float qData = 1.0 - (bar_index >= H ? integCum - integCum[H] : integCum) / float(H)
+float cs = ncov > 0 ? (neff * chat + 25.0 * 0.8) / (neff + 25.0) : 0.8
+float qCov = math.max(0.0, 1.0 - math.abs(cs - 0.8) / 0.1)
+float qReg = gAge >= math.ceil(H / 6.0) ? 1.0 : 0.8
+float qN = na(terc) ? na : math.min(1.0, (float(nT) / H) / 25.0)
+float fqs = na(terc) ? na : 100.0 * qN * qCov * qData * qReg
+
+// ---- 6. last-bar cone (ARCH §4.3 V1, F-39, F-40)
+var polyline pl = na
+if (barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)) and st != 0 and aOK
+    array<int> ks = array.new_int()
+    array<float> qa10 = array.new_float()
+    array<float> qa90 = array.new_float()
+    array.push(ks, 0)
+    array.push(qa10, 0.0)
+    array.push(qa90, 0.0)
+    for ai = 0 to nK - 1
+        array<float> vals = array.new_float()
+        for g = 0 to 2
+            if st == 1 or g == terc
+                int r = ai * 3 + g
+                int n = array.get(rn, r)
+                if n > 0
+                    for j = 0 to n - 1
+                        array.push(vals, array.get(rv, r * W + j))
+        if array.size(vals) > 0
+            array.sort(vals, order.ascending)
+            array.push(ks, array.get(K, ai))
+            array.push(qa10, hazen(vals, 10.0))
+            array.push(qa90, hazen(vals, 90.0))
+    array<float> up = array.new_float(H + 1, na)
+    array<float> dn = array.new_float(H + 1, na)
+    for s = 0 to array.size(ks) - 2
+        int ka = array.get(ks, s)
+        int kb = array.get(ks, s + 1)
+        float ra = math.sqrt(ka)
+        float rb = math.sqrt(kb)
+        for k = ka to kb
+            if k <= H
+                float t10 = k == ka ? array.get(qa10, s) : k == kb ? array.get(qa10, s + 1) : array.get(qa10, s) + (array.get(qa10, s + 1) - array.get(qa10, s)) * (math.sqrt(k) - ra) / (rb - ra)
+                float t90 = k == ka ? array.get(qa90, s) : k == kb ? array.get(qa90, s + 1) : array.get(qa90, s) + (array.get(qa90, s + 1) - array.get(qa90, s)) * (math.sqrt(k) - ra) / (rb - ra)
+                array.set(dn, k, close + A * t10)
+                array.set(up, k, close + A * t90)
+    array<chart.point> pts = array.new<chart.point>()
+    for k = 0 to H
+        pts.push(chart.point.from_index(bar_index + k, array.get(up, k)))
+    for k = H to 0
+        pts.push(chart.point.from_index(bar_index + k, array.get(dn, k)))
+    if not na(pl)
+        pl.delete()
+    pl := polyline.new(pts, closed = true, xloc = xloc.bar_index, line_color = color.new(color.gray, 100), fill_color = color.new(color.gray, 90))
+
+// ---- plots (titles = reference columns)
+plot(terc, "terc", display = display.data_window)
+plot(hole ? 1 : 0, "holeBar", display = display.data_window)
+plot(gapB ? 1 : 0, "gapBar", display = display.data_window)
+plot(engine ? 1 : 0, "engine", display = display.data_window)
+plot(n0, "nH0", display = display.data_window)
+plot(n1, "nH1", display = display.data_window)
+plot(n2, "nH2", display = display.data_window)
+plot(n0 + 1e4 * n1 + 1e8 * n2, "nHPack", display = display.data_window)
+plot(st, "coneStatus", display = display.data_window)
+plot(style, "coneStyle", display = display.data_window)
+plot(stRaw, "coneStatusRaw", display = display.data_window)
+plot(capC, "coneCap", display = display.data_window)
+int txt = st == 3 ? 0 : st == 2 ? (capC == 1 ? 2 : capC == 2 ? 3 : 1) : st == 1 ? 4 : 5
+plot(txt, "coneText", display = display.data_window)
+plot(st + 10 * style + 100 * txt + 1000 * capC + 10000 * stRaw, "coneCode", display = display.data_window)
+plot(st == 0 ? math.max(0, 10 * H - pooled) : na, "noneWait", display = display.data_window)
+plot(not na(terc) and nT < 10 * H ? 3 * (10 * H - nT) : na, "n7Wait", display = display.data_window)
+plot(q10T, "q10H", display = display.data_window)
+plot(q50T, "q50H", display = display.data_window)
+plot(q90T, "q90H", display = display.data_window)
+plot(b10, "bandQ10H", display = display.data_window)
+plot(b50, "bandQ50H", display = display.data_window)
+plot(b90, "bandQ90H", display = display.data_window)
+plot(rangeQ10, "rangeQ10", display = display.data_window)
+plot(rangeQ90, "rangeQ90", display = display.data_window)
+plot(mT, "M_Hg", display = display.data_window)
+plot(EM_H, "EM_H", display = display.data_window)
+plot(aOK ? (emModel ? 1 : 0) : na, "emModel", display = display.data_window)
+plot(origin, "covOrigin", display = display.data_window)
+plot(scored, "covScored", display = display.data_window)
+plot(nDisc, "covDiscard", display = display.data_window)
+plot(array.size(pB0), "covPending", display = display.data_window)
+plot(ncov, "covN", display = display.data_window)
+plot(nIn, "covIn", display = display.data_window)
+plot(nBel, "covBelowN", display = display.data_window)
+plot(nAbv, "covAboveN", display = display.data_window)
+plot(ncov + 1e3 * nIn + 1e6 * nBel + 1e9 * nAbv, "covPack", display = display.data_window)
+plot(chat, "covHatRaw", display = display.data_window)
+plot(neff, "covNeff", display = display.data_window)
+plot(neff >= 25 ? chat : na, "covHat", display = display.data_window)
+plot(array.get(gN, 0) > 0 ? float(array.get(gIn, 0)) / array.get(gN, 0) : na, "covHat0", display = display.data_window)
+plot(array.get(gN, 1) > 0 ? float(array.get(gIn, 1)) / array.get(gN, 1) : na, "covHat1", display = display.data_window)
+plot(array.get(gN, 2) > 0 ? float(array.get(gIn, 2)) / array.get(gN, 2) : na, "covHat2", display = display.data_window)
+plot(gAge, "gAge", display = display.data_window)
+plot(qN, "qN", display = display.data_window)
+plot(qCov, "qCov", display = display.data_window)
+plot(qData, "qData", display = display.data_window)
+plot(qReg, "qReg", display = display.data_window)
+plot(fqs, "fqs", display = display.data_window)

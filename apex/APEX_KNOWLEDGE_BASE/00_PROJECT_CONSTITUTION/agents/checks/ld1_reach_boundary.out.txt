@@ -1,0 +1,85 @@
+LD1 reach boundary (agent 03). Frozen rule in the file header.
+
+== Part A: closed-form constants (no data)
+  d_half coefficient (p0 = 0.5 <=> d = k*sqrt(H)): k = 0.42156
+  ETA50 boundary H' >= d^2 / k^2 = 5.627 * d^2
+  H=   5: p0 d_half 0.943 | E6 law 0.33*H^0.57 0.826 | ratio p0/E6 1.141 | p0 at the E6 d50 0.555
+  H=  10: p0 d_half 1.333 | E6 law 0.33*H^0.57 1.226 | ratio p0/E6 1.087 | p0 at the E6 d50 0.535
+  H=  20: p0 d_half 1.885 | E6 law 0.33*H^0.57 1.820 | ratio p0/E6 1.036 | p0 at the E6 d50 0.515
+  H=  60: p0 d_half 3.265 | E6 law 0.33*H^0.57 3.405 | ratio p0/E6 0.959 | p0 at the E6 d50 0.482
+  H= 120: p0 d_half 4.618 | E6 law 0.33*H^0.57 5.054 | ratio p0/E6 0.914 | p0 at the E6 d50 0.460
+  the two forms are equal at H = 33.0; below it p0 calls levels Approaching farther out, above it nearer in
+  RESEARCH curve eta = 0 at lvr -0.3: d = 3.810 ATR
+  RESEARCH curve eta = 0 at lvr +0.0: d = 3.397 ATR
+  RESEARCH curve eta = 0 at lvr +0.3: d = 3.019 ATR
+  RESEARCH turning point d* = exp(-b1/(2 b2)) = 0.049 ATR
+
+== Part B: empirical d50(H) of live chart-swing pools (ATR14), isotonic fit; [95% week-bootstrap CI]
+-- NQL 5m: bars 209752, sampled pool-bars 188617, weeks 156
+   H=   5: d50 0.859 [0.810, 0.887] | p0 d_half 0.943 | E6 law 0.826 | realised reach at p0 d_half 0.449, at E6 law 0.514 | n 188612
+   H=  10: d50 1.254 [1.199, 1.299] | p0 d_half 1.333 | E6 law 1.226 | realised reach at p0 d_half 0.479, at E6 law 0.506 | n 188607
+   H=  20: d50 1.835 [1.783, 1.888] | p0 d_half 1.885 | E6 law 1.820 | realised reach at p0 d_half 0.485, at E6 law 0.503 | n 188601
+   H=  60: d50 3.347 [3.241, 3.408] | p0 d_half 3.265 | E6 law 3.405 | realised reach at p0 d_half 0.512, at E6 law 0.488 | n 188573
+   H= 120: d50 4.865 [4.582, 4.921] | p0 d_half 4.618 | E6 law 5.054 | realised reach at p0 d_half 0.510, at E6 law 0.479 | n 188456
+   beta over H all: 0.546 [0.525, 0.558]
+   beta over H 5-20: 0.548 [0.515, 0.599]
+   beta over H 20-120: 0.545 [0.507, 0.563]
+   Q1 class: neither | Q2 realised reach at 3.27 ATR, H = 60: 0.512 -> in [0.45, 0.55]
+
+-- NQL 1h: bars 17488, sampled pool-bars 12859, weeks 155
+   H=   5: d50 0.897 [0.741, 0.989] | p0 d_half 0.943 | E6 law 0.826 | realised reach at p0 d_half 0.466, at E6 law 0.535 | n 12847
+   H=  10: d50 1.291 [1.146, 1.559] | p0 d_half 1.333 | E6 law 1.226 | realised reach at p0 d_half 0.482, at E6 law 0.526 | n 12837
+   H=  20: d50 2.135 [1.841, 2.375] | p0 d_half 1.885 | E6 law 1.820 | realised reach at p0 d_half 0.540, at E6 law 0.563 | n 12825
+   H=  60: d50 4.001 [3.839, 4.455] | p0 d_half 3.265 | E6 law 3.405 | realised reach at p0 d_half 0.573, at E6 law 0.573 | n 12759
+   H= 120: d50 nan [5.290, 5.934] | p0 d_half 4.618 | E6 law 5.054 | realised reach at p0 d_half 0.582, at E6 law 0.549 | n 12685
+   beta over H all: 0.611 [0.560, 0.673]
+   beta over H 5-20: 0.626 [0.531, 0.824]
+   beta over H 20-120: 0.572 [0.459, 0.645]
+   Q1 class: sqrt | Q2 realised reach at 3.27 ATR, H = 60: 0.573 -> outside [0.45, 0.55]
+
+-- ES 5m: bars 16786, sampled pool-bars 14301, weeks 13
+   H=   5: d50 0.838 [0.742, 0.998] | p0 d_half 0.943 | E6 law 0.826 | realised reach at p0 d_half 0.492, at E6 law 0.508 | n 14299
+   H=  10: d50 1.401 [1.224, 1.459] | p0 d_half 1.333 | E6 law 1.226 | realised reach at p0 d_half 0.538, at E6 law 0.540 | n 14297
+   H=  20: d50 1.814 [1.646, 2.070] | p0 d_half 1.885 | E6 law 1.820 | realised reach at p0 d_half 0.479, at E6 law 0.496 | n 14293
+   H=  60: d50 3.288 [3.045, 3.502] | p0 d_half 3.265 | E6 law 3.405 | realised reach at p0 d_half 0.516, at E6 law 0.455 | n 14283
+   H= 120: d50 4.650 [4.044, 5.464] | p0 d_half 4.618 | E6 law 5.054 | realised reach at p0 d_half 0.502, at E6 law 0.469 | n 14209
+   beta over H all: 0.524 [0.446, 0.583]
+   beta over H 5-20: 0.557 [0.395, 0.692]
+   beta over H 20-120: 0.527 [0.410, 0.617]
+   Q1 class: sqrt | Q2 realised reach at 3.27 ATR, H = 60: 0.516 -> in [0.45, 0.55]
+
+-- GC 5m: bars 13000, sampled pool-bars 12293, weeks 11
+   H=   5: d50 0.828 [0.722, 1.253] | p0 d_half 0.943 | E6 law 0.826 | realised reach at p0 d_half 0.488, at E6 law 0.501 | n 12291
+   H=  10: d50 1.361 [1.270, 1.481] | p0 d_half 1.333 | E6 law 1.226 | realised reach at p0 d_half 0.518, at E6 law 0.577 | n 12290
+   H=  20: d50 1.772 [1.699, 2.114] | p0 d_half 1.885 | E6 law 1.820 | realised reach at p0 d_half 0.481, at E6 law 0.488 | n 12281
+   H=  60: d50 3.026 [2.750, 3.490] | p0 d_half 3.265 | E6 law 3.405 | realised reach at p0 d_half 0.497, at E6 law 0.491 | n 12247
+   H= 120: d50 4.576 [4.170, 4.692] | p0 d_half 4.618 | E6 law 5.054 | realised reach at p0 d_half 0.476, at E6 law 0.435 | n 12153
+   beta over H all: 0.516 [0.422, 0.560]
+   beta over H 5-20: 0.549 [0.263, 0.740]
+   beta over H 20-120: 0.526 [0.395, 0.560]
+   Q1 class: sqrt | Q2 realised reach at 3.27 ATR, H = 60: 0.497 -> in [0.45, 0.55]
+
+-- BTC 1h: bars 52565, sampled pool-bars 48059, weeks 313
+   H=   5: d50 0.892 [0.822, 0.970] | p0 d_half 0.943 | E6 law 0.826 | realised reach at p0 d_half 0.478, at E6 law 0.529 | n 48052
+   H=  10: d50 1.360 [1.130, 1.391] | p0 d_half 1.333 | E6 law 1.226 | realised reach at p0 d_half 0.507, at E6 law 0.508 | n 48045
+   H=  20: d50 1.836 [1.738, 1.930] | p0 d_half 1.885 | E6 law 1.820 | realised reach at p0 d_half 0.487, at E6 law 0.505 | n 48038
+   H=  60: d50 3.552 [3.243, 3.666] | p0 d_half 3.265 | E6 law 3.405 | realised reach at p0 d_half 0.519, at E6 law 0.503 | n 48016
+   H= 120: d50 5.021 [4.707, 5.219] | p0 d_half 4.618 | E6 law 5.054 | realised reach at p0 d_half 0.525, at E6 law 0.492 | n 47974
+   beta over H all: 0.543 [0.514, 0.577]
+   beta over H 5-20: 0.521 [0.453, 0.596]
+   beta over H 20-120: 0.565 [0.520, 0.598]
+   Q1 class: e6 | Q2 realised reach at 3.27 ATR, H = 60: 0.519 -> in [0.45, 0.55]
+
+-- BTC 15m: bars 210255, sampled pool-bars 194724, weeks 313
+   H=   5: d50 0.830 [0.804, 0.867] | p0 d_half 0.943 | E6 law 0.826 | realised reach at p0 d_half 0.465, at E6 law 0.503 | n 194720
+   H=  10: d50 1.254 [1.213, 1.293] | p0 d_half 1.333 | E6 law 1.226 | realised reach at p0 d_half 0.472, at E6 law 0.509 | n 194716
+   H=  20: d50 1.800 [1.758, 1.840] | p0 d_half 1.885 | E6 law 1.820 | realised reach at p0 d_half 0.481, at E6 law 0.493 | n 194700
+   H=  60: d50 3.322 [3.263, 3.477] | p0 d_half 3.265 | E6 law 3.405 | realised reach at p0 d_half 0.516, at E6 law 0.492 | n 194664
+   H= 120: d50 4.965 [4.827, 5.116] | p0 d_half 4.618 | E6 law 5.054 | realised reach at p0 d_half 0.526, at E6 law 0.489 | n 194599
+   beta over H all: 0.558 [0.545, 0.575]
+   beta over H 5-20: 0.559 [0.522, 0.588]
+   beta over H 20-120: 0.565 [0.546, 0.587]
+   Q1 class: e6 | Q2 realised reach at 3.27 ATR, H = 60: 0.516 -> in [0.45, 0.55]
+
+VERDICT Q1 (beta over 20-120): mixed (sqrt 3, e6 2, neither 1 of 6)
+VERDICT Q2 (NONE boundary at H = 60): about even odds (5 of 6 in [0.45, 0.55])

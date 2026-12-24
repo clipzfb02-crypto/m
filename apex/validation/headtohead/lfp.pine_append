@@ -1,0 +1,5 @@
+
+plot(buyPctRaw, "X_buy", display = display.data_window)
+plot(domNow, "X_dom", display = display.data_window)
+plot(na(keyPool) ? na : keyPool.price, "X_trig", display = display.data_window)
+plot(na(keyPool) ? -1 : keyPool.id, "X_id", display = display.data_window)
