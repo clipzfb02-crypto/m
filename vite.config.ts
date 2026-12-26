@@ -1,0 +1,12 @@
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  test: {
+    include: ["tests/{unit,integration}/**/*.test.ts"],
+    // A zone with daylight saving, so date bugs show up in tests.
+    env: { TZ: "America/New_York" },
+  },
+});

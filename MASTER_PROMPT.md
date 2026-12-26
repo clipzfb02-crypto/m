@@ -84,10 +84,10 @@ type Source = "ai_photo" | "ai_text" | "usda" | "open_food_facts" | "manual";
 
 interface Nutrients {
   kcal: number;
-  proteinG: number;
-  carbsG: number;
-  fatG: number;
-  fiberG?: number;   // undefined means unknown, never zero
+  proteinG?: number; // undefined means unknown, never zero; say so beside totals
+  carbsG?: number;
+  fatG?: number;
+  fiberG?: number;
   sugarG?: number;
   sodiumMg?: number;
 }
@@ -95,9 +95,9 @@ interface Nutrients {
 interface FoodItem {
   id: string;
   name: string;
-  grams: number;
-  servingLabel?: string;       // "1 cup", "2 slices"
-  per100g: Nutrients;          // the basis used for scaling
+  unit: "g" | "serving";       // people often don't know the weight; don't invent one
+  amount: number;              // grams, or number of servings
+  basis: Nutrients;            // per 100 g, or per 1 serving
   overrides?: Partial<Nutrients>; // numbers typed by the user for this portion
   source: Source;
   sourceId?: string;           // USDA id or barcode
@@ -124,6 +124,7 @@ interface Profile {
   activity: "sedentary" | "light" | "moderate" | "very" | "extra";
   goal: "lose" | "maintain" | "gain";
   rateKgPerWeek: number;       // positive number; direction comes from goal
+  proteinPerKg: number;        // 1.2 to 2.2
   units: "metric" | "imperial";
 }
 
@@ -144,7 +145,7 @@ interface SavedMeal { id: string; name: string; items: FoodItem[]; lastUsedAt?: 
 Rules:
 
 - Calculate totals from items. Never store a day's total as a separate truth.
-- When grams change, recompute from `per100g` and clear that item's overrides, after telling the user if any existed.
+- When the amount changes, recompute from `basis` and clear that item's overrides, after telling the user if any existed.
 - Round only for display. Add unrounded values.
 - Version the database from the first release and test every migration with old data.
 - Store photos as compressed blobs in their own table so meal lists stay fast.
