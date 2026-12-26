@@ -42,13 +42,22 @@ async function sameText(a: string, b: string): Promise<boolean> {
   return left.reduce((difference, byte, i) => difference | (byte ^ (right[i] ?? 0)), 0) === 0;
 }
 
+/** Headers only carry plain characters, so the browser encodes the code. */
+function decode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 async function checkCode(request: Request, expected: string, { counter, now }: Dependencies): Promise<void> {
   const client = `codes:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`;
   const hour = now().toISOString().slice(0, 13);
   if ((await counter.count(client, hour)) >= MAX_WRONG_CODES) {
     throw new ApiError("LOCKED", 429, "Too many wrong access codes. Try again in an hour.");
   }
-  const given = request.headers.get("X-Access-Code") ?? "";
+  const given = decode(request.headers.get("X-Access-Code") ?? "");
   if (given && (await sameText(given, expected))) return;
   if (given) await counter.take(client, hour, MAX_WRONG_CODES);
   throw new ApiError("CODE_REQUIRED", 401, given ? "That access code isn't right." : "Enter your access code to use estimates.");

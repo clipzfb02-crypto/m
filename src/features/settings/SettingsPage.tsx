@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import { getTheme, setTheme, type Theme } from "../../app/theme";
 import { useTargets } from "../../app/useTargets";
 import { useToday } from "../../app/useToday";
-import { drafts, profiles, weights } from "../../data/repositories";
+import { drafts, preferences, profiles, weights } from "../../data/repositories";
 import { targetsFor } from "../../domain/nutrition";
 import type { Units } from "../../domain/types";
 import { formatHeight, formatWeight, formatWhole } from "../../domain/units";
@@ -18,6 +18,41 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="mb-2 text-lg font-bold">{title}</h2>
       {children}
     </section>
+  );
+}
+
+function PhotosAndAi() {
+  const saved = useLiveQuery(async () => ({
+    keepPhotos: await preferences.keepPhotos(),
+    consent: await preferences.consent(),
+    hasCode: (await preferences.accessCode()) !== "",
+  }));
+  const [keep, setKeep] = useState<boolean>();
+  if (!saved) return null;
+  return (
+    <Section title="Photos and AI">
+      <label className="flex min-h-12 items-center gap-3">
+        <input
+          type="checkbox"
+          className="size-5 accent-accent"
+          checked={keep ?? saved.keepPhotos}
+          onChange={(event) => {
+            setKeep(event.target.checked);
+            void preferences.setKeepPhotos(event.target.checked);
+          }}
+        />
+        Keep meal photos on this device
+      </label>
+      <p className="mb-3 text-sm text-muted">
+        {saved.consent
+          ? `You allowed photos and descriptions to be sent to ${saved.consent} for estimates.`
+          : "Nothing is sent to an AI service until you agree to it."}
+      </p>
+      <div className="grid gap-2">
+        {saved.consent && <Button variant="secondary" onClick={() => void preferences.setConsent(null)}>Stop sending to {saved.consent}</Button>}
+        {saved.hasCode && <Button variant="secondary" onClick={() => void preferences.setAccessCode("")}>Forget my access code</Button>}
+      </div>
+    </Section>
   );
 }
 
@@ -92,10 +127,12 @@ export function SettingsPage() {
         />
       </Section>
 
+      <PhotosAndAi />
+
       <Section title="Your data">
         <p className="text-muted">
-          Your diary is stored only in this browser. Nothing is sent anywhere. Clearing your browser data deletes it, and this
-          version can't make a backup yet.
+          Your diary is stored only in this browser. A photo or description leaves it only when you ask for an estimate. Clearing
+          your browser data deletes the diary, and this version can't make a backup yet.
         </p>
       </Section>
 

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { answerQuestions, logFood, openApp } from "./helpers";
+import { answerQuestions, logFood, openAdd, openApp } from "./helpers";
 
 /** Visits each kind of screen with real content on it. */
 async function eachScreen(page: Page, check: (name: string) => Promise<void>) {
@@ -23,6 +23,16 @@ async function eachScreen(page: Page, check: (name: string) => Promise<void>) {
   await check("meal-errors");
   await page.getByRole("link", { name: "Diary" }).click();
   await page.getByRole("button", { name: "Discard changes" }).click();
+  await openAdd(page);
+  await expect(page.getByText("Demo mode.")).toBeVisible();
+  await check("add");
+  await page.locator("input[type=file]").first().setInputFiles("tests/fixtures/meal.jpg");
+  await expect(page.getByRole("heading", { name: "Check your meal" })).toBeVisible();
+  await page.getByRole("button", { name: "1 teaspoon oil" }).click();
+  await check("review");
+  await page.getByRole("button", { name: "Save meal" }).click();
+  await expect(page.getByRole("link", { name: /Fried eggs/ }).locator("img")).toBeVisible();
+  await check("home-photo");
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
   await check("settings");
@@ -38,7 +48,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       const found = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
       expect.soft(found, name).toEqual([]);
       const shots = process.env.SCREENSHOT_DIR;
-      if (shots) await page.screenshot({ path: `${shots}/${name}-${colorScheme}.png` });
+      if (shots) await page.screenshot({ path: `${shots}/${name}-${colorScheme}.png`, fullPage: ["review", "settings", "add"].includes(name) });
     });
   });
 }

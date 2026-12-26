@@ -76,13 +76,14 @@ export function targetsFor(all: Targets[], localDate: string): Targets | undefin
 export const kcalFromMacros = (n: { proteinG: number; carbsG: number; fatG: number }) =>
   n.proteinG * 4 + n.carbsG * 4 + n.fatG * 9;
 
-export type NutritionWarning = "macros_exceed_weight" | "kcal_mismatch";
+export type NutritionWarning = "macros_exceed_weight" | "kcal_mismatch" | "very_large";
 
 /** Finds numbers worth a second look. These never block saving or change a value. */
 export function checkNutrients(n: Nutrients, grams?: number): NutritionWarning | null {
   const { proteinG, carbsG, fatG } = n;
   const known = (proteinG ?? 0) + (carbsG ?? 0) + (fatG ?? 0);
   if (grams !== undefined && known > grams * 1.05) return "macros_exceed_weight";
+  if (n.kcal > 2000) return "very_large";
   if (proteinG === undefined || carbsG === undefined || fatG === undefined) return null;
   const difference = Math.abs(n.kcal - kcalFromMacros({ proteinG, carbsG, fatG }));
   return difference > 20 && difference > n.kcal * 0.25 ? "kcal_mismatch" : null;

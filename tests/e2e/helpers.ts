@@ -78,8 +78,15 @@ export async function fillFood(page: Page, food: Food, card = "Food") {
   }
 }
 
+export const openAdd = (page: Page) => page.getByRole("link", { name: /^Add (a|your first) meal$/ }).click();
+
+export async function openTyping(page: Page) {
+  await openAdd(page);
+  await page.getByRole("button", { name: "Type the numbers" }).click();
+}
+
 export async function logFood(page: Page, food: Food) {
-  await page.getByRole("link", { name: /^Add (a|your first) meal$/ }).click();
+  await openTyping(page);
   await fillFood(page, food);
   await page.getByRole("button", { name: "Save meal" }).click();
   await expect(page.getByRole("link", { name: new RegExp(food.name) })).toBeVisible();

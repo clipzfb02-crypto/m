@@ -1,5 +1,6 @@
 import { newId } from "../../domain/id";
 import { itemNutrients, MACROS, manualItem, withAmount, withTypedNutrients } from "../../domain/nutrition";
+import type { Estimate, Question } from "../../../shared/estimate";
 import type { FoodItem, Nutrients } from "../../domain/types";
 import { parseNumber, toInput } from "../../domain/units";
 
@@ -18,6 +19,15 @@ export interface FoodForm extends Record<TextField, string> {
   saved?: FoodItem | undefined;
   /** Typed-over numbers were replaced because the amount changed. */
   overridesCleared?: boolean;
+  /** The amount that the "1" portion button stands for. */
+  portion?: number | undefined;
+  /** The plausible weight in grams. Gone once the user gives an exact amount. */
+  range?: { low: number; high: number } | undefined;
+  assumptions?: string[];
+  /** Position in the AI's list, which question answers refer to. */
+  index?: number;
+  /** The question whose answer added this food. */
+  addedBy?: number;
 }
 
 export const emptyForm = (): FoodForm => ({
@@ -29,15 +39,105 @@ const nutrientTexts = (item: FoodItem): Record<NutrientField, string> => {
   return { kcal: toInput(n.kcal), proteinG: toInput(n.proteinG), carbsG: toInput(n.carbsG), fatG: toInput(n.fatG) };
 };
 
+// Servings can be small fractions, so they keep more precision.
+const amountText = (item: FoodItem) =>
+  item.unit === "g" ? toInput(item.amount) : String(Math.round(item.amount * 1000) / 1000);
+
 export const formFrom = (item: FoodItem): FoodForm => ({
   id: item.id,
   name: item.name,
   unit: item.unit,
-  // Amounts can be small fractions, so keep more precision than other fields.
-  amount: String(Math.round(item.amount * 1000) / 1000),
+  amount: amountText(item),
   ...nutrientTexts(item),
   saved: item,
+  portion: item.amount,
 });
+
+function resize(form: FoodForm, amount: number): FoodForm {
+  if (!form.saved || amount <= 0) return form;
+  const { item, clearedOverrides } = withAmount(form.saved, amount);
+  const factor = amount / form.saved.amount;
+  return {
+    ...form,
+    ...nutrientTexts(item),
+    amount: amountText(item),
+    saved: item,
+    range: form.range && { low: form.range.low * factor, high: form.range.high * factor },
+    overridesCleared: clearedOverrides || (form.overridesCleared ?? false),
+  };
+}
+
+export const PORTIONS = [0.5, 1, 1.5, 2] as const;
+export const choosePortion = (form: FoodForm, share: number) => resize(form, (form.portion ?? 1) * share);
+export const portionOf = (form: FoodForm) =>
+  PORTIONS.find((share) => form.saved && form.portion && Math.abs(form.saved.amount / form.portion - share) < 0.001);
+
+/** Changes what "1 portion" means, keeping the chosen share of it. */
+const multiply = (form: FoodForm, factor: number): FoodForm =>
+  form.saved ? { ...resize(form, form.saved.amount * factor), portion: (form.portion ?? form.saved.amount) * factor } : form;
+
+type AiSource = "ai_photo" | "ai_text" | "demo";
+
+export function formsFromEstimate(estimate: Estimate, source: AiSource): FoodForm[] {
+  return estimate.items.map((item, index) => ({
+    ...formFrom({
+      id: newId(),
+      name: item.name,
+      unit: "g",
+      amount: item.grams,
+      basis: item.per100g,
+      source,
+      confidence: item.confidence,
+      estimate: { name: item.name, amount: item.grams },
+    }),
+    range: { low: item.gramsLow, high: item.gramsHigh },
+    assumptions: item.assumptions,
+    index,
+  }));
+}
+
+/** Swaps one answer for another, undoing the old effect first. No AI call needed. */
+export function changeAnswer(
+  foods: FoodForm[],
+  question: Question,
+  position: number,
+  from: number,
+  to: number,
+  source: AiSource,
+): FoodForm[] {
+  const before = question.options[from];
+  const after = question.options[to];
+  if (!before || !after || from === to) return foods;
+  const factorFor = (index: number | undefined) => {
+    const product = (option: typeof before) =>
+      option.changes.filter((c) => c.item === index).reduce((total, c) => total * c.multiplier, 1);
+    return product(after) / product(before);
+  };
+  const kept = foods.filter((food) => food.addedBy !== position);
+  return [
+    ...kept.map((food) => {
+      const factor = food.index === undefined ? 1 : factorFor(food.index);
+      return factor === 1 ? food : multiply(food, factor);
+    }),
+    ...after.adds.map((food) => ({
+      ...formFrom({ id: newId(), name: food.name, unit: "g" as const, amount: food.grams, basis: food.per100g, source }),
+      assumptions: [`Added because you answered "${after.label}"`],
+      addedBy: position,
+    })),
+  ];
+}
+
+/** The plausible calories for the whole meal, or undefined when nothing is uncertain. */
+export function kcalRange(foods: FoodForm[]): { low: number; high: number } | undefined {
+  let low = 0;
+  let high = 0;
+  for (const { saved, range, kcal } of foods) {
+    const likely = saved ? itemNutrients(saved).kcal : (parseNumber(kcal) ?? 0);
+    low += saved && range ? likely * (range.low / saved.amount) : likely;
+    high += saved && range ? likely * (range.high / saved.amount) : likely;
+  }
+  return high - low > high * 0.05 ? { low, high } : undefined;
+}
 
 /** Reads the four numbers. Blank macros are left out because they are unknown, not zero. */
 export function typedNutrients(form: FoodForm): Nutrients | undefined {
@@ -58,22 +158,16 @@ export function changeText(form: FoodForm, field: TextField, value: string): Foo
   if (field === "amount") {
     const amount = parseNumber(value);
     if (!amount) return next;
-    const { item, clearedOverrides } = withAmount(form.saved, amount);
-    return {
-      ...next,
-      ...nutrientTexts(item),
-      saved: item,
-      overridesCleared: clearedOverrides || (form.overridesCleared ?? false),
-    };
+    return { ...resize(form, amount), amount: value, portion: amount, range: undefined };
   }
   const typed = typedNutrients(next);
-  return typed ? { ...next, saved: withTypedNutrients(form.saved, typed), overridesCleared: false } : next;
+  return typed ? { ...next, saved: withTypedNutrients(form.saved, typed), overridesCleared: false, range: undefined } : next;
 }
 
 /** Grams and servings can't be converted, so the numbers now describe the new amount. */
 export function changeUnit(form: FoodForm, unit: FoodItem["unit"]): FoodForm {
   if (unit === form.unit) return form;
-  return { ...form, unit, amount: unit === "g" ? "" : "1", saved: undefined, overridesCleared: false };
+  return { ...form, unit, amount: unit === "g" ? "" : "1", saved: undefined, portion: undefined, range: undefined, overridesCleared: false };
 }
 
 export type FormErrors = Partial<Record<TextField, string>>;

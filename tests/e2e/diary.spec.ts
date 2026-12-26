@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillFood, logFood, openApp, setOwnTargets, summary } from "./helpers";
+import { fillFood, logFood, openApp, openTyping, setOwnTargets, summary } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await openApp(page);
@@ -10,7 +10,7 @@ test("tracks a full day and keeps it after a reload", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Nothing logged yet" })).toBeVisible();
   await logFood(page, { name: "Oatmeal", kcal: "350", macros: ["12", "60", "7"] });
 
-  await page.getByRole("link", { name: "Add a meal" }).click();
+  await openTyping(page);
   await page.getByText("Dinner", { exact: true }).click();
   await fillFood(page, { name: "Rice", grams: "150", kcal: "195", macros: ["4", "42", "0,5"] });
   await page.getByRole("button", { name: "Add another food" }).click();
@@ -60,7 +60,7 @@ test("shows going over, and says when macros are unknown", async ({ page }) => {
 });
 
 test("explains what to fix and guards unsaved work", async ({ page }) => {
-  await page.getByRole("link", { name: "Add your first meal" }).click();
+  await openTyping(page);
   await page.getByRole("button", { name: "Save meal" }).click();
   await expect(page.getByRole("alert")).toHaveText("Fix 2 fields to save this meal.");
   await expect(page.getByLabel("Name")).toBeFocused();
@@ -75,7 +75,7 @@ test("explains what to fix and guards unsaved work", async ({ page }) => {
 });
 
 test("points out numbers that don't add up but still saves them", async ({ page }) => {
-  await page.getByRole("link", { name: "Add your first meal" }).click();
+  await openTyping(page);
   await fillFood(page, { name: "Beer", kcal: "150", macros: ["1", "12", "0"] });
   await expect(page.getByText(/calories don't match/)).toBeVisible();
   await page.getByLabel("Name").fill("");

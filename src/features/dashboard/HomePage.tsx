@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { APP_NAME } from "../../app/config";
 import { useTargets } from "../../app/useTargets";
 import { useToday } from "../../app/useToday";
@@ -9,13 +9,16 @@ import { isLocalDate, relativeDay } from "../../domain/dates";
 import { targetsFor, totalOfMeals } from "../../domain/nutrition";
 import { ButtonLink } from "../../ui/button";
 import { Icon } from "../../ui/icons";
+import { PhotoButton } from "../../ui/PhotoButton";
 import { Page } from "../../ui/page";
+import { handOver } from "../add/handoff";
 import { DaySummary } from "./DaySummary";
 import { MealList } from "./MealList";
 import { WeekArrows, WeekStrip } from "./WeekStrip";
 
 export function HomePage() {
   const today = useToday();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const requested = params.get("date");
   const day = isLocalDate(requested) && requested < today ? requested : today;
@@ -59,11 +62,20 @@ export function HomePage() {
       )}
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-bg from-60% to-transparent px-4 pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-md">
-          <ButtonLink to={addLink} className="pointer-events-auto w-full shadow-lg">
+        <div className="mx-auto flex max-w-md gap-2">
+          <ButtonLink to={addLink} className="pointer-events-auto flex-1 shadow-lg">
             <Icon name="plus" className="size-5" />
             {logged?.length === 0 ? "Add your first meal" : "Add a meal"}
           </ButtonLink>
+          <PhotoButton
+            camera
+            variant="primary"
+            label="Take a photo of a meal"
+            className="pointer-events-auto w-16 px-0! shadow-lg"
+            onPhoto={(file) => void navigate(addLink, { state: { photo: handOver(file) } })}
+          >
+            <Icon name="camera" />
+          </PhotoButton>
         </div>
       </div>
     </Page>

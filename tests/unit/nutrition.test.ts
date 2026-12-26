@@ -75,6 +75,10 @@ describe("checks", () => {
     expect(checkNutrients({ kcal: 0, proteinG: 10, carbsG: 10, fatG: 5 })).toBe("kcal_mismatch");
   });
 
+  it("asks about a single food above 2,000 kcal", () => {
+    expect(checkNutrients({ kcal: 2001 })).toBe("very_large");
+  });
+
   it("stays quiet for normal, small or partly unknown foods", () => {
     expect(checkNutrients({ kcal: 195, proteinG: 4, carbsG: 42, fatG: 0.5 }, 150)).toBeNull();
     expect(checkNutrients({ kcal: 5, proteinG: 1, carbsG: 4, fatG: 0 })).toBeNull();

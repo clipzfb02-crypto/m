@@ -6,6 +6,7 @@ import { Layout } from "./app/Layout";
 import { CrashScreen, NotFound } from "./app/problems";
 import "./app/styles.css";
 import { applyTheme, getTheme } from "./app/theme";
+import { AddPage } from "./features/add/AddPage";
 import { HomePage } from "./features/dashboard/HomePage";
 import { MealPage } from "./features/meal/MealPage";
 import { OnboardingPage } from "./features/onboarding/OnboardingPage";
@@ -20,7 +21,7 @@ const router = createBrowserRouter([
     errorElement: <CrashScreen />,
     children: [
       { index: true, element: <HomePage /> },
-      { path: "meal/new", element: <MealPage /> },
+      { path: "meal/new", element: <AddPage /> },
       { path: "meal/:id", element: <MealPage /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "settings/targets", element: <TargetsPage /> },

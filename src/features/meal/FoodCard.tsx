@@ -3,10 +3,12 @@ import { parseNumber } from "../../domain/units";
 import { Button } from "../../ui/button";
 import { Field, NumberField, Segmented } from "../../ui/fields";
 import { Notice } from "../../ui/page";
+import { PortionButtons } from "./FoodRow";
 import { changeText, changeUnit, typedNutrients, type FoodForm, type FormErrors } from "./form";
 
-const WARNING = {
+export const WARNING = {
   macros_exceed_weight: "Check this: the protein, carbs and fat add up to more than the food weighs.",
+  very_large: "Check this: that's a lot for one food.",
   kcal_mismatch:
     "Check this: the calories don't match the protein, carbs and fat. Alcohol and fiber can cause this, so you can still save.",
 };
@@ -53,6 +55,7 @@ export function FoodCard({ form, title, errors, onChange, onRemove }: Props) {
             onChange={(unit) => onChange(changeUnit(form, unit))}
           />
         </div>
+        {form.saved && <PortionButtons form={form} onChange={onChange} />}
         <NumberField
           label="Calories"
           suffix="kcal"

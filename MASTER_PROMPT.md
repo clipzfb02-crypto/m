@@ -71,7 +71,7 @@ Five places, no more: **Diary**, **Add**, **Review**, **Progress** and **Setting
 One screen, not a menu of modes:
 
 - A text box: "What did you eat?" Typing filters past meals immediately. A button estimates new text with AI.
-- **Take photo** and **Choose photo**. Offer both because phone browsers differ in what one file button shows.
+- **Camera** and **Photos** buttons. Offer both because phone browsers differ in what one file button shows.
 - **Log again**: up to 8 past meals, ranked for this moment. One tap logs it with Undo.
 - **Type the numbers** for people who already know them.
 
