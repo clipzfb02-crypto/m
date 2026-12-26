@@ -1,6 +1,7 @@
 import { analyzeRequestSchema, MAX_BODY, type AiStatus, type Estimate } from "../shared/estimate";
 import { DEMO_ESTIMATE } from "./demo";
 import { ApiError } from "./errors";
+import { lookUpBarcode, searchFoods } from "./foods";
 import { analyzeWithGemini } from "./gemini";
 
 export interface Settings {
@@ -9,6 +10,7 @@ export interface Settings {
   AI_API_KEY?: string;
   APP_ACCESS_CODE?: string;
   DAILY_AI_LIMIT?: string;
+  USDA_API_KEY?: string;
 }
 
 /** Counts things per period. Backed by a Durable Object in production. */
@@ -27,6 +29,10 @@ export interface Dependencies {
 const DEFAULT_MODEL = "gemini-helium";
 const DEFAULT_DAILY_LIMIT = 40;
 const MAX_WRONG_CODES = 10;
+/** USDA allows 1,000 searches an hour per key, and Open Food Facts 15 products a minute. */
+const HOURLY_SEARCHES = 900;
+const HOURLY_SEARCHES_EACH = 300;
+const PRODUCTS_A_MINUTE = 14;
 
 const isDemo = (settings: Settings) => !settings.AI_PROVIDER || settings.AI_PROVIDER === "demo";
 
@@ -52,7 +58,7 @@ function decode(value: string): string {
 }
 
 async function checkCode(request: Request, expected: string, { counter, now }: Dependencies): Promise<void> {
-  const client = `codes:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`;
+  const client = `codes:${clientOf(request)}`;
   const hour = now().toISOString().slice(0, 13);
   if ((await counter.count(client, hour)) >= MAX_WRONG_CODES) {
     throw new ApiError("LOCKED", 429, "Too many wrong access codes. Try again in an hour.");
@@ -61,6 +67,20 @@ async function checkCode(request: Request, expected: string, { counter, now }: D
   if (given && (await sameText(given, expected))) return;
   if (given) await counter.take(client, hour, MAX_WRONG_CODES);
   throw new ApiError("CODE_REQUIRED", 401, given ? "That access code isn't right." : "Enter your access code to use estimates.");
+}
+
+const clientOf = (request: Request) => request.headers.get("CF-Connecting-IP") ?? "unknown";
+
+/** Both databases limit how often this server may ask, so other sites can't use up the allowance. */
+async function guardLookup(request: Request, kind: "search" | "product", { counter, now }: Dependencies): Promise<void> {
+  if (request.headers.get("Sec-Fetch-Site") === "cross-site") throw new ApiError("FORBIDDEN", 403, "Open the app itself to look up foods.");
+  const time = now().toISOString();
+  const allowed =
+    kind === "product"
+      ? await counter.take("products", time.slice(0, 16), PRODUCTS_A_MINUTE)
+      : (await counter.take(`searches:${clientOf(request)}`, time.slice(0, 13), HOURLY_SEARCHES_EACH)) &&
+        (await counter.take("searches", time.slice(0, 13), HOURLY_SEARCHES));
+  if (!allowed) throw new ApiError("PROVIDER_BUSY", 429, "Too many lookups just now. Try again later, or type the numbers.", true);
 }
 
 async function readBody(request: Request): Promise<unknown> {
@@ -109,9 +129,20 @@ const json = (body: unknown, status = 200) =>
 
 export async function handleApi(request: Request, settings: Settings, deps: Dependencies): Promise<Response> {
   try {
-    const route = `${request.method} ${new URL(request.url).pathname}`;
+    const { pathname, searchParams } = new URL(request.url);
+    const route = `${request.method} ${pathname}`;
     if (route === "GET /api/status") return json(statusOf(settings));
     if (route === "POST /api/analyze") return json({ estimate: await analyze(request, settings, deps) });
+    if (route === "GET /api/foods") {
+      await guardLookup(request, "search", deps);
+      // DEMO_KEY is USDA's public trial key. It allows only a few searches an hour.
+      return json({ foods: await searchFoods(searchParams.get("q") ?? "", settings.USDA_API_KEY || "DEMO_KEY", deps.fetcher) });
+    }
+    const barcode = /^GET \/api\/barcode\/(\d+)$/.exec(route)?.[1];
+    if (barcode) {
+      await guardLookup(request, "product", deps);
+      return json(await lookUpBarcode(barcode, deps.fetcher));
+    }
     throw new ApiError("NOT_FOUND", 404, "Not found.");
   } catch (error) {
     // Unexpected errors are described only in general terms: details could contain private data.

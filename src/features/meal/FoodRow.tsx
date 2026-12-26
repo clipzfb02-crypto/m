@@ -2,6 +2,7 @@ import { checkNutrients, itemNutrients } from "../../domain/nutrition";
 import { formatWhole } from "../../domain/units";
 import { Icon } from "../../ui/icons";
 import { choosePortion, portionOf, PORTIONS, type FoodForm } from "./form";
+import { amountLabel } from "./labels";
 import { WARNING } from "./FoodCard";
 
 const CONFIDENCE = { high: "Clear", medium: "Fairly sure", low: "Not sure about this one" };
@@ -38,8 +39,7 @@ export function FoodRow({ form, onChange, onOpen }: Props) {
   if (!form.saved) return null;
   const item = form.saved;
   const nutrients = itemNutrients(item);
-  const warning = checkNutrients(nutrients, item.unit === "g" ? item.amount : undefined);
-  const amount = item.unit === "g" ? `${form.amount} g` : `${form.amount} ${item.amount === 1 ? "serving" : "servings"}`;
+  const warning = checkNutrients(nutrients, item.unit === "g" && !item.measure ? item.amount : undefined);
   return (
     <section aria-label={form.name} className="rounded-2xl border border-line bg-surface p-4">
       <button type="button" onClick={onOpen} className="-m-2 mb-1 flex w-[calc(100%+1rem)] items-start justify-between gap-4 rounded-xl p-2 text-left hover:bg-sunken">
@@ -49,7 +49,7 @@ export function FoodRow({ form, onChange, onOpen }: Props) {
             <span className="sr-only">, edit</span>
           </span>
           <span className="block text-sm text-muted tabular-nums">
-            {amount}
+            {amountLabel(item)}
             {item.confidence && ` · ${CONFIDENCE[item.confidence]}`}
           </span>
         </span>

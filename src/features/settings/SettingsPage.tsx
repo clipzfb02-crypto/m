@@ -131,7 +131,7 @@ export function SettingsPage() {
 
       <Section title="Your data">
         <p className="text-muted">
-          Your diary is stored only in this browser. A photo or description leaves it only when you ask for an estimate. Clearing
+          Your diary is stored only in this browser. Photos and descriptions leave it only when you ask for an estimate. Food searches and barcode numbers go to public food databases. Clearing
           your browser data deletes the diary, and this version can't make a backup yet.
         </p>
       </Section>

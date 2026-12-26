@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { answerQuestions, logFood, openAdd, openApp } from "./helpers";
+import { FOODS } from "./foods";
 
 /** Visits each kind of screen with real content on it. */
 async function eachScreen(page: Page, check: (name: string) => Promise<void>) {
@@ -26,6 +27,16 @@ async function eachScreen(page: Page, check: (name: string) => Promise<void>) {
   await openAdd(page);
   await expect(page.getByText("Demo mode.")).toBeVisible();
   await check("add");
+  await page.route("/api/foods?**", (route) => route.fulfill({ json: { foods: FOODS } }));
+  await page.getByRole("button", { name: "Search foods" }).click();
+  await page.getByLabel("Food name").fill("yogurt");
+  await expect(page.getByText("2 foods found")).toBeVisible();
+  await check("search");
+  await page.getByRole("button", { name: /Greek yogurt/ }).click();
+  await expect(page.getByRole("group", { name: "Usual servings" })).toBeVisible();
+  await check("picked");
+  await page.getByRole("link", { name: "Diary" }).click();
+  await openAdd(page);
   await page.locator("input[type=file]").first().setInputFiles("tests/fixtures/meal.jpg");
   await expect(page.getByRole("heading", { name: "Check your meal" })).toBeVisible();
   await page.getByRole("button", { name: "1 teaspoon oil" }).click();

@@ -1,3 +1,5 @@
+import type { BarcodeResponse } from "../../../shared/foods";
+import { foodItemFrom } from "../../domain/foodItem";
 import { newId } from "../../domain/id";
 import { itemNutrients, MACROS, manualItem, withAmount, withTypedNutrients } from "../../domain/nutrition";
 import type { Estimate, Question } from "../../../shared/estimate";
@@ -26,6 +28,9 @@ export interface FoodForm extends Record<TextField, string> {
   assumptions?: string[];
   /** Position in the AI's list, which question answers refer to. */
   index?: number;
+  /** Usual portions of a database food, such as "1 cup". Present only for foods picked from a database. */
+  servings?: { label: string; grams: number }[];
+  note?: string;
   /** The question whose answer added this food. */
   addedBy?: number;
 }
@@ -52,6 +57,24 @@ export const formFrom = (item: FoodItem): FoodForm => ({
   saved: item,
   portion: item.amount,
 });
+
+export const isBlank = (form: FoodForm) => !form.saved && NUTRIENT_FIELDS.every((field) => !form[field]) && !form.name;
+
+/** A food picked from a database, starting at its usual serving. */
+export function formFromDatabase({ food, hasCalories }: BarcodeResponse): FoodForm {
+  if (hasCalories) return { ...formFrom(foodItemFrom(food, food.servings[0]?.grams ?? 100)), servings: food.servings };
+  const { proteinG, carbsG, fatG } = food.per100g;
+  return {
+    ...emptyForm(),
+    name: food.name,
+    unit: "g",
+    amount: "100",
+    proteinG: toInput(proteinG),
+    carbsG: toInput(carbsG),
+    fatG: toInput(fatG),
+    note: `The database has no calories for this product. Type them from the label, for 100 ${food.measure}.`,
+  };
+}
 
 function resize(form: FoodForm, amount: number): FoodForm {
   if (!form.saved || amount <= 0) return form;

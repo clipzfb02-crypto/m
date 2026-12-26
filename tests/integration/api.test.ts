@@ -35,6 +35,36 @@ async function post(body: unknown, { settings = live, code = "open sesame", head
 }
 const sent = (call = 0) => JSON.parse(String(fetcher.mock.calls[call]?.[1]?.body)) as Record<string, unknown>;
 
+describe("food lookups", () => {
+  const get = async (path: string, headers: Record<string, string> = {}, settings: Settings = {}) => {
+    const response = await handleApi(new Request(`https://app.test${path}`, { headers }), settings, { counter, fetcher, now: () => now });
+    return { status: response.status, body: (await response.json()) as { foods?: unknown[]; hasCalories?: boolean; error?: { code: string } } };
+  };
+
+  it("search with the server's key, or the public trial key", async () => {
+    fetcher.mockImplementation(async () => Response.json({ foods: [] }));
+    expect((await get("/api/foods?q=rice")).body).toEqual({ foods: [] });
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain("api_key=DEMO_KEY");
+    await get("/api/foods?q=rice", {}, { USDA_API_KEY: "mine" });
+    expect(String(fetcher.mock.calls[1]?.[0])).toContain("api_key=mine");
+  });
+
+  it("look up a product and return it unwrapped", async () => {
+    fetcher.mockImplementation(async () => Response.json({ product: { product_name: "Oats" } }));
+    expect((await get("/api/barcode/4006381333931")).body).toMatchObject({ hasCalories: false, food: { name: "Oats" } });
+    expect((await get("/api/barcode/abc")).status).toBe(404);
+  });
+
+  it("refuse other sites and stay under the databases' limits", async () => {
+    expect((await get("/api/foods?q=rice", { "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+    fetcher.mockImplementation(async () => Response.json({ product: { product_name: "Oats" } }));
+    for (let i = 0; i < 14; i += 1) expect((await get("/api/barcode/4006381333931")).status).toBe(200);
+    expect((await get("/api/barcode/4006381333931")).body.error?.code).toBe("PROVIDER_BUSY");
+    now = new Date("2026-12-26T12:01:00Z");
+    expect((await get("/api/barcode/4006381333931")).status).toBe(200);
+  });
+});
+
 describe("demo mode", () => {
   it("answers with sample data and never contacts a provider", async () => {
     expect((await post({ text: "eggs" }, { settings: {}, code: "" })).body.estimate).toEqual(DEMO_ESTIMATE);

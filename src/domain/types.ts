@@ -22,6 +22,8 @@ export const foodItemSchema = z.object({
   name: z.string().trim().min(1).max(80),
   unit: z.enum(["g", "serving"]),
   amount: z.number().positive(),
+  /** Set when "g" amounts are really milliliters, because the database lists this drink per 100 ml. */
+  measure: z.literal("ml").optional(),
   /** Nutrition per 100 g when unit is "g", or per 1 serving. */
   basis: nutrientsSchema,
   /** Numbers the user typed over a sourced value, for this portion only. */

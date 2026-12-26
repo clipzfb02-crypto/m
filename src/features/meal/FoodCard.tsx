@@ -4,6 +4,7 @@ import { Button } from "../../ui/button";
 import { Field, NumberField, Segmented } from "../../ui/fields";
 import { Notice } from "../../ui/page";
 import { PortionButtons } from "./FoodRow";
+import { SOURCE_LABEL } from "./labels";
 import { changeText, changeUnit, typedNutrients, type FoodForm, type FormErrors } from "./form";
 
 export const WARNING = {
@@ -31,8 +32,9 @@ export function FoodCard({ form, title, errors, onChange, onRemove }: Props) {
     error: errors[field],
     onChange: (value: string) => onChange(changeText(form, field, value)),
   });
+  const measure = form.saved?.measure ?? "g";
   const typed = typedNutrients(form);
-  const warning = typed && checkNutrients(typed, form.unit === "g" ? parseNumber(form.amount) : undefined);
+  const warning = typed && checkNutrients(typed, form.unit === "g" && measure === "g" ? parseNumber(form.amount) : undefined);
 
   return (
     <section aria-label={title} className="rounded-2xl border border-line bg-surface p-4">
@@ -50,11 +52,27 @@ export function FoodCard({ form, title, errors, onChange, onRemove }: Props) {
           <NumberField label="Amount" {...text("amount")} />
           <Segmented
             legend="Measured in"
-            options={[{ value: "serving", label: "Servings" }, { value: "g", label: "Grams" }]}
+            options={[{ value: "serving", label: "Servings" }, { value: "g", label: measure === "ml" ? "ml" : "Grams" }]}
             value={form.unit}
             onChange={(unit) => onChange(changeUnit(form, unit))}
           />
         </div>
+        {form.note && <Notice>{form.note}</Notice>}
+        {form.saved && form.servings && form.servings.length > 0 && (
+          <div role="group" aria-label="Usual servings" className="flex flex-wrap gap-2">
+            {form.servings.map(({ label, grams }) => (
+              <button
+                key={label + grams}
+                type="button"
+                aria-pressed={form.portion === grams}
+                onClick={() => onChange(changeText(form, "amount", String(grams)))}
+                className="min-h-11 rounded-full border border-control bg-surface px-4 text-left text-sm font-medium transition-colors duration-150 aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
+              >
+                {label} ({grams} {measure})
+              </button>
+            ))}
+          </div>
+        )}
         {form.saved && <PortionButtons form={form} onChange={onChange} />}
         <NumberField
           label="Calories"
@@ -68,6 +86,9 @@ export function FoodCard({ form, title, errors, onChange, onRemove }: Props) {
           <NumberField label={<><Dot color="bg-fat" />Fat</>} suffix="g" {...text("fatG")} />
         </div>
         <p className="-mt-2 text-sm text-muted">Leave protein, carbs or fat blank if you don't know them.</p>
+        {form.saved && ["usda", "open_food_facts"].includes(form.saved.source) && (
+          <p className="-mt-2 text-sm text-muted">Numbers from: {SOURCE_LABEL[form.saved.source]}.</p>
+        )}
         {form.overridesCleared && <Notice>The numbers you typed were replaced because the amount changed.</Notice>}
         {warning && <Notice>{WARNING[warning]}</Notice>}
       </div>

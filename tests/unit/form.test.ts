@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeAnswer, changeText, choosePortion, formsFromEstimate, kcalRange, portionOf, toItem, type FoodForm } from "../../src/features/meal/form";
+import { changeAnswer, changeText, choosePortion, formFromDatabase, formsFromEstimate, kcalRange, portionOf, toItem, type FoodForm } from "../../src/features/meal/form";
 import { DEMO_ESTIMATE } from "../../worker/demo";
 
 const [oil, bread] = DEMO_ESTIMATE.questions as [(typeof DEMO_ESTIMATE.questions)[0], (typeof DEMO_ESTIMATE.questions)[0]];
@@ -28,6 +28,22 @@ describe("answers to questions", () => {
 
   it("still works when the food was removed", () => {
     expect(changeAnswer([at(forms(), 0)], bread, 1, 0, 1, "ai_photo")).toHaveLength(1);
+  });
+});
+
+describe("database foods", () => {
+  const cola = { source: "open_food_facts" as const, sourceId: "1", name: "Cola", measure: "ml" as const, servings: [{ label: "1 can", grams: 330 }], per100g: { kcal: 42, carbsG: 10.6 } };
+
+  it("start at the usual serving and keep milliliters", () => {
+    const item = toItem(formFromDatabase({ hasCalories: true, food: cola }));
+    expect(item).toMatchObject({ amount: 330, measure: "ml", source: "open_food_facts", sourceId: "1" });
+    expect(item.basis).toEqual({ kcal: 42, carbsG: 10.6 });
+  });
+
+  it("without calories, ask for them instead of assuming zero", () => {
+    const form = formFromDatabase({ hasCalories: false, food: { ...cola, per100g: { carbsG: 0 } } });
+    expect(form).toMatchObject({ name: "Cola", kcal: "", carbsG: "0", proteinG: "", unit: "g", amount: "100" });
+    expect(form.note).toContain("no calories");
   });
 });
 

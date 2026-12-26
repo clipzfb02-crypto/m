@@ -6,15 +6,11 @@ import { addDays, toLocalTime, toTimestamp } from "../../domain/dates";
 import { totalOf } from "../../domain/nutrition";
 import { HISTORY_DAYS, repeatMeal, suggestMeals } from "../../domain/suggestions";
 import type { Meal, Slot } from "../../domain/types";
-import { formatWhole, toInput } from "../../domain/units";
+import { formatWhole } from "../../domain/units";
 import { Icon } from "../../ui/icons";
 import { useToast } from "../../ui/toast";
+import { amountLabel } from "../meal/labels";
 import { homeFor } from "../meal/MealEditor";
-
-const amounts = (meal: Meal) =>
-  meal.items
-    .map((item) => (item.unit === "g" ? `${toInput(item.amount)} g` : `${toInput(item.amount)} ${item.amount === 1 ? "serving" : "servings"}`))
-    .join(" + ");
 
 interface Props {
   localDate: string;
@@ -58,7 +54,7 @@ export function LogAgain({ localDate, today, slot, query }: Props) {
             <button type="button" onClick={() => void log(meal)} className="flex w-full items-center gap-4 px-4 py-3 text-left -outline-offset-3 hover:bg-sunken">
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold break-words">{meal.name}</span>
-                <span className="block text-sm text-muted tabular-nums">{amounts(meal)}</span>
+                <span className="block text-sm text-muted tabular-nums">{meal.items.map(amountLabel).join(" + ")}</span>
               </span>
               <span className="shrink-0 font-bold tabular-nums">{formatWhole(totalOf(meal.items).kcal)} <span className="text-xs font-normal text-muted">kcal</span></span>
               <Icon name="plus" className="size-5 text-accent" />

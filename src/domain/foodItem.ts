@@ -9,6 +9,7 @@ export function foodItemFrom(food: FoodResult, grams: number): FoodItem {
     name: food.name,
     unit: "g",
     amount: grams,
+    ...(food.measure === "ml" && { measure: "ml" as const }),
     basis: food.per100g,
     source: food.source,
     sourceId: food.sourceId,

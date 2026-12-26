@@ -7,16 +7,17 @@ import { addDays, ageOn, isLocalDate, relativeDay, slotForTime, toLocalTime } fr
 import { ADULT_AGE } from "../../domain/energy";
 import { HISTORY_DAYS, recentCorrections } from "../../domain/suggestions";
 import { SLOTS } from "../../domain/types";
-import { EstimateFailure, getStatus, requestEstimate } from "../../services/estimates";
+import { ApiFailure, getStatus, requestEstimate } from "../../services/estimates";
 import { preparePhoto, type PreparedPhoto } from "../../services/photo";
 import { Button } from "../../ui/button";
 import { Segmented } from "../../ui/fields";
 import { Icon } from "../../ui/icons";
 import { Notice, Page, PageHeader } from "../../ui/page";
 import { PhotoButton } from "../../ui/PhotoButton";
-import { formsFromEstimate } from "../meal/form";
+import { formsFromEstimate, type FoodForm } from "../meal/form";
 import { SLOT_LABEL } from "../meal/labels";
 import { homeFor, MealEditor } from "../meal/MealEditor";
+import { FoodFinder } from "./FoodFinder";
 import { collect } from "./handoff";
 import { LogAgain } from "./LogAgain";
 import { AccessCode, Consent, Failed, Working } from "./stages";
@@ -30,7 +31,8 @@ interface Input {
 
 type Stage =
   | { kind: "start" }
-  | { kind: "typing"; input: Input }
+  | { kind: "typing"; input: Input; food?: FoodForm }
+  | { kind: "finding"; scan: boolean; query: string }
   | { kind: "working"; input: Input }
   | { kind: "consent"; input: Input; provider: string }
   | { kind: "code"; input: Input; message: string }
@@ -69,7 +71,7 @@ async function estimate(input: Input, today: string, signal: AbortSignal): Promi
     if (result.items.length === 0) return failed("No food was found. Add a few words about it, or try a clearer photo.", false);
     return { kind: "review", input: ready, estimate: result, demo };
   } catch (error) {
-    if (error instanceof EstimateFailure) {
+    if (error instanceof ApiFailure) {
       if (error.code === "CODE_REQUIRED") return { kind: "code", input: ready, message: error.message };
       return failed(error.message, error.retryable);
     }
@@ -111,6 +113,18 @@ export function AddPage() {
         onPhoto={(file) => run({ file, text: text.trim() })}
         onEstimate={() => run({ text: text.trim() })}
         onType={() => setStage({ kind: "typing", input: { text } })}
+        onFind={(scan) => setStage({ kind: "finding", scan, query: scan ? "" : text.trim() })}
+      />
+    );
+  }
+
+  if (stage.kind === "finding") {
+    return (
+      <FoodFinder
+        initialQuery={stage.query}
+        startScanning={stage.scan}
+        onFood={(food) => setStage({ kind: "typing", input: { text }, food })}
+        onCancel={start}
       />
     );
   }
@@ -135,7 +149,7 @@ export function AddPage() {
     case "failed":
       return <Failed photo={photo} message={stage.message} onRetry={stage.retryable ? () => run(input) : undefined} onType={type} onBack={start} />;
     case "typing":
-      return <MealEditor draft={{ localDate, slot, photo }} />;
+      return <MealEditor draft={{ localDate, slot, photo, ...(stage.food && { foods: [stage.food] }) }} />;
     case "review": {
       const source = stage.demo ? "demo" : photo ? "ai_photo" : "ai_text";
       return (
@@ -158,9 +172,10 @@ interface StartProps {
   onPhoto: (file: File) => void;
   onEstimate: () => void;
   onType: () => void;
+  onFind: (scan: boolean) => void;
 }
 
-function Start({ today, localDate, slot, setSlot, text, setText, onPhoto, onEstimate, onType }: StartProps) {
+function Start({ today, localDate, slot, setSlot, text, setText, onPhoto, onEstimate, onType, onFind }: StartProps) {
   const id = useId();
   const [status, setStatus] = useState<AiStatus>();
   useEffect(() => {
@@ -181,15 +196,19 @@ function Start({ today, localDate, slot, setSlot, text, setText, onPhoto, onEsti
           onChange={setSlot}
         />
         <div className="grid gap-3">
-          <div className="grid grid-cols-2 gap-3">
-            <PhotoButton camera variant="primary" onPhoto={onPhoto}>
+          <div className="grid grid-cols-3 gap-2">
+            <PhotoButton camera variant="primary" className="flex-col gap-1! px-2! py-3" onPhoto={onPhoto}>
               <Icon name="camera" className="size-5" />
               Camera
             </PhotoButton>
-            <PhotoButton onPhoto={onPhoto}>
+            <PhotoButton className="flex-col gap-1! px-2! py-3" onPhoto={onPhoto}>
               <Icon name="image" className="size-5" />
               Photos
             </PhotoButton>
+            <Button variant="secondary" className="flex-col gap-1! px-2! py-3" onClick={() => onFind(true)}>
+              <Icon name="barcode" className="size-5" />
+              Barcode
+            </Button>
           </div>
           <div>
             <label htmlFor={id} className="mb-1 block text-sm font-medium">Or say what you ate</label>
@@ -209,7 +228,16 @@ function Start({ today, localDate, slot, setSlot, text, setText, onPhoto, onEsti
           )}
         </div>
         <LogAgain {...{ localDate, today, slot }} query={text} />
-        <Button variant="secondary" onClick={onType}>Type the numbers</Button>
+        <div className="grid gap-2">
+          <Button variant="secondary" onClick={() => onFind(false)}>
+            <Icon name="search" className="size-5" />
+            Search foods
+          </Button>
+          <Button variant="secondary" onClick={onType}>
+            <Icon name="pencil" className="size-5" />
+            Type the numbers
+          </Button>
+        </div>
       </div>
     </Page>
   );

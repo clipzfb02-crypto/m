@@ -13,7 +13,7 @@ test("tracks a full day and keeps it after a reload", async ({ page }) => {
   await openTyping(page);
   await page.getByText("Dinner", { exact: true }).click();
   await fillFood(page, { name: "Rice", grams: "150", kcal: "195", macros: ["4", "42", "0,5"] });
-  await page.getByRole("button", { name: "Add another food" }).click();
+  await page.getByRole("button", { name: "Type a food" }).click();
   await fillFood(page, { name: "Chicken", grams: "120", kcal: "198", macros: ["37", "0", "4.3"] }, "Food 2");
   await expect(page.getByText("393 kcal")).toBeVisible();
   await page.getByRole("button", { name: "Save meal" }).click();

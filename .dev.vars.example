@@ -5,3 +5,6 @@ AI_MODEL=gemini-helium
 AI_API_KEY=
 APP_ACCESS_CODE=
 DAILY_AI_LIMIT=40
+# Food search. Free key: https://fdc.nal.usda.gov/api-key-signup
+# Without one, search uses a shared trial key that allows only a few searches an hour.
+USDA_API_KEY=

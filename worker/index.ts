@@ -11,6 +11,7 @@ declare global {
     AI_API_KEY?: string;
     APP_ACCESS_CODE?: string;
     DAILY_AI_LIMIT?: string;
+    USDA_API_KEY?: string;
   }
 }
 

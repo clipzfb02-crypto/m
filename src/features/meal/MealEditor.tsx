@@ -15,9 +15,10 @@ import { Icon } from "../../ui/icons";
 import { Page, PageHeader } from "../../ui/page";
 import { BlobImage, StoredPhoto } from "../../ui/photo";
 import { useToast } from "../../ui/toast";
+import { FoodFinder } from "../add/FoodFinder";
 import { FoodCard } from "./FoodCard";
 import { FoodRow } from "./FoodRow";
-import { changeAnswer, emptyForm, formFrom, kcalRange, toItem, validate, type FoodForm, type FormErrors } from "./form";
+import { changeAnswer, emptyForm, formFrom, isBlank, kcalRange, toItem, validate, type FoodForm, type FormErrors } from "./form";
 import { SLOT_LABEL } from "./labels";
 import { Questions } from "./Questions";
 
@@ -57,7 +58,7 @@ export function MealEditor({ meal, draft, onAddDetail }: Props) {
   const [foods, setFoods] = useState<FoodForm[]>(initial.foods);
   // New and lone foods open fully; estimated and multi-food meals start as compact rows.
   const [open, setOpen] = useState<string[]>(() =>
-    initial.foods.filter((food) => !food.saved || (meal && initial.foods.length === 1)).map((food) => food.id));
+    initial.foods.filter((food) => !food.saved || food.servings || (meal && initial.foods.length === 1)).map((food) => food.id));
   const questions = draft?.estimate?.questions ?? [];
   const [answers, setAnswers] = useState<number[]>(() => questions.map(() => 0));
   const [detail, setDetail] = useState("");
@@ -67,6 +68,8 @@ export function MealEditor({ meal, draft, onAddDetail }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
   const leaving = useRef(false);
   const busy = useRef(false);
+
+  const [finding, setFinding] = useState(false);
 
   const errors = foods.map(validate);
   const dateError = !isLocalDate(localDate) ? "Enter a date" : localDate > today ? "Choose today or earlier" : undefined;
@@ -154,6 +157,33 @@ export function MealEditor({ meal, draft, onAddDetail }: Props) {
     }
   };
 
+  const discard = blocker.state === "blocked" && (
+    <ConfirmDialog
+      title="Discard your changes?"
+      body="This meal hasn't been saved."
+      cancelLabel="Keep editing"
+      confirmLabel="Discard changes"
+      onCancel={() => blocker.reset()}
+      onConfirm={() => blocker.proceed()}
+    />
+  );
+
+  if (finding) {
+    return (
+      <>
+        <FoodFinder
+          onFood={(added) => {
+            setFoods([...foods.filter((food) => !isBlank(food)), added]);
+            setOpen([...open, added.id]);
+            setFinding(false);
+          }}
+          onCancel={() => setFinding(false)}
+        />
+        {discard}
+      </>
+    );
+  }
+
   return (
     <Page>
       <PageHeader title={meal ? "Edit meal" : draft.estimate ? "Check your meal" : "Add a meal"} back={{ to: homeFor(initial.localDate, today), label: "Diary" }} />
@@ -210,6 +240,11 @@ export function MealEditor({ meal, draft, onAddDetail }: Props) {
             onRemove={foods.length > 1 ? () => setFoods(foods.filter((f) => f.id !== food.id)) : undefined}
           />
         ))}
+        <div className="grid grid-cols-2 gap-3">
+        <Button variant="secondary" onClick={() => setFinding(true)}>
+          <Icon name="search" className="size-5" />
+          Find a food
+        </Button>
         <Button
           variant="secondary"
           onClick={() => {
@@ -219,8 +254,9 @@ export function MealEditor({ meal, draft, onAddDetail }: Props) {
           }}
         >
           <Icon name="plus" className="size-5" />
-          Add another food
+          Type a food
         </Button>
+        </div>
         {onAddDetail && (
           <div className="grid gap-2">
             <Field
@@ -261,16 +297,7 @@ export function MealEditor({ meal, draft, onAddDetail }: Props) {
           </div>
         </div>
       </form>
-      {blocker.state === "blocked" && (
-        <ConfirmDialog
-          title="Discard your changes?"
-          body="This meal hasn't been saved."
-          cancelLabel="Keep editing"
-          confirmLabel="Discard changes"
-          onCancel={() => blocker.reset()}
-          onConfirm={() => blocker.proceed()}
-        />
-      )}
+      {discard}
     </Page>
   );
 }
