@@ -9,6 +9,7 @@ import { Button } from "../../ui/button";
 import { Choices, Field } from "../../ui/fields";
 import { Icon } from "../../ui/icons";
 import { Page, PageHeader } from "../../ui/page";
+import { RestoreBackup } from "../settings/RestoreBackup";
 import { HeightField, UnitsToggle, WeightField } from "./BodyFields";
 import { PlanStep } from "./PlanStep";
 import { rateOptions, stepError, stepsFor, type Step } from "./steps";
@@ -199,6 +200,16 @@ function Questions({ step: requested, saved }: { step: string | undefined; saved
         <Link to="/welcome/own-targets" className="mt-3 flex min-h-12 items-center justify-center rounded-xl px-4 text-center font-semibold text-accent hover:bg-accent-soft">
           Skip and enter my own targets
         </Link>
+      )}
+      {isFirstTime && step === "goal" && (
+        <details className="mt-3">
+          <summary className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl px-4 font-semibold text-accent hover:bg-accent-soft">
+            Restore a backup
+          </summary>
+          <div className="mt-2">
+            <RestoreBackup onRestored={() => void navigate("/", { replace: true })} />
+          </div>
+        </details>
       )}
     </Page>
   );

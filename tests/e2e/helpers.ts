@@ -78,7 +78,10 @@ export async function fillFood(page: Page, food: Food, card = "Food") {
   }
 }
 
-export const openAdd = (page: Page) => page.getByRole("link", { name: /^Add (a|your first) meal$/ }).click();
+export async function openAdd(page: Page) {
+  await page.getByRole("link", { name: /^Add (a|your first) meal$/ }).click();
+  await expect(page.getByRole("heading", { name: "Add a meal" })).toBeVisible();
+}
 
 export async function openTyping(page: Page) {
   await openAdd(page);

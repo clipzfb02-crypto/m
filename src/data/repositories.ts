@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   mealSchema,
   profileSchema,
+  savedMealSchema,
   targetsSchema,
   weightSchema,
   type Meal,
@@ -38,6 +39,17 @@ export const meals = {
   /** Which days between two dates (inclusive) have something logged. */
   loggedDays: async (from: string, to: string): Promise<string[]> =>
     (await db.meals.where("localDate").between(from, to, true, true).uniqueKeys()) as string[],
+};
+
+/** One favorite per name, so saving the same meal twice keeps one copy. */
+const favoriteId = (name: string) => name.trim().toLowerCase();
+export const favorites = {
+  all: () => db.savedMeals.orderBy("id").toArray(),
+  has: async (name: string) => (await db.savedMeals.get(favoriteId(name))) !== undefined,
+  save: async ({ name, items }: Pick<Meal, "name" | "items">, now: Date) => {
+    await db.savedMeals.put(savedMealSchema.parse({ id: favoriteId(name), name: name.slice(0, 80), items, createdAt: now.toISOString() }));
+  },
+  remove: (name: string) => db.savedMeals.delete(favoriteId(name)),
 };
 
 export const targets = {

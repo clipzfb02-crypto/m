@@ -1,8 +1,9 @@
+import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useRef, useState } from "react";
 import { useBlocker, useNavigate } from "react-router";
 import type { Question } from "../../../shared/estimate";
 import { useToday } from "../../app/useToday";
-import { meals, preferences } from "../../data/repositories";
+import { favorites, meals, preferences } from "../../data/repositories";
 import { isLocalDate, slotForTime, toLocalTime, toTimestamp } from "../../domain/dates";
 import { newId } from "../../domain/id";
 import { mealName, totalOf } from "../../domain/nutrition";
@@ -32,6 +33,22 @@ export interface MealDraft {
 }
 
 export const homeFor = (localDate: string, today: string) => (localDate === today ? "/" : `/?date=${localDate}`);
+
+/** Favorites hold the meal as it was last saved, not changes still being made. */
+function FavoriteButton({ meal }: { meal: Meal }) {
+  const showToast = useToast();
+  const starred = useLiveQuery(() => favorites.has(meal.name), [meal.name]);
+  if (starred === undefined) return null;
+  const toggle = () =>
+    (starred ? favorites.remove(meal.name) : favorites.save(meal, new Date())).catch(() =>
+      showToast({ message: "That couldn't be saved. Try again." }));
+  return (
+    <Button variant="secondary" onClick={() => void toggle()}>
+      <Icon name="star" className="size-5" />
+      {starred ? "Remove from favorites" : "Save as a favorite"}
+    </Button>
+  );
+}
 
 type Props = ({ meal: Meal; draft?: never } | { meal?: never; draft: MealDraft }) & {
   /** Estimates the same photo or description again with an extra detail. */
@@ -280,6 +297,7 @@ export function MealEditor({ meal, draft, onAddDetail }: Props) {
           <Field label="Date" type="date" max={today} value={localDate} onChange={setLocalDate} error={dateError} />
           <Field label="Time" type="time" value={time} onChange={setTime} error={timeError} />
         </div>
+        {meal && <FavoriteButton meal={meal} />}
         {meal && <Button variant="danger" onClick={() => void remove()}>Delete meal</Button>}
 
         <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">

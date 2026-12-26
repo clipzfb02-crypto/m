@@ -11,6 +11,7 @@ import { formatHeight, formatWeight, formatWhole } from "../../domain/units";
 import { Button, ButtonLink } from "../../ui/button";
 import { Segmented } from "../../ui/fields";
 import { Page, PageHeader } from "../../ui/page";
+import { BackupSection } from "./BackupSection";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -46,7 +47,8 @@ function PhotosAndAi() {
       <p className="mb-3 text-sm text-muted">
         {saved.consent
           ? `You allowed photos and descriptions to be sent to ${saved.consent} for estimates.`
-          : "Nothing is sent to an AI service until you agree to it."}
+          : "Nothing is sent to an AI service until you agree to it."}{" "}
+        Food searches and barcode numbers go to public food databases.
       </p>
       <div className="grid gap-2">
         {saved.consent && <Button variant="secondary" onClick={() => void preferences.setConsent(null)}>Stop sending to {saved.consent}</Button>}
@@ -129,12 +131,7 @@ export function SettingsPage() {
 
       <PhotosAndAi />
 
-      <Section title="Your data">
-        <p className="text-muted">
-          Your diary is stored only in this browser. Photos and descriptions leave it only when you ask for an estimate. Food searches and barcode numbers go to public food databases. Clearing
-          your browser data deletes the diary, and this version can't make a backup yet.
-        </p>
-      </Section>
+      <BackupSection />
 
       <p className="text-sm text-muted">
         Targets are estimates, not medical advice. Never use this app to work out insulin doses.

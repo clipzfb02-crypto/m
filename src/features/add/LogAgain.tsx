@@ -1,7 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { useDeferredValue, useRef } from "react";
+import { useDeferredValue, useId, useRef } from "react";
 import { useNavigate } from "react-router";
-import { meals } from "../../data/repositories";
+import { favorites, meals } from "../../data/repositories";
 import { addDays, toLocalTime, toTimestamp } from "../../domain/dates";
 import { totalOf } from "../../domain/nutrition";
 import { HISTORY_DAYS, repeatMeal, suggestMeals } from "../../domain/suggestions";
@@ -19,18 +19,25 @@ interface Props {
   query: string;
 }
 
-/** Past meals, logged again with one tap. */
+type Repeatable = Pick<Meal, "id" | "name" | "items">;
+
+/** Favorites and past meals, logged again with one tap. */
 export function LogAgain({ localDate, today, slot, query }: Props) {
   const navigate = useNavigate();
   const showToast = useToast();
   const busy = useRef(false);
-  const search = useDeferredValue(query);
-  const history = useLiveQuery(() => meals.between(addDays(localDate, -HISTORY_DAYS), localDate), [localDate]);
-  if (!history || history.length === 0) return null;
-  const suggestions = suggestMeals(history, { localDate, slot, query: search });
-  if (suggestions.length === 0) return null;
+  const search = useDeferredValue(query).trim();
+  const saved = useLiveQuery(
+    async () => ({ history: await meals.between(addDays(localDate, -HISTORY_DAYS), localDate), favorites: await favorites.all() }),
+    [localDate],
+  );
+  if (!saved) return null;
+  const words = search.toLowerCase().split(/\s+/);
+  const starred = saved.favorites.filter(({ name }) => words.every((word) => name.toLowerCase().includes(word)));
+  const names = new Set(starred.map(({ id }) => id));
+  const past = suggestMeals(saved.history, { localDate, slot, query: search }).filter(({ name }) => !names.has(name.trim().toLowerCase()));
 
-  const log = async (meal: Meal) => {
+  const log = async (meal: Repeatable) => {
     if (busy.current) return;
     busy.current = true;
     const now = new Date();
@@ -46,12 +53,23 @@ export function LogAgain({ localDate, today, slot, query }: Props) {
   };
 
   return (
-    <section aria-labelledby="log-again">
-      <h2 id="log-again" className="mb-2 text-lg font-bold">{search.trim() ? "From your diary" : "Log again"}</h2>
+    <>
+      <Repeats title="Favorites" list={starred} onPick={log} />
+      <Repeats title={search ? "From your diary" : "Log again"} list={past} onPick={log} />
+    </>
+  );
+}
+
+function Repeats({ title, list, onPick }: { title: string; list: Repeatable[]; onPick: (meal: Repeatable) => Promise<void> }) {
+  const id = useId();
+  if (list.length === 0) return null;
+  return (
+    <section aria-labelledby={id}>
+      <h2 id={id} className="mb-2 text-lg font-bold">{title}</h2>
       <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-        {suggestions.map((meal) => (
+        {list.map((meal) => (
           <li key={meal.id}>
-            <button type="button" onClick={() => void log(meal)} className="flex w-full items-center gap-4 px-4 py-3 text-left -outline-offset-3 hover:bg-sunken">
+            <button type="button" onClick={() => void onPick(meal)} className="flex w-full items-center gap-4 px-4 py-3 text-left -outline-offset-3 hover:bg-sunken">
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold break-words">{meal.name}</span>
                 <span className="block text-sm text-muted tabular-nums">{meal.items.map(amountLabel).join(" + ")}</span>

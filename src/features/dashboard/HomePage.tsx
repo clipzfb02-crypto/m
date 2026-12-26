@@ -2,6 +2,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { APP_NAME } from "../../app/config";
+import { UpdateNotice } from "../../app/UpdateNotice";
 import { useTargets } from "../../app/useTargets";
 import { useToday } from "../../app/useToday";
 import { meals } from "../../data/repositories";
@@ -12,8 +13,10 @@ import { Icon } from "../../ui/icons";
 import { PhotoButton } from "../../ui/PhotoButton";
 import { Page } from "../../ui/page";
 import { handOver } from "../add/handoff";
+import { BackupReminder } from "./BackupReminder";
 import { DaySummary } from "./DaySummary";
 import { MealList } from "./MealList";
+import { WaterCard } from "./WaterCard";
 import { WeekArrows, WeekStrip } from "./WeekStrip";
 
 export function HomePage() {
@@ -39,11 +42,18 @@ export function HomePage() {
       <header className="mb-2 flex items-center">
         <h1 className="flex-1 text-2xl font-bold tracking-tight">{relativeDay(day, today)}</h1>
         <WeekArrows selected={day} today={today} onSelect={selectDay} />
+        <Link to="/progress" aria-label="Progress" className="grid size-11 place-items-center rounded-lg hover:bg-sunken">
+          <Icon name="chart" />
+        </Link>
         <Link to="/settings" aria-label="Settings" className="-mr-2 grid size-11 place-items-center rounded-lg hover:bg-sunken">
           <Icon name="sliders" />
         </Link>
       </header>
       <WeekStrip selected={day} today={today} onSelect={selectDay} />
+      <div className="my-4 grid gap-3 empty:hidden">
+        <UpdateNotice />
+        <BackupReminder />
+      </div>
 
       {logged && (
         <div className="grid gap-8 pb-24 lg:grid-cols-2 lg:gap-12">
@@ -57,6 +67,9 @@ export function HomePage() {
                 <p className="mt-1 text-muted">Add what you ate and the totals will update.</p>
               </div>
             )}
+            <div className="mt-8">
+              <WaterCard localDate={day} />
+            </div>
           </div>
         </div>
       )}

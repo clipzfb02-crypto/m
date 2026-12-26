@@ -340,11 +340,11 @@ Say plainly which things were never tested, such as a physical phone, Safari, or
 | Phase | Build | Finished when | Status |
 |---|---|---|---|
 | 1. Diary | Setup, targets, home, typed meals, edit, delete, undo | A full day can be tracked and the numbers are right | Done |
-| 2. Fast logging | Add screen, log again, photo and text estimates, review, consent, server | A meal photo becomes a corrected, saved meal, and repeats take 2 taps | In progress |
-| 3. Food data | USDA search and matching, barcodes, saved favorites | A packaged product can be scanned and logged | Not started |
-| 4. Progress | Weight, water, charts, streak | Charts match the entries behind them | Not started |
-| 5. Dependable | Offline, install, backup, restore, delete everything | It survives section 12 on a real phone | Not started |
-| 6. Live | Security review, free hosting, setup guide | I use it from my phone's home screen | Not started |
+| 2. Fast logging | Add screen, log again, photo and text estimates, review, consent, server | A meal photo becomes a corrected, saved meal, and repeats take 2 taps | Built. Not yet tried with a live AI key |
+| 3. Food data | USDA search and matching, barcodes, saved favorites | A packaged product can be scanned and logged | Built, except matching AI foods to USDA. USDA search not yet tried live |
+| 4. Progress | Weight, water, charts, streak | Charts match the entries behind them | Done |
+| 5. Dependable | Offline, install, backup, restore, delete everything | It survives section 12 on a real phone | Built. Not yet tried on a real phone |
+| 6. Live | Security review, free hosting, setup guide | I use it from my phone's home screen | Setup guide written. Not hosted yet |
 
 ## 15. Start
 

@@ -59,7 +59,7 @@ test("logs a past meal in two taps, with undo", async ({ page }) => {
   await openAdd(page);
   await page.getByRole("button", { name: /Porridge/ }).click();
   await expect(summary(page)).toContainText("300 eaten");
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(summary(page)).toContainText("0 eaten");
 });
 
@@ -83,6 +83,7 @@ test("a double tap on Save logs one meal", async ({ page }) => {
 
 test("photos can be left out, and Undo brings a deleted photo back", async ({ page }) => {
   const addPhoto = async () => {
+    await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
     await page.locator("input[type=file]").first().setInputFiles(PHOTO);
     await page.getByRole("button", { name: "Save meal" }).click();
     await expect(summary(page)).toBeVisible();
@@ -90,7 +91,7 @@ test("photos can be left out, and Undo brings a deleted photo back", async ({ pa
   await addPhoto();
   await page.getByRole("link", { name: /Fried eggs/ }).click();
   await page.getByRole("button", { name: "Delete meal" }).click();
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByRole("link", { name: /Fried eggs/ }).locator("img")).toBeVisible();
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByLabel("Keep meal photos").uncheck();

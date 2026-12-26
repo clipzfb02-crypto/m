@@ -51,7 +51,7 @@ export function suggestMeals(history: Meal[], { localDate, slot, query = "" }: M
 }
 
 /** A fresh copy of a past meal. It has no photo, because that photo shows a different plate. */
-export function repeatMeal(meal: Meal, at: { localDate: string; slot: Slot; loggedAt: string; now: string }): Meal {
+export function repeatMeal(meal: Pick<Meal, "name" | "items">, at: { localDate: string; slot: Slot; loggedAt: string; now: string }): Meal {
   return {
     id: newId(),
     localDate: at.localDate,

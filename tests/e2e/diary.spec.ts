@@ -48,7 +48,7 @@ test("deletes a meal and undoes it", async ({ page }) => {
   await page.getByRole("button", { name: "Delete meal" }).click();
   await expect(page.getByRole("heading", { name: "Nothing logged yet" })).toBeVisible();
   await expect(summary(page)).toContainText("2,000calories left");
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByRole("link", { name: /Banana/ })).toBeVisible();
   await expect(summary(page)).toContainText("1,895calories left");
 });

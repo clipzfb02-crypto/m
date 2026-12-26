@@ -35,6 +35,7 @@ test("adds a found food to a meal being typed, and labels milliliters", async ({
   await save(page);
   await expect(summary(page)).toContainText("220 eaten");
   await openAdd(page);
+  await page.getByLabel("Or say what you ate").fill("yogurt");
   await expect(page.getByRole("button", { name: /Toast and Yogurt drink/ })).toContainText("1 serving + 200 ml");
 });
 

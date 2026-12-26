@@ -3,13 +3,15 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: true,
-  workers: "75%",
+  workers: "100%",
   timeout: 20_000,
   expect: { timeout: 4_000 },
   forbidOnly: !!process.env.CI,
   reporter: "list",
   use: {
     ...devices["Desktop Chrome"],
+    // The offline tests turn this on. Elsewhere it would hide requests from the tests.
+    serviceWorkers: "block",
     actionTimeout: 4_000,
     baseURL: "http://localhost:4173",
     viewport: { width: 390, height: 844 },

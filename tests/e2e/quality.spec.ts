@@ -44,6 +44,11 @@ async function eachScreen(page: Page, check: (name: string) => Promise<void>) {
   await page.getByRole("button", { name: "Save meal" }).click();
   await expect(page.getByRole("link", { name: /Fried eggs/ }).locator("img")).toBeVisible();
   await check("home-photo");
+  await page.getByRole("button", { name: /^\+\d+ (ml|fl oz)$/ }).first().click();
+  await page.getByRole("link", { name: "Progress" }).click();
+  await expect(page.getByRole("heading", { name: "Logging streak" })).toBeVisible();
+  await check("progress");
+  await page.getByRole("link", { name: "Diary" }).click();
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
   await check("settings");
