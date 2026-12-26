@@ -17,11 +17,24 @@ export const meals = {
     (await db.meals.where("localDate").equals(localDate).toArray()).sort(
       (a, b) => a.loggedAt.localeCompare(b.loggedAt) || a.createdAt.localeCompare(b.createdAt),
     ),
+  between: (from: string, to: string): Promise<Meal[]> =>
+    db.meals.where("localDate").between(from, to, true, true).toArray(),
   get: async (id: string): Promise<Meal | null> => (await db.meals.get(id)) ?? null,
-  save: async (meal: Meal) => {
-    await db.meals.put(mealSchema.parse(meal));
-  },
-  remove: (id: string) => db.meals.delete(id),
+  save: (meal: Meal, photo?: Blob) =>
+    db.transaction("rw", db.meals, db.photos, async () => {
+      await db.meals.put(mealSchema.parse(meal));
+      if (photo && meal.photoId) await db.photos.put({ id: meal.photoId, blob: photo });
+    }),
+  /** Deletes a meal with its photo, and returns the photo so the delete can be undone. */
+  remove: (id: string): Promise<Blob | undefined> =>
+    db.transaction("rw", db.meals, db.photos, async () => {
+      const photoId = (await db.meals.get(id))?.photoId;
+      const photo = photoId ? (await db.photos.get(photoId))?.blob : undefined;
+      await db.meals.delete(id);
+      if (photoId) await db.photos.delete(photoId);
+      return photo;
+    }),
+  photo: async (id: string): Promise<Blob | null> => (await db.photos.get(id))?.blob ?? null,
   /** Which days between two dates (inclusive) have something logged. */
   loggedDays: async (from: string, to: string): Promise<string[]> =>
     (await db.meals.where("localDate").between(from, to, true, true).uniqueKeys()) as string[],
@@ -36,6 +49,16 @@ export const targets = {
 
 export const weights = {
   latest: async (): Promise<WeightEntry | null> => (await db.weights.orderBy("localDate").last()) ?? null,
+};
+
+export const preferences = {
+  keepPhotos: async () => (await read("keepPhotos")) !== false,
+  setKeepPhotos: (keep: boolean) => db.settings.put({ key: "keepPhotos", value: keep }),
+  /** The name of the AI provider the user agreed to, if any. */
+  consent: async () => z.string().safeParse(await read("aiConsent")).data ?? null,
+  setConsent: (providerName: string | null) => db.settings.put({ key: "aiConsent", value: providerName }),
+  accessCode: async () => z.string().safeParse(await read("accessCode")).data ?? "",
+  setAccessCode: (code: string) => db.settings.put({ key: "accessCode", value: code }),
 };
 
 const read = async (key: string) => (await db.settings.get(key))?.value;

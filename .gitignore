@@ -6,3 +6,6 @@ playwright-report
 .env.*
 !.env.example
 *.local
+.dev.vars*
+!.dev.vars.example
+.wrangler

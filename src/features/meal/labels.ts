@@ -13,4 +13,5 @@ export const SOURCE_LABEL: Record<FoodItem["source"], string> = {
   usda: "USDA database",
   open_food_facts: "Open Food Facts",
   manual: "Typed by you",
+  demo: "Demo data",
 };

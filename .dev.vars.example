@@ -1,0 +1,7 @@
+# Copy this file to .dev.vars and fill it in. Never commit .dev.vars.
+# Leave AI_PROVIDER as demo to use sample data with no key.
+AI_PROVIDER=demo
+AI_MODEL=gemini-helium
+AI_API_KEY=
+APP_ACCESS_CODE=
+DAILY_AI_LIMIT=40

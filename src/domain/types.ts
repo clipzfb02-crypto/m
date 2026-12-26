@@ -26,9 +26,11 @@ export const foodItemSchema = z.object({
   basis: nutrientsSchema,
   /** Numbers the user typed over a sourced value, for this portion only. */
   overrides: nutrientsSchema.partial().optional(),
-  source: z.enum(["ai_photo", "ai_text", "usda", "open_food_facts", "manual"]),
+  source: z.enum(["ai_photo", "ai_text", "usda", "open_food_facts", "manual", "demo"]),
   sourceId: z.string().optional(),
   confidence: z.enum(["low", "medium", "high"]).optional(),
+  /** What the AI first said, kept so later estimates can learn from corrections. */
+  estimate: z.object({ name: z.string(), amount: z.number().positive() }).optional(),
 });
 export type FoodItem = z.infer<typeof foodItemSchema>;
 
@@ -77,3 +79,19 @@ export const weightSchema = z.object({
   kg: z.number().min(30).max(350),
 });
 export type WeightEntry = z.infer<typeof weightSchema>;
+
+export const waterSchema = z.object({
+  id: z.string().min(1),
+  localDate: localDateSchema,
+  ml: z.number().min(1).max(5000),
+});
+export type WaterEntry = z.infer<typeof waterSchema>;
+
+/** A favorite the user named, ready to log again. */
+export const savedMealSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1).max(80),
+  items: z.array(foodItemSchema).min(1),
+  createdAt: z.iso.datetime(),
+});
+export type SavedMeal = z.infer<typeof savedMealSchema>;

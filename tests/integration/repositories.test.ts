@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
+import Dexie from "dexie";
 import { beforeEach, describe, expect, it } from "vitest";
-import { db } from "../../src/data/db";
+import { db, DiaryDb } from "../../src/data/db";
 import { drafts, meals, profiles, savePlan, targets, weights } from "../../src/data/repositories";
 import { manualItem } from "../../src/domain/nutrition";
 import type { Meal, Profile, Targets } from "../../src/domain/types";
@@ -44,6 +45,35 @@ describe("meals", () => {
     await expect(meals.save(meal("a", "2026-02-30"))).rejects.toThrow();
     expect(await db.meals.count()).toBe(0);
   });
+});
+
+describe("photos", () => {
+  it("are deleted with their meal and come back with it", async () => {
+    const saved = { ...meal("a", "2026-12-25"), photoId: "p" };
+    await meals.save(saved, new Blob(["pixels"]));
+    const photo = await meals.remove("a");
+    expect(await meals.photo("p")).toBeNull();
+    await meals.save(saved, photo);
+    expect(await meals.photo("p")).not.toBeNull();
+  });
+
+  it("are not kept if the meal is invalid", async () => {
+    await expect(meals.save({ ...meal("a", "2026-12-25"), photoId: "p", items: [] }, new Blob(["x"]))).rejects.toThrow();
+    expect(await db.photos.count()).toBe(0);
+  });
+});
+
+it("upgrades a version 1 diary without losing anything", async () => {
+  const old = new Dexie("old-diary");
+  old.version(1).stores({ meals: "id, localDate", targets: "effectiveFrom", weights: "id, &localDate", settings: "key" });
+  await old.table("meals").put(meal("a", "2026-12-25"));
+  await old.table("targets").put(plan);
+  old.close();
+  const upgraded = new DiaryDb("old-diary");
+  expect(await upgraded.meals.toArray()).toEqual([meal("a", "2026-12-25")]);
+  expect(await upgraded.targets.toArray()).toEqual([plan]);
+  await upgraded.photos.put({ id: "p", blob: new Blob(["x"]) });
+  await upgraded.delete();
 });
 
 describe("plans", () => {
