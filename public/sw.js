@@ -6,7 +6,8 @@ const VERSION = "__VERSION__";
 const FILES = "__FILES__";
 
 const CACHE = `app-${VERSION}`;
-const PAGE = "/";
+/** The folder the app lives in: "/" or, on GitHub Pages, "/m/". */
+const PAGE = new URL("./", location).pathname;
 const knownFiles = new Set(FILES.map(([url]) => url));
 
 const isPage = (response) => (response.headers.get("content-type") ?? "").includes("text/html");
@@ -18,7 +19,7 @@ async function fill() {
     FILES.filter(([, integrity]) => integrity).map(([url, integrity]) => new Request(url, { integrity, cache: "no-cache" })),
   );
   const page = await fetch(PAGE, { cache: "no-cache" });
-  const scripts = [...(await page.clone().text()).matchAll(/\/assets\/[^"]+/g)].map(([url]) => url);
+  const scripts = [...(await page.clone().text()).matchAll(/[^"]*\/assets\/[^"]+/g)].map(([url]) => url);
   if (!page.ok || page.redirected || scripts.length === 0 || !scripts.every((url) => knownFiles.has(url))) {
     throw new Error("The page belongs to another version");
   }
@@ -68,7 +69,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const { origin, pathname } = new URL(request.url);
   if (request.method !== "GET" || origin !== location.origin || /^\/api(\/|$)/.test(pathname)) return;
-  if (pathname.startsWith("/assets/") || (pathname !== PAGE && knownFiles.has(pathname))) {
+  if (pathname.startsWith(`${PAGE}assets/`) || (pathname !== PAGE && knownFiles.has(pathname))) {
     event.respondWith(openFile(request));
   } else if (request.mode === "navigate") {
     event.respondWith(openPage(event));

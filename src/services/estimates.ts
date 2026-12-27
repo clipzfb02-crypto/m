@@ -1,4 +1,5 @@
 import { errorSchema, estimateSchema, statusSchema, type AiStatus, type Correction, type ErrorCode, type Estimate } from "../../shared/estimate";
+import { NO_SERVER } from "../app/config";
 
 export class ApiFailure extends Error {
   constructor(
@@ -10,10 +11,17 @@ export class ApiFailure extends Error {
   }
 }
 
+/** Sends a request to the app's server, or handles it here when the website has none. */
+export async function send(path: string, init: RequestInit): Promise<Response> {
+  if (!NO_SERVER) return fetch(path, init);
+  const { answerInBrowser } = await import("./browserApi");
+  return answerInBrowser(path, init);
+}
+
 export async function callApi(path: string, init: RequestInit): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(path, init);
+    response = await send(path, init);
   } catch (error) {
     if (init.signal?.aborted) throw error;
     throw new ApiFailure("OFFLINE", "You seem to be offline. This needs a connection.", true);

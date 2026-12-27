@@ -25,7 +25,7 @@ export function startOffline(): void {
 }
 
 async function register() {
-  const registration = await navigator.serviceWorker.register("/sw.js");
+  const registration = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
   // With no active version yet, this is the first install and there is nothing to update.
   if (registration.waiting && registration.active) setWaiting(registration.waiting);
   registration.addEventListener("updatefound", () => {

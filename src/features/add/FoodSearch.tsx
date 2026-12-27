@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorSchema } from "../../../shared/estimate";
 import { foodSearchResponseSchema, MAX_QUERY, MIN_QUERY, type FoodResult } from "../../../shared/foods";
 import { formatWhole } from "../../domain/units";
+import { send } from "../../services/estimates";
 import { Button } from "../../ui/button";
 import { Notice } from "../../ui/page";
 import { SOURCE_LABEL } from "../meal/labels";
@@ -13,7 +14,7 @@ type Answer = { foods: FoodResult[] } | { problem: string; retryable: boolean };
 
 async function search(query: string, signal: AbortSignal): Promise<Answer> {
   try {
-    const response = await fetch(`/api/foods?q=${encodeURIComponent(query)}`, { signal });
+    const response = await send(`/api/foods?q=${encodeURIComponent(query)}`, { signal });
     const body: unknown = await response.json().catch(() => null);
     const results = foodSearchResponseSchema.safeParse(body);
     if (response.ok && results.success) return results.data;

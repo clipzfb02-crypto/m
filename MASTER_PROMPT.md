@@ -344,7 +344,7 @@ Say plainly which things were never tested, such as a physical phone, Safari, or
 | 3. Food data | USDA search and matching, barcodes, saved favorites | A packaged product can be scanned and logged | Built, except matching AI foods to USDA. USDA search not yet tried live |
 | 4. Progress | Weight, water, charts, streak | Charts match the entries behind them | Done |
 | 5. Dependable | Offline, install, backup, restore, delete everything | It survives section 12 on a real phone | Built. Not yet tried on a real phone |
-| 6. Live | Security review, free hosting, setup guide | I use it from my phone's home screen | Setup guide written. Not hosted yet |
+| 6. Live | Security review, free hosting, setup guide | I use it from my phone's home screen | Free public website ready to switch on (GitHub Pages, no server, each person adds their own AI key). Not hosted yet |
 
 ## 15. Start
 

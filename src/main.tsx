@@ -18,7 +18,7 @@ import { TargetsPage } from "./features/settings/TargetsPage";
 applyTheme(getTheme());
 startOffline();
 
-const router = createBrowserRouter([
+const routes = [
   {
     element: <Layout />,
     errorElement: <CrashScreen />,
@@ -33,7 +33,9 @@ const router = createBrowserRouter([
       { path: "*", element: <NotFound /> },
     ],
   },
-]);
+];
+// "/" normally, or the folder the app lives in on GitHub Pages.
+const router = createBrowserRouter(routes, { basename: import.meta.env.BASE_URL });
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root");

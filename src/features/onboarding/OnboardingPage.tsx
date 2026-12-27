@@ -9,6 +9,7 @@ import { Button } from "../../ui/button";
 import { Choices, Field } from "../../ui/fields";
 import { Icon } from "../../ui/icons";
 import { Page, PageHeader } from "../../ui/page";
+import { InstallHelp } from "../settings/InstallHelp";
 import { RestoreBackup } from "../settings/RestoreBackup";
 import { HeightField, UnitsToggle, WeightField } from "./BodyFields";
 import { PlanStep } from "./PlanStep";
@@ -201,6 +202,7 @@ function Questions({ step: requested, saved }: { step: string | undefined; saved
           Skip and enter my own targets
         </Link>
       )}
+      {isFirstTime && step === "goal" && <InstallHelp />}
       {isFirstTime && step === "goal" && (
         <details className="mt-3">
           <summary className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl px-4 font-semibold text-accent hover:bg-accent-soft">

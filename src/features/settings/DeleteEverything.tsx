@@ -21,7 +21,7 @@ export function DeleteEverything({ busy, onSaveBackup }: { busy: boolean; onSave
       return setError("Your data couldn't be deleted. Close other tabs with this app and try again.");
     }
     // Starts fresh. With no connection the page can't load again, so stay on it: setup opens by itself.
-    if (navigator.onLine) window.location.assign("/");
+    if (navigator.onLine) window.location.assign(import.meta.env.BASE_URL);
   };
 
   if (!open) {

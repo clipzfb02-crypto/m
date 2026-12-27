@@ -24,7 +24,7 @@ export function CrashScreen() {
           ? "This browser is blocking storage. Leave private browsing, or allow site data, then try again."
           : "Nothing you already saved has been removed. Reload to carry on."}
       </p>
-      <Button onClick={() => window.location.assign("/")}>Reload</Button>
+      <Button onClick={() => window.location.assign(import.meta.env.BASE_URL)}>Reload</Button>
     </Page>
   );
 }

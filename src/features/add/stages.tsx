@@ -109,3 +109,53 @@ export function AccessCode({ message, onSubmit, onBack }: CodeProps) {
     </Page>
   );
 }
+
+const KEY_PAGE = "https://aistudio.google.com/api-keys";
+
+interface KeyProps {
+  message: string;
+  photo: Blob | undefined;
+  onSubmit: (key: string) => void;
+  onType: () => void;
+  onBack: () => void;
+}
+
+/** On a website without a server, each person brings their own free key. */
+export function AiKey({ message, photo, onSubmit, onType, onBack }: KeyProps) {
+  const [key, setKey] = useState("");
+  return (
+    <Page>
+      <PageHeader title="Add your free AI key" />
+      <form
+        className="grid gap-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (key.trim()) onSubmit(key.trim());
+        }}
+      >
+        <p role="alert">{message}{photo && " Your photo is still here."}</p>
+        <ol className="list-decimal space-y-2 pl-5">
+          <li>
+            Open <a href={KEY_PAGE} target="_blank" rel="noreferrer" className="font-semibold text-accent underline">Google AI Studio</a> and sign in.
+          </li>
+          <li>Create an API key and copy it. Leave billing off, so it stays free.</li>
+          <li>Paste it here. You only do this once.</li>
+        </ol>
+        <Field
+          label="Google AI key"
+          type="password"
+          value={key}
+          onChange={setKey}
+          hint="Saved only on this device, and sent only to Google. It isn't part of backups."
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+        <div className="grid gap-2">
+          <Button type="submit" disabled={!key.trim()}>Continue</Button>
+          <Button variant="secondary" onClick={onType}>Type the numbers instead</Button>
+          <Button variant="quiet" onClick={onBack}>Go back</Button>
+        </div>
+      </form>
+    </Page>
+  );
+}

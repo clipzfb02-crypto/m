@@ -196,10 +196,10 @@ async function matchPhotos(backup: Backup, maybeUnused: string[] | "all"): Promi
 /** Removes everything this app has stored in the browser. */
 export async function deleteEverything(): Promise<void> {
   await db.transaction("rw", db.tables, () => Promise.all(db.tables.map((table) => table.clear())));
-  localStorage.clear();
-  sessionStorage.clear();
+  // By name, because on GitHub Pages other sites of the same owner share this storage.
+  for (const key of ["theme", "askedToKeepStorage"]) localStorage.removeItem(key);
   // Missing on plain http.
-  if ("caches" in globalThis) await Promise.all((await caches.keys()).map((name) => caches.delete(name)));
+  if ("caches" in globalThis) await Promise.all((await caches.keys()).filter((name) => name.startsWith("app-")).map((name) => caches.delete(name)));
 }
 
 const LAST_BACKUP = "lastBackup";
