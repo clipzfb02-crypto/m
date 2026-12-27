@@ -1,6 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
+import { NO_SERVER } from "../../app/config";
 import { getTheme, setTheme, type Theme } from "../../app/theme";
 import { useTargets } from "../../app/useTargets";
 import { useToday } from "../../app/useToday";
@@ -12,6 +13,7 @@ import { Button, ButtonLink } from "../../ui/button";
 import { Segmented } from "../../ui/fields";
 import { Page, PageHeader } from "../../ui/page";
 import { BackupSection } from "./BackupSection";
+import { InstallHelp } from "./InstallHelp";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -52,7 +54,7 @@ function PhotosAndAi() {
       </p>
       <div className="grid gap-2">
         {saved.consent && <Button variant="secondary" onClick={() => void preferences.setConsent(null)}>Stop sending to {saved.consent}</Button>}
-        {saved.hasCode && <Button variant="secondary" onClick={() => void preferences.setAccessCode("")}>Forget my access code</Button>}
+        {saved.hasCode && <Button variant="secondary" onClick={() => void preferences.setAccessCode("")}>Forget my {NO_SERVER ? "AI key" : "access code"}</Button>}
       </div>
     </Section>
   );
@@ -132,6 +134,10 @@ export function SettingsPage() {
       <PhotosAndAi />
 
       <BackupSection />
+
+      <div className="mb-8">
+        <InstallHelp />
+      </div>
 
       <p className="text-sm text-muted">
         Targets are estimates, not medical advice. Never use this app to work out insulin doses.

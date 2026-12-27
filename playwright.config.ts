@@ -18,10 +18,10 @@ export default defineConfig({
     timezoneId: "America/New_York",
     trace: "retain-on-failure",
   },
-  // Tests run against the production build: run `npm run build` first.
-  webServer: {
-    command: "npm run preview -- --port 4173 --strictPort",
-    url: "http://localhost:4173",
-    reuseExistingServer: !process.env.CI,
-  },
+  // Tests run against the production builds: run `npm run build` and `npm run build:pages` first.
+  webServer: [
+    { command: "npm run preview -- --port 4173 --strictPort", url: "http://localhost:4173", reuseExistingServer: !process.env.CI },
+    // The version without a server, in a folder like on GitHub Pages. See website.spec.ts.
+    { command: "npm run preview -- --mode pages --port 4174 --strictPort", url: "http://localhost:4174/m/", reuseExistingServer: !process.env.CI },
+  ],
 });

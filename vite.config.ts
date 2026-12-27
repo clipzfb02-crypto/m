@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
@@ -8,9 +8,9 @@ import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 /** Tells the service worker (public/sw.js) which files this build produced. */
-function offlineFiles(): Plugin {
+function offlineFiles(base: string): Plugin {
   // Large and only needed for some features, so .wasm is saved the first time it is used.
-  const skipped = /(^|\/)(sw\.js|_headers|_redirects|wrangler\.json|\.[^/]+)$|\.(map|wasm)$/;
+  const skipped = /(^|\/)(sw\.js|404\.html|_headers|_redirects|wrangler\.json|\.[^/]+)$|\.(map|wasm)$/;
   return {
     name: "offline-files",
     apply: "build",
@@ -27,7 +27,7 @@ function offlineFiles(): Plugin {
           .filter((name) => !skipped.test(name))
           .sort();
         const list = files.map((name) =>
-          name === "index.html" ? ["/", null] : [`/${name}`, `sha256-${createHash("sha256").update(read(name)).digest("base64")}`],
+          name === "index.html" ? [base, null] : [`${base}${name}`, `sha256-${createHash("sha256").update(read(name)).digest("base64")}`],
         );
         const worker = read("sw.js").toString();
         // Headers are saved with the page, so a change to them needs a new version as well.
@@ -42,12 +42,41 @@ function offlineFiles(): Plugin {
   };
 }
 
-export default defineConfig({
+/** GitHub Pages can't send headers or answer unknown addresses with the app, so the files do both. */
+function pagesFiles(): Plugin {
+  const headers = readFileSync("public/_headers", "utf8");
+  const policy = /Content-Security-Policy: (.+)/.exec(headers)?.[1];
+  if (!policy) throw new Error("Missing security policy");
+  const allowed = ["https://generativelanguage.googleapis.com", "https://api.nal.usda.gov", "https://world.openfoodfacts.org"];
+  // A page can't set frame-ancestors for itself.
+  const content = `${policy.replace(/; frame-ancestors[^;]*/, "")}; connect-src 'self' ${allowed.join(" ")}`;
+  return {
+    name: "pages-files",
+    apply: "build",
+    transformIndexHtml: () => [
+      { tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content }, injectTo: "head-prepend" },
+      { tag: "meta", attrs: { name: "referrer", content: "no-referrer" }, injectTo: "head-prepend" },
+    ],
+    writeBundle: ({ dir }) => {
+      if (dir) copyFileSync(join(dir, "index.html"), join(dir, "404.html"));
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  // `npm run build:pages` makes a version for GitHub Pages, which has no server and uses a folder.
+  const pages = mode === "pages";
+  const base = pages ? "/m/" : "/";
   // The Worker runtime is only needed to serve the app, not for unit tests.
-  plugins: [react(), tailwindcss(), offlineFiles(), !process.env.VITEST && cloudflare()],
-  test: {
-    include: ["tests/{unit,integration}/**/*.test.ts"],
-    // A zone with daylight saving, so date bugs show up in tests.
-    env: { TZ: "America/New_York" },
-  },
+  const server = !pages && !process.env.VITEST && cloudflare();
+  return {
+    base,
+    plugins: [react(), tailwindcss(), offlineFiles(base), pages ? pagesFiles() : server],
+    ...(pages && { build: { outDir: "dist-pages" } }),
+    test: {
+      include: ["tests/{unit,integration}/**/*.test.ts"],
+      // A zone with daylight saving, so date bugs show up in tests.
+      env: { TZ: "America/New_York" },
+    },
+  };
 });

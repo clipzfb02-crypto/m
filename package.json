@@ -9,12 +9,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:pages": "vite build --mode pages",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
     "lint": "eslint .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run e2e"
+    "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run build:pages && npm run e2e"
   },
   "dependencies": {
     "barcode-detector": "^3.2.6",

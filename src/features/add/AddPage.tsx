@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { MAX_TEXT, type AiStatus, type Estimate } from "../../../shared/estimate";
+import { NO_SERVER } from "../../app/config";
 import { useToday } from "../../app/useToday";
 import { meals, preferences, profiles } from "../../data/repositories";
 import { addDays, ageOn, isLocalDate, relativeDay, slotForTime, toLocalTime } from "../../domain/dates";
@@ -20,7 +21,7 @@ import { homeFor, MealEditor } from "../meal/MealEditor";
 import { FoodFinder } from "./FoodFinder";
 import { collect } from "./handoff";
 import { LogAgain } from "./LogAgain";
-import { AccessCode, Consent, Failed, Working } from "./stages";
+import { AccessCode, AiKey, Consent, Failed, Working } from "./stages";
 
 /** What is being estimated. The photo is kept until the meal is saved or abandoned. */
 interface Input {
@@ -60,7 +61,13 @@ async function estimate(input: Input, today: string, signal: AbortSignal): Promi
         return failed("AI estimates are only for people aged 18 or older.", false);
       }
       if ((await preferences.consent()) !== status.providerName) return { kind: "consent", input: ready, provider: status.providerName };
-      if (status.needsCode && !code) return { kind: "code", input: ready, message: "Estimates on this server are protected by a code." };
+      if (status.needsCode && !code) {
+        return {
+          kind: "code",
+          input: ready,
+          message: NO_SERVER ? "Google's AI estimates your food. It needs a key, which is free." : "Estimates on this server are protected by a code.",
+        };
+      }
     }
     const history = await meals.between(addDays(today, -HISTORY_DAYS), today);
     const result = await requestEstimate(
@@ -72,6 +79,9 @@ async function estimate(input: Input, today: string, signal: AbortSignal): Promi
     return { kind: "review", input: ready, estimate: result, demo };
   } catch (error) {
     if (error instanceof ApiFailure) {
+      if (NO_SERVER && error.code === "SETUP_REQUIRED") {
+        return { kind: "code", input: ready, message: "Google didn't accept the request. Check your key. A new one can take a minute to start working." };
+      }
       if (error.code === "CODE_REQUIRED") return { kind: "code", input: ready, message: error.message };
       return failed(error.message, error.retryable);
     }
@@ -144,8 +154,14 @@ export function AddPage() {
           onBack={start}
         />
       );
-    case "code":
-      return <AccessCode message={stage.message} onSubmit={(code) => void preferences.setAccessCode(code).then(() => run(input))} onBack={start} />;
+    case "code": {
+      const submit = (code: string) => void preferences.setAccessCode(code).then(() => run(input));
+      return NO_SERVER ? (
+        <AiKey message={stage.message} photo={photo} onSubmit={submit} onType={type} onBack={start} />
+      ) : (
+        <AccessCode message={stage.message} onSubmit={submit} onBack={start} />
+      );
+    }
     case "failed":
       return <Failed photo={photo} message={stage.message} onRetry={stage.retryable ? () => run(input) : undefined} onType={type} onBack={start} />;
     case "typing":

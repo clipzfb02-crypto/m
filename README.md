@@ -21,9 +21,9 @@ The full plan is in [MASTER_PROMPT.md](MASTER_PROMPT.md). **Phases 1 to 5 of 6 a
 
 ## Not finished
 
-- Hosting. The steps are below, but they haven't been run yet.
+- Hosting. Everything is ready, but it has to be switched on once. See below.
 - Checking AI numbers against the USDA database.
-- Live tests of the AI and of USDA food search, which need your own free keys.
+- Live tests of an AI estimate and of USDA food search. Barcode lookup has been tried live.
 - Testing on a physical phone and in Safari.
 
 ## Open it on your computer
@@ -57,18 +57,28 @@ For more than a few food searches an hour, get a free key at <https://fdc.nal.us
 
 Never share `.dev.vars` or paste the key into a chat. Git ignores the file.
 
-## Put it on your phone
+## Put it online and on your phone
 
-The camera scanner, offline use and home screen install need a secure (https) address. Cloudflare's free plan provides one.
+GitHub hosts the app for free at <https://clipzfb02-crypto.github.io/m/>. To turn that on once, open **Settings → Pages** in this repository and set **Source** to **GitHub Actions**. Every change to `main` is then checked and published by `.github/workflows/website.yml`.
 
-1. Merge the pull request, so the app is on the `main` branch.
-2. Create a free account at <https://dash.cloudflare.com>.
-3. Go to **Workers & Pages → Create application → GitHub** and choose this repository.
-4. Keep the name `calorie-diary`. Set the build command to `npm run build` and the deploy command to `npx wrangler deploy`, then select **Save and Deploy**.
-5. In the new Worker's settings, add these as **secrets**, not plain variables, because a plain variable is removed by the next deploy: `AI_PROVIDER` (`gemini`), `AI_API_KEY`, `APP_ACCESS_CODE` and `USDA_API_KEY`. Without them the app stays in demo mode.
-6. Open the `workers.dev` address on your phone and add it to your home screen.
+- **On an iPhone:** open the address in Safari, tap Share, then **Add to Home Screen**.
+- **On Android:** open it in Chrome, tap the menu, then **Add to Home screen**.
 
-Anyone with the address can open the app, but they get their own empty diary. The access code stops them using your AI allowance, so make it long.
+Anyone with the address can use the app. Each person gets their own private, empty diary on their own device, and nobody else can see it. This version has no server, so:
+
+- For photo and description estimates, each person adds their own free Google AI key the first time. The app shows how. The key stays on that device and is left out of backups.
+- Food search uses USDA's shared trial key, which allows only about 10 searches an hour. Barcodes don't have that limit.
+
+### With a server instead
+
+Cloudflare's free plan can run the version with a server, where one AI key and an access code cover everyone you choose.
+
+1. Create a free account at <https://dash.cloudflare.com>.
+2. Go to **Workers & Pages → Create application → GitHub** and choose this repository.
+3. Keep the name `calorie-diary`. Set the build command to `npm run build` and the deploy command to `npx wrangler deploy`, then select **Save and Deploy**.
+4. In the new Worker's settings, add these as **secrets**, not plain variables, because a plain variable is removed by the next deploy: `AI_PROVIDER` (`gemini`), `AI_API_KEY`, `APP_ACCESS_CODE` and `USDA_API_KEY`. Without them the app stays in demo mode.
+
+The access code stops strangers using your AI allowance, so make it long.
 
 ## Good to know
 
@@ -85,7 +95,8 @@ Anyone with the address can open the app, but they get their own empty diary. Th
 |---|---|
 | `npm run dev` | Start the app for development |
 | `npm test` | Calculation and storage tests |
-| `npm run e2e` | Browser tests against the last `npm run build` (needs `npx playwright install chromium` once) |
+| `npm run e2e` | Browser tests against the last `npm run build` and `npm run build:pages` (needs `npx playwright install chromium` once) |
+| `npm run build:pages` | Build the version without a server, for GitHub Pages |
 | `npm run check` | Every check, in order |
 
 The server is in `worker`, and checks shared with the browser are in `shared`. Calculations live in `src/domain` with no browser code, storage in `src/data`, screens in `src/features` and shared parts in `src/ui`.
