@@ -130,7 +130,7 @@ SHIP = ['DOL side −1/0/+1 [K2·L4]', 'Target ▲ price [L1]', 'Target ▼ pric
         'Draw Score ▲ [K2·L4]', 'Draw Score ▼ [K2·L4]', 'Reach ▲ H [K4·L4, na until calibrated]', 'Reach ▼ H [K4·L4, na until calibrated]',
         'Range q10 at H [L2]', 'Range q90 at H [L2]', 'Range coverage [R]', 'Vol percentile [L2]', 'K4 gate on [—]']
 R94 = "Draw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1]."
-R107 = "The nearer liquidity, not a direction call: in a test on prior-day highs and lows, the day's close moved toward the nearer one about half the time (E3 H1b) [L4]"
+R107 = "The nearer liquidity, not a direction call: in a test on prior-day highs and lows, the day's close moved toward the nearer one about half the time [L4]"
 R109 = "this target's reach prior ranks at or above"
 BANNED = r'\bBUY\b|\bSELL\b|\bstop\b|R:R|\bedge\b|win rate|accuracy|marker|qualified|scenario colour'
 def alive(d, k): return [o for o in (d.get('drawings') or {}).get(k, []) if not o.get('_deleted')]

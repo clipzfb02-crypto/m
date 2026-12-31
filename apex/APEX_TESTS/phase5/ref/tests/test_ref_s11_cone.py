@@ -158,8 +158,8 @@ class TestConstants(unittest.TestCase):
         self.assertEqual([T(s11.PROVISIONAL, c) for c in (0, 1, 2)], [1, 2, 3])
         self.assertEqual(T(s11.U0, 2), 4)
         self.assertEqual(T(s11.NONE, 1), 5)
-        self.assertEqual(s11.TEXT_NAME[3], "range provisional beyond 40 bars on CME 5m-1h (E17)")
-        self.assertEqual(s11.TEXT_NAME[2], "range provisional beyond 20 bars on 15m (E17)")
+        self.assertEqual(s11.TEXT_NAME[3], "range provisional beyond 40 bars on CME 5m-1h")
+        self.assertEqual(s11.TEXT_NAME[2], "range provisional beyond 20 bars on 15m")
         self.assertEqual(s11.TEXT_NAME[5].format(N=100), "not enough history for a range (needs \u2248 100 more bars)")
 
     def test_params_validation(self):
@@ -652,7 +652,7 @@ class TestDataLab(unittest.TestCase):
         self.assertEqual(s["last_bar_cone"]["status"], "PROVISIONAL")
         self.assertEqual(s["asset_class"], "EQIDX")
         self.assertEqual(s["cap"]["code"], s11.CAP_CME)
-        self.assertEqual(s["cap"]["text"], "range provisional beyond 40 bars on CME 5m-1h (E17)")
+        self.assertEqual(s["cap"]["text"], "range provisional beyond 40 bars on CME 5m-1h")
         self.assertTrue(s["cap_check"]["pass"], s["cap_check"])
         self.assertEqual(s["coverage_full"]["neff_ge_25"]["n"], 993)
         cw = s["e1_parity"]["coverage_by_window"]

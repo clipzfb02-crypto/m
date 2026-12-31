@@ -1180,7 +1180,7 @@ def dq_words(j: int, code: int, bar_index: int, slot_min: Optional[int]) -> str:
     if j == 4:
         return f"○ volume warming {int(bar_index)}/{WV_FROM} [L1]" if code == DQ_WARM else "◐ volume unavailable [L1]"
     if j == 5:
-        return "◐ feed delayed or no recent trade · live · provisional [L1]"
+        return "◐ no new candle: market closed or data late [L1]"
     return ""                                          # price: OK on every engine bar (item 12), so no words exist
 
 

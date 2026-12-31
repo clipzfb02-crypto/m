@@ -115,11 +115,11 @@ chk("NY are approximate: the platform sent no lower-timeframe bars for them [L1]
 chk("// No na enters tmp: stepOcc writes only sum / n with n > 0 over non-na values, and only positions k < cnt are read (ARCH §20.2 R-121)." in src, 'R-121: the slotStats comment')
 chk(re.search(r'\bf_Ac\b', C) is None, 'dead code: f_Ac removed')
 # plots and alerts
-SHIP = ['DOL side −1/0/+1 [K2·L4]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
+SHIP = ['DOL side −1/0/+1 [K2·L4]', 'DOL price [L1]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
         'Draw Score ▲ [K2·L4]', 'Draw Score ▼ [K2·L4]', 'Reach ▲ H [K4·L4, na until calibrated]', 'Reach ▼ H [K4·L4, na until calibrated]',
         'Range q10 at H [L2]', 'Range q90 at H [L2]', 'Range coverage [R]', 'Vol percentile [L2]', 'K4 gate on [—]']
 pt = [m.group(1) for x in L for m in [re.match(r'^plot\(.*?, "([^"]+)"', x)] if m]
-chk(pt == SHIP, f'the 14 shipped plots in ARCH §13.6 order, no PARITY plot ({len(pt)} plot() calls)')
+chk(pt == SHIP, f'the 15 shipped plots in ARCH §13.6 order, no PARITY plot ({len(pt)} plot() calls)')
 chk(sum(1 for x in L if re.match(r'^alertcondition\(', x)) == 8, '8 alertconditions')
 # R-110 release blockers
 bun = [x for x in L if re.search(r'\bbun \+=', x)]
@@ -220,7 +220,7 @@ def chk(c, m):
     bad += 0 if c else 1
 def load(n): return json.load(open(os.path.join(D, n + '.json'), encoding='utf-8'))
 def alive(d, k): return [o for o in (d.get('drawings') or {}).get(k, []) if not o.get('_deleted')]
-SHIP = ['DOL side −1/0/+1 [K2·L4]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
+SHIP = ['DOL side −1/0/+1 [K2·L4]', 'DOL price [L1]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
         'Draw Score ▲ [K2·L4]', 'Draw Score ▼ [K2·L4]', 'Reach ▲ H [K4·L4, na until calibrated]', 'Reach ▼ H [K4·L4, na until calibrated]',
         'Range q10 at H [L2]', 'Range q90 at H [L2]', 'Range coverage [R]', 'Vol percentile [L2]', 'K4 gate on [—]']
 print('-- B2 default chart')
@@ -359,7 +359,7 @@ if [ "$(sha $S20A)" != $S20A_SHA ]; then bad "B9: the S20a file from git ed596a7
   $PY - $D $MSD/runs <<'PY' || rc=1
 import json, math, os, re, sys
 D, MR = sys.argv[1:3]
-SHIP = ['DOL side −1/0/+1 [K2·L4]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
+SHIP = ['DOL side −1/0/+1 [K2·L4]', 'DOL price [L1]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
         'Draw Score ▲ [K2·L4]', 'Draw Score ▼ [K2·L4]', 'Reach ▲ H [K4·L4, na until calibrated]', 'Reach ▼ H [K4·L4, na until calibrated]',
         'Range q10 at H [L2]', 'Range q90 at H [L2]', 'Range coverage [R]', 'Vol percentile [L2]', 'K4 gate on [—]']
 bad = 0

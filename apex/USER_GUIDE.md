@@ -1,6 +1,6 @@
 # APEX user guide
 
-APEX is one chart indicator. It draws one thing: the **draw on liquidity (DOL)**, the price level it ranks as the likely next target.
+APEX is one chart indicator. Its main drawing is the **draw on liquidity (DOL)**, the price level it ranks as the likely next target.
 
 It does **not** give BUY or SELL signals. It cannot trade for you.
 
@@ -47,8 +47,8 @@ With the default settings (the **Neon** look) you see:
 - **One target.** A glowing line inside a dashed zone, with a thin dashed line from price to it.
 - **One tag** at the end of the target: its name and its **PoT**.
 - **One gap box:** the newest inversion fair value gap, if there is one.
-- **Session boxes:** Asia, London, NY AM and NY PM, shaded, with their names. The newest 16 stay.
-- **The market data panel** at the bottom left.
+- **Session boxes** (charts up to 1h): Asia, London, NY AM and NY PM, shaded, with their names. The newest 16 stay.
+- **The market data panel** at the bottom left (1m to 4h charts).
 
 Colours:
 
@@ -63,10 +63,10 @@ If there is no fitting target, a grey label says **"DOL: no target within 6 ATR"
 
 **PoT** is the chance that price **touches** the target within the next 60 candles (5 hours on a 5m chart). It changes with every closed candle.
 
-- **It is not a win rate.** Price can hit your stop first. In our tests, with a stop as far away as the target, a little more than half of the trades lost, before costs.
-- **The calculation is in the panel**, for example `2.05 / 4.84 ATR = 0.42, so 67%`. First number: how far the target is. Second: how far price usually moves in the next 60 candles at this time of day (most from 5 to 9 in the morning New York time, with the open still ahead; less from midday on). The chance is twice the normal-curve tail beyond their ratio.
-- **It depends on distance, time of day and how wild the market is.** Near targets get a high PoT, far targets a low one. It says nothing about direction: a level equally far on the other side gets the same number.
-- **It was checked on past data:** on 5m prices of the Nasdaq 100 and S&P 500 index (CFD prices, not the futures) in 2012, 2014, 2016, 2018, 2020 and 2022, years that were not used to make it (811,981 candles), it said 70 of 100 on average and 69 were touched.
+- **It is not a win rate.** Price can hit your stop first. In our tests, with a stop as far away as the target, 45 of 100 won, 48 lost and 7 did neither, before costs.
+- **The calculation is in the panel**, for example `2.05 / 4.84 ATR = 0.42, so 67%`. First number: how far the target is. Second: how far price usually moves in the next 60 candles. On 5m index charts it changes with the time of day (most from 5 to 9 am New York) and with how wild the market is; on 1m index and Bitcoin charts it is always 4.84 ATR. The chance is twice the normal-curve tail beyond their ratio.
+- **It depends on distance, and on 5m index charts also on time of day and how wild the market is.** Near targets get a high PoT, far targets a low one. It says nothing about direction: a level equally far on the other side gets the same number.
+- **It was checked on past data:** on 5m prices of the Nasdaq 100 and S&P 500 index (CFD prices, not the futures) in 2012, 2014, 2016, 2018, 2020 and 2022, years that were not used to make it (811,981 candles), it said 70 of 100 on average and 69 were touched. By hour of the day it was off by about 3 points on average, in single hours of single years by up to 20. Numbers below 20 were a little too low.
 - It shows only where it passed our check: NQ, ES, YM and RTY (also NAS100, US500 and similar) on 5m and 1m, and Bitcoin on 5m and 15m. The 1m check used NQ and ES only. On other charts the tag shows "Nearness rank" (the Draw Score) instead, which is not a chance.
 
 ### The market data panel
@@ -106,9 +106,9 @@ not a trade signal
 - The distance is measured from the last closed candle.
 - The **Draw Score** goes from 0 to 100. It compares this target with the targets of the last 500 bars. A high number mostly means "nearer than most recent targets".
 - The Draw Score is **not a chance**. 64 does not mean 64 out of 100 times. It is also not a strength rating.
-- In our tests on past data, targets with a higher score were reached more often, on every chart tested. Example: Bitcoin 1h, within 60 bars. The lowest tenth of scores was reached 42% of the time, the highest tenth 93%. Random price levels at the same distances did just as well (43% and 93%). So the score tells you how near a target is, and nothing more.
+- In our tests on past data, the best level on each side was reached more often when its score was higher, on every chart tested. Example: Bitcoin 1h, within 60 bars. The lowest tenth of scores was reached 42% of the time, the highest tenth 93%. Random price levels at the same distances did just as well (43% and 93%). So the score tells you how near a target is, and nothing more.
 
-**The chance line (often missing).** Sometimes you see a line that starts with "PoT(60)". PoT means probability of touch. The number in brackets is how many bars ahead it looks.
+**The chance line (often missing).** Sometimes you see a line that starts with "Est(60)". It is this chart's own estimate of the chance that price touches the target. The number in brackets is how many bars ahead it looks.
 
 - It appears only after APEX has checked its own past estimates on this chart and they passed its test.
 - Some charts may never show it. That is on purpose: no number is better than a bad number.
@@ -125,7 +125,9 @@ not a trade signal
 - **[L3]** an event with a fixed rule
 - **[L4]** the model's reading, so treat it with the most care
 - **[K2]** a rank, not a chance
+- **[K3]** a model estimate from distance, not checked on this chart
 - **[K4]** the chance line, an estimate
+- **[R]** a count of what happened on this chart
 
 **Want more?** Hold your finger or mouse on the label. If your app shows tooltips, you get the exact price, when the level formed, why it was picked and how long it has been shown.
 
@@ -193,7 +195,7 @@ Good to know in this look:
 
 The bias table shows **past structure** on three timeframes. It is not a forecast.
 
-To go back, set **Look** to **APEX**.
+To go back, set **Look** to **Neon**.
 
 ## 7. Extras
 
@@ -205,7 +207,7 @@ Every extra below is off at the start, except the session boxes of the Neon look
 - **Session levels:** highs and lows of the last Asia, London and New York sessions. Charts up to 1 hour.
 - **HTF levels:** previous day, week and month highs and lows.
 - **Structure labels:** BOS and CHoCH marks.
-- **Imbalance boxes:** fair value gaps and inverse gaps. Order blocks too, if you also turn them on under Liquidity Sources.
+- **Imbalance boxes** (APEX look only): fair value gaps, inverse gaps, and order blocks if you also turn them on under Liquidity Sources.
 - **Bias table:** the three-row table, without the Classic look.
 - **Liquidity map:** every level APEX is watching. It gets busy fast.
 - **Forward path:** a flat grey line. It is a "no drift" scenario, not a forecast.
@@ -215,7 +217,7 @@ Every extra below is off at the start, except the session boxes of the Neon look
 
 Two bigger views are under **Quick Setup → Display**:
 
-- **Detailed:** adds the next targets on each side and an information table. The table also shows the date your chart history starts.
+- **Detailed:** adds the next targets on each side and an information table. The table also shows the date your chart history starts. ETA50 in that table is the number of bars at which the model gives even odds of a touch; it is not an arrival time.
 - **Debug:** for checking the engine. Not for reading the market.
 
 ## 8. Alerts
@@ -304,6 +306,7 @@ If something differs, first check that the chart history starts on the same date
 
 > **Status of our own tests (offline, on past data):**
 >
+> - **These tests ran on the build before the market data panel, the Neon look and PoT.** The full test plan did not pass in every point; see [RESULTS_SUMMARY.md](APEX_TESTS/phase6/RESULTS_SUMMARY.md).
 > - **Finished candles did not change.** We ran the script on Bitcoin, NQ, ES and Gold charts and loaded each chart again later with newer candles. On ES 1h we also played 24 candles in piece by piece. The past stayed the same in every one of these tests.
 > - **A chart that starts later can show another target for a while.** This is the chart history limit from section 11. The side was the same on more than 99% of the bars, and the last 1,000 bars were identical in every pair we compared.
 > - **Not everything could be tested.** Some details of the alerts, the tooltips and the higher-timeframe data were not covered. Nothing here was tested in replay on fbcharts or TradingView. <!-- P6: AC-16 --> That is why the replay check above is worth doing.
@@ -327,13 +330,13 @@ If something differs, first check that the chart history starts on the same date
 - The Draw Score can also differ for up to 500 bars when one chart knows an older level.
 - The 80% range is learned from this chart's own history too, so it can differ as well.
 
-**Missing data clears old levels.** Sometimes a chart misses more than 4 hours that it should have, for example after a data problem or a full-day holiday. APEX cannot know if price took a level in that time. So it drops the old levels and starts with fresh ones. The target can change or be missing for a while.
+**Missing data clears old levels.** Sometimes a chart misses more than 4 hours that it should have, for example after a data problem or a full-day holiday. APEX cannot know if price took a level in that time. So it drops the old levels and starts with fresh ones. The target can change or be missing for a while. On CFDs, forex and stocks outside New York, normal nights and weekends do not count as missing. On futures outside CME, CBOT, COMEX and NYMEX, set **Session Template** to CME or FX.
 
 **It needs some bars first.** On a new symbol with little history, the Draw Score and other numbers are missing at first.
 
 **The target comes from price levels only.** The order flow, VIX, dollar, yield and news rows are for you to read; they never pick the target. APEX sees no order book, no real buyer/seller record of the futures exchange and no open interest.
 
-**It knows only the 2027 dates of the jobs report, CPI and the Fed** (in the panel). You can also type events into the **Event List** setting, one per line, in New York time. Example: `2026-01-28 14:00 A-FOMC`. If the list is empty, the label says "event risk unknown". An event never blocks or changes the target.
+**It knows only the 2027 dates of the jobs report, CPI and the Fed** (in the panel). You can also type events into the **Event List** setting, one per line, in New York time. Example: `2027-01-27 14:00 A-FOMC`. If the list is empty, the APEX look and the Detailed view say "event risk unknown". An event never blocks or changes the target.
 
 **It is not AI.** No machine-learning model; one on-chart calibration estimator (named OE50 in the code). In plain words: it compares its own past estimates on your chart with what happened, and corrects them. That affects only the chance line, not which target you see.
 
@@ -350,7 +353,7 @@ The full technical list is in [APEX_DATA_LIMITATIONS.md](APEX_DATA_LIMITATIONS.m
 | DS — (rank warms up) | The Draw Score is not ready yet. |
 | event risk unknown | Your Event List is empty or old. The target still works. |
 | volume unavailable | This symbol has no usable volume. The target still works. |
-| feed delayed or no recent trade | No fresh price came in. Check your data feed. |
+| no new candle: market closed or data late | The market is closed, or no fresh price came in. If the market is open, check your data feed. |
 | ⚠ chart TF above the execution TF | Turn "Auto-Fit to Chart Timeframe" back on. |
 | ⚠ Horizon … applies only with … Custom | This chart uses 20 bars instead. Set Horizon to Auto to clear it. |
 
@@ -358,7 +361,7 @@ The full technical list is in [APEX_DATA_LIMITATIONS.md](APEX_DATA_LIMITATIONS.m
 
 | Name | Meaning |
 |---|---|
-| BSL / SSL | A swing high / swing low where stops may sit |
+| BSL / SSL | A swing high / swing low where stops may sit. In alerts: BSL = the level is above price, SSL = below, for every kind of level, gaps too |
 | HTF BSL, STF SSL … | The same, from a higher timeframe |
 | PDH / PDL | Previous day high / low |
 | PWH / PWL | Previous week high / low |

@@ -393,7 +393,7 @@ def tooltip(kind, ds, bars, n_hold=2, H=20):
               "last 500 bars. The prior is built from distance in ATR and the volatility regime, so this is mostly a distance rank, not a "
               "probability or a strength [K2·L4]")
     t += ("\nThe nearer liquidity, not a direction call: in a test on prior-day highs and lows, the day's close moved toward the nearer one "
-          "about half the time (E3 H1b) [L4]")
+          "about half the time [L4]")
     t += (f"\nShown since Tue 02 Jan 09:00 NY ({bars} bars) [L1]. Chances are counted over the next {H} bars from this bar (≈ {H} h) [L1]. "
           "This target stays until price reaches it, it disappears or it gets more than 6.6 ATR away, or until another target is much "
           f"nearer for {n_hold} bars in a row (≈ {n_hold} h) [L1].")

@@ -36,7 +36,7 @@ READINGS (each also in notes/r106_alerts.md)
   V-R3  Label lines (R-146): "DOL ▲ <name>"; "<d> ATR away [L2] · Draw Score <n>/100 (nearness vs recent targets, not
         a chance) [K2·L4]" with DS of the shown target, or "… · DS — (rank warms up)" (R-106 item 5, R-109; Classic
         "Draw Score — (rank warms up)", R-156 (e)); with A na the "<d> ATR away [L2] · " part goes;
-        "PoT(<H>) <p> ±<h> [K4·L4]" while k4On and the bucket passes
+        "Est(<H>) <p> ±<h> [K4·L4]" while k4On and the bucket passes
         clause (g), only while the shown target is T of its side; where it would show for that T but another object is
         shown, "chance shown only for this side's nearest target [L1]"; then the status lines (V-R4), "live · provisional",
         the data-quality line, the tfWarn and hFell warnings; last "not a trade signal" (R-108). Classic (R-165 (d)):
@@ -149,7 +149,7 @@ LIVE_PROV = "live · provisional"
 LIVE_REACHED = {True: "Zone entered · " + LIVE_PROV, False: "Traded through · " + LIVE_PROV}  # by "is a zone" (R-153, R-156)
 # tooltip sentences, verbatim (R-107, R-109, R-94, item 5, R-115, R-69)
 TT_R107 = ("The nearer liquidity, not a direction call: in a test on prior-day highs and lows, the day's close moved "
-           "toward the nearer one about half the time (E3 H1b) [L4]")
+           "toward the nearer one about half the time [L4]")
 TT_R109 = ("Draw Score {n}: this target's reach prior ranks at or above {n} of every 100 leading targets this chart "
            "showed over the last 500 bars. The prior is built from distance in ATR and the volatility regime, so this "
            "is mostly a distance rank, not a probability or a strength [K2·L4]")
@@ -161,13 +161,13 @@ TT_HOLD = ("Shown since {t} ({k} bars) [L1]. Chances are counted over the next {
            "This target stays until price reaches it, it disappears or it gets more than 6.6 ATR away, or until another "
            "target is much nearer for {n} bars in a row (≈ {nt}) [L1].")                                 # R-147
 TT_PROV = ("provisional: in testing, a live breach closed back inside about half the time, more often when the breach "
-           "was under 0.1 ATR (E6 B.4) [L4]")
+           "was under 0.1 ATR [L4]")
 TT_R115 = ("Continuous futures: use the chart's back-adjustment setting. Without it each contract roll shows as an "
            "untraded price jump, and levels formed before a roll are prices of the old contract [L1]")
 TT_END = "Not a trade signal."
-TT_PATH = "Scenario, not a forecast · drift: none detected (E1, 0 of 99 tests) [L4]"
+TT_PATH = "Scenario, not a forecast · drift: none detected (0 of 99 tests) [L4]"
 TT_CONE = ("past coverage on this chart, not a promise: out of sample, coverage ran lower on some markets in testing "
-           "(CME 5m beyond 40 bars, CME 1h: as low as 0.69; E17). The range is learned from this chart's own history, "
+           "(CME 5m beyond 40 bars, CME 1h: as low as 0.69). The range is learned from this chart's own history, "
            "so charts that load different history can show different ranges [L1].")
 #: dolWhy (sutr_ranking DW_*; R-147 "the cause line reads dolWhy") -> the tooltip's cause words; 3 uses RM_WORDS
 DW_WORDS = {1: "first target", 2: "reached", 4: "now too far away", 5: "another target much nearer"}
@@ -357,7 +357,7 @@ def _label(x: int, y: float, text: str, role: str, yloc: str = "price", **kw: An
 
 
 def pot_line(ctx: RunContext, es: EngineState, st: M25StateX, k4: bool, p: float, d: float) -> str:
-    """Line 3: "PoT(<H>) <p> ±<h> [K4·L4]" while k4On and the bucket b(clamp(d, 0.25, 6)) passes clause (g) (M21's
+    """Line 3: "Est(<H>) <p> ±<h> [K4·L4]" while k4On and the bucket b(clamp(d, 0.25, 6)) passes clause (g) (M21's
     gBucket of the last gate evaluation; a state without it = the gate alone); "" otherwise."""
     if not k4 or isna(p) or isna(d):
         return ""
@@ -367,7 +367,7 @@ def pot_line(ctx: RunContext, es: EngineState, st: M25StateX, k4: bool, p: float
         return ""
     st.ops["k4HalfCalls"] += 1
     s = f_fmtProb(p, NK4, ctx.api("M21", "k4_half")(es, O1, b, p))
-    return f"PoT({ctx.H}) {s} [{f_tag(NK4, 4)}]" if s else ""
+    return f"Est({ctx.H}) {s} [{f_tag(NK4, 4)}]" if s else ""
 
 
 def tf_warn(ctx: RunContext) -> bool:

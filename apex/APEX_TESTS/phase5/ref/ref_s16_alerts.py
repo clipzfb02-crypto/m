@@ -138,7 +138,7 @@ SLOT_WARM = 5        # R-106 item 12: k = s09.slotMin, "<k>/5 sessions"
 WORDS_CHART = "● non-standard chart: DOL off [L1]"                     # R-111; VP DEV-59 (g)
 WORDS_EVENTS = "◐ event risk unknown [L1]"                             # R-106 item 12
 WORDS_VOLUME_DEG = "◐ volume unavailable [L1]"
-WORDS_FEED = "◐ feed delayed or no recent trade · live · provisional [L1]"   # live bar only; never in the suffix
+WORDS_FEED = "◐ no new candle: market closed or data late [L1]"   # live bar only; never in the suffix
 NOT_SIGNAL = "not a trade signal"                                      # R-106 item 6; R-108
 
 # Message parts (R-122). {g} = ▲/▼, {liq} = BSL/SSL (R-134), {px} = price via format.mintick, {date} = formation
@@ -688,7 +688,7 @@ def check_message(msg: str, cls: Optional[int] = None, *, names_target: Optional
         p.append("',' inside a printed number")
     if _ASCII_NEG_RE.search(msg):
         p.append("ASCII '-' minus (U+2212 required)")
-    if WORDS_FEED in msg or "feed delayed" in msg:
+    if WORDS_FEED in msg or "no new candle" in msg:
         p.append("the feed's words in a confirmed-bar message")
     if expected_suffix != "skip":
         if expected_suffix is None:

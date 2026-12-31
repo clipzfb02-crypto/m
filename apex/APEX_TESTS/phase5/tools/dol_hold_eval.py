@@ -938,7 +938,7 @@ T_TITLES = ["t dsDol", "t slotMin", "t dqWj", "t warm", "t firstBarT", "t T conf
 R94 = ("Draw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another "
        "target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1].")
 R107 = ("The nearer liquidity, not a direction call: in a test on prior-day highs and lows, the day's close moved toward "
-        "the nearer one about half the time (E3 H1b) [L4]")
+        "the nearer one about half the time [L4]")
 R109 = "this target's reach prior ranks at or above"
 ZONE_S = "A zone counts as reached when price trades into it by one tick [L1]"
 S7A = "provisional: in testing, a live breach closed back inside"
@@ -1055,7 +1055,7 @@ def labels(run, n_hold=2, max_report=30):
             tk = run.key("h Tu" if side == 1 else "h Td", i)
             l3 = None
             if reach is not None and tk is not None:
-                l3 = re.compile(r"PoT\(%d\) %d%% ±\d+ \[K4·L4\]$" % (int(g("h H")), round(100 * reach))) \
+                l3 = re.compile(r"Est\(%d\) %d%% ±\d+ \[K4·L4\]$" % (int(g("h H")), round(100 * reach))) \
                     if tk == run.key("h T", i) else {"chance shown only for this side's nearest target [L1]"}
         k = 1 if kind is None else 2
         rest = L[k:]
@@ -1063,7 +1063,7 @@ def labels(run, n_hold=2, max_report=30):
             if l3 is not None and rest and (l3.match(rest[0]) if hasattr(l3, "match") else rest[0] in l3):
                 cnt["line3"] += 1
                 rest = rest[1:]
-            elif rest and (rest[0].startswith("PoT(") or rest[0].startswith("chance shown only")):
+            elif rest and (rest[0].startswith(("PoT(", "Est(")) or rest[0].startswith("chance shown only")):
                 bad(b, f"line 3 {rest[0]!r} while the Reach plot is {reach!r}")
                 rest = rest[1:]
         # the outcome line

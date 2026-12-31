@@ -507,7 +507,7 @@ class TestM25(unittest.TestCase):
         self.assertNotIn(V.TT_ZONE, tt)
 
     def test_k4_pot_line_bucket_edge(self):
-        # ARCH §13 item 5 line 3: "PoT(<H>) <p> ±<h> [K4·L4]" under k4On for the bucket b(clamp(d, 0.25, 6)); the
+        # ARCH §13 item 5 line 3: "Est(<H>) <p> ±<h> [K4·L4]" under k4On for the bucket b(clamp(d, 0.25, 6)); the
         # bucket edge is an R-72 operator: d = 1.75 - 3e-10 is bucket 4 under tv9 and 3 under raw
         e = 3e-10
         for mode, want in (("tv9", 4), ("raw", 3)):
@@ -531,7 +531,7 @@ class TestM25(unittest.TestCase):
             V.events_m25(ctx, es, T.BarView(ctx, 20), bo)
             self.assertEqual(calls, [want], mode)
             text = es.m25.disp["labels"][0]["text"].split("\n")
-            self.assertEqual(text[2], f"PoT({ctx.H}) 64% ±6 [K4·L4]", mode)
+            self.assertEqual(text[2], f"Est({ctx.H}) 64% ±6 [K4·L4]", mode)
             self.assertEqual(text[-1], "not a trade signal", mode)
         bo.m21r = T.M21ResolveOut(k4On=False)                 # k4 off: no PoT line, no read
         calls.clear()
@@ -641,7 +641,7 @@ class TestM25(unittest.TestCase):
         a = liq(103.5, 1, lid=1)
         self.step(mk_bo(10, a))
         bo = mk_bo(11, target, events=[ev(a, 8)], dq={"events": 1})
-        p3, V.pot_line = V.pot_line, lambda *x: "PoT(60) 71% ±6 [K4·L4]" if k4 else ""
+        p3, V.pot_line = V.pot_line, lambda *x: "Est(60) 71% ±6 [K4·L4]" if k4 else ""
         sd, V._shown_ds = V._shown_ds, (lambda *x: (74, False)) if not_t else V._shown_ds
         try:
             self.step(bo)
@@ -655,14 +655,14 @@ class TestM25(unittest.TestCase):
         b, look = liq(105.0, 1, T.SRC_PW, lid=2), "Classic DOL look"
         head = ["Target: PWH", "Draw Score 74/100 (nearness, not a chance) [K2·L4]"]
         tail = ["Reached ✓ [L1]", "live · provisional", "not a trade signal"]
-        self.assertEqual(self.texts_r165(look, b, True), head + ["PoT(60) 71% ±6 [K4·L4]"] + tail)
+        self.assertEqual(self.texts_r165(look, b, True), head + ["Est(60) 71% ±6 [K4·L4]"] + tail)
         self.setUp()
         self.assertEqual(self.texts_r165(look, b, False), head + tail)
         self.setUp()
         self.assertEqual(self.texts_r165(look, b, True, not_t=True), head + [V.NOT_T] + tail)
         self.setUp()
         got = self.texts_r165("APEX", b, True)                            # the APEX label keeps its lines
-        self.assertEqual((got[2:6], len(got)), (["PoT(60) 71% ±6 [K4·L4]"] + tail[:2] + ["◐ event risk unknown [L1]"], 8))
+        self.assertEqual((got[2:6], len(got)), (["Est(60) 71% ±6 [K4·L4]"] + tail[:2] + ["◐ event risk unknown [L1]"], 8))
 
     def test_no_target_label_lines_r165(self):
         # R-165 (e): below the grey text only the outcome line, in both looks

@@ -68,7 +68,7 @@ Formulas (bar t = Pine bar_index of the run; "engine" = dataOK, ARCH §4.2 E0; a
   coneStyle 0 none, 1 solid, 2 dashed: NORMAL solid, PROVISIONAL dashed, U0 solid iff pooled >= 25H and not capped.
   coneText (the path-end label line 2 / status text, FORECAST §3.6 FI-16; codes, the strings are TEXT_NAME):
            0 "" (NORMAL); 1 "range provisional (n_eff X)" (PROVISIONAL, no cap); 2 "range provisional beyond 20 bars on
-           15m (E17)" (PROVISIONAL under CAP_15_30); 3 "range provisional beyond 40 bars on CME 5m-1h (E17)"
+           15m (E17)" (PROVISIONAL under CAP_15_30); 3 "range provisional beyond 40 bars on CME 5m-1h"
            (PROVISIONAL under CAP_CME; no expected coverage is claimed); 4 "not regime-adjusted" (U0); 5 "not enough
            history for a range (needs ≈ N more bars)" (NONE).
   noneWait = max(0, 10 H - sum_g size(R_{H,g})) on NONE bars, else na (the NONE label's N; RT_math M-28).
@@ -199,8 +199,8 @@ CAP_RULES: Dict[int, Dict[str, Any]] = {
     CAP_15_30: {"tf_min": (15, 30), "H_gt": 20, "classes": None},              # E17 B1 T5 (any asset class)
     CAP_CME: {"tf_min": (5, 60), "H_ge": 40, "classes": ("EQIDX", "ENERGY")},  # E17 R10.5 / R10b; A-44
 }
-TEXT_NAME = {0: "", 1: "range provisional (n_eff {n})", 2: "range provisional beyond 20 bars on 15m (E17)",
-             3: "range provisional beyond 40 bars on CME 5m-1h (E17)", 4: "not regime-adjusted",
+TEXT_NAME = {0: "", 1: "range provisional (n_eff {n})", 2: "range provisional beyond 20 bars on 15m",
+             3: "range provisional beyond 40 bars on CME 5m-1h", 4: "not regime-adjusted",
              5: "not enough history for a range (needs \u2248 {N} more bars)"}
 EQIDX_ROOTS = ("ES", "MES", "NQ", "MNQ", "YM", "MYM", "RTY", "M2K")   # MATH F-05 / ARCH §8.2
 ENERGY_ROOTS = ("CL", "MCL")

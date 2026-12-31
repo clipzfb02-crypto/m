@@ -232,7 +232,7 @@ def arch_strings(path=ARCH_PATH):
         "volatility": re.findall(r'"(○ (?:warming <n>/513|volatility slots <k>/5 sessions|volatility warming) \[L1\])"', words),
         "events": re.findall(r'"(◐ event risk unknown \[L1\])"', words),
         "volume": re.findall(r'"(◐ volume unavailable \[L1\]|○ volume warming <n>/99 \[L1\])"', words),
-        "feed": re.findall(r'"(◐ feed delayed[^"]*)"', words),
+        "feed": re.findall(r'"(◐ no new candle[^"]*)"', words),
     }
     m = re.search(r"Asia (\d{4})-(\d{4}) (\S+); London (\d{4})-(\d{4}) (\S+); NY AM (\d{4})-(\d{4}) and NY PM "
                   r"(\d{4})-(\d{4}) (\S+?)[;| ]", txt)
@@ -2107,7 +2107,7 @@ def h3_line3(r, lab, e):
     s = r.shown_key(e)[0]
     p = r.v("reach_up" if s == 1 else "reach_dn", e)
     lines = lab["text"].split("\n")[2:]
-    pot, oth = [x for x in lines if x.startswith("PoT(")], [x for x in lines if x == A["line3_other"]]
+    pot, oth = [x for x in lines if x.startswith(("PoT(", "Est("))], [x for x in lines if x == A["line3_other"]]
     want = None if p is None else "PoT" if shown_is_T(r, e) else "words"
     bad = []
     if want != "PoT" and pot or want != "words" and oth:

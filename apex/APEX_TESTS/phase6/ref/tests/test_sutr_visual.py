@@ -216,7 +216,7 @@ class TestDisplay(unittest.TestCase):
         es = mk_es(ctx)
         d = self.run_bar(ctx, es, 20, up=liq(103.5), dup=1.75, k4=True, pUp=0.64)
         t = self.lab(d, "dolLabel", 1)[0]["text"].split("\n")
-        self.assertEqual((t[2], len(t)), ("PoT(60) 64% ±6 [K4·L4]", 4))
+        self.assertEqual((t[2], len(t)), ("Est(60) 64% ±6 [K4·L4]", 4))
         self.assertIn("Draw Score 74/100", t[1])                          # item 5: line 3 adds to the Draw Score
         self.assertEqual(calls, [(int(T.Outcome.O1), 4, 0.64)])          # bucket of d = 1.75 is [1.75, 2.5) -> 4
         d = self.run_bar(ctx, es, 21, up=liq(103.5), dup=1.75, k4=True, pUp=NaN)

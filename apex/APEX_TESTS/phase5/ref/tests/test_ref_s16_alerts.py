@@ -543,7 +543,7 @@ class TestMessages(unittest.TestCase):
             ok.replace(" [L2]", ""): "type tag",
             ok.replace(" formed 2026-01-21", ""): "formation date",
             ok.replace("SSL 6853.50", "SSL -6853.50"): "ASCII",
-            ok + " · ◐ feed delayed or no recent trade · live · provisional [L1]": "feed",
+            ok + " · ◐ no new candle: market closed or data late [L1]": "feed",
             "MNQ1! APEX DOL ▼ new target · not a trade signal [L2] formed 2026-01-21": "start",
             "APEX DOL ▼ MNQ1! 5m · new target · not a trade signal [L2] formed 2026-01-21": "first segment",
             ok + " · strong": "strong",

@@ -562,7 +562,7 @@ class TestLabels(unittest.TestCase):
         rows[0]["Reach ▲ H [K4·L4, na until calibrated]"] = 0.643
         put(rows[0], "h Tu", rows[0] and (0, 1000, FT0))                # the side's F-30b pick is T itself
         L = list(labs)
-        L[0] = L[0].replace("\n◐", "\nPoT(60) 64% ±6 [K4·L4]\n◐")
+        L[0] = L[0].replace("\n◐", "\nEst(60) 64% ±6 [K4·L4]\n◐")
         self.assertEqual(E.labels(self._run(rows, L, tips, c9=[1]))["verdict"], "PASS")
         L[0] = L[0].replace("64%", "65%")
         self.assertEqual(E.labels(self._run(rows, L, tips, c9=[1]))["verdict"], "FAIL")
