@@ -528,7 +528,7 @@ const int   DS_RING      = 500
 const int   DS_MIN       = 100
 const float LOGIT_EPS    = 1e-6
 // The shown-target hold (ARCH §20.2 R-142, user choice A 2026-12-18; it replaces R-19's 2-bar side hold): a rival
-// candidate whose prior leads the shown target's by >= HOLD_DELTA for N_HOLD (= N_CH) consecutive engine bars replaces
+// candidate whose prior leads the shown target's by >= HOLD_DELTA for N_HOLD consecutive engine bars (R-170: STEADY 12, else N_CH) replaces
 // it (never in LOCK mode, R-169). dolWhy, the cause of the last change of the shown target: 1 first (a start on the first engine bar or after
 // none), 2 reached (R-144), 3 removed (left lqPool or the live states), 4 left the band [0, 6.6], 5 replaced.
 // dolGone, the reason a shown target left lqPool on this bar (R-147's outcome line): 1 data gap (segment break),
@@ -686,8 +686,8 @@ const string G_ALR   = "Alerts"
 // later steps add its other data (liquidity-source defaults S7, Auto horizon S10; R-106 removed the cost context).
 // Operating mode (ARCH §12.4, §17.1): the challenger count N_CH (BALANCED 2 bars, FAST 1; MATH F-30b), which is also
 // the shown-target hold's N_hold (ARCH §20.2 R-142, R-147); LOCK (R-169): N_CH 2, and no rival replaces. No mode changes a probability, a Draw Score or a record.
-string modeIn  = input.string("BALANCED", "Operating Mode", options = ["BALANCED", "FAST", "LOCK"], group = G_QUICK, display = display.none,
-  tooltip = "When may a much nearer target replace the one you see? FAST: after 1 bar. BALANCED: after 2 bars. LOCK: never; the target stays until price reaches it, it disappears or it gets more than 6.6 ATR away.\nTested on 5-minute Nasdaq 100 and S&P 500 prices: BALANCED changed the target 14 times per 100 bars, and 56 of 100 targets were reached before they were dropped. LOCK: 5 times, and 70 of 100. But LOCK's target is often farther away: price touched it within 60 bars from 58 of 100 bars, BALANCED's from 70. Neither wins more trades [L4]")
+string modeIn  = input.string("STEADY", "Operating Mode", options = ["STEADY", "BALANCED", "FAST", "LOCK"], group = G_QUICK, display = display.none,
+  tooltip = "When may a much nearer target replace the one you see? STEADY: after it has been much nearer for 12 bars in a row. BALANCED: after 2 bars. FAST: after 1 bar. LOCK: never. In every mode the target stays until then, unless price reaches it, it disappears or it gets more than 6.6 ATR away.\nTested on 5-minute Nasdaq 100 and S&P 500 prices: BALANCED changed the target 14 times per 100 bars, and 56 of 100 targets were reached before they were dropped. STEADY: 7 times, and 66 of 100. LOCK: 5 times, and 70 of 100. But a target that stays is often farther away: price touched it within 60 bars from 70 of 100 bars in BALANCED, 60 in STEADY and 58 in LOCK. None of them wins more trades [L4]")
 string styleIn = input.string("Day Trading", "Trading Style", options = ["Day Trading", "Scalping", "Swing", "Custom"], group = G_QUICK,
   tooltip = "Context rows of the Timeframe table (HTF structure / STF context / EXE confirmation), also the HTF and STF liquidity sources.\nDay Trading: D / 4H / 1H\nScalping: 1H / 15m / 5m\nSwing: W / D / 4H\nCustom: the Custom Timeframes rows (default 4H / 1H / 15m).\nA row at or below the chart timeframe is not used and reads N/A.", display = display.none)
 // Horizon (ARCH §17.3; RT_pine P-19): one constant options list holds E17's fitted grid. 5 and 10 take effect only in
@@ -991,8 +991,9 @@ float  H_DAPP  = 0.33 * math.pow(H, 0.57)
 // FAST 1 bar, BALANCED 2 (MATH F-30b n_ch; ARCH §8.3 display stability)
 bool   modeFast = modeIn == "FAST"
 int    N_CH     = modeFast ? 1 : 2
-// N_hold of the shown-target hold (ARCH §20.2 R-142): the F-30b count of the mode, in engine bars
-int    N_HOLD   = N_CH
+// N_hold of the shown-target hold (ARCH §20.2 R-142, R-170), in engine bars: 12 in STEADY, else the F-30b count of the mode
+bool   modeStdy = modeIn == "STEADY"
+int    N_HOLD   = modeStdy ? 12 : N_CH
 bool   modeLock = modeIn == "LOCK"   // R-169: a rival never replaces the shown target
 
 // Session template (ARCH §17.5 ⑤, A-42; MATH F-24; E12 C4 rule 7). "CME symbols" are futures on a CME, CBOT, COMEX or
@@ -5647,8 +5648,8 @@ if barstate.isfirst
     bool idx = assetClass == AC_EQIDX or f_flowSym(syminfo.ticker, "") != ""
     bool btc = str.startswith(str.upper(syminfo.ticker), "BTC") and (syminfo.basecurrency == "BTC" or (syminfo.basecurrency == "" and syminfo.type != "stock" and syminfo.type != "fund" and syminfo.type != "dr" and syminfo.type != "index"))
     bool nqes = f_flowSym(syminfo.ticker, "") != "" or (syminfo.type == "futures" and (syminfo.root == "NQ" or syminfo.root == "MNQ" or syminfo.root == "ES" or syminfo.root == "MES"))
-    // LOCK targets are often farther away, so there PoT shows only where it passed on LOCK targets (DEV-107)
-    potKind := modeLock ? (nqes and chSec == 300 ? 1 : 0) : nqes and chSec == 3600 ? 3 : idx and chSec == 300 ? 1 : (idx and chSec == 60) or (btc and (chSec == 300 or chSec == 900)) ? 2 : 0
+    // targets that stay longer are often farther away, so PoT shows only where it passed on the mode's own targets (DEV-107, DEV-108)
+    potKind := modeLock or modeStdy ? (nqes and chSec == 300 ? 1 : 0) : nqes and chSec == 3600 ? 3 : idx and chSec == 300 ? 1 : (idx and chSec == 60) or (btc and (chSec == 300 or chSec == 900)) ? 2 : 0
 // the moves were measured on nearly 24-hour data: no PoT on a chart without overnight candles (R-169)
 var int potNight = na
 if hour(time, TZ_NY) < 8 or hour(time, TZ_NY) >= 17
@@ -7634,7 +7635,7 @@ if mktOn and barstate.islast
     // a random path covering it (twice the normal tail)
     float pot = showDOL and stdChart ? f_pot(dolLv) : na
     if not na(pot)
-        string pTp = "PoT = probability of touch: the chance that price reaches this target within " + str.tostring(POT_H) + " bars. A level equally far on the other side gets the same number, so it does not say which way price will go. First number: distance to the target. Second: how far price usually moves in " + str.tostring(POT_H) + " bars" + (potKind == 1 ? " at this time of day" : "") + ". The chance is 2 x the normal-curve tail beyond their ratio, with the distance kept between 0.25 and 6 ATR. Updated at each bar close. " + (potKind == 1 and modeLock ? "Checked in LOCK mode on 5-minute Nasdaq 100 and S&P 500 prices, eight pieces from 2012 to 2025: it said 56 of 100 on average and 58 were touched." : potKind == 1 ? "Checked on Nasdaq 100 and S&P 500 index prices, 5-minute, in six years from 2012 to 2022: it said 70 of 100 on average and 69 were touched." : potKind == 3 ? "Checked on Nasdaq 100 and S&P 500 index prices, 1-hour, parts of 2011 to 2022: it said 74 of 100 on average and 77 were touched." : "Checked on " + (chSec == 60 ? "NQ and ES 1-minute charts of 2026" : "Bitcoin 5 and 15-minute charts of 2026") + ": it was within 3 of 100 on average, but up to 17 off in single hours, because it does not adjust for the time of day.") + " Not a win chance: with a stop as far away as the target, " + (modeLock ? "49 of 100 new targets came first" : potKind == 3 ? "47 of 100 won and 51 lost" : "45 of 100 won and 48 lost in a 5-minute test") + ", before costs [L4]."
+        string pTp = "PoT = probability of touch: the chance that price reaches this target within " + str.tostring(POT_H) + " bars. A level equally far on the other side gets the same number, so it does not say which way price will go. First number: distance to the target. Second: how far price usually moves in " + str.tostring(POT_H) + " bars" + (potKind == 1 ? " at this time of day" : "") + ". The chance is 2 x the normal-curve tail beyond their ratio, with the distance kept between 0.25 and 6 ATR. Updated at each bar close. " + (potKind == 1 and modeStdy ? "Checked in STEADY mode on 5-minute Nasdaq 100 and S&P 500 prices, eight pieces from 2012 to 2025: it said 59 of 100 on average and 60 were touched." : potKind == 1 and modeLock ? "Checked in LOCK mode on 5-minute Nasdaq 100 and S&P 500 prices, eight pieces from 2012 to 2025: it said 56 of 100 on average and 58 were touched." : potKind == 1 ? "Checked on Nasdaq 100 and S&P 500 index prices, 5-minute, in six years from 2012 to 2022: it said 70 of 100 on average and 69 were touched." : potKind == 3 ? "Checked on Nasdaq 100 and S&P 500 index prices, 1-hour, parts of 2011 to 2022: it said 74 of 100 on average and 77 were touched." : "Checked on " + (chSec == 60 ? "NQ and ES 1-minute charts of 2026" : "Bitcoin 5 and 15-minute charts of 2026") + ": it was within 3 of 100 on average, but up to 17 off in single hours, because it does not adjust for the time of day.") + " Not a win chance: with a stop as far away as the target, " + (modeStdy and potKind == 1 ? "48 of 100 new targets came first" : modeLock ? "49 of 100 new targets came first" : potKind == 3 ? "47 of 100 won and 51 lost" : "45 of 100 won and 48 lost in a 5-minute test") + ", before costs [L4]."
         r := f_mRow(mktT, r, "PoT", f_fmtPot(pot) + " touch in " + str.tostring(POT_H) + " bars, not a win chance", dolLv.side == 1 ? cAbove : cBelow, pTp)
         r := f_mRow(mktT, r, "Calculation", str.tostring(f_dt(dolLv.dAtr), "0.00") + " / " + str.tostring(potSd, "0.00") + " ATR = " + str.tostring(f_dt(dolLv.dAtr) / potSd, "0.00") + ", so " + f_fmtPot(pot), cText, pTp)
     // before the new day's first bar closes, the day's numbers are still the previous day's

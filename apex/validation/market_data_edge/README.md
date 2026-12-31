@@ -153,3 +153,17 @@ As a filter for the DOL target it did not help either: targets with the setup be
 - The long history (2010-2022) is the cash-index CFD of the Nasdaq 100 and the S&P 500 in the free 1-minute files of a public data site, not the futures themselves. It has no volume, so order flow could not be tested before 2023. Its clock is New York time until the end of 2018 and five hours behind London from 2019; this was found and corrected before any result was read.
 - Order flow from 1-minute candles is an estimate. True order-book ("level 3") data is not available to a chart script and was not tested.
 - Real fills, slippage beyond the flat cost, and live trading were not tested.
+
+## 10. STEADY, the new default (31 December 2026, DEV-108)
+The user wanted a target that changes only when that is reasonable, and that is not locked. STEADY is the N 12 row of section 5: a much nearer target takes over after 12 bars in a row. No new value was searched for. It did **not** meet section 5's rule for a new default ("touched within 60 bars" falls from 69.8 to 60.5 on 5m and from 74.8 to 63.2 on 4h; the limit was 5 points), so it is the user's choice. It does not win more (48.1 against 47.0 of 100 on 5m, 46.8 against 46.8 on 4h).
+
+PoT on STEADY targets, same rule and pieces as for LOCK (`code/pot_lock.py WORK_FOLDER steady`):
+
+| STEADY | Bars | Said | Seen | Worst tenth | Result |
+|---|---|---|---|---|---|
+| 5m Nasdaq 100 | 16,594 | 0.588 | 0.617 | 0.06 | pass |
+| 5m S&P 500 | 9,923 | 0.585 | 0.585 | 0.06 | pass |
+| 1h Nasdaq 100 | 15,416 | 0.618 | 0.640 | 0.05 | pass |
+| 1h S&P 500 | 15,422 | 0.623 | 0.664 | 0.07 | **fail** (4.1 points) |
+
+So in STEADY, PoT shows only on 5m charts of the Nasdaq 100 and S&P 500. 5m YM and RTY, 1m and Bitcoin: NOT RUN, so PoT is hidden there.

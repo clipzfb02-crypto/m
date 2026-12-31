@@ -2401,3 +2401,13 @@ Ordered by the user after build `f68ff75c`. The full plan was **not run again**;
 - **Not tested:** a compile on TradingView or in the user's chart app; FAST on 1m and Bitcoin for PoT.
 - **Time:** 2026-12-31, after the real run.
 - **Results seen:** all of them.
+
+### DEV-108 · Operating Mode STEADY as the default (ARCH R-170)
+
+Ordered by the user after build `7507418a`. The full plan was **not run again**.
+
+- **(a) What changed.** N_hold is 12 in the new default mode STEADY. BALANCED, FAST and LOCK are unchanged: BALANCED in the new build equals the build before on 1,200 bars of NQ 5m (all 15 plots).
+- **(b) Not a test result.** 12 is the N 12 row of DEV-107, whose numbers were known. DEV-107's rule for a new default was not met ("touched within 60 bars"); the user chose fewer changes over it.
+- **(c) Same targets.** The new script in STEADY gives the same side, price and id as DEV-107's N 12 runs on all 8 pieces of 5m (4,000 bars each).
+- **(d) PoT on STEADY targets.** Rule of DEV-107 (d): 5m passed, 1h failed on the S&P 500 (4.1 points; limit 3). 5m YM and RTY, 1m and Bitcoin: NOT RUN, so hidden.
+- **(e) Results seen:** (b) before the choice, (d) after its rule. **Time:** 2026-12-31.

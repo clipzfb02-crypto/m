@@ -30713,3 +30713,9 @@ B: PASS
 - Old (`f68ff75c`) against new in BALANCED on 8 windows (NQ 1m, 5m, 1h, 4h, 1D; ES 5m; BTC 1h; GC 1h): shared plots equal, alerts on the same bars, shown targets equal. New plot: "DOL price [L1]" (15 shipped plots, was 14).
 - Cases: class 13 on NY and London stocks (1D) and NQ 2D; Bitcoin 1D dates; LOCK tooltip on NQ 5m.
 - Known and open: class 9 differs from its Python twin on 53 bars of NQ 1h and 45 of EURUSD 1h; the build before had the same difference.
+
+## R-170: STEADY as the default mode (2026-12-31)
+
+- Build `69135d1d3c1549d6b91a0cf0455ef02645767853f1cf4d36772c5e25ae59fde1`, snapshot `snapshots/R170.pine`. `step_gate.sh` was not run; the checks below were run one by one.
+- Lints PASS, validator 0 errors, `reality_apex.mjs --step 20` PASS (966 globals). `behavioural/S19.sh` PASS (now in STEADY, the default). S16, S17, S18 and S20 behavioural scripts: NOT RUN (as for R-169).
+- BALANCED equals the build before on NQ 5m; STEADY equals DEV-107's N 12 runs on 8 pieces of 5m. Runs without error on NQ 5m and 4h.

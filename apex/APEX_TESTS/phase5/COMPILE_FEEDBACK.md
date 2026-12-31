@@ -55,3 +55,7 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
 ## Checkpoint after R-169 (file sha256 7507418a…, 7,824 lines)
 
 - The build before (`f68ff75c…`) loaded and ran in the user's chart app. This one has not been compiled on TradingView or in the chart app yet; the user is asked to report any red error.
+
+## Checkpoint after R-170 (file sha256 69135d1d…)
+
+- Not compiled on TradingView or in the chart app yet; the user is asked to report any red error.

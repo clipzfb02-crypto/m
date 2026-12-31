@@ -68,6 +68,7 @@ If there is no fitting target, a grey label says **"DOL: no target within 6 ATR"
 - **It depends on distance, and on 5m index charts also on time of day and how wild the market is (on 1h charts only how wild it is).** Near targets get a high PoT, far targets a low one. It says nothing about direction: a level equally far on the other side gets the same number.
 - **It was checked on past data:** on 5m prices of the Nasdaq 100 and S&P 500 index (CFD prices, not the futures) in 2012, 2014, 2016, 2018, 2020 and 2022, years that were not used to make it (811,981 candles), it said 70 of 100 on average and 69 were touched. By hour of the day it was off by about 3 points on average, in single hours of single years by up to 20. Numbers below 20 were a little too low.
 - **On 1h** it was checked on the same two markets, 2011 to 2022 (31,781 candles from 16 stretches): it said 74 of 100 on average and 77 were touched. So it is a little too low there. **On 4h it failed our check**, so 4h shows no PoT.
+- With the default mode STEADY it shows only on 5m charts of NQ and ES (also NAS100, US500 and similar). The other charts in the next line need Operating Mode = BALANCED or FAST.
 - It shows only where it passed our check: NQ, ES, YM and RTY (also NAS100, US500 and similar) on 5m and 1m, and Bitcoin on 5m and 15m; on 1h only NQ and ES (also NAS100, US500 and similar). The 1m check used NQ and ES only. The chart must also have overnight candles (5 pm to 8 am New York); with regular hours only, PoT is not shown. On other charts the tag shows "Nearness rank" (the Draw Score) instead, which is not a chance.
 
 ### The market data panel
@@ -147,22 +148,25 @@ APEX does not jump to a new target on every small move. It **holds** the target.
 - **Which one comes next?** The target that APEX's distance model ranks as easiest to reach. That is mostly the nearest one, between 0.25 and 6 ATR away. It can be on the other side of price.
 - **There is no time limit.** An old target can stay as long as none of the four things above happen.
 
-**BALANCED, FAST or LOCK?** This is the "Operating Mode" setting.
+**STEADY, BALANCED, FAST or LOCK?** This is the "Operating Mode" setting.
 
-- **BALANCED** (default): another target must be much nearer for 2 bars in a row. The target changes less often.
+- **STEADY** (default): another target must be much nearer for 12 bars in a row. The target stays through short moves and changes only when the other one stays much nearer.
+- **BALANCED:** 2 bars in a row are enough. The target changes about twice as often.
 - **FAST:** 1 bar is enough. The target follows price more closely, but changes more often.
-- **LOCK:** a nearer target never takes over. The target stays until price reaches it, it no longer counts, or it is more than 6.6 ATR away. **Use this if you do not want the target to change during a trade.**
+- **LOCK:** a nearer target never takes over. The target stays until price reaches it, it no longer counts, or it is more than 6.6 ATR away. **Use this if a nearer target must never take over during a trade.**
 
-It is a trade-off. A calmer target can sit farther away than the best one of the moment. So price may be less likely to reach it soon. No mode wins more trades. We tested BALANCED and LOCK on real prices of the Nasdaq 100 and S&P 500:
+It is a trade-off. A calmer target can sit farther away than the best one of the moment. So price may be less likely to reach it soon. No mode wins more trades. We tested BALANCED, STEADY and LOCK on real prices of the Nasdaq 100 and S&P 500:
 
-| | BALANCED 5m | LOCK 5m | BALANCED 4h | LOCK 4h |
-|---|---|---|---|---|
-| Target changes per 100 candles | 14 | 5 | 18 | 7 |
-| Targets reached before they were dropped, of 100 | 56 | 70 | 58 | 69 |
-| Price touched the target within 60 candles, of 100 candles | 70 | 58 | 75 | 58 |
-| Target first, with a stop just as far away, of 100 | 47 | 49 | 47 | 48 |
+| | BALANCED 5m | STEADY 5m | LOCK 5m | BALANCED 4h | STEADY 4h | LOCK 4h |
+|---|---|---|---|---|---|---|
+| Target changes per 100 candles | 14 | 7 | 5 | 18 | 9 | 7 |
+| Targets reached before they were dropped, of 100 | 56 | 66 | 70 | 58 | 68 | 69 |
+| Price touched the target within 60 candles, of 100 candles | 70 | 60 | 58 | 75 | 63 | 58 |
+| Target first, with a stop just as far away, of 100 | 47 | 48 | 49 | 47 | 47 | 48 |
 
-The third row is why LOCK is not the default: its targets are often farther away. FAST was compared only on computer-made prices.
+The third row is the price of a calmer target: it is often farther away. FAST was compared only on computer-made prices.
+
+With STEADY on, PoT also shows only on those 5m charts: it said 59 of 100 and 60 were touched. On 1h it missed our limit on the S&P 500 (it said 62 and 66 were touched). BALANCED shows it on 1h, 1m and Bitcoin too.
 
 With LOCK on, PoT shows only on 5m charts of the Nasdaq 100 and S&P 500. On 1h it missed our limit by a little (it said 57 of 100 and 60 were touched), so it is hidden there. On 5m it said 56 of 100 and 58 were touched.
 
@@ -288,7 +292,7 @@ The style decides which levels APEX looks at. So a new style can show a differen
 
 Leave these alone at first:
 
-- **Operating Mode:** BALANCED (LOCK if you do not want the target to change during a trade)
+- **Operating Mode:** STEADY
 - **Horizon:** Auto
 - **Liquidity Sources:** Auto
 - Everything in **Advanced / Research**
