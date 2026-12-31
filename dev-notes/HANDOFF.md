@@ -2,8 +2,12 @@
 
 Read this first if you are a new session picking up the work. Everything needed to continue is in `dev-notes/` and `apex/`.
 
-## Latest: review fixes, LOCK mode, PoT on 1h (2026-12-31)
-- Final build `69135d1d`: new default mode STEADY (R-170, DEV-108), because the user wanted a target that changes only when that is reasonable, not locked. Checks: `apex/APEX_TESTS/phase5/STEP_LOG.md`, last entry. Not compiled in the user's app yet. Next: the edge hunt the user ordered (DEV-109): rules frozen first, then tested once on unseen prices.
+## Latest: edge hunt finished, no edge (2026-12-31)
+- The user asked for an edge. 23 published rules were fixed first and tested once on locked 2023 to 2026 prices: 0 passed (DEV-109, `apex/validation/edge_hunt/README.md`). The indicator was not changed.
+- Ten stayed above zero after costs but cannot be told apart from luck. Closest for the user's NQ day trading: tests 1 and 2 (noise-area momentum, flat by the close). Next step only if the user wants it: a forward test on demo from January 2027.
+
+## Before that: review fixes, LOCK mode, PoT on 1h (2026-12-31)
+- Final build `69135d1d`: new default mode STEADY (R-170, DEV-108), because the user wanted a target that changes only when that is reasonable, not locked. Checks: `apex/APEX_TESTS/phase5/STEP_LOG.md`, last entry. Not compiled in the user's app yet. 
 - The user asked for a much better version: fewer target changes during a trade, better accuracy, all possible data. Ruling R-169, VALIDATION_PLAN DEV-107, results in `apex/validation/market_data_edge/README.md` sections 5 to 8.
 - Outcome: no longer hold passed the test for a new default, so LOCK is an option. PoT passed on 1h (Nasdaq 100, S&P 500) and failed on 4h. 80 signals from new outside data: none passed. The confirmed findings of an independent review were fixed.
 - The user wants to sell the indicator. They were told: it does not win more than a coin flip, no level 3 data, demo only, make the repository private first, give the buyer a new clean repository, licence by a lawyer.

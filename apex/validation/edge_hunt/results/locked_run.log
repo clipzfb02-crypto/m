@@ -1,0 +1,77 @@
+data folder /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/coord/unlocked/full
+  ASX200: rows from 2023 on 1074401, last 2026-11-14 06:58:00
+  BILL: rows from 2023 on 1005, last 2026-12-30 00:00:00
+  BTC_bitstamp_1d: rows from 2023 on 1460, last 2026-12-30 00:00:00
+  BTC_funding_1h: rows from 2023 on 35041, last 2026-12-31 00:00:00
+  CAC40: rows from 2023 on 787449, last 2026-11-13 21:58:00
+  DAX: rows from 2023 on 988849, last 2026-11-13 21:58:00
+  ETH_coinbase_1d: rows from 2023 on 1460, last 2026-12-30 00:00:00
+  ETH_funding_1h: rows from 2023 on 35041, last 2026-12-31 00:00:00
+  FTSE100: rows from 2023 on 1254885, last 2026-11-13 20:59:00
+  HSI: rows from 2023 on 766597, last 2026-11-14 00:58:00
+  NAS100: rows from 2023 on 1279473, last 2026-11-13 16:13:00
+  NIKKEI225: rows from 2023 on 1243778, last 2026-11-14 06:13:00
+  SPX500: rows from 2023 on 1263305, last 2026-11-13 16:13:00
+  VIX: rows from 2023 on 1031, last 2026-12-30 00:00:00
+  etf_DBC: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_EEM: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_EFA: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_EWG: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_EWJ: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_FXE: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_FXY: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_GLD: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_IEF: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_IWM: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_QQQ: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_SLV: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_SPY: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_TLT: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_USO: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  etf_UUP: rows from 2023 on 1002, last 2026-12-30 00:00:00
+  fut_6B: rows from 2023 on 0, last 2020-06-30 00:00:00
+  fut_6E: rows from 2023 on 0, last 2020-06-30 00:00:00
+  fut_6J: rows from 2023 on 0, last 2020-06-30 00:00:00
+  fut_CL: rows from 2023 on 0, last 2020-06-30 00:00:00
+  fut_ES: rows from 2023 on 0, last 2020-06-30 00:00:00
+  fut_GC: rows from 2023 on 0, last 2020-06-30 00:00:00
+  fut_HG: rows from 2023 on 0, last 2020-06-30 00:00:00
+  fut_NG: rows from 2023 on 0, last 2020-06-30 00:00:00
+  fut_SI: rows from 2023 on 0, last 2020-06-30 00:00:00
+  fut_ZB: rows from 2023 on 0, last 2020-06-30 00:00:00
+  fut_ZC: rows from 2023 on 0, last 2020-06-29 00:00:00
+  fut_ZN: rows from 2023 on 0, last 2020-06-30 00:00:00
+  fut_ZS: rows from 2023 on 0, last 2020-06-29 00:00:00
+  fut_ZW: rows from 2023 on 0, last 2020-06-30 00:00:00
+  t01 ran, 4s
+  t02 ran, 4s
+  t07 ran, 4s
+  t08 ran, 3s
+  t09 ran, 3s
+  t10 ran, 4s
+  t11 ran, 6s
+  t12 ran, 6s
+  t13 ran, 6s
+  t14 ran, 6s
+  t17 ran, 6s
+  t18 ran, 5s
+  t19 ran, 5s
+  t20 ran, 3s
+k = 12
+ id       name family     label isolated_peak   raw_p  L_net_per_trade_bp  L_alpha_annual Lstar_first Lstar_last  Lstar_trades  Lstar_alpha_annual  Lstar_t  p_lstar_raw  p_lstar_adj                                                         failed_gates
+t01 NA-NQ-VWAP      N CANDIDATE         False 0.00080             3.07126         0.07151  2025-02-04 2026-11-13         448.0             0.06902  1.00072      0.15848      0.15848                                                       7_p_Lstar_holm
+t02 NA-NQ-BASE      N CANDIDATE         False 0.02730             5.89917         0.07616  2025-02-04 2026-11-13         252.0             0.08917  1.25974      0.10388      0.10388                                3_p_open_below_0.00135;7_p_Lstar_holm
+t07   REB-FULL      R      FAIL         False 0.00169             0.59776         0.01333  2025-02-04 2026-12-30         478.0            -0.01401 -0.34061      0.65692      1.00000 3_p_open_below_0.00135;7_net_mean_Lstar;7_alpha_Lstar;7_p_Lstar_holm
+t08     REB-ES      R      FAIL         False 0.04720            12.59320         0.01706  2025-02-04 2026-12-30          25.0            -0.00891 -0.20775      0.59562      1.00000 3_p_open_below_0.00135;7_net_mean_Lstar;7_alpha_Lstar;7_p_Lstar_holm
+t09    REB-DAY      R CANDIDATE         False 0.00397             4.39544         0.01904  2025-02-04 2026-12-30          89.0             0.02254  0.67613      0.26949      1.00000                                3_p_open_below_0.00135;7_p_Lstar_holm
+t10   BOND-EOM      R CANDIDATE         False 0.00012             9.75143         0.01405  2023-01-03 2026-12-30          48.0             0.01405  1.42262      0.07742      0.77422                                                       7_p_Lstar_holm
+t11    RSI2-ES      W CANDIDATE         False 0.00010            62.28229         0.04805  2023-01-03 2026-12-30          45.0             0.04805  1.89103      0.03320      0.39838                                                       7_p_Lstar_holm
+t12    RSI2-NQ      W CANDIDATE         False 0.01355            78.51580         0.04807  2023-01-03 2026-12-30          42.0             0.04807  1.58217      0.05681      0.62486                                3_p_open_below_0.00135;7_p_Lstar_holm
+t13     IBS-NQ      W CANDIDATE         False 0.00020            30.44989         0.04932  2023-01-03 2026-12-30         145.0             0.04932  1.17610      0.12174      1.00000                                                       7_p_Lstar_holm
+t14     IBS-ES      W CANDIDATE         False 0.00347            12.11619         0.01339  2023-01-03 2026-12-30         142.0             0.01339  0.44471      0.33598      1.00000                                3_p_open_below_0.00135;7_p_Lstar_holm
+t17      TT-ES      W CANDIDATE         False 0.00455             5.78792         0.00110  2023-01-03 2026-12-30          66.0             0.00110  0.06308      0.47485      1.00000                                3_p_open_below_0.00135;7_p_Lstar_holm
+t18 TREND-EWMA      S      FAIL         False 0.00012            -0.43191        -0.02418  2023-01-03 2026-12-30         998.0            -0.02418 -0.55498      0.71054      1.00000 7_net_mean_L;7_alpha_L;7_net_mean_Lstar;7_alpha_Lstar;7_p_Lstar_holm
+t19   TSMOM-12      S CANDIDATE         False 0.00035             1.33629         0.00847  2023-01-03 2026-12-30        1001.0             0.00847  0.18537      0.42647      1.00000                                                       7_p_Lstar_holm
+t20  CRY-DONCH      K      FAIL         False 0.00093             4.24279         0.01754  2025-04-05 2026-12-30         272.0             0.01967  0.47336      0.31798      1.00000                                      7_net_mean_Lstar;7_p_Lstar_holm
+PROVEN or REPLICATED: []; passes in one family count as one edge: 0 ([])
+written: /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/edge/results/locked.csv

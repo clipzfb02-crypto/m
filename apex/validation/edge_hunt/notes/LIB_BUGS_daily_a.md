@@ -1,0 +1,4 @@
+# Library notes from coder a (tests 7 to 14, 17)
+
+1. **`lookahead_check`, mode "scramble": false alarm for test 9.** A daily ETF row is treated as known from 16:00 only, also its open. Test 9 buys at the 09:30 open, so if the random moment falls between 09:30 and 16:00 of a day with a trade, the garbled `adj_open` of that day gives another `entry_px`. 3 of 50 moments with the standard seed: 2008-05-29 13:50, 2008-11-25 09:55, 2015-03-27 13:24, each "entries.entry_px differs". Signals, directions and sizes are the same, and mode "cut" finds nothing. The open is known at 09:30, so the rule does not look ahead. Suggested repair: `open` and `adj_open` of a daily row are known from 09:30 of its date. Nothing was worked around: t09 still shows these three lines.
+2. Not a bug: `lookahead_check` looks at the base signals only, not at the variants. I checked the 15:55 variant separately (all prices after 15:55 of 20 random days garbled, five tests): no decision changed.

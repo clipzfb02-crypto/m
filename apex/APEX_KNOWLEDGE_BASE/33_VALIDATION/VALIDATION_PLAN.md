@@ -2411,3 +2411,14 @@ Ordered by the user after build `7507418a`. The full plan was **not run again**.
 - **(c) Same targets.** The new script in STEADY gives the same side, price and id as DEV-107's N 12 runs on all 8 pieces of 5m (4,000 bars each).
 - **(d) PoT on STEADY targets.** Rule of DEV-107 (d): 5m passed, 1h failed on the S&P 500 (4.1 points; limit 3). 5m YM and RTY, 1m and Bitcoin: NOT RUN, so hidden.
 - **(e) Results seen:** (b) before the choice, (d) after its rule. **Time:** 2026-12-31.
+
+### DEV-109 · Edge hunt: 23 published trading rules, one locked test (outside the script)
+
+Ordered by the user. Not a test of the indicator; `APEX_ULTIMATE.pine` was not changed. Everything is in `apex/validation/edge_hunt/`.
+
+- **(a) Rules first.** `PLAN.md` fixed the 23 rules, costs, gates and labels before any result. Six were dropped before the run and count as failed (p = 1).
+- **(b) Locked data.** Prices from 2023-01-01 on were encrypted. Hashes of plan, code and open-data results were pushed in commit `93a4edcd` before the lock was opened, once, for the 14 tests that qualified.
+- **(c) Result: 0 PROVEN, 0 REPLICATED, 10 CANDIDATE (not an edge), 13 failed, stopped or dropped.** Best for a day trader: NQ noise-area momentum, 7.7% a year after costs from 2023 on, p 0.16 on the days after its publication (limit 0.05).
+- **(d) Checks.** Noise and planted-edge controls passed (planted: 82 of 100, 80 needed). Rules coded twice. A separate program gave the same returns and labels on the locked data.
+- **(e) Used up.** The 2023 to 2026 prices are no longer a clean test for these rules or close relatives.
+- **Time:** 2026-12-31. **Results seen:** the plan before any; now all of them.
