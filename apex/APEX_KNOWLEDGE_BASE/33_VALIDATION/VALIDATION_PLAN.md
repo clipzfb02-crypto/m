@@ -2396,7 +2396,7 @@ Ordered by the user after build `f68ff75c`. The full plan was **not run again**;
 - **(e) Stops.** The rule S / (S + D) held within 1 point of 100. It is a documented result only (R-106 keeps stop maths out of the script).
 - **(f) New outside data: 80 signals tried, 4 found, 0 confirmed.** Three collected series held values that were not public yet and were corrected, one was rejected, before any scoring. Series that could not be fully checked for later corrections: 6; none of them was found either.
 - **(g) Earlier 4h numbers withdrawn.** Results for 4h given to the user before 31 December 2026 read each side's best level. README section 7 replaces them.
-- **(h) Old against new script.** Build `f68ff75c` against the new one in BALANCED, offline: NQ 1m, 5m, 1h, 4h and 1D, ES 5m, BTC 1h, GC 1h (700 to 1,200 bars each). Every shared plot and every alert is equal; the only new plot is "DOL price [L1]".
+- **(h) Old against new script.** Build `f68ff75c` against the new one in BALANCED, offline: NQ 1m, 5m, 1h, 4h and 1D, ES 5m, BTC 1h, GC 1h (700 to 1,200 bars each). Every shared plot is equal and every alert fires on the same bar; the dates and the new-target text in the alerts changed as in R-169 (c) and (e); the only new plot is "DOL price [L1]".
 - **(i) A sweep and gap setup** as a trade rule (8 tests) and as a filter for the DOL target (1 test), coded twice independently: none passed (README section 9). Nothing was added to the script.
 - **Not tested:** a compile on TradingView or in the user's chart app; FAST on 1m and Bitcoin for PoT.
 - **Time:** 2026-12-31, after the real run.

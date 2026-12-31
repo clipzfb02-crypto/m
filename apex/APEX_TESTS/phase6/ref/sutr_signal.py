@@ -168,7 +168,7 @@ import math
 import statistics
 from collections import OrderedDict, deque
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Callable, Deque, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -1109,6 +1109,7 @@ def tf_r122(tf_sec: int) -> str:
 
 #: R-169: the "formed" date is the trading date: hours added before the New York date is taken, by session template
 #: (sutr_sessions.template_of; None = the symbol has no template). An unknown template is an error, never "no shift".
+#: Crypto dates are UTC dates.
 DATE_SHIFT_H: Dict[Optional[str], int] = {"CME": 6, "FX": 7, "CRYPTO": 0, "EQUITY": 0, None: 0}
 
 
@@ -1116,7 +1117,7 @@ def fmt_date(t_ms: Optional[int], sess_tpl: Optional[str]) -> str:
     """R-122 <date> with R-169's shift: str.format_time(formT + shift, "yyyy-MM-dd", "America/New_York")."""
     if t_ms is None:
         return "n/a"
-    return datetime.fromtimestamp(int(t_ms) / 1000.0 + DATE_SHIFT_H[sess_tpl] * 3600, ET).strftime("%Y-%m-%d")
+    return datetime.fromtimestamp(int(t_ms) / 1000.0 + DATE_SHIFT_H[sess_tpl] * 3600, timezone.utc if sess_tpl == "CRYPTO" else ET).strftime("%Y-%m-%d")
 
 
 def fmt_clock(t_ms: int) -> str:

@@ -114,7 +114,7 @@ CSV headers are the field names; JSON is a list of rows or `{"rows": [...], "par
 | `events` | list of `{"t": ms, "tier": "A" / "A-FOMC" / "B"}`; class 13 reads tiers A and A-FOMC (R-141). CLI `probe --events "YYYY-MM-DD HH:MM T"` takes REG INT-01 lines (New York; `parse_event_lines`) | empty (the default EMPTY list) |
 | `tf_minutes`, `tf_label` | chart TF (class 13's max(30 min, TF); `time_close`; the message's "5m") | 5, derived |
 | `symbol`, `mintick` | message parts | "MNQ1!", 0.25 |
-| `sess_tpl` (CLI `--sess-tpl`, required by `probe`) | the symbol's session template, `CME`, `FX`, `CRYPTO`, `EQUITY` or `NONE`: "formed" dates are trading dates (R-169: +6 h on CME, +7 h on FX, else none, then New York). Required with any other `symbol` than the default | "CME" (the default symbol's) |
+| `sess_tpl` (CLI `--sess-tpl`, required by `probe`) | the symbol's session template, `CME`, `FX`, `CRYPTO`, `EQUITY` or `NONE`: "formed" dates are trading dates (R-169: +6 h on CME, +7 h on FX, else none, then New York; the UTC date on crypto). Required with any other `symbol` than the default | "CME" (the default symbol's) |
 | `rules` | `R1R2` (the rule), or `R1`, `R2`, `none` (DEV-58's simulator variants) | `R1R2` |
 | `counter_base` | the warming counter prints `bar_index + counter_base`; R-126 fixes 0 (another value is a diagnostic only) | 0 |
 

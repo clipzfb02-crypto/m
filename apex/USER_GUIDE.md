@@ -164,7 +164,7 @@ It is a trade-off. A calmer target can sit farther away than the best one of the
 
 The third row is why LOCK is not the default: its targets are often farther away. FAST was compared only on computer-made prices.
 
-With LOCK on, PoT shows only on 5m charts of the Nasdaq 100 and S&P 500. On 1h it missed our limit by a little (it said 57 of 100 and 60 were touched), so it is hidden there.
+With LOCK on, PoT shows only on 5m charts of the Nasdaq 100 and S&P 500. On 1h it missed our limit by a little (it said 57 of 100 and 60 were touched), so it is hidden there. On 5m it said 56 of 100 and 58 were touched.
 
 **The bias table and trend do not change the target.** They are not used to pick it. The target can point up while the bias table says BEARISH. That is not an error.
 
@@ -349,7 +349,7 @@ If something differs, first check that the chart history starts on the same date
 
 **The target comes from price levels only.** The order flow, VIX, dollar, yield and news rows are for you to read; they never pick the target. APEX sees no order book, no real buyer/seller record of the futures exchange and no open interest.
 
-**It knows only the 2027 dates of the jobs report, CPI and the Fed** (in the panel). You can also type events into the **Event List** setting, one per line, in New York time. Example: `2027-01-27 14:00 A-FOMC`. **Results of the biggest tech companies are not in the script,** and they can move Nasdaq hard after the close. Look up the date and add it yourself, for example `2027-01-28 16:00 A` (the date is only an example). With the "tier-A event ahead" alert on, you get a warning before it. If the list is empty, the APEX look and the Detailed view say "event risk unknown". An event never blocks or changes the target.
+**It knows only the 2027 dates of the jobs report, CPI and the Fed** (in the panel). You can also type events into the **Event List** setting, one per line, in New York time. Example: `2027-01-27 14:00 A-FOMC`. **Results of the biggest tech companies are not in the script,** and they can move Nasdaq hard after the close. Look up the date and add it yourself, for example `2027-01-28 16:00 A` (the date is only an example). With the "tier-A event ahead" alert on, you get a warning before it. On a daily chart, an event on the first morning after a market holiday can come without a warning. If the list is empty, the APEX look and the Detailed view say "event risk unknown". An event never blocks or changes the target.
 
 **It is not AI.** No machine-learning model; one on-chart calibration estimator (named OE50 in the code). In plain words: it compares its own past estimates on your chart with what happened, and corrects them. That affects only the chance line, not which target you see.
 

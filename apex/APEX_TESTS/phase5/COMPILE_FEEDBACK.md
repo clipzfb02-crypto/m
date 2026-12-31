@@ -51,3 +51,7 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
 ## Checkpoint after R-166 to R-168 (file sha256 f68ff75c…, 7795 lines)
 
 - 2026-12-23: sent to the user as the finished file (market data panel, Neon look, PoT). Offline: validator 0 errors, lints PASS, 0 undeclared names, about 956 global names (an earlier file with 984 compiled). Not compiled on TradingView or in the chart app yet; the user was asked to report any red error.
+
+## Checkpoint after R-169 (file sha256 7507418a…, 7,824 lines)
+
+- The build before (`f68ff75c…`) loaded and ran in the user's chart app. This one has not been compiled on TradingView or in the chart app yet; the user is asked to report any red error.

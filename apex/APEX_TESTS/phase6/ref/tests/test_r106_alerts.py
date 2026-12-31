@@ -96,7 +96,7 @@ class TestParts(unittest.TestCase):
         self.assertEqual(SG.dq_words(4, 3, 98, None), "○ volume warming 98/99 [L1]")
 
     def test_formed_date_is_the_trading_date(self):
-        """R-169: +6 h on the CME template, +7 h on FX, no shift otherwise; then the New York date."""
+        """R-169: +6 h on the CME template, +7 h on FX, no shift otherwise; then the New York date (crypto: the UTC date)."""
         h = HOUR
         t = 1768946400000                                          # Tue 2026-01-20 17:00 NY (22:00 UTC)
         for ms, cme, fx, plain in ((t - 1, "2026-01-20", "2026-01-20", "2026-01-20"),
@@ -107,6 +107,7 @@ class TestParts(unittest.TestCase):
             self.assertEqual((SG.fmt_date(ms, "CME"), SG.fmt_date(ms, "FX")), (cme, fx), ms)
             for tpl in ("CRYPTO", "EQUITY", None):
                 self.assertEqual(SG.fmt_date(ms, tpl), plain, (ms, tpl))
+        self.assertEqual((SG.fmt_date(t + 2 * h, "CRYPTO"), SG.fmt_date(t + 2 * h, None)), ("2026-01-21", "2026-01-20"))   # the UTC day
         self.assertEqual(SG.fmt_clock(t + h), "2026-01-20 18:00")  # class 13's clock is not shifted
         self.assertEqual(SG.fmt_date(None, "CME"), "n/a")
         with self.assertRaises(KeyError):

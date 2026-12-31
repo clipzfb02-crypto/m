@@ -30704,3 +30704,12 @@ B: PASS
 - `behavioural/S19.sh` PASS (86 checks). S17, S18 and S20 behavioural scripts: NOT RUN (they expect the old default look).
 - Old (`3d5718de`) against new on 9 windows: plots and alerts equal; see DEV-106.
 - Extra runs without error: Debug, Detailed, 1m, 15m, 1D, BTC 5m / 15m / 1h, GC 5m, RTY 5m.
+
+## R-169: LOCK mode, PoT on 1h, alert and overnight fixes (2026-12-31)
+
+- Build `7507418aabdfd0aa94e1e516bd8a52202f952797296fa0d8193c9f45c8726fb3`, snapshot `snapshots/R169.pine`, 7,824 lines. Not a build step of BUILD_PLAN: `step_gate.sh` was not run; the checks below were run one by one on this file.
+- Lints PASS, lint self-test PASS, validator 0 errors, `reality_apex.mjs --step 20` PASS (965 globals, 23 of 64 plots; a file with 984 compiled on TradingView before).
+- `behavioural/S19.sh` PASS (86 checks). S17, S18 and S20 behavioural scripts: NOT RUN (they expect the old default look). S16: NOT RUN as a script (its S10 probe no longer runs on this file).
+- Old (`f68ff75c`) against new in BALANCED on 8 windows (NQ 1m, 5m, 1h, 4h, 1D; ES 5m; BTC 1h; GC 1h): shared plots equal, alerts on the same bars, shown targets equal. New plot: "DOL price [L1]" (15 shipped plots, was 14).
+- Cases: class 13 on NY and London stocks (1D) and NQ 2D; Bitcoin 1D dates; LOCK tooltip on NQ 5m.
+- Known and open: class 9 differs from its Python twin on 53 bars of NQ 1h and 45 of EURUSD 1h; the build before had the same difference.

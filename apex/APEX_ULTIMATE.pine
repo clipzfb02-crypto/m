@@ -2118,8 +2118,9 @@ f_alTf() =>
     timeframe.isseconds ? str.tostring(m) + "s" : timeframe.isminutes ? (m % 60 == 0 ? str.tostring(int(m / 60)) + "h" : str.tostring(m) + "m") : timeframe.isdaily ? str.tostring(m) + "D" : timeframe.isweekly ? str.tostring(m) + "W" : str.tostring(m) + "M"
 f_alHead() =>
     syminfo.ticker + " " + f_alTf()
-f_alDate(int t) =>
-    str.format_time(t + (sessTpl == TPL_CME or symTyp == "index" ? 6 : sessTpl == TPL_FX ? 7 : 0) * 60 * MIN_MS, "yyyy-MM-dd", TZ_NY)   // the trading date (R-169)
+f_alDate(int t) =>   // the trading date (R-169): crypto days are UTC days, a stock's day is its exchange's day
+    int sh = sessTpl == TPL_CME or symTyp == "index" ? 6 : sessTpl == TPL_FX ? 7 : 0
+    str.format_time(t + sh * 60 * MIN_MS, "yyyy-MM-dd", sh > 0 ? TZ_NY : sessTpl == TPL_CRYPTO ? "UTC" : syminfo.timezone)
 f_alLevel(int side, float px, string name, int formT) =>
     (side == 1 ? "BSL " : "SSL ") + f_alPx(px) + " · " + (str.length(name) > 0 ? name + " " : "") + "formed " + f_alDate(formT)
 
@@ -6706,12 +6707,12 @@ if barstate.isconfirmed and dataOK
     int  win = math.max(30 * MIN_MS, tfMs)
     // the template's breaks are not this chart's: unknown hours, or a stock or index chart with overnight candles (R-169)
     bool offBrk = hrsUnk or (sessTpl == TPL_EQ and (syminfo.session == session.extended or (not na(potNight) and time - potNight <= 4 * DAY_MS)))
-    // a daily chart: one bar is 24 h of clock time, without the weekend after a Friday close
+    // a 1D chart: one bar is 24 h of clock time, without the weekend after a Friday close
     int  wkdMs = sessTpl != TPL_CRYPTO and dayofweek(tcB, TZ_NY) == dayofweek.friday ? 2 * DAY_MS : 0
     int  ei  = evPtr
     while ei < evT.size()
         int e = evT.get(ei)
-        if e - tcB > win and (timeframe.isdaily ? e - tcB - wkdMs > win : e - tcB > 4 * DAY_MS or e - tcB - (offBrk ? 0 : f_brkOverlap(sessTpl, tcB, e)) > win)
+        if e - tcB > win and (timeframe.isdaily and timeframe.multiplier == 1 ? e - tcB - wkdMs > win : e - tcB > 4 * DAY_MS or e - tcB - (offBrk ? 0 : f_brkOverlap(sessTpl, tcB, e)) > win)
             break
         if e >= tcB and (na(c13Last) or e > c13Last) and evTr.get(ei) != 3
             c13Last := e
@@ -7633,7 +7634,7 @@ if mktOn and barstate.islast
     // a random path covering it (twice the normal tail)
     float pot = showDOL and stdChart ? f_pot(dolLv) : na
     if not na(pot)
-        string pTp = "PoT = probability of touch: the chance that price reaches this target within " + str.tostring(POT_H) + " bars. A level equally far on the other side gets the same number, so it does not say which way price will go. First number: distance to the target. Second: how far price usually moves in " + str.tostring(POT_H) + " bars" + (potKind == 1 ? " at this time of day" : "") + ". The chance is 2 x the normal-curve tail beyond their ratio, with the distance kept between 0.25 and 6 ATR. Updated at each bar close. " + (potKind == 1 ? "Checked on Nasdaq 100 and S&P 500 index prices, 5-minute, in six years from 2012 to 2022: it said 70 of 100 on average and 69 were touched." : potKind == 3 ? "Checked on Nasdaq 100 and S&P 500 index prices, 1-hour, parts of 2011 to 2022: it said 74 of 100 on average and 77 were touched." : "Checked on " + (chSec == 60 ? "NQ and ES 1-minute charts of 2026" : "Bitcoin 5 and 15-minute charts of 2026") + ": it was within 3 of 100 on average, but up to 17 off in single hours, because it does not adjust for the time of day.") + " Not a win chance: with a stop as far away as the target, " + (potKind == 3 ? "47 of 100 won and 51 lost" : "45 of 100 won and 48 lost in a 5-minute test") + ", before costs [L4]."
+        string pTp = "PoT = probability of touch: the chance that price reaches this target within " + str.tostring(POT_H) + " bars. A level equally far on the other side gets the same number, so it does not say which way price will go. First number: distance to the target. Second: how far price usually moves in " + str.tostring(POT_H) + " bars" + (potKind == 1 ? " at this time of day" : "") + ". The chance is 2 x the normal-curve tail beyond their ratio, with the distance kept between 0.25 and 6 ATR. Updated at each bar close. " + (potKind == 1 and modeLock ? "Checked in LOCK mode on 5-minute Nasdaq 100 and S&P 500 prices, eight pieces from 2012 to 2025: it said 56 of 100 on average and 58 were touched." : potKind == 1 ? "Checked on Nasdaq 100 and S&P 500 index prices, 5-minute, in six years from 2012 to 2022: it said 70 of 100 on average and 69 were touched." : potKind == 3 ? "Checked on Nasdaq 100 and S&P 500 index prices, 1-hour, parts of 2011 to 2022: it said 74 of 100 on average and 77 were touched." : "Checked on " + (chSec == 60 ? "NQ and ES 1-minute charts of 2026" : "Bitcoin 5 and 15-minute charts of 2026") + ": it was within 3 of 100 on average, but up to 17 off in single hours, because it does not adjust for the time of day.") + " Not a win chance: with a stop as far away as the target, " + (modeLock ? "49 of 100 new targets came first" : potKind == 3 ? "47 of 100 won and 51 lost" : "45 of 100 won and 48 lost in a 5-minute test") + ", before costs [L4]."
         r := f_mRow(mktT, r, "PoT", f_fmtPot(pot) + " touch in " + str.tostring(POT_H) + " bars, not a win chance", dolLv.side == 1 ? cAbove : cBelow, pTp)
         r := f_mRow(mktT, r, "Calculation", str.tostring(f_dt(dolLv.dAtr), "0.00") + " / " + str.tostring(potSd, "0.00") + " ATR = " + str.tostring(f_dt(dolLv.dAtr) / potSd, "0.00") + ", so " + f_fmtPot(pot), cText, pTp)
     // before the new day's first bar closes, the day's numbers are still the previous day's

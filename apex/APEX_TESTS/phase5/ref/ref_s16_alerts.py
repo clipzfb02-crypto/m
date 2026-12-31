@@ -210,7 +210,8 @@ def fmt_1dp(x: float) -> str:
 
 #: R-169: hours added to a formation time before its date is formatted in New York, per session template of the run, so
 #: the printed date is the trading date (the CME day opens at 18:00 NY, the FX day at 17:00 NY). The keys are every value
-#: the template can take; an unknown one is an error, never "no shift".
+#: the template can take; an unknown one is an error, never "no shift". Crypto dates are UTC dates. The script also gives
+#: +6 h to a symbol of type index (pass "CME" for one) and uses the exchange's own date elsewhere (EQUITY here = a US stock).
 DATE_SHIFT_H = {"CME": 6, "FX": 7, "CRYPTO": 0, "EQUITY": 0, "NONE": 0}
 
 
@@ -218,7 +219,7 @@ def ny_date(ms: Optional[int], sess_tpl: str) -> str:
     """R-122 <date> with R-169's shift: the trading date of a formation time under the run's session template."""
     if ms is None:
         return "n/a"
-    return _dt.datetime.fromtimestamp(ms / 1000.0 + DATE_SHIFT_H[sess_tpl] * 3600, NY).strftime("%Y-%m-%d")
+    return _dt.datetime.fromtimestamp(ms / 1000.0 + DATE_SHIFT_H[sess_tpl] * 3600, _dt.timezone.utc if sess_tpl == "CRYPTO" else NY).strftime("%Y-%m-%d")
 
 
 def ny_clock(ms: int) -> str:

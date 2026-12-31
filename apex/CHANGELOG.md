@@ -11,12 +11,12 @@ How to use it: see the [user guide](USER_GUIDE.md).
 ## Fixes, LOCK mode and PoT on 1h · 31 December 2026
 
 - **New setting: Operating Mode = LOCK.** A nearer target never takes over, so the target changes far less during a trade: 5 times per 100 candles instead of 14 on 5m. Its targets are often farther away, so price touches them later or less often. It does not win more. The default is still BALANCED, because no longer hold passed our test.
-- With LOCK on, PoT shows only on 5m charts of the Nasdaq 100 and S&P 500. On 1h it missed our limit by a little (it said 57 of 100 and 60 were touched), so it is hidden there.
+- With LOCK on, PoT shows only on 5m charts of the Nasdaq 100 and S&P 500. On 1h it missed our limit by a little (it said 57 of 100 and 60 were touched), so it is hidden there. On 5m it said 56 of 100 and 58 were touched.
 - **PoT on 1h** for NQ, ES, NAS100 and US500. On 4h it failed our check, so it is not shown there.
 - **Levels survive normal nights and weekends** on CFDs and on stocks outside New York. Before, each weekend cleared them. On a 4h NAS100 CFD test chart the target now shows on 1,169 of 1,200 candles, before on 893.
 - **The "new target" alert sends the price of the target on your chart.** Before, it sent the best level of each side, which can be another level.
 - **Clearer words:** "no new candle: market closed or data late" replaces "feed delayed"; the chart's own chance line is now "Est(60)", so it is not mixed up with PoT.
-- **Smaller fixes:** dates carry the year, alert dates are trading dates, the order-flow hour restarts after a break, the news countdown and some tooltips.
+- **Smaller fixes:** dates carry the year, dates in alerts are trading dates (UTC days for crypto), the order-flow hour restarts after a break, the news countdown and some tooltips.
 - **More data tested, nothing added.** 80 more signals: real buy and sell volume and order book of index perpetuals, futures positions, put/call volume and 28 other series. None of them told where price goes next.
 - **NQ and ES futures targets are the same as before** in BALANCED and FAST.
 

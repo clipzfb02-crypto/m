@@ -3,6 +3,7 @@
 Read this first if you are a new session picking up the work. Everything needed to continue is in `dev-notes/` and `apex/`.
 
 ## Latest: review fixes, LOCK mode, PoT on 1h (2026-12-31)
+- Final build `7507418a` (checks: `apex/APEX_TESTS/phase5/STEP_LOG.md`, last entry). Not compiled in the user's app yet. Next: the edge hunt the user ordered (DEV-108): rules frozen first, then tested once on unseen prices.
 - The user asked for a much better version: fewer target changes during a trade, better accuracy, all possible data. Ruling R-169, VALIDATION_PLAN DEV-107, results in `apex/validation/market_data_edge/README.md` sections 5 to 8.
 - Outcome: no longer hold passed the test for a new default, so LOCK is an option. PoT passed on 1h (Nasdaq 100, S&P 500) and failed on 4h. 80 signals from new outside data: none passed. The confirmed findings of an independent review were fixed.
 - The user wants to sell the indicator. They were told: it does not win more than a coin flip, no level 3 data, demo only, make the repository private first, give the buyer a new clean repository, licence by a lawyer.

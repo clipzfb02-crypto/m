@@ -108,6 +108,7 @@ class TestFormatting(unittest.TestCase):
             self.assertEqual((A.ny_date(ms, "CME"), A.ny_date(ms, "FX")), (cme, fx), ms)
             for tpl in ("CRYPTO", "EQUITY", "NONE"):
                 self.assertEqual(A.ny_date(ms, tpl), plain, (ms, tpl))
+        self.assertEqual([A.ny_date(t + d * h, "CRYPTO") for d in (2, 1.999)], ["2026-01-21", "2026-01-20"])   # the UTC day
         # July (New York summer time): Sun 2026-07-05 18:00 NY = 22:00 UTC is Monday's session
         self.assertEqual([A.ny_date(1783288800000, x) for x in ("CME", "FX", "NONE")],
                          ["2026-07-06", "2026-07-06", "2026-07-05"])
@@ -896,7 +897,7 @@ class TestRulingsR122toR141(unittest.TestCase):
             self.assertIn((c, 1), seen, c)
             self.assertIn((c, -1), seen, c)
         lines = {(c, s): A.message(c, {"side": s, "obj": {"key": (1, 400, T0), "name": "PDH", "formt": T0}},
-                                   {"symbol": "MNQ1!", "tf_minutes": 5, "mintick": 0.25}, None)
+                                   {"symbol": "MNQ1!", "sess_tpl": "CME", "tf_minutes": 5, "mintick": 0.25}, None)
                  for c in (10, 11, 12) for s in (1, -1)}
         self.assertIn("BSL 100.00 · PDH formed 2026-01-20 · traded above and closed back below [L3]", lines[(10, 1)])
         self.assertIn("SSL 100.00", lines[(11, -1)])                         # keyTk x mintick without selPx
@@ -951,7 +952,7 @@ class TestRulingsR122toR141(unittest.TestCase):
 
     def test_r138_provisional_and_r139_conditions(self):
         t = {"side": -1, "price": 6853.5, "name": "NY PM low", "formt": 1768989600000}
-        msg = A.provisional_message(t, {"symbol": "MNQ1!", "tf_minutes": 5, "mintick": 0.25})
+        msg = A.provisional_message(t, {"symbol": "MNQ1!", "sess_tpl": "CME", "tf_minutes": 5, "mintick": 0.25})
         self.assertEqual(msg, TestScanVerifierFixes.PROV)
         self.assertEqual(A.check_message(msg, None, names_target=True, provisional=True, require_name=True), [])
         self.assertTrue(A.check_message(msg + " · ◐ event risk unknown [L1]", None, provisional=True))  # no suffix
@@ -1026,7 +1027,7 @@ class TestRulingsR122toR141(unittest.TestCase):
 
     def _probe(self, path, *extra):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            return A.main(["probe", "--harness", path, "--preset", "s16", "--toggle", "all", "--require-pass",
+            return A.main(["probe", "--harness", path, "--preset", "s16", "--sess-tpl", "CME", "--toggle", "all", "--require-pass",
                            *extra])
 
     def test_probe_preset_s16_require_pass(self):
