@@ -2,7 +2,7 @@
 RULE FIXED BEFORE ANY RESULT, BEFORE THE SERIES WERE COLLECTED (31 Dec 2026). The people who collect the series never see price outcomes.
 Input: ext/sig/<name>__<kind>.csv with known_at (UTC, when the public could first know it) and value. kind "series" gives two signals: (level) the 3-year trailing
 percentile (at least 1 year of values), >=80 -> +1, <=20 -> -1; (change) the sign of the change over 28 days. kind "flag" (1 or 0, for example calendar rules): 1 -> +1, 0 -> -1.
-A value is used until the next one, for at most 40 days. Outcome, measure, week bootstrap, find (2011-2016, p < 0.05, same sign in NQ and ES), confirm (2017-2022, Holm over all
+A value is used until the next one, for at most 40 days. Outcome, measure, block bootstrap, find (2011-2016, p < 0.05, same sign in NQ and ES), confirm (2017-2022, Holm over all
 found) and last check (NQ futures Dec 2022-2025, same sign) are those of positions.py. Only a signal that passes all three goes into the script."""
 import sys,glob,os,numpy as np,pandas as pd
 sys.path.insert(0,__file__.rsplit("/",1)[0]); from positions import outcomes,test,NY; from pot_htf import get
@@ -19,5 +19,5 @@ if __name__=="__main__":
         for n,(raw,s) in load(f).items():
             m+=1; z={a:at(o,s,"2011-01-01","2017-01-01") for a,o in P.items()}; e,p,k=test(pd.concat(z.values())); g=[test(v)[0] for v in z.values()]; ok=p<.05 and all(np.sign(v)==np.sign(e) for v in g); print(f"find {n:44s} diff {100*e:+6.1f} p {p:.3f} n {k}","FOUND" if ok else "")
             if ok: q=test(pd.concat([at(o,s,"2017-01-01","2023-01-01") for o in P.values()])); u=test(at(F,s,"2022-12-01","2026-12-31")); R.append((q[1],n,e,q,u))
-    print("signals tried",m,"found",len(R),"expected by luck about",round(m*.05*.75,1)); R.sort(key=lambda r:r[0]); alive=True
+    print("signals tried",m,"found",len(R),"expected by luck about",round(m*.064,1)); R.sort(key=lambda r:r[0]); alive=True
     for j,(p,n,e,q,u) in enumerate(R): alive&=p*(len(R)-j)<.05; print(f"confirm {n:44s} find {100*e:+.1f} | 2017-22 {100*q[0]:+.1f} p {p:.3f} | futures 2022-25 {100*u[0]:+.1f} n {u[2]}","PASS" if alive and np.sign(q[0])==np.sign(e)==np.sign(u[0]) else "FAIL")

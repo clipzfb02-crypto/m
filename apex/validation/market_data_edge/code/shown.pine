@@ -1,0 +1,2 @@
+plot(stdChart and not na(dolLv) ? m17.dolP1 : na, "SHOWN price", display = display.data_window)
+plot(stdChart and not na(dolLv) ? dolLv.id : na, "SHOWN id", display = display.data_window)

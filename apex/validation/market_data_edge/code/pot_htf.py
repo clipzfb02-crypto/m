@@ -6,20 +6,22 @@ Known before: on 4h NQ 2022-26 the target was touched within 60 bars for 82 of 1
 2. Stop calculator: chance of target before stop = S/(S+D). S and D are measured from the bar's close. Stops of 0.1, 0.2, 0.33, 0.5 and 1 x D, followed on
    5m prices with no time limit; both in one 5m bar = stop. Both-in-one-bar cases are printed. SHOW on a timeframe if |said-seen| <= 0.03 for each of the 5 stops
    pooled over NQ and ES, and <= 0.05 for each market. Costs are not in it. No stop below 5 (NQ) or 1.5 (ES) points.
-Bars: every confirmed bar with a shown target, from the real script run in PineTS. Overlapping windows, so no p-values are claimed."""
+Bars: every confirmed bar with a shown target, from the real script run in PineTS. Overlapping windows, so no p-values are claimed.
+Code corrected BEFORE ANY RESULT after an independent check: the shown target is read from the script itself (shown.pine), not rebuilt from the per-side plots; NQ bars that
+are in both futures files count once."""
 import sys,json,glob,os,numpy as np,pandas as pd
 from math import sqrt
 from scipy.stats import norm
 FR=(.1,.2,.33,.5,1.)
 def get(files,bars):
     """target per bar from chunk runs (first 600 bars of a later chunk are warm-up)"""
-    b=pd.read_csv(bars); n=len(b); T=np.full(n,np.nan); S=np.zeros(n)
+    b=pd.read_csv(bars); n=len(b); T=np.full(n,np.nan); S=np.zeros(n); I=np.full(n,-1.)
     for f in files:
         k=int(f.rsplit("_",1)[1][:-5]); p=json.load(open(f))["plots"]
         g=lambda s:np.array([np.nan if v is None else v for v in next((x if isinstance(x,list) else x.get("data",x.get("values"))) for q,x in p.items() if q.startswith(s))],float)
-        s,u,d=g("DOL side"),g("Target ▲"),g("Target ▼"); t=np.where(s>0,u,np.where(s<0,d,np.nan)); w=600 if k else 0; m=min(len(s),n-k); T[k+w:k+m]=t[w:m]; S[k+w:k+m]=np.nan_to_num(s[w:m])
+        s,t,q=g("DOL side"),g("SHOWN price"),g("SHOWN id"); t=np.where(np.nan_to_num(s)!=0,t,np.nan); w=600 if k else 0; m=min(len(s),n-k); T[k+w:k+m]=t[w:m]; S[k+w:k+m]=np.nan_to_num(s[w:m]); I[k+w:k+m]=np.where(np.isfinite(t),q,-1)[w:m]+k*1e6
     tr=np.maximum(b.high,b.close.shift(1).fillna(b.close))-np.minimum(b.low,b.close.shift(1).fillna(b.close)); a=lambda n_:tr.ewm(alpha=1/n_,adjust=False).mean().values
-    b["T"],b["S"],b["a14"],b["lv"]=T,S,a(14),np.clip(np.log(a(14)/a(100)),-1,1); return b
+    b["T"],b["S"],b["I"],b["a14"],b["lv"]=T,S,I,a(14),np.clip(np.log(a(14)/a(100)),-1,1); return b
 def touch(b,H=60):
     from numpy.lib.stride_tricks import sliding_window_view as V
     h,l,n=b.high.values,b.low.values,len(b); fh=np.full(n,np.nan); fl=fh.copy(); fh[:n-H]=V(h,H)[1:].max(1); fl[:n-H]=V(l,H)[1:].min(1)
@@ -46,12 +48,14 @@ def stops(b,p5,sec,floor):
             j+=len(H); st*=2
     return out,amb
 if __name__=="__main__":
-    W=sys.argv[1]; H4=sys.argv[2]; V="apex/validation/data/"
+    W=sys.argv[1]; V="apex/validation/data/"
     for tf,sec in(("4h",14400),("1h",3600)):
         print(tf); F=[]
         if tf=="4h":
             for n in("NQL","NQ","ES"):
-                f=f"{W}/out/f_{n}_0.json"; os.path.lexists(f) or os.symlink(f"{H4}/{n}.json",f); r=touch(get([f],V+n+"_4h.csv.gz")); print("  futures",n,len(r)); F.append(r)
+                x=get([f"{W}/out/f_{n}_0.json"],V+n+"_4h.csv.gz")
+                if n=="NQ": x.loc[x.time<=1765494000000,"S"]=0
+                r=touch(x); print("  futures",n,len(r)); F.append(r)
         else:
             for n in("NQ","ES"):
                 f=glob.glob(f"{W}/out/f1_{n}_*.json"); r=touch(get(f,f"{W}/{n}_1hf.csv")); print("  futures",n,len(r)); F.append(r)
