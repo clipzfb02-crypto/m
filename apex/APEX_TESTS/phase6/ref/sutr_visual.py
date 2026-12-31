@@ -158,8 +158,9 @@ TT_R94 = ("Draw Score ranks both sides' targets over the last 500 bars. Where a 
           "[L1].")
 TT_ZONE = "A zone counts as reached when price trades into it by one tick [L1]"                        # R-144
 TT_HOLD = ("Shown since {t} ({k} bars) [L1]. Chances are counted over the next {H} bars from this bar (≈ {ht}) [L1]. "
-           "This target stays until price reaches it, it disappears or it gets more than 6.6 ATR away, or until another "
-           "target is much nearer for {n} bars in a row (≈ {nt}) [L1].")                                 # R-147
+           "This target stays until price reaches it, it disappears or it gets more than 6.6 ATR away{until} [L1].")   # R-147
+TT_UNTIL = ", or until another target is much nearer for {n} in a row (≈ {nt})"
+TT_LOCK = " (LOCK mode)"                                                                                 # R-169
 TT_PROV = ("provisional: in testing, a live breach closed back inside about half the time, more often when the breach "
            "was under 0.1 ATR [L4]")
 TT_R115 = ("Continuous futures: use the chart's back-adjustment setting. Without it each contract roll shows as an "
@@ -232,8 +233,8 @@ def show_flags(ctx: RunContext) -> Dict[str, bool]:
 
 
 def _fmt_when(t_ms: int) -> str:
-    """R-69's tooltip clock: "Wed 21 Jan 13:45 NY"."""
-    return datetime.fromtimestamp(int(t_ms) / 1000.0, SG.ET).strftime("%a %d %b %H:%M") + " NY"
+    """R-69's tooltip clock: "Wed 21 Jan 2026 13:45 NY" (with the year, as the script prints it)."""
+    return datetime.fromtimestamp(int(t_ms) / 1000.0, SG.ET).strftime("%a %d %b %Y %H:%M") + " NY"
 
 
 def _is_zone(liq: Any) -> bool:
@@ -452,8 +453,10 @@ def tooltip(ctx: RunContext, st: M25StateX, bo: BarOutputs, liq: Any, side: int,
     hold = getattr(m17, "hold", None)
     if hold is not None and hold.startB is not None:
         n_hold = T.CHALLENGER_BARS[T.Mode(ctx.mode)]
+        until = TT_LOCK if T.Mode(ctx.mode) == T.Mode.LOCK else TT_UNTIL.format(
+            n="1 bar" if n_hold == 1 else f"{n_hold} bars", nt=_span(n_hold * ctx.tfSec))
         tt.append(TT_HOLD.format(t=_fmt_when(int(ctx.time[hold.startB])), k=st.nEng - int(hold.startN), H=int(ctx.H),
-                                 ht=_span(int(ctx.H) * ctx.tfSec), n=n_hold, nt=_span(n_hold * ctx.tfSec)))
+                                 ht=_span(int(ctx.H) * ctx.tfSec), until=until))
     if not_t:
         tt.append(NOT_T)
     tt.append(TT_R107)
@@ -765,7 +768,7 @@ def v23_m25(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> N
                 # item 5 order: line 1, line 2, [line 3], [outcome], live · provisional, dq, warnings, last line
                 parts = o["text"].split("\n")
                 k = 3 if len(parts) > 2 and (
-                    parts[2].startswith("PoT(") or parts[2] == NOT_T) else 2
+                    parts[2].startswith("Est(") or parts[2] == NOT_T) else 2
                 if k < len(parts) and (parts[k] == REACHED or parts[k].startswith(OUTCOME)):
                     k += 1
                 parts.insert(min(k, len(parts) - 1), _live_tag(ctx, es, bar))

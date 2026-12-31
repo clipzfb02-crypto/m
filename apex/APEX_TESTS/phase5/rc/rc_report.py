@@ -7,7 +7,7 @@ RC_RESULTS.md (OFFLINE_TOOLCHAIN §7.1 pass criteria). Counts only; no rate or s
 Every stage names its expected runs (EXPECT): a run that is missing, failed, or was made on another file than --pine
 (SHA-256 in the run's meta) FAILS its stage, never drops out of the table. Exit 0 = every stage passed, else 1.
 
-Per plain run (T2, T9): exit, bars, runtime warnings, unknown tickers / missing timeframes, the 14 data-window titles
+Per plain run (T2, T9): exit, bars, runtime warnings, unknown tickers / missing timeframes, the 15 data-window titles
 present, the core plot "DOL side −1/0/+1 [K2·L4]" non-na after the warm-up (≥ 95%; warm-up 513 bars, the gate's), the
 drawings alive at the end against the declared budget (ARCH §16.3 / §13.4: lines / boxes / labels 400, polylines 8, tables 4; gate_eval.mjs), and PineTS ms/bar.
 T9 volume → NaN also needs the label line "◐ volume unavailable [L1]" (the declared confidence reduction).
@@ -24,7 +24,7 @@ import os
 import re
 import sys
 
-SHIP = ['DOL side −1/0/+1 [K2·L4]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
+SHIP = ['DOL side −1/0/+1 [K2·L4]', 'DOL price [L1]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
         'Draw Score ▲ [K2·L4]', 'Draw Score ▼ [K2·L4]', 'Reach ▲ H [K4·L4, na until calibrated]',
         'Reach ▼ H [K4·L4, na until calibrated]', 'Range q10 at H [L2]', 'Range q90 at H [L2]', 'Range coverage [R]',
         'Vol percentile [L2]', 'K4 gate on [—]']
@@ -89,10 +89,10 @@ def plain(path):
         extra = ' · label "◐ volume unavailable [L1]": ' + ('yes' if ok_extra else 'NO')
     ok = warn == 0 and not miss and titles and ok_cov and ok_dr and ok_extra and inf == 0
     if inf:
-        extra += f' · {inf} infinite value(s) in the 14 plots'
+        extra += f' · {inf} infinite value(s) in the 15 plots'
     msb = m['ms'] / max(1, n)
     dtxt = ', '.join(f'{k} {v}' for k, v in dr.items() if v)
-    return (f'| {name} | {n} | {warn} | {",".join(map(str, miss)) or "none"} | {"14 ✓" if titles else "NO"} | {cov} | {dtxt or "none"} | '
+    return (f'| {name} | {n} | {warn} | {",".join(map(str, miss)) or "none"} | {"15 ✓" if titles else "NO"} | {cov} | {dtxt or "none"} | '
             f'{msb:.1f} | {"PASS" if ok else "FAIL"}{"" if after else " · core coverage NOT RUN"}{extra} |'), ok
 
 

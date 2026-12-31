@@ -89,10 +89,42 @@ class TestFormatting(unittest.TestCase):
         self.assertEqual(A.fmt_1dp(1.25), "1.3")
         self.assertEqual(A.fmt_1dp(-0.04), "0.0")
         self.assertEqual(A.fmt_1dp(-2.35), "\u22122.4")
-        self.assertEqual(A.ny_date(1768989600000), "2026-01-21")              # 10:00 UTC = 05:00 NY
-        self.assertEqual(A.ny_date(1768964400000), "2026-01-20")              # 03:00 UTC = 22:00 NY the day before
+        self.assertEqual(A.ny_date(1768989600000, "NONE"), "2026-01-21")      # 10:00 UTC = 05:00 NY
+        self.assertEqual(A.ny_date(1768964400000, "NONE"), "2026-01-20")      # 03:00 UTC = 22:00 NY the day before
         self.assertEqual(A.ny_clock(1769024700000), "14:45")
         self.assertEqual((A.tf_label(5), A.tf_label(60), A.tf_label(240), A.tf_label(1440)), ("5m", "1h", "4h", "1D"))
+
+
+    def test_formed_date_is_the_trading_date(self):
+        """R-169: +6 h on CME, +7 h on FX, no shift on the other templates; class 13's clock is not shifted."""
+        t = 1768946400000                                                     # Tue 2026-01-20 17:00 NY (22:00 UTC)
+        h = 3600000
+        for ms, cme, fx, plain in ((t - h, "2026-01-20", "2026-01-20", "2026-01-20"),      # 16:00
+                                   (t - 1, "2026-01-20", "2026-01-20", "2026-01-20"),
+                                   (t, "2026-01-20", "2026-01-21", "2026-01-20"),          # 17:00: the FX day opens
+                                   (t + h - 1, "2026-01-20", "2026-01-21", "2026-01-20"),
+                                   (t + h, "2026-01-21", "2026-01-21", "2026-01-20"),      # 18:00: the CME day opens
+                                   (t + 7 * h, "2026-01-21", "2026-01-21", "2026-01-21")): # midnight
+            self.assertEqual((A.ny_date(ms, "CME"), A.ny_date(ms, "FX")), (cme, fx), ms)
+            for tpl in ("CRYPTO", "EQUITY", "NONE"):
+                self.assertEqual(A.ny_date(ms, tpl), plain, (ms, tpl))
+        # July (New York summer time): Sun 2026-07-05 18:00 NY = 22:00 UTC is Monday's session
+        self.assertEqual([A.ny_date(1783288800000, x) for x in ("CME", "FX", "NONE")],
+                         ["2026-07-06", "2026-07-06", "2026-07-05"])
+        with self.assertRaises(KeyError):
+            A.ny_date(t, "cme")                                               # never a silent "no shift"
+        # through the messages: the level's date and class 15's gap date
+        lv = {"target": {"side": 1, "price": 1.0, "name": "PDH", "formt": t + h, "dist": None, "key": (0, 4, t + h)}}
+        gap = {"side": 1, "obj": {"bot": 1.0, "top": 2.0, "formt": t + h}}
+        for tpl, d in (("CME", "2026-01-21"), ("FX", "2026-01-21"), ("CRYPTO", "2026-01-20")):
+            p = {**A.DEFAULT_PARAMS, "sess_tpl": tpl}
+            self.assertIn("PDH formed " + d + " [", A.message(8, lv, p, None))
+            self.assertIn("gap formed " + d + " ·", A.message(15, gap, p, None))
+            self.assertIn("at 2026-01-20 18:00 NY", A.message(13, {"event": {"t": t + h}}, p, None))
+        with self.assertRaises(ValueError):
+            A.simulate([row(0)], {"symbol": "EURUSD"})                        # another symbol needs its template
+        with self.assertRaises(ValueError):
+            A.simulate([row(0)], {"sess_tpl": "LSE"})
 
 
 # ----------------------------------------------------------------------------------------------------------- group 2
@@ -312,8 +344,22 @@ class TestClass9(unittest.TestCase):
             res = sim(reach_rows([(1, 1, None), (1, 2, dest)]))
             self.assertEqual(fired(res, 9), [1] if expect else [], dest)
         res = sim(reach_rows([(1, 1, None), (1, 2, 12)]))
-        self.assertIn("filled to its midpoint [L3]", res["bars"][1]["fires"][1]["text"])
+        self.assertIn(" · traded through [L3] · ", res["bars"][1]["fires"][1]["text"])
         self.assertIn("BSL 101.00", res["bars"][1]["fires"][1]["text"])       # the t-1 target is named
+
+    def test_reach_words_by_kind(self):
+        """R-153: a zone (kinds 2-5) is entered, a point level is traded through; the retired midpoint text fails."""
+        for kind, words in ((0, "traded through"), (1, "traded through"), (2, "zone entered"), (5, "zone entered"),
+                            (8, "traded through"), (10, "traded through")):
+            rows = reach_rows([(1, 1, None), (1, 2, 8)])
+            rows[0]["t_kind"] = kind
+            f = sim(rows)["bars"][1]["fires"][1]
+            self.assertIn(f" · {words} [L3] · ", f["text"], kind)
+            self.assertEqual(A.check_message(f["text"], 9, expected_suffix=sim(rows)["bars"][1]["suffix"]), [], f["text"])
+            self.assertIn(f"target {words} · ", A.provisional_message(
+                {"side": 1, "price": 1.0, "name": "x", "formt": 0, "key": (kind, 4, 0)}, A.DEFAULT_PARAMS))
+            old = f["text"].replace(words + " [L3]", "filled to its midpoint [L3]")
+            self.assertTrue(A.check_message(old, 9, expected_suffix=sim(rows)["bars"][1]["suffix"]), old)
 
     def test_reads_the_side_shown_at_t_minus_1(self):
         rows = reach_rows([(1, 1, None), (-1, 2, None)])
@@ -751,7 +797,13 @@ class TestScanVerifierFixes(unittest.TestCase):
         out = self._scan([self._al(good, 1, None, "alertcondition"), self._al(good, 2, None, "alertcondition")])
         self.assertEqual((out["conditions"], out["conditions_failing"]), (1, 0), out["conditions_examples"])
         self.assertTrue(out["pass"])
-        stale = good.replace("Target ▼ price [L1]", "DOL Price")                            # a v2 title
+        self.assertEqual(good, 'APEX DOL new target · {{ticker}} {{interval}} · side {{plot("DOL side −1/0/+1 [K2·L4]")}} '
+                               '(1 above, -1 below) · price {{plot("DOL price [L1]")}} [L1] · not a trade signal')
+        stale = good.replace("DOL price [L1]", "DOL Price")                                 # a v2 title
+        self.assertNotEqual(stale, good)
+        # the ASCII minus is allowed in that message's legend only
+        for msg in (good + " · -1", A.COND_MESSAGES[9][1] + " (1 above, -1 below)"):
+            self.assertTrue(any("ASCII" in p for p in A.check_condition_message(msg)), msg)
         out = self._scan([self._al(stale, 1, None, "alertcondition")])
         self.assertEqual(out["conditions_failing"], 1)
         self.assertFalse(out["pass"])

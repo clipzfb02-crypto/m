@@ -5,7 +5,7 @@
 # --lower BTC_15m@15) are reused; the other runs are made here (run_if_stale, behavioural/S9.sh's helper) and the T5
 # probe (probes/S10_t5_probe.pine, R-93 layout) is appended to the start-point runs.
 #   B1 static (comments stripped): the M17 constants and the H constants; the two inputs (Operating Mode BALANCED |
-#      FAST, default BALANCED; Horizon, one constant options list of eight values, default Auto); the card's interfaces
+#      FAST | LOCK, default BALANCED; Horizon, one constant options list of eight values, default Auto); the card's interfaces
 #      (bestUp, bestDn, leadSide, dsUp, dsDn, pDispUp, pDispDn, etaUp, etaDn, ftUp, ftNeither, H, f_p0, f_pPrior,
 #      f_shift, f_isK4, the VALIDATED table prValid with zero rows); S2's interim selection is gone (no activeId /
 #      activeLv); f_p0 is uncapped (no 0.95, not v2 f_pot); M06 holds both committed targets of t - 1 (bestToUp /
@@ -120,7 +120,7 @@ const H = { H: /^int\s+H\s+= hIn == "Auto" \? \(styleIn == "Day Trading" and chS
 for (const [k, re] of Object.entries(H)) if (!s10.some((l) => re.test(l.trimEnd()))) fail(`${k} (ARCH §17.3 / F-30b) not found`);
 // inputs
 const mi = raw.find((l) => /^string modeIn\s+= input\.string\(/.test(l)) || "", hi = raw.find((l) => /^string hIn\s+= input\.string\(/.test(l)) || "";
-if (!/input\.string\("BALANCED", "Operating Mode", options = \["BALANCED", "FAST"\]/.test(mi)) fail("Operating Mode input (default BALANCED, options BALANCED / FAST)");
+if (!/input\.string\("BALANCED", "Operating Mode", options = \["BALANCED", "FAST", "LOCK"\]/.test(mi)) fail("Operating Mode input (default BALANCED, options BALANCED / FAST / LOCK)");
 if (!/input\.string\("Auto", "Horizon", options = \["Auto", "20", "40", "60", "80", "100", "120", "5 \(Custom style\)", "10 \(Custom style\)"\]/.test(hi)) fail("Horizon input (default Auto, one options list of eight values + Auto)");
 const nIn = (c) => c.filter((l) => /input\.(bool|int|float|string|source|symbol|timeframe|color|session|time|price|text_area|enum)\(/.test(l)).length;
 if (nIn(s10) !== nIn(s9) + 2) fail(`inputs: S10 ${nIn(s10)}, S9 ${nIn(s9)} (need S9 + 2: Operating Mode, Horizon)`);

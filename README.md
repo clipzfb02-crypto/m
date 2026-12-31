@@ -1,6 +1,6 @@
 # APEX ULTIMATE · Draw on Liquidity
 
-An open-source Pine Script v6 indicator that shows one **Draw on Liquidity (DOL)** target: the level or zone price may be drawn to next. It is not a trade signal.
+A Pine Script v6 indicator that shows one **Draw on Liquidity (DOL)** target: the level or zone price may be drawn to next. It is not a trade signal.
 
 - **Script:** [`apex/APEX_ULTIMATE.pine`](apex/APEX_ULTIMATE.pine). Paste it into your Pine Editor and add it to the chart.
 - **Guide:** [`apex/USER_GUIDE.md`](apex/USER_GUIDE.md). **Changes since v2:** [`apex/CHANGELOG.md`](apex/CHANGELOG.md).
@@ -12,7 +12,7 @@ The rest of this page describes the older version, DOL Engine v2.
 
 # DOL Engine v2 · Draw on Liquidity
 
-An open-source TradingView indicator (Pine Script v6) that finds, scores and tracks liquidity, then highlights the pool the market is most likely drawing to next: the **Draw on Liquidity (DOL)**. The indicator also records how its own past picks played out on the chart you're viewing.
+A TradingView indicator (Pine Script v6) that finds, scores and tracks liquidity, then highlights the pool the market is most likely drawing to next: the **Draw on Liquidity (DOL)**. The indicator also records how its own past picks played out on the chart you're viewing.
 
 > This is an independent implementation written from a public feature description. It shares no code with any commercial script.
 
@@ -70,7 +70,7 @@ External pools (STF/HTF swings and key levels) live in a **registry**. When pric
 
 **Display Style** picks the look:
 
-- **Clean** (default): the DOL zone with a dashed border and a glowing core line, a dashed tether from price into a `Target: BEFVG` / `PoT: 70.1%` label, plain iFVG boxes, and a compact `Timeframe | Bias` table. Hover the label for the score breakdown. Target codes: `BSL`/`SSL` (or `PDH`, `PWL`, `ASIA H`, `HTF BSL`, …), `BUFVG`/`BEFVG`, `BUOB`/`BEOB`, `BUBRK`/`BEBRK`.
+- **Clean** (default): the DOL zone with a dashed border and a glowing core line, a dashed tether from price into a `Target: BEFVG` / `PoT: 70.1%` label (example values), plain iFVG boxes, and a compact `Timeframe | Bias` table. Hover the label for the score breakdown. Target codes: `BSL`/`SSL` (or `PDH`, `PWL`, `ASIA H`, `HTF BSL`, …), `BUFVG`/`BEFVG`, `BUOB`/`BEOB`, `BUBRK`/`BEBRK`.
 - **Terminal**: the full HUD and accuracy panel described below.
 
 The rest of this section describes the Terminal style:

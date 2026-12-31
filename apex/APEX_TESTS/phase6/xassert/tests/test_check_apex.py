@@ -13,6 +13,7 @@ import datetime as dt
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -102,6 +103,7 @@ def st(v, clause=None):
 DEFAULT = ca.Ctx()
 VALERTS = ca.Ctx(variant="V-ALERTS")
 FAST = ca.Ctx(variant="V-FAST", class8=True)
+LOCK = ca.Ctx(variant="V-ALERTS", mode="LOCK")               # R-169: no rival replaces the shown target
 _W = {}
 
 
@@ -851,7 +853,8 @@ TIE = {"path": [(80000, 80001, 79999, 80000)] * 130, "objs": [(100, 1, 0, 80020,
 
 class TestXDol(unittest.TestCase):
     def test_clean(self):
-        for kw, ctx in (({}, VALERTS), ({"n_hold": 1}, FAST), ({"skip": (140, 141, 260)}, VALERTS), ({"seed": 11}, VALERTS), (TIE, VALERTS)):
+        for kw, ctx in (({}, VALERTS), ({"n_hold": 1}, FAST), ({"n_hold": math.inf}, LOCK), ({"skip": (140, 141, 260)}, VALERTS),
+                        ({"seed": 11}, VALERTS), (TIE, VALERTS)):
             v = ca.x_dol(run_w("S17", dumps=True, **kw), ctx)
             self.assertEqual(st(v), PASS, v.get("reason"))
             self.assertEqual(v["clauses"]["hold_replay"]["replay"]["source"], "S17")
@@ -891,6 +894,8 @@ class TestXDol(unittest.TestCase):
     def test_planted_wrong_mode(self):
         self.assertEqual(st(ca.x_dol(run_w("S20", n_hold=1), VALERTS), "hold_replay"), FAIL)
         self.assertEqual(st(ca.x_dol(run_w("S20"), FAST), "hold_replay"), FAIL)
+        self.assertEqual(st(ca.x_dol(run_w("S20"), LOCK), "hold_replay"), FAIL)
+        self.assertEqual(st(ca.x_dol(run_w("S20", n_hold=math.inf), VALERTS), "hold_replay"), FAIL)
 
     def test_planted_flag_events(self):
         def edit(res):
@@ -1050,6 +1055,31 @@ class TestXHold(unittest.TestCase):
             w[i] = 3
         self.assertEqual(st(ca.x_hold(run_w("S20", edit=edit), DEFAULT), "causes"), FAIL)
 
+    def test_lock(self):
+        """R-169 (f): in LOCK a rival's lead has no limit and a cause-5 change is a defect, also where the lead is unknown."""
+        for src in ("S20", "S17"):
+            r = run_w(src, n_hold=math.inf)
+            self.assertNotIn(5, r.plots["t5 dolWhy"])
+            self.assertGreater(max(x or 0 for x in r.plots["t5 hCh"]), 2)      # a rival led for more than N_hold bars
+            v = ca.x_hold(r, LOCK)
+            nothing = {"bars_behind", "no_two_replacements", "replaced_after_n_hold"}      # no replacement: not applicable
+            self.assertEqual({k for k in nothing if st(v, k) == NA}, nothing)
+            self.assertEqual([c for c in open_clauses(v) if c not in OPEN_S20 and c not in nothing], [], (src, v.get("reason")))
+            json.dumps(v, allow_nan=False)                                     # the report stays valid JSON
+            # the same world read as BALANCED: the missing replacements fail
+            self.assertIn("bars_behind", clauses(ca.x_hold(r, VALERTS), FAIL))
+            for kw in ({}, {"n_hold": 1}, {"plant": "n_hold_plus_1"}):
+                bad = clauses(ca.x_hold(run_w(src, **kw), LOCK), FAIL)
+                for k in ("replaced_after_n_hold", "no_two_replacements", "reads_only_its_inputs"):
+                    self.assertIn(k, bad, (src, kw))
+
+        def one(res):                                                          # a single replacement, its prior not exported
+            P = res["full"]["plots"]
+            i = next(k for k in range(150, 400) if P["t5 T hid"][k] is not None and P["t5 T hid"][k - 1] is not None
+                     and P["t5 T hid"][k] != P["t5 T hid"][k - 1])
+            P["t5 dolWhy"][i] = 5
+        self.assertIn("no_two_replacements", clauses(ca.x_hold(run_w("S20", n_hold=math.inf, edit=one), LOCK), FAIL))
+
     def test_unknown_mode(self):
         self.assertEqual(st(ca.x_hold(run_w("S20"), ca.Ctx(mode="CUSTOM"))), NOTRUN)
 
@@ -1071,6 +1101,10 @@ class TestXChal(unittest.TestCase):
     def test_clean_fast(self):
         r = self.run_([None] * 5 + [480] + [None] * 2)
         self.assertEqual(st(ca.x_chal(r, ca.Ctx(variant="V-FAST"))), PASS)
+
+    def test_lock_keeps_n_ch_2(self):                                        # R-169 (f)
+        two, one = self.run_([None] * 4 + [480, 480] + [None] * 2), self.run_([None] * 5 + [480] + [None] * 2)
+        self.assertEqual((st(ca.x_chal(two, LOCK)), st(ca.x_chal(one, LOCK))), (PASS, FAIL))
 
     def test_planted_balanced_takeover_after_one_bar(self):
         r = self.run_([None] * 5 + [480] + [None] * 2)
@@ -1148,6 +1182,17 @@ class TestVPH3(unittest.TestCase):
         self.check("tooltip", on_label(lambda t: re.sub(n, "nearer for 7 bars in a row", t), "tooltip"))
         self.check("tooltip", None, ctx=ca.Ctx(variant="V-ALERTS", mode="FAST"))
 
+    def test_hold_sentence_per_mode(self):
+        # the script's words: "2 bars in a row", "1 bar in a row", and "(LOCK mode)" without a wait (R-169)
+        fast = ca.Ctx(variant="V-ALERTS", mode="FAST")
+        worlds = ((2, VALERTS, "for 2 bars in a row"), (1, fast, "for 1 bar in a row"), (math.inf, LOCK, "6.6 ATR away (LOCK mode) [L1]."))
+        for n, own, words in worlds:
+            self.assertIn(words, h3_run(n_hold=n).dol_labels()[0][2]["tooltip"])
+            for _, ctx, _ in worlds:
+                self.check("tooltip", None, ctx=ctx, source="S17", n_hold=n, want=PASS if ctx is own else FAIL)
+        self.check("tooltip", on_label(lambda t: t.replace("1 bar in a row", "1 bars in a row"), "tooltip"), ctx=fast, source="S17", n_hold=1)
+        self.check("tooltip", on_label(lambda t: t.replace(" (LOCK mode)", ""), "tooltip"), ctx=LOCK, source="S17", n_hold=math.inf)
+
     def test_zone_sentence_only_on_zones(self):
         kinds = {}
         for sd in range(6, 30):
@@ -1193,7 +1238,7 @@ class TestVPH3(unittest.TestCase):
         self.check("label_line2", other, source="S17", want=PASS)        # "t dsDol" exported
 
     def test_line3(self):
-        pot, other = "PoT(20) 41% ±6 [K4·L4]", A["line3_other"]
+        pot, other = "Est(20) 41% ±6 [K4·L4]", A["line3_other"]
 
         def edit(reach, line, moved=False):
             def f(res):
@@ -1208,7 +1253,9 @@ class TestVPH3(unittest.TestCase):
                     lab["text"] = "\n".join(x[:2] + [line] + x[2:])
             return f
         for reach, line, moved, want in ((0.41, pot, False, PASS), (0.41, None, False, FAIL), (None, pot, False, FAIL), (0.41, other, True, PASS),
-                                         (0.41, pot, True, FAIL), (0.41, None, True, FAIL), (0.41, other, False, FAIL)):
+                                         (0.41, pot, True, FAIL), (0.41, None, True, FAIL), (0.41, other, False, FAIL),
+                                         # the retired name (R-169 (h)) fails wherever it stands
+                                         (0.41, "PoT" + pot[3:], False, FAIL), (None, "PoT" + pot[3:], False, FAIL), (0.41, "PoT" + pot[3:], True, FAIL)):
             self.check("label_line3", edit(reach, line, moved), want=want)
 
     def test_last_line_both_looks(self):

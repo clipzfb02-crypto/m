@@ -42,7 +42,7 @@ Counters in `inv` (all must stay 0 on any data)
                    with the ring sizes (n_T >= 25H NORMAL, >= 10H PROVISIONAL, pooled >= 10H U0, else NONE; a cap
                    turns NORMAL into PROVISIONAL; MATH F-40)
   xBand            a displayed leading target with d outside [0.25, 6] that is not an R-16 retained incumbent
-  xK4_reach        a "PoT" readout while k4On is false; xK4_pct a "%" string without "±" or "· n " (VP-H2, L-PCT)
+  xK4_reach        an "Est(" readout (or its old name "PoT") while k4On is false; xK4_pct a "%" string without "±" or "· n " (VP-H2, L-PCT)
   xScen_end        a scenario end that is not the first of stop touch / one-tick target / emission + H (or a REPLACED
                    end whose scenario had already resolved); xScen_tag a marker or outcome-tag object
                    exists (R-106 and VP DEV-57 removed them; before R-106: no tag at the resolution bar)
@@ -454,7 +454,7 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 rep["xBandRetained"] += 1
             else:
                 _hit(st, hits, "xBand", i, f"side {s} d {dd}")
-        if not k4 and any("PoT" in o["text"] for o in es.m25.disp["labels"]):
+        if not k4 and any("PoT" in o["text"] or "Est(" in o["text"] for o in es.m25.disp["labels"]):
             _hit(st, hits, "xK4_reach", i)
     bad_pct = [t for t in _texts(es, bo) if not V.pct_ok(t)]
     if bad_pct:

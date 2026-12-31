@@ -151,7 +151,7 @@ def world(n=420, seed=7, n_hold=2, plant=None, objs=None, path=None, skip=(), sl
                     k, m = chal[sd]
                     m = m + 1 if k is c0 else 1
                     chal[sd] = (c0, m)
-                    if m >= n_hold:
+                    if m >= (2 if n_hold == math.inf else n_hold):      # N_CH; LOCK (n_hold inf) keeps 2 (R-169)
                         T[sd], w_, chal[sd] = c0, 6, (None, 0)
                 else:
                     chal[sd] = (None, 0)
@@ -352,14 +352,14 @@ def world(n=420, seed=7, n_hold=2, plant=None, objs=None, path=None, skip=(), sl
         shown_log.append((i, cur, prev, why))
         last_e = i
     e = shown_log[-1]
-    draw = drawing(e[1], ds_ser[e[0]], outcome(chg, neng), e[0] - (start or e[0]))
+    draw = drawing(e[1], ds_ser[e[0]], outcome(chg, neng), e[0] - (start or e[0]), n_hold)
     return {"n": n, "plots": P, "alerts": alerts, "candles": candles, "times": [T0 + HOUR * i for i in range(n)],
             "draw": draw, "dumps": dumps, "log": shown_log}
 
 
 world.last_rv = None
 COND = {
-    8: ("APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · DOL side {{plot("DOL side −1/0/+1 [K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot("Target ▼ price [L1]")}} [L1] · not a trade signal'),
+    8: ("APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · side {{plot("DOL side −1/0/+1 [K2·L4]")}} (1 above, -1 below) · price {{plot("DOL price [L1]")}} [L1] · not a trade signal'),
     9: ("APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the previous bar was traded through (a zone: entered) by one tick [L3] · not a trade signal"),
     10: ("APEX liquidity sweep", "APEX liquidity sweep · {{ticker}} {{interval}} · a nearby level was traded through and the bar closed back [L3] · not a trade signal"),
     11: ("APEX reclaim", "APEX reclaim · {{ticker}} {{interval}} · price closed back across a level it had closed beyond [L3] · not a trade signal"),
@@ -394,9 +394,10 @@ def tooltip(kind, ds, bars, n_hold=2, H=20):
               "probability or a strength [K2·L4]")
     t += ("\nThe nearer liquidity, not a direction call: in a test on prior-day highs and lows, the day's close moved toward the nearer one "
           "about half the time [L4]")
-    t += (f"\nShown since Tue 02 Jan 09:00 NY ({bars} bars) [L1]. Chances are counted over the next {H} bars from this bar (≈ {H} h) [L1]. "
-          "This target stays until price reaches it, it disappears or it gets more than 6.6 ATR away, or until another target is much "
-          f"nearer for {n_hold} bars in a row (≈ {n_hold} h) [L1].")
+    t += (f"\nShown since Tue 02 Jan 2024 09:00 NY ({bars} bars) [L1]. Chances are counted over the next {H} bars from this bar (≈ {H} h) [L1]. "
+          "This target stays until price reaches it, it disappears or it gets more than 6.6 ATR away"
+          + (" (LOCK mode)" if n_hold == math.inf else ", or until another target is much nearer for "
+             f"{n_hold} {'bar' if n_hold == 1 else 'bars'} in a row (≈ {n_hold} h)") + " [L1].")
     t += ("\nDraw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level "
           "formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1].")
     if kind in (2, 3, 4, 5):
@@ -404,11 +405,11 @@ def tooltip(kind, ds, bars, n_hold=2, H=20):
     return t + "\nNot a trade signal."
 
 
-def drawing(x, ds, out, bars):
+def drawing(x, ds, out, bars, n_hold=2):
     lab = {"text": text(x, ds, out)}
     if x is None:
         return {"labels": [lab], "lines": [], "boxes": []}
-    lab["tooltip"] = tooltip(x.kind, ds, bars)
+    lab["tooltip"] = tooltip(x.kind, ds, bars, n_hold)
     if x.zone:
         return {"labels": [lab], "lines": [], "boxes": [{"top": max(x.px, x.mid), "bottom": min(x.px, x.mid)}]}
     return {"labels": [lab], "lines": [{"y1": x.px, "y2": x.px}], "boxes": []}

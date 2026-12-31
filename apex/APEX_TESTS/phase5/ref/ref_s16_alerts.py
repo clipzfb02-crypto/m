@@ -152,11 +152,10 @@ C14_WHAT = {(J_CHART, BLOCKED): "non-standard chart type", (J_EVENTS, DEGRADED):
             (J_VOLUME, DEGRADED): "no volume data"}                    # R-122, R-130: the only moves item 12 allows
 # R-139: the eight alertcondition titles (final at S20) and constant messages, exactly.
 COND_MESSAGES = {
-    8: ("APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · DOL side {{plot("DOL side −1/0/+1 '
-        '[K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot("Target ▼ price [L1]")}} [L1] · '
-        'not a trade signal'),
+    8: ("APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · side {{plot("DOL side −1/0/+1 '
+        '[K2·L4]")}} (1 above, -1 below) · price {{plot("DOL price [L1]")}} [L1] · not a trade signal'),
     9: ("APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the "
-        "previous bar was traded through [L3] · not a trade signal"),
+        "previous bar was traded through (a zone: entered) by one tick [L3] · not a trade signal"),
     10: ("APEX liquidity sweep", "APEX liquidity sweep · {{ticker}} {{interval}} · a nearby level was traded through "
          "and the bar closed back [L3] · not a trade signal"),
     11: ("APEX reclaim", "APEX reclaim · {{ticker}} {{interval}} · price closed back across a level it had closed "
@@ -209,10 +208,17 @@ def fmt_1dp(x: float) -> str:
     return s.replace("-", "\u2212")
 
 
-def ny_date(ms: Optional[int]) -> str:
+#: R-169: hours added to a formation time before its date is formatted in New York, per session template of the run, so
+#: the printed date is the trading date (the CME day opens at 18:00 NY, the FX day at 17:00 NY). The keys are every value
+#: the template can take; an unknown one is an error, never "no shift".
+DATE_SHIFT_H = {"CME": 6, "FX": 7, "CRYPTO": 0, "EQUITY": 0, "NONE": 0}
+
+
+def ny_date(ms: Optional[int], sess_tpl: str) -> str:
+    """R-122 <date> with R-169's shift: the trading date of a formation time under the run's session template."""
     if ms is None:
         return "n/a"
-    return _dt.datetime.fromtimestamp(ms / 1000.0, NY).strftime("%Y-%m-%d")
+    return _dt.datetime.fromtimestamp(ms / 1000.0 + DATE_SHIFT_H[sess_tpl] * 3600, NY).strftime("%Y-%m-%d")
 
 
 def ny_clock(ms: int) -> str:
@@ -494,7 +500,14 @@ def _level_part(side: int, price: Optional[float], name: Optional[str], formt: O
                 params: Mapping[str, Any]) -> str:
     mt = params.get("mintick", 0.25)
     nm = f"{name} " if name else ""
-    return f"{_liq(side)} {fmt_price(price, mt)} · {nm}formed {ny_date(formt)}"
+    return f"{_liq(side)} {fmt_price(price, mt)} · {nm}formed {ny_date(formt, params['sess_tpl'])}"
+
+
+def _hit(t: Mapping[str, Any]) -> str:
+    """R-153: one tick into a zone (KD_FVG_UP … KD_OB_DN, 2-5) enters it; one tick past a point level trades through it."""
+    k = t.get("key")
+    kind = k[0] if isinstance(k, tuple) and len(k) == 3 and not isinstance(k[0], str) else t.get("kind")
+    return "zone entered" if kind is not None and 2 <= int(kind) <= 5 else "traded through"
 
 
 def _c14_what(j: int, state: int) -> str:
@@ -512,7 +525,7 @@ def message(cls: int, cand: Mapping[str, Any], params: Mapping[str, Any], suffix
         s += f" · {fmt_1dp(abs(t['dist']))} ATR [L2]" if t.get("dist") is not None else " [L1]"
     elif cls == 9:
         t = cand["target"]
-        how = "filled to its midpoint [L3]" if cand.get("dest") == 12 else "traded through [L3]"
+        how = f"{_hit(t)} [L3]"
         s = f"APEX DOL {_glyph(t['side'])} target reached · {h} · {_level_part(t['side'], t['price'], t['name'], t['formt'], params)} · {how}"
     elif cls in (10, 11, 12):
         o = cand["obj"]
@@ -534,7 +547,7 @@ def message(cls: int, cand: Mapping[str, Any], params: Mapping[str, Any], suffix
             rng = f"{fmt_price(o['bot'], mt)}–{fmt_price(o['top'], mt)}"
         else:
             rng = fmt_price(o.get("price"), mt)
-        s = f"APEX {_glyph(cand['side'])} new iFVG · {h} · {rng} · gap formed {ny_date(o.get('formt'))} · closed through [L3]"
+        s = f"APEX {_glyph(cand['side'])} new iFVG · {h} · {rng} · gap formed {ny_date(o.get('formt'), params['sess_tpl'])} · closed through [L3]"
     else:
         raise ValueError(cls)
     s += f" · {NOT_SIGNAL}"
@@ -546,7 +559,7 @@ def message(cls: int, cand: Mapping[str, Any], params: Mapping[str, Any], suffix
 def provisional_message(target: Mapping[str, Any], params: Mapping[str, Any]) -> str:
     """R-138: the opt-in provisional sweep's line on the displayed target (no data-quality suffix)."""
     h = _head(params)
-    return (f"{PROV_PREFIX} APEX DOL {_glyph(target['side'])} target traded through · {h} · "
+    return (f"{PROV_PREFIX} APEX DOL {_glyph(target['side'])} target {_hit(target)} · {h} · "
             f"{_level_part(target['side'], target.get('price'), target.get('name'), target.get('formt'), params)} · "
             f"bar not closed · live · provisional [L1] · {NOT_SIGNAL}")
 
@@ -560,7 +573,7 @@ _ASCII_NEG_RE = re.compile(r"(^|[\s(·])-\d")
 # negations ("not an edge", "no edge", ...) govern source strings only, never a message.
 _EDGE_RE = re.compile(r"(^|[^a-z])edge")
 PROV_PREFIX = "PROVISIONAL"                       # card "Opt-in provisional sweep"; ARCH §14 table; X-ALERT
-COND_TITLES = frozenset({"DOL side −1/0/+1 [K2·L4]", "Target ▲ price [L1]", "Target ▼ price [L1]"})   # card L653
+COND_TITLES = frozenset({"DOL side −1/0/+1 [K2·L4]", "DOL price [L1]"})   # the titles R-139 item 8 reads
 _PLOT_RE = re.compile(r"\{\{plot\(\"([^\"]*)\"\)\}\}")
 _PX = r"−?\d+(?:\.\d+)?"
 _HEAD = r"(?P<sym>[^\s·]+)(?: (?P<tf>\d+[smhDWM]))?"
@@ -571,7 +584,7 @@ _ENDT = r" · not a trade signal"
 # R-122 (classes 8-15) and R-138 (provisional): the exact line of each class, before R-123's suffix.
 TEMPLATES = {
     8: rf"APEX DOL (?P<g>[▲▼]) new target · {_HEAD} · {_LEVEL}(?: · (?P<d>\d+\.\d) ATR \[L2\]| \[L1\]){_ENDT}",
-    9: rf"APEX DOL (?P<g>[▲▼]) target reached · {_HEAD} · {_LEVEL} · (?P<how>traded through|filled to its midpoint) "
+    9: rf"APEX DOL (?P<g>[▲▼]) target reached · {_HEAD} · {_LEVEL} · (?P<how>traded through|zone entered) "
        rf"\[L3\]{_ENDT}",
     10: rf"APEX (?P<g>[▲▼]) liquidity sweep · {_HEAD} · {_LEVEL} · (?P<how>[a-z ]+) \[L3\]{_ENDT}",
     11: rf"APEX (?P<g>[▲▼]) reclaim · {_HEAD} · {_LEVEL} · (?P<how>[a-z ]+) \[L3\]{_ENDT}",
@@ -583,7 +596,7 @@ TEMPLATES = {
     15: rf"APEX (?P<g>[▲▼]) new iFVG · {_HEAD} · (?P<bot>{_PX})–(?P<top>{_PX}) · gap formed (?P<date>{_DATE}) · "
         rf"closed through \[L3\]{_ENDT}",
 }
-PROV_TEMPLATE = (rf"PROVISIONAL APEX DOL (?P<g>[▲▼]) target traded through · {_HEAD} · {_LEVEL} · bar not closed · "
+PROV_TEMPLATE = (rf"PROVISIONAL APEX DOL (?P<g>[▲▼]) target (?:traded through|zone entered) · {_HEAD} · {_LEVEL} · bar not closed · "
                  rf"live · provisional \[L1\]{_ENDT}")
 _TPL_RE = {c: re.compile(t + r"(?: · (?P<sfx>.+))?") for c, t in TEMPLATES.items()}
 _PROV_RE = re.compile(PROV_TEMPLATE)
@@ -706,7 +719,7 @@ def check_message(msg: str, cls: Optional[int] = None, *, names_target: Optional
 # The engine (E16): class candidates, scope rules, gating, messages, bundle
 # --------------------------------------------------------------------------------------------------------------------
 DEFAULT_PARAMS: Dict[str, Any] = {
-    "symbol": "MNQ1!", "tf_minutes": 5, "tf_label": None, "mintick": 0.25,
+    "symbol": "MNQ1!", "sess_tpl": "CME", "tf_minutes": 5, "tf_label": None, "mintick": 0.25,
     "toggles": dict(DEFAULT_TOGGLES), "events": [], "rules": "R1R2", "counter_base": 0,
 }
 
@@ -721,6 +734,10 @@ def _merge_params(params: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
                     p["toggles"][int(c)] = bool(on)
             else:
                 p[k] = v
+    if params and params.get("symbol", DEFAULT_PARAMS["symbol"]) != DEFAULT_PARAMS["symbol"] and not params.get("sess_tpl"):
+        raise ValueError(f"symbol {params['symbol']!r}: give its session template (sess_tpl), the dates depend on it (R-169)")
+    if p["sess_tpl"] not in DATE_SHIFT_H:
+        raise ValueError("sess_tpl must be " + ", ".join(DATE_SHIFT_H))
     if p["rules"] not in ("R1R2", "R1", "R2", "none"):
         raise ValueError("rules must be R1R2, R1, R2 or none")
     return p
@@ -1218,9 +1235,12 @@ def check_condition_message(msg: str, title: Optional[str] = None) -> List[str]:
     exactly (and, when the harness records it, carry that class's title); its {{plot("…")}} placeholders name
     surviving titles only (COND_TITLES), and the scan's wording rules apply ("not a trade signal", a type tag, no
     banned word). A constant message carries no formation date and no dq suffix (R-133, R-139)."""
-    p = [x for x in check_message(msg, None, names_target=False)
-         if not x.startswith("does not start with APEX")]
     c = COND_BY_MSG.get(msg)
+    # R-139 item 8 as reworded by R-169 explains {{plot("DOL side …")}}'s values as "(1 above, -1 below)" with an ASCII
+    # minus. Only in that exact message is the legend left out of the scan; every other ASCII minus still fails.
+    scan = msg.replace(" (1 above, -1 below)", "", 1) if c == 8 else msg
+    p = [x for x in check_message(scan, None, names_target=False)
+         if not x.startswith("does not start with APEX")]
     if c is None:
         p.append("not one of R-139's eight alertcondition messages")
     elif title is not None and title != COND_MESSAGES[c][0]:
@@ -1551,6 +1571,7 @@ def cmd_run(argv: Sequence[str]) -> int:
     ap.add_argument("--toggle", action="append", help="class=0/1, 'all' or 'none' (repeatable)")
     ap.add_argument("--rules", choices=["R1R2", "R1", "R2", "none"])
     ap.add_argument("--symbol")
+    ap.add_argument("--sess-tpl", choices=list(DATE_SHIFT_H), help="session template of the symbol (R-169: \"formed\" dates)")
     ap.add_argument("--tf-minutes", type=float)
     ap.add_argument("--mintick", type=float)
     ap.add_argument("--all-bars", action="store_true", help="emit every bar (default: only bars with fires/holds)")
@@ -1569,7 +1590,7 @@ def cmd_run(argv: Sequence[str]) -> int:
     tg = dict(params.get("toggles") or {})
     tg.update(_parse_toggles(a.toggle))
     params["toggles"] = tg
-    for k, v in (("rules", a.rules), ("symbol", a.symbol), ("tf_minutes", a.tf_minutes), ("mintick", a.mintick)):
+    for k, v in (("rules", a.rules), ("symbol", a.symbol), ("sess_tpl", a.sess_tpl), ("tf_minutes", a.tf_minutes), ("mintick", a.mintick)):
         if v is not None:
             params[k] = v
     res = simulate(rows, params)
@@ -1598,6 +1619,8 @@ def cmd_probe(argv: Sequence[str]) -> int:
     ap.add_argument("--toggle", action="append")
     ap.add_argument("--tf-minutes", type=float)
     ap.add_argument("--symbol")
+    ap.add_argument("--sess-tpl", required=True, choices=list(DATE_SHIFT_H),
+                    help="session template of the run's symbol (R-169: the \"formed\" dates are trading dates)")
     ap.add_argument("--mintick", type=float, default=0.25)
     ap.add_argument("--compare-mask", help="plot title of the Pine's alert class bitmask: report per-bar mismatches")
     ap.add_argument("--compare-held", help="plot title of the Pine's held mask")
@@ -1618,7 +1641,8 @@ def cmd_probe(argv: Sequence[str]) -> int:
         evs += e
         ev_bad += b
     params = {"rules": a.rules, "tf_minutes": tfm, "mintick": a.mintick, "events": evs,
-              "symbol": a.symbol or str(hm.get("symbol") or "").split(":")[-1], "toggles": _parse_toggles(a.toggle)}
+              "symbol": a.symbol or str(hm.get("symbol") or "").split(":")[-1], "sess_tpl": a.sess_tpl,
+              "toggles": _parse_toggles(a.toggle)}
     res = simulate(rows, params)
     out: Dict[str, Any] = {"meta": {"step": "S16", "harness": os.path.relpath(a.harness, REPO),
                                     "harness_sha256": sha256_file(a.harness), **{k: v for k, v in meta.items() if k != "alerts"},

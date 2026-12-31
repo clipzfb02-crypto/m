@@ -519,6 +519,9 @@ class TestOutputs(unittest.TestCase):
         self.es.m25.disp["labels"] = [{"text": "PDH ▲ 1.8 ATR · PoT 60b 64% ±6 [K4·L4]", "role": "targetLabel"}]
         self.assertEqual(step(self.ctx, self.es, 5).hits, {"xK4_reach": 1})
         self.assertEqual(step(self.ctx, self.es, 6, m21r=T.M21ResolveOut(k4On=True)).hits, {})
+        self.es.m25.disp["labels"] = [{"text": "DOL ▲ PDH\n1.8 ATR away [L2]\nEst(60) 64% ±6 [K4·L4]", "role": "dolLabel"}]
+        self.assertEqual(step(self.ctx, self.es, 9).hits, {"xK4_reach": 1})
+        self.assertEqual(step(self.ctx, self.es, 10, m21r=T.M21ResolveOut(k4On=True)).hits, {})
         self.es.m25.disp["labels"] = [{"text": "reach 64%", "role": "status"}, {"text": "pct 74", "role": "status"},
                                       {"text": "stop 1 · 80% range 2–3", "role": "status"}]
         self.assertEqual(step(self.ctx, self.es, 7).hits, {"xK4_pct": 1})

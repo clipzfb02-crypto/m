@@ -841,7 +841,7 @@ def _hold(ctx: RunContext, st: M17StateX, bar: BarView, bo: BarOutputs, pool: Se
             out.rival, out.rivalP = riv, float(riv.pPrior)
             if _cmp(riv.pPrior, ">=", live.pPrior + HOLD_DELTA, mode):
                 h_ch = prev.hCh + 1
-        if h_ch >= n_hold:
+        if h_ch >= n_hold and Mode(ctx.mode) != Mode.LOCK:       # LOCK: no rival replaces, hCh counts on (R-169)
             new, ended, h_ch = riv, DW_REPLACED, 0
     else:
         # step 4: start (F-31 on the candidates)

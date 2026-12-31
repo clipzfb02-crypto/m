@@ -11,7 +11,7 @@ data holes, S24 ES roll, S30 DST fall 1h). Checks:
        anchor = this bar (AI-V4); target and invalidation lines span x0 .. x0 + H at one price (§13.1); a target line
        at M17's T_sigma whenever the side shows neither a swept level nor a live plan; "no target" iff T_sigma is
        None; right-edge labels at x0 + 15 or x0 + 25 (§13.3); finite y on price-located labels; no "%" outside the
-       L-PCT rule and no "PoT" before K4 (VP-H2); live objects within min(400, §16.3 worst case);
+       L-PCT rule and no "Est(" or "PoT" before K4 (VP-H2); live objects within min(400, §16.3 worst case);
   Phase C  V1: path = H + 1 points (x0 + k, C_x0) (§9.1); cone = 2 (H + 1) points, upper >= lower, both at C_x0 for
        k = 0 (§9.2); a repeated V1 call does not rebuild (signature, AI-V6). V2-V3: the installed objects equal the
        display model; the table count equals §13.4's;
@@ -162,10 +162,10 @@ class CheckedEngine(E.Engine):
         bad = [s for s in texts if not V.pct_ok(s)]
         if bad:
             self._bad("pct", i, bad[0][:50])
-        if any("PoT" in s for s in texts):
+        if any("Est(" in s or "PoT" in s for s in texts):
             self.reached["k4Readout"] = True
             if not k4:
-                self._bad("k4", i, "PoT before K4")
+                self._bad("k4", i, "Est( or PoT before K4")
         cnt = {"labels": len(st.markers) + len(st.tags) + len(d["labels"]), "lines": len(d["lines"]),
                "boxes": len(d["boxes"])}
         if any(v > min(V.OBJ_CAP, V.WORST_CASE[k]) for k, v in cnt.items()):

@@ -14,7 +14,7 @@ apex/APEX_ARCHITECTURE.md at run time (arch_strings()); they are not typed here.
 
 Usage (repo root; standard library only; run with -I):
   python -I apex/APEX_TESTS/phase6/check_apex.py --tag apex_py [--only S06,S43b] [--variant default|V-ALERTS|V-FAST|...]
-      [--mode BALANCED|FAST] [--class8 on|off] [--provisional on|off] [--classes 8,9,...]
+      [--mode BALANCED|FAST|LOCK] [--class8 on|off] [--provisional on|off] [--classes 8,9,...]
       [--pair-tag TAG] [--learn-tag TAG] [--exact-trio DIR] [--titlemap FILE] [--results DIR] [--manifest FILE]
       [--json OUT] [--brief] [--redteam [--variant-tag V-ALERTS=TAG ...]]
 
@@ -755,7 +755,7 @@ def hold_replay(r, n_hold):
     open_ = [E[k] for k, _, _, w in shown_changes(r) if w in (3, 4) and H.undecided.get(E[k]) == UNDECIDED_3_4] \
         if H.source == "S20" else []
     info = {"source": H.source, "engine_bars": R["engine_bars"], "changes": R["changes"], "causes": R["why"],
-            "flagged_T_bars": R["flagged_T_bars"], "cause_3_4_undecided": len(open_), "cause_3_4_undecided_bars": open_[:20], "n_hold": n_hold}
+            "flagged_T_bars": R["flagged_T_bars"], "cause_3_4_undecided": len(open_), "cause_3_4_undecided_bars": open_[:20], "n_hold": bars_txt(n_hold)}
     return bad, flag_bad if H.source == "S17" else None, info
 
 
@@ -947,6 +947,14 @@ def run_clause(fn, *a, **kw):
 # --------------------------------------------------------------------------------------------------------------
 # context
 # --------------------------------------------------------------------------------------------------------------
+NEVER = math.inf                       # LOCK's N_hold (R-169): no count of bars lets a rival replace the shown target
+
+
+def bars_txt(n):
+    """N_hold as a JSON-safe value for the report."""
+    return "never (LOCK)" if n == NEVER else n
+
+
 class Ctx:
     def __init__(self, variant="default", mode=None, class8=None, provisional=None, classes=None, horizon=None,
                  lookup=None, exact_trio=None):
@@ -960,7 +968,8 @@ class Ctx:
         else:
             self.enabled = set(CLASSES) if va else ({9} | ({8} if self.class8_on else set()))
         self.horizon = horizon
-        self.n_hold = {"FAST": 1, "BALANCED": 2}.get(self.mode)   # R-142: N_hold = N_CH
+        self.n_ch = {"FAST": 1, "BALANCED": 2, "LOCK": 2}.get(self.mode)      # MATH F-30b; R-169: LOCK keeps N_CH 2
+        self.n_hold = {"FAST": 1, "BALANCED": 2, "LOCK": NEVER}.get(self.mode)   # R-142: N_hold = N_CH; R-169: never in LOCK
         self.lookup = lookup or (lambda kind, sid: None)   # kind in {"pair", "learn", "control"}
         self.exact_trio = exact_trio
 
@@ -1908,8 +1917,9 @@ def x_hold(r, ctx):
         cl["causes"] = clause(bad, len(ch), by_cause={str(w): sum(1 for x in ch if x[3] == w) for w in (1, 2, 3, 4, 5)},
                               note=None if ch or bad else "no target shown on this run", nr=no_trig)
         rep = [k for k, _, _, w in ch if w == 5]
-        bad = [{"bars": [E[a], E[b]], "n_hold": N} for a, b in zip(rep, rep[1:]) if b - a < N]
-        cl["no_two_replacements"] = clause(bad, len(rep), n_hold=N, note=None if rep else "no cause-5 change on this run")
+        bad = [{"bar": E[k], "why": "cause 5 (replaced) in LOCK mode"} for k in rep] if N == NEVER else \
+            [{"bars": [E[a], E[b]], "n_hold": N} for a, b in zip(rep, rep[1:]) if b - a < N]
+        cl["no_two_replacements"] = clause(bad, len(rep), n_hold=bars_txt(N), note=None if rep else "no cause-5 change on this run")
     except MissingField as ex:
         ch = None
         cl["causes"] = cl["no_two_replacements"] = clause([], 0, nr=str(ex))
@@ -1933,6 +1943,10 @@ def x_hold(r, ctx):
         bad, run = [], 0
         for k, x in enumerate(lead):
             w = ended[k][2] if k in ended else None
+            if w == 5 and N == NEVER:                    # R-169: whatever the lead was
+                bad.append({"bar": E[k], "why": "cause 5 (replaced) in LOCK mode", "n_hold": bars_txt(N)})
+                run = 0
+                continue
             if x == "?" or (w == 5 and "?" in lead[max(0, k - N + 1):k + 1]):
                 run = 0
                 continue
@@ -1941,7 +1955,7 @@ def x_hold(r, ctx):
                 if run != N:
                     bad.append({"bar": E[k], "why": "cause 5 not on the last of N_hold bars of a 0.20 lead", "lead_bars": run, "n_hold": N})
                 run = 0
-        cl["replaced_after_n_hold"] = clause(bad, sum(1 for x in ch if x[3] == 5), n_hold=N,
+        cl["replaced_after_n_hold"] = clause(bad, sum(1 for x in ch if x[3] == 5), n_hold=bars_txt(N),
                                              note=None if any(x[3] == 5 for x in ch) or bad else "no cause-5 change on this run",
                                              nr=f"the shown target's own pPrior is not exported on {len(unknown)} bars" if unknown else None)
         # with the replacement bar excluded: it is the bar the wait ends on
@@ -1951,7 +1965,8 @@ def x_hold(r, ctx):
             if run > N - 1:
                 bad.append({"bar": E[k], "bars_behind": run, "allowed": N - 1})
         dark = [E[k] for k, x in enumerate(lead) if x == "?" and k not in ended]
-        cl["bars_behind"] = clause(bad, len(E), n_hold=N, nr=f"the shown target's own pPrior is na on {len(dark)} engine bars "
+        cl["bars_behind"] = clause([], 0, na="LOCK mode: a rival may lead for any number of bars (R-169)") if N == NEVER else \
+            clause(bad, len(E), n_hold=N, nr=f"the shown target's own pPrior is na on {len(dark)} engine bars "
                                    f"(first: bar {dark[0]})" if dark else None)
         # a target reached while shown (cause 2, or R-144's trade-through read from price) never starts a hold and never
         # counts as a rival or candidate again
@@ -1997,9 +2012,9 @@ def pv_prior(r, H, key, i):
 
 def x_chal(r, ctx):
     """X-CHAL (DEV-56; MATH F-30b): a challenger replaces a live T of its side only after leading it for N_CH confirmed
-    engine bars (1 FAST, 2 BALANCED); at once only when T dies (tgtChgWhy 2-5). It reads per side T_σ (not the shown
+    engine bars (1 FAST, 2 BALANCED and LOCK); at once only when T dies (tgtChgWhy 2-5). It reads per side T_σ (not the shown
     target of R-142), the rank-1 candidate c with its prior, T's prior and tgtChgWhy."""
-    n_ch = ctx.n_hold
+    n_ch = ctx.n_ch
     if n_ch is None:
         return verdict(NOTRUN, f"mode {ctx.mode!r} unknown: N_CH not known")
     r.need("tgt_up", "tgt_dn", "cand_key_up", "cand_key_dn", "cand_p_up", "cand_p_dn", "p_up", "p_dn", "why_up", "why_dn", "up_key",
@@ -2099,7 +2114,8 @@ def h3_line2(r, lab, e):
 
 def h3_line3(r, lab, e):
     """R-146: line 3 is the K4 chance while the shown target is T of its side, the ruled words when the chance exists for
-    that side's T but another target is shown, and absent when the side has no K4 chance."""
+    that side's T but another target is shown, and absent when the side has no K4 chance. The chance reads "Est(<H>) …"
+    (R-169 (h)); its old name "PoT(" is still read as a chance line, so it fails wherever it stands."""
     A = arch_strings()
     if not A["line3_other"]:
         return clause([], 0, nr="ARCH anchor for R-146's line 3 not found")
@@ -2108,11 +2124,11 @@ def h3_line3(r, lab, e):
     p = r.v("reach_up" if s == 1 else "reach_dn", e)
     lines = lab["text"].split("\n")[2:]
     pot, oth = [x for x in lines if x.startswith(("PoT(", "Est("))], [x for x in lines if x == A["line3_other"]]
-    want = None if p is None else "PoT" if shown_is_T(r, e) else "words"
+    want = None if p is None else "Est" if shown_is_T(r, e) else "words"
     bad = []
-    if want != "PoT" and pot or want != "words" and oth:
+    if want != "Est" and pot or want != "words" and oth:
         bad.append({"why": "line 3 shown where it must not be", "line": (pot + oth)[0], "Reach": p})
-    elif not lab["cut"] and (want == "PoT" and not (len(pot) == 1 and lines[0] == pot[0] and pot[0].endswith("[K4·L4]"))
+    elif not lab["cut"] and (want == "Est" and not (len(pot) == 1 and lines[0] == pot[0] and pot[0].startswith("Est(") and pot[0].endswith("[K4·L4]"))
                              or want == "words" and not (len(oth) == 1 and lines[0] == oth[0])):
         bad.append({"why": f"line 3 ({want}) missing or not third", "lines": lines[:2], "Reach": p})
     return clause(bad, 1, nr="label text cut at 80 characters by the runner" if lab["cut"] else None)
@@ -2143,17 +2159,23 @@ def h3_tooltip(r, lab, e, n_hold=None):
         open_.append(r.why_missing("sh_kind"))
     elif (r.v("sh_kind", e) in ZONE_KINDS) != (A["zone"] in tip):
         bad.append({"why": "R-144's zone sentence", "kind": r.v("sh_kind", e), "present": A["zone"] in tip})
-    m = re.search(template(A["hold_tip"], **{"time NY": ".+? NY", "k": r"(\d+)", "H": r"(\d+)", "H × TF": ".+?",
-                                             "N_hold": r"(\d+)", "N_hold × TF": ".+?"}), tip)
+    # R-147's sentence in the words of the run's mode: "1 bar in a row" on FAST, "(LOCK mode)" without a wait on LOCK (R-169)
+    wait = ", or until another target is much nearer for <N_hold> bars in a row (≈ <N_hold × TF>)"
+    if wait not in A["hold_tip"]:
+        return clause([], 0, nr="ARCH anchor for the N_hold part of R-147's hold sentence not found")
+    one = A["hold_tip"].replace("<N_hold> bars in a row", "<N_hold> bar in a row")
+    forms = {None: [A["hold_tip"], one], 1: [one], NEVER: [A["hold_tip"].replace(wait, " (LOCK mode)")]}.get(n_hold, [A["hold_tip"]])
+    m = next((x for x in (re.search(template(f, **{"time NY": ".+? NY", "k": r"(\d+)", "H": r"(\d+)", "H × TF": ".+?",
+                                                   "N_hold": r"(\d+)", "N_hold × TF": ".+?"}), tip) for f in forms) if x), None)
     if m is None:
-        bad.append({"want": A["hold_tip"][:60]})
+        bad.append({"want": forms[0][:60], "mode's end of it": forms[0][forms[0].index("6.6 ATR away"):][:90]})
     elif r.missing("hstart", "horizon"):
         open_.append(r.why_missing("hstart", "horizon"))
     else:
         got = [int(x) for x in m.groups()]
         if None in (r.v("hstart", e), r.v("horizon", e)):
             raise MissingField(f"hStartB or H is na on bar {e}")
-        want = [e - int(r.v("hstart", e)), int(r.v("horizon", e)), n_hold]
+        want = [e - int(r.v("hstart", e)), int(r.v("horizon", e))] + ([] if n_hold == NEVER else [n_hold])
         if n_hold is None:
             open_.append("N_hold not known (mode)")
             want[2] = got[2]

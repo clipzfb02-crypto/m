@@ -99,9 +99,9 @@ echo "== B2 reference unit tests =="
 $PY -m unittest discover -s $R/tests -p 'test_ref_s16*' > "$D/unittest.txt" 2>&1 && ok "test_ref_s16*: $(tail -1 "$D/unittest.txt")" || { bad "test_ref_s16* failed"; tail -5 "$D/unittest.txt"; }
 
 echo "== B3 parity and scan (NQ 1h, ES 5m full; default and V-ALERTS) =="
-parity() {  # parity NAME TFMIN [extra probe args, e.g. --events]
-  local name=$1 tfm=$2; shift 2
-  $PY $R/ref_s16_alerts.py probe --harness "$D/$name.json" --preset s16 --toggle all --tf-minutes $tfm --require-pass "$@" --out "$D/${name}_ref_s16.json" > "$D/${name}_ref.txt" 2>&1 \
+parity() {  # parity NAME TFMIN TEMPLATE [extra probe args, e.g. --events]; TEMPLATE = the symbol's session template (R-169 dates)
+  local name=$1 tfm=$2 tpl=$3; shift 3
+  $PY $R/ref_s16_alerts.py probe --harness "$D/$name.json" --preset s16 --toggle all --tf-minutes $tfm --sess-tpl $tpl --require-pass "$@" --out "$D/${name}_ref_s16.json" > "$D/${name}_ref.txt" 2>&1 \
     && ok "$name parity: $(head -1 "$D/${name}_ref.txt")" || { bad "$name parity"; head -5 "$D/${name}_ref.txt"; }
   sed -n 2p "$D/${name}_ref.txt" | sed 's/^/        rates: /'
   $PY $R/ref_s16_alerts.py scan --harness "$D/$name.json" --dq-title "s16 dqCode" --slot-title "s16 slotMin" > "$D/${name}_scan.json" 2>&1 \
@@ -112,8 +112,8 @@ run nq_def $DATA/NQ_1h.csv.gz "${NQ[@]}" || rc=1
 run nq_val $DATA/NQ_1h.csv.gz "${NQ[@]}" --inputs "{$VAL}" || rc=1
 run es_def $DATA/ES_5m.csv.gz "${ES[@]}" || rc=1
 run es_val $DATA/ES_5m.csv.gz "${ES[@]}" --inputs "{$VAL}" || rc=1
-for n in nq_def nq_val; do [ -f "$D/$n.json" ] && parity $n 60; done
-for n in es_def es_val; do [ -f "$D/$n.json" ] && parity $n 5; done
+for n in nq_def nq_val; do [ -f "$D/$n.json" ] && parity $n 60 CME; done
+for n in es_def es_val; do [ -f "$D/$n.json" ] && parity $n 5 CME; done
 for n in nq_def es_def; do
   [ -f "$D/$n.json" ] || continue
   c=$($PYB -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sum(1 for a in d["alerts"] if a.get("type")=="alert" and "APEX DOL" in a["message"] and "new target" in a["message"]))' "$D/$n.json")
@@ -154,7 +154,7 @@ for i, r in enumerate(rows):
 EV='"Event List":"2026-01-21 14:45 A"'
 run nq_c13 $DATA/NQ_1h.csv.gz "${NQ[@]}" --skip $((I13 - 900)) --bars $((I13 + 30)) --inputs "{$VAL,$EV}" || rc=1
 if [ -f "$D/nq_c13.json" ]; then
-  parity nq_c13 60 --events "2026-01-21 14:45 A"
+  parity nq_c13 60 CME --events "2026-01-21 14:45 A"
   $PYB -c '
 import json, sys
 from datetime import datetime, timezone
@@ -175,7 +175,7 @@ print(sum(1 for v in m if v and int(v) & 64))' "$1"; }
 [ -f "$D/nq_val.json" ] && { n=$(c14 "$D/nq_val.json"); [ "$n" -eq 1 ] && ok "default EMPTY list: class 14 once" || bad "default EMPTY list: class 14 $n times (need 1)"; }
 CUR='"Event List":"2026-12-31 10:00 B"'
 run nq_cur $DATA/NQ_1h.csv.gz "${NQ[@]}" --bars 2200 --inputs "{$VAL,$CUR}" || rc=1
-[ -f "$D/nq_cur.json" ] && { parity nq_cur 60 --events "2026-12-31 10:00 B"; n=$(c14 "$D/nq_cur.json"); [ "$n" -eq 0 ] && ok "current list and volume: class 14 never" || bad "current list and volume: class 14 $n times (need 0)"; }
+[ -f "$D/nq_cur.json" ] && { parity nq_cur 60 CME --events "2026-12-31 10:00 B"; n=$(c14 "$D/nq_cur.json"); [ "$n" -eq 0 ] && ok "current list and volume: class 14 never" || bad "current list and volume: class 14 $n times (need 0)"; }
 VOLF=$D/NQ_1h_voldrop.csv.gz
 $PYB -c '
 import gzip, sys
@@ -189,7 +189,7 @@ with open(dst, "wb") as fh, gzip.GzipFile(filename="", mode="wb", fileobj=fh, mt
     g.write(("\n".join(out) + "\n").encode())' $DATA/NQ_1h.csv.gz "$VOLF"
 run nq_vol "$VOLF" "${NQ[@]}" --inputs "{$VAL,$CUR}" || rc=1
 if [ -f "$D/nq_vol.json" ]; then
-  parity nq_vol 60 --events "2026-12-31 10:00 B"
+  parity nq_vol 60 CME --events "2026-12-31 10:00 B"
   $PYB -c '
 import json, sys
 d = json.load(open(sys.argv[1])); m = d["plots"]["s16 alMask"]

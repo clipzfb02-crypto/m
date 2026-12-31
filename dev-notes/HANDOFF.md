@@ -2,7 +2,13 @@
 
 Read this first if you are a new session picking up the work. Everything needed to continue is in `dev-notes/` and `apex/`.
 
-## Latest: market data panel, Neon look and PoT (2026-12-23, build `f68ff75c`)
+## Latest: review fixes, LOCK mode, PoT on 1h (2026-12-31)
+- The user asked for a much better version: fewer target changes during a trade, better accuracy, all possible data. Ruling R-169, VALIDATION_PLAN DEV-107, results in `apex/validation/market_data_edge/README.md` sections 5 to 8.
+- Outcome: no longer hold passed the test for a new default, so LOCK is an option. PoT passed on 1h (Nasdaq 100, S&P 500) and failed on 4h. 80 signals from new outside data: none passed. The confirmed findings of an independent review were fixed.
+- The user wants to sell the indicator. They were told: it does not win more than a coin flip, no level 3 data, demo only, make the repository private first, give the buyer a new clean repository, licence by a lawyer.
+- The 2010 to 2022 index history is now used up as a test set for hold length, PoT and these data ideas.
+
+## Market data panel, Neon look and PoT (2026-12-23, build `f68ff75c`)
 - The user asked to put order flow, options and macro data into the indicator, sent a picture of the look they want, and asked for PoT % with its calculation. Rulings R-166 to R-168 (ARCH §20.2), VALIDATION_PLAN DEV-106. The DOL target, alerts and plots did not change (proof in DEV-106).
 - No edge: more than 700 filter and rule ideas, an opening-range breakout (2010 to 2022) and the DOL in six years of 2012-2022 on Nasdaq 100 and S&P 500 index CFD prices. Results: `apex/validation/market_data_edge/README.md`. The June-December 2026 data is now used up as a test set.
 - PoT is the chance of a touch, not of a win. It is shown only where it was checked. Order flow is an estimate; there is no dark-pool, options-flow or level 3 feed in the user's chart app, and the user was told so.

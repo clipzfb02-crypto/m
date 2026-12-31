@@ -666,7 +666,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - their `{{plot("…")}}` placeholders name surviving titles only: "DOL side −1/0/+1 [K2·L4]", "Target ▲ price [L1]", "Target ▼ price [L1]";
   - titles are final at S20;
   - **exact titles and messages (R-139; no formation date, no dq suffix):**
-    - 8 "APEX DOL new target": `APEX DOL new target · {{ticker}} {{interval}} · DOL side {{plot("DOL side −1/0/+1 [K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot("Target ▼ price [L1]")}} [L1] · not a trade signal`;
+    - 8 "APEX DOL new target": `APEX DOL new target · {{ticker}} {{interval}} · side {{plot("DOL side −1/0/+1 [K2·L4]")}} (1 above, -1 below) · price {{plot("DOL price [L1]")}} [L1] · not a trade signal` (as reworded by R-169);
     - 9 "APEX DOL target reached": `APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the previous bar was traded through [L3] · not a trade signal`;
     - 10 "APEX liquidity sweep": `APEX liquidity sweep · {{ticker}} {{interval}} · a nearby level was traded through and the bar closed back [L3] · not a trade signal`;
     - 11 "APEX reclaim": `APEX reclaim · {{ticker}} {{interval}} · price closed back across a level it had closed beyond [L3] · not a trade signal`;

@@ -47,9 +47,9 @@ def ev(x, to, rank=1, frm=6):
 
 
 def ain(i, shown=None, events=(), objects=(), tier=(), dq=(0, 0, 0, 0, 0, 0), ifvg=(), std=True, toggles=None,
-        close=6897.65, atr=2.0):
+        close=6897.65, atr=2.0, tpl="CME"):
     return SG.AlertIn(i=i, time=T0 + i * HOUR, timeClose=T0 + (i + 1) * HOUR, tfSec=3600, tfMs=HOUR, tick=TICK,
-                      ticker="NQ1!", toggles=dict(ALL_ON if toggles is None else toggles), std=std, close=close,
+                      ticker="NQ1!", sessTpl=tpl, toggles=dict(ALL_ON if toggles is None else toggles), std=std, close=close,
                       atr=atr, shownSide=0 if shown is None else int(shown.side), shown=shown, events=list(events),
                       objects=list(objects), tierEvents=list(tier), dq=tuple(dq), slotMin=None, newIfvg=list(ifvg))
 
@@ -95,14 +95,48 @@ class TestParts(unittest.TestCase):
         self.assertEqual(SG.dq_words(4, 1, 9, None), "◐ volume unavailable [L1]")
         self.assertEqual(SG.dq_words(4, 3, 98, None), "○ volume warming 98/99 [L1]")
 
+    def test_formed_date_is_the_trading_date(self):
+        """R-169: +6 h on the CME template, +7 h on FX, no shift otherwise; then the New York date."""
+        h = HOUR
+        t = 1768946400000                                          # Tue 2026-01-20 17:00 NY (22:00 UTC)
+        for ms, cme, fx, plain in ((t - 1, "2026-01-20", "2026-01-20", "2026-01-20"),
+                                   (t, "2026-01-20", "2026-01-21", "2026-01-20"),
+                                   (t + h - 1, "2026-01-20", "2026-01-21", "2026-01-20"),
+                                   (t + h, "2026-01-21", "2026-01-21", "2026-01-20"),
+                                   (t + 7 * h, "2026-01-21", "2026-01-21", "2026-01-21")):
+            self.assertEqual((SG.fmt_date(ms, "CME"), SG.fmt_date(ms, "FX")), (cme, fx), ms)
+            for tpl in ("CRYPTO", "EQUITY", None):
+                self.assertEqual(SG.fmt_date(ms, tpl), plain, (ms, tpl))
+        self.assertEqual(SG.fmt_clock(t + h), "2026-01-20 18:00")  # class 13's clock is not shifted
+        self.assertEqual(SG.fmt_date(None, "CME"), "n/a")
+        with self.assertRaises(KeyError):
+            SG.fmt_date(t, "NYSE")
+        # in the lines: class 8, class 9 and the provisional sweep (the template of the run's symbol or input)
+        x = liq(6901.25, 1, T.SRC_PD, lid=1, form=t + h)
+        for tpl, d in (("CME", "2026-01-21"), ("FX", "2026-01-21"), ("CRYPTO", "2026-01-20"), (None, "2026-01-20")):
+            st = SG.M24StateX()
+            self.assertIn(f"PDH formed {d} ·", bundle(SG.m24_core(st, ain(1, x, tpl=tpl)))[0], tpl)
+            self.assertIn(f"PDH formed {d} ·", bundle(SG.m24_core(st, ain(2, None, [ev(x, 8)], [x], tpl=tpl)))[0], tpl)
+        live = T.M06Live()
+        live.provSweepLive[1] = True
+        for typ, pre, sel, d in (("futures", "CME_MINI", "Auto", "2026-01-21"), ("forex", "FX_IDC", "Auto", "2026-01-21"),
+                                 ("crypto", "BINANCE", "Auto", "2026-01-20"), ("futures", "EUREX", "Auto", "2026-01-20"),
+                                 ("crypto", "BINANCE", "CME", "2026-01-21")):
+            st = SG.M24StateX()
+            SG.m24_core(st, ain(1, x))
+            ctx = types.SimpleNamespace(inputs=types.SimpleNamespace(provSweep=True, sessTemplate=sel), tfSec=300,
+                                        sym=types.SimpleNamespace(ticker="X", mintick=0.25, type=typ, prefix=pre))
+            es = types.SimpleNamespace(m24=st, m17=types.SimpleNamespace(bestUp=x, bestDn=None))
+            self.assertIn(f"PDH formed {d} ·", SG.live_m24(ctx, es, None, live)[0].message, (typ, pre, sel))
+
     def test_alertcondition_texts_r139(self):
         self.assertEqual(sorted(SG.ALERTCOND), list(range(8, 16)))
         self.assertEqual(SG.ALERTCOND[9], ("APEX DOL target reached", "APEX DOL target reached · {{ticker}} "
                                            "{{interval}} · the target shown on the previous bar was traded through (a "
                                            "zone: entered) by one tick [L3] · not a trade signal"))
-        self.assertEqual(SG.ALERTCOND[8][1], 'APEX DOL new target · {{ticker}} {{interval}} · DOL side {{plot("DOL '
-                         'side −1/0/+1 [K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot('
-                         '"Target ▼ price [L1]")}} [L1] · not a trade signal')
+        self.assertEqual(SG.ALERTCOND[8][1], 'APEX DOL new target · {{ticker}} {{interval}} · side {{plot("DOL '
+                         'side −1/0/+1 [K2·L4]")}} (1 above, -1 below) · price {{plot("DOL price [L1]")}} [L1] · '
+                         'not a trade signal')
         for c, (title, msg) in SG.ALERTCOND.items():
             self.assertTrue(msg.startswith(title + " · {{ticker}} {{interval}} · "), c)
             self.assertTrue(msg.endswith(" · not a trade signal"), c)
@@ -419,8 +453,9 @@ class TestBundleAndGating(unittest.TestCase):
 
 class TestProvisional(unittest.TestCase):
     def _ctx(self, on):
-        return types.SimpleNamespace(inputs=types.SimpleNamespace(provSweep=on), tfSec=300,
-                                     sym=types.SimpleNamespace(ticker="MNQ1!", mintick=0.25))
+        return types.SimpleNamespace(inputs=types.SimpleNamespace(provSweep=on, sessTemplate="Auto"), tfSec=300,
+                                     sym=types.SimpleNamespace(ticker="MNQ1!", mintick=0.25, type="futures",
+                                                               prefix="CME_MINI"))
 
     def _shown(self, x):
         st = SG.M24StateX()
@@ -537,7 +572,8 @@ class TestM25(unittest.TestCase):
         calls.clear()
         V.events_m25(ctx, es, T.BarView(ctx, 21), bo)
         self.assertEqual(calls, [])
-        self.assertNotIn("PoT", es.m25.disp["labels"][0]["text"])
+        for w in ("Est(", "PoT", "%"):
+            self.assertNotIn(w, es.m25.disp["labels"][0]["text"])
 
     def test_ds_warming_and_sell_zone(self):
         z = liq(98.0, -1, T.SRC_IMB, kind=T.KD_FVG_UP, top=98.0, bottom=96.0, anchor=3)
@@ -669,6 +705,23 @@ class TestM25(unittest.TestCase):
         for look in ("APEX", "Classic DOL look"):
             self.setUp()
             self.assertEqual(self.texts_r165(look, None, False), ["DOL: no target within 6 ATR [L2]", "Reached ✓ [L1]"])
+
+    def test_hold_sentence_r147_r169(self):
+        # R-147's hold sentence as the script prints it: "bar" for one bar, LOCK's own words, dates with the year
+        import sutr_ranking as RK
+        end = {"BALANCED": ", or until another target is much nearer for 2 bars in a row (≈ 2h) [L1].",
+               "FAST": ", or until another target is much nearer for 1 bar in a row (≈ 1h) [L1].", "LOCK": " (LOCK mode) [L1]."}
+        for mode, tail in end.items():
+            self.setUp()
+            self.ctx.mode = int(T.Mode[mode])
+            x = liq(103.5)
+            bo = mk_bo(10, x)
+            bo.m17.hold = RK.HoldOut(target=x, side=1, why=RK.DW_FIRST, startB=10, startN=1)
+            self.step(bo)
+            tt = self.es.m25.disp["labels"][0]["tooltip"]
+            self.assertIn("6.6 ATR away" + tail, tt, mode)
+            self.assertRegex(tt, r"Shown since \w{3} \d\d Jan 2026 \d\d:\d\d NY \(")
+            self.assertRegex(tt, r"formed \w{3} \d\d Jan 2026 \d\d:\d\d NY \[L1\]")
 
     def test_live_provisional_order_item5(self):
         # item 5 order: ..., "Reached ✓ [L1]", "live · provisional", the data-quality line, ..., "not a trade signal"

@@ -20,7 +20,7 @@
 #      the tooltip carries R-94's, R-107's and R-109's sentences (R-109 once DS is warm), "formed … NY [L1] · age",
 #      "Shown since", "Not a trade signal."; no "%" anywhere in either text unless with "[K4"; no BUY / SELL / stop / R:R /
 #      edge / win rate / accuracy / marker / qualified / scenario colour.
-#   B4 the data window: the 14 shipped titles in ARCH §13.6 order, each typed except "K4 gate on [—]"; DOL side in
+#   B4 the data window: the 15 shipped titles in ARCH §13.6 order, each typed except "K4 gate on [—]"; DOL side in
 #      {−1, 0, +1} on every bar; its non-zero share after bar 513 is reported (gate_steps.conf S17 note).
 #   B5 the ② toggles with a renderer at S17 (other-side target, path, cone, bias table, liquidity map, ghosts, imbalance
 #      boxes) all ON, NQ 1h 3,000 bars: the extra objects stay within ARCH §16.3's caps (R-106: labels <= 76, boxes <= 41,
@@ -76,7 +76,7 @@ for t in ['DOL Price', 'DOL Dist ATR [L2]', 'Swept DOL Price', '⊗ INVALIDATION
 hits = [x for x in lits if re.search(r'marker|qualified|ledger', x, re.I) or re.search(r'\bBUY\b|\bSELL\b|R:R', x)]
 chk(not hits, 'no marker / qualified / ledger / BUY / SELL / R:R in string literals (' + str(len(lits)) + ' literals)' + ('' if not hits else ': ' + repr(hits[:5])))
 for s in ['H counts chart bars, not clock time: on a chart with missing bars (for example a thin 1m chart) H bars span more time [L1]',
-          "FAST: a target gives way after 1 bar to a much nearer one; BALANCED: after 2 bars. In tests on generated data, FAST's target was more often reached from the bar you look at, and BALANCED's targets were more often reached before being dropped [L4]",
+          r"When may a much nearer target replace the one you see? FAST: after 1 bar. BALANCED: after 2 bars. LOCK: never; the target stays until price reaches it, it disappears or it gets more than 6.6 ATR away.\nTested on 5-minute Nasdaq 100 and S&P 500 prices: BALANCED changed the target 14 times per 100 bars, and 56 of 100 targets were reached before they were dropped. LOCK: 5 times, and 70 of 100. But LOCK's target is often farther away: price touched it within 60 bars from 58 of 100 bars, BALANCED's from 70. Neither wins more trades [L4]",
           'The state is descriptive context, not a forecast; it does not change the DOL target.',
           'traded through by one tick (a zone: entered by one tick)']:
     chk(s in src, 'text present: ' + s[:60] + '…')
@@ -126,7 +126,7 @@ def chk(c, m):
     global bad
     print(('PASS ' if c else 'FAIL ') + m)
     if not c: bad = 1
-SHIP = ['DOL side −1/0/+1 [K2·L4]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
+SHIP = ['DOL side −1/0/+1 [K2·L4]', 'DOL price [L1]', 'Target ▲ price [L1]', 'Target ▼ price [L1]', 'Dist ▲ ATR [L2]', 'Dist ▼ ATR [L2]',
         'Draw Score ▲ [K2·L4]', 'Draw Score ▼ [K2·L4]', 'Reach ▲ H [K4·L4, na until calibrated]', 'Reach ▼ H [K4·L4, na until calibrated]',
         'Range q10 at H [L2]', 'Range q90 at H [L2]', 'Range coverage [R]', 'Vol percentile [L2]', 'K4 gate on [—]']
 R94 = "Draw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1]."
@@ -143,7 +143,7 @@ for n in ['NQ60', 'ES5', 'BTC60', 'GC60']:
         f'{n}: default chart = DOL only (labels {len(L)}, lines {len(Ln)}, boxes {len(B)}, tables {len(T)}, polylines {len(Pl)})')
     titles = list(d['plots'])
     ship = [t for t in titles if not t.startswith('PARITY ')]
-    chk(ship == SHIP, f'{n}: the 14 shipped data-window titles in ARCH §13.6 order ({len(ship)})')
+    chk(ship == SHIP, f'{n}: the 15 shipped data-window titles in ARCH §13.6 order ({len(ship)})')
     chk(all(re.search(r'\[(L\d|K\d|R\])', t) for t in ship if t != 'K4 gate on [—]'), f'{n}: every shipped title typed except K4 gate on [—]')
     side = d['plots'][SHIP[0]]
     chk(all(v in (-1, 0, 1) for v in side), f'{n}: DOL side in {{-1, 0, +1}} on every bar')

@@ -9,14 +9,14 @@
 # are S20b's. The T5 probe reads the hook arrays, so every probe run here is a run of the scratch copy that
 # t5/t5_hooks.py writes ($D/hooked.pine; ARCH §20.2 R-151), as the milestone's are.
 #   B1 static: R-112's R7 call (the one calc_bars_count = 100000), r7From set once, its history-start sentence; R-121's
-#      slotStats comment; f_Ac gone; no PARITY plot; the 14 shipped titles in order and 8 alertconditions; R-110's three
+#      slotStats comment; f_Ac gone; no PARITY plot; the 15 shipped titles in order and 8 alertconditions; R-110's three
 #      release-blocker scans (formation date in every alert line that names a level, the first-bar sentence in the
 #      target tooltip, the Detailed history-start sentence); DEV-61 (no K4 "%" figure, no "calibrated probabilit" in
 #      the header comment block); no never-shown word in a string literal; the volatility row in §13.1's "pct" form;
 #      R-79's two counters only in the Debug row; input hygiene reported by group, with the R-106 defaults (Look APEX,
 #      bias table OFF, side colours Green / Red).
 #   B2 the default chart draws the DOL only (NQ 1h, ES 5m, 3,000 bars): one line or box and one label (or the
-#      "no target" label alone), no table, no polyline; the 14 data-window titles and nothing else.
+#      "no target" label alone), no table, no polyline; the 15 data-window titles and nothing else.
 #   B3 R-81: the rung and the EXE row's N/A per chart TF (ES 5m, 15m, 1h, 4h, 1D at Day Trading and Scalping) equal the
 #      ladder rule recomputed here (ARCH §20.2 R-81).
 #   B4 R-82 and R-79 (report): the q_k = 0 counts per row on NQ 1h and ES 5m, on all bars and on the first bar after a
@@ -36,7 +36,7 @@
 #      class PASSES every pair.
 #   B8 R-121 (report only): PineTS's array.median of [1, na, 3].
 #   B9 S20b identity proof (hooks, exportS12 / G_TEST and the S12P alert removed; header, inputs and dead code
-#      changed): on the whole NQ 1h and ES 5m files, every shipped plot (the 14 titles), every alert() call and the
+#      changed): on the whole NQ 1h and ES 5m files, every shipped plot (the 15 titles), every alert() call and the
 #      final drawings of (a) the S20a file (git ed596a7, sha256 a018b714…, extracted to $D) and (b) this file, both
 #      without a probe, are identical bar for bar, exactly (na = na). One stated exception, the texts of ARCH §20.2
 #      R-153, on the bars where class 9 fires and nowhere else: S20a's alertcondition "APEX DOL target reached" message
@@ -44,7 +44,7 @@
 #      "zone entered [L3]" for "traded through [L3]". The check rewrites S20a's texts by exactly these two rules and
 #      then requires equality of every event (type, title, message, bar, time), so any other difference FAILS; it prints
 #      both counts and FAILS when the alertcondition count is 0 (the rule was not exercised); and (c) the milestone's unmodified copy (this
-#      file + t5_hooks.py + the S20 probe, $T5_MS_DIR/runs/unmod_*_s0) has the same 14 plots and alerts as (b).
+#      file + t5_hooks.py + the S20 probe, $T5_MS_DIR/runs/unmod_*_s0) has the same 15 plots and alerts as (b).
 #   B10 R-96 (S20b): the milestone's unmodified NQ 1h and ES 5m runs carry every R-96 exact title; their flattened
 #      R-93 tuples load through phase6 start_point_check.load_run (parse only: no checker verdict, no statistic) and
 #      equal the probe's "t5 ..." rows field by field (keys, prices, states, near-set counts, decision records, ran
@@ -230,7 +230,7 @@ for n in ['NQ60_def', 'ES5_def']:
     notgt = len(Lb) == 1 and Lb[0]['text'].startswith('DOL: no target within 6 ATR [L2]')
     chk(not T and not Pl and len(Lb) == 1 and ((len(Ln) + len(B) == 1) or (notgt and len(Ln) + len(B) == 0)),
         f'{n}: default inputs draw the DOL only (labels {len(Lb)}, lines {len(Ln)}, boxes {len(B)}, tables {len(T)}, polylines {len(Pl)})')
-    chk(list(d['plots']) == SHIP, f'{n}: the data window holds the 14 shipped titles and nothing else ({len(d["plots"])})')
+    chk(list(d['plots']) == SHIP, f'{n}: the data window holds the 15 shipped titles and nothing else ({len(d["plots"])})')
 print('-- B3 R-81 ladder')
 LAD = [300, 900, 3600, 14400, 86400, 604800, 2592000]   # 5, 15, 60, 240, D, W, M (W, M as timeframe.in_seconds reads them)
 def expect(tf, st):

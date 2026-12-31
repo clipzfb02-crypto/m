@@ -293,6 +293,7 @@ class AssetClass(IntEnum):
 class Mode(IntEnum):
     BALANCED = 0
     FAST = 1
+    LOCK = 2                       # R-169: N_CH as BALANCED; a rival never replaces the shown target
 
 
 class Reason(IntEnum):
@@ -542,7 +543,7 @@ RECORD_MIN = 20                    # "record: collecting (n = k)" below 20 resol
 
 # Ranking / Draw Score (ARCH §8.3-§8.4)
 DS_RING_BARS, DS_MIN_VALUES = 500, 100
-CHALLENGER_BARS = {Mode.FAST: 1, Mode.BALANCED: 2}
+CHALLENGER_BARS = {Mode.FAST: 1, Mode.BALANCED: 2, Mode.LOCK: 2}
 ETA_GRID = (5, 10, 20, 40, 60, 80, 100, 120)
 RESEARCH_COEF = (1.548, -1.053, -0.174, -0.573)   # eta = b0 + b1 ln d + b2 (ln d)^2 + b3 lvr (E3 B.7 5m-like)
 EQIDX_ROOTS = frozenset({"ES", "MES", "NQ", "MNQ", "YM", "MYM", "RTY", "M2K"})
@@ -592,7 +593,7 @@ class Inputs:
     overrides by title (apex/validation/stress/contracts) can be applied; the integrator aligns the titles with
     contracts/apex.json once Phase 5 S20 fixes them (README open item AI-R6)."""
     # (1) Quick setup
-    mode: str = "BALANCED"                 # BALANCED / FAST
+    mode: str = "BALANCED"                 # BALANCED / FAST / LOCK
     style: str = "Day Trading"             # Scalping / Day Trading / Swing / Custom
     display: str = "Clean"                 # Clean / Detailed / Debug
     look: str = "APEX"                     # APEX / Classic DOL look

@@ -293,7 +293,8 @@ const float  FLOW_EVEN = 0.05
 // PoT (R-168): the chance that price trades through the shown target within the next POT_H bars: 2 x the normal tail beyond
 // distance / usual move. Kind 1 (5m NQ, ES, YM, RTY and their CFD names): the usual move in ATR by New York hour (POT_S,
 // hour centres 0:30 to 23:30, linear in logs between them) x (ATR14 / ATR100)^POT_LV. Kind 2 (index 1m, Bitcoin 5m and
-// 15m): SIGMA1 x sqrt(POT_H) at every hour. Kind 0: not shown, because it was not checked or did not pass (index 15m, gold).
+// 15m): SIGMA1 x sqrt(POT_H) at every hour. Kind 3 (Nasdaq 100 and S&P 500 1h; R-169): that x (ATR14 / ATR100)^POT_LV.
+// Kind 0: not shown, because it was not checked or did not pass (index 15m and 4h, gold).
 // Made on 2023-2026, checked on six years of 2012-2022 of 5m Nasdaq 100 and S&P 500 index CFD prices (811,981 bars): said 70, seen 69 of 100.
 const int    POT_H     = 60
 const float  POT_LV    = -0.5
@@ -528,7 +529,7 @@ const int   DS_MIN       = 100
 const float LOGIT_EPS    = 1e-6
 // The shown-target hold (ARCH §20.2 R-142, user choice A 2026-12-18; it replaces R-19's 2-bar side hold): a rival
 // candidate whose prior leads the shown target's by >= HOLD_DELTA for N_HOLD (= N_CH) consecutive engine bars replaces
-// it. dolWhy, the cause of the last change of the shown target: 1 first (a start on the first engine bar or after
+// it (never in LOCK mode, R-169). dolWhy, the cause of the last change of the shown target: 1 first (a start on the first engine bar or after
 // none), 2 reached (R-144), 3 removed (left lqPool or the live states), 4 left the band [0, 6.6], 5 replaced.
 // dolGone, the reason a shown target left lqPool on this bar (R-147's outcome line): 1 data gap (segment break),
 // 2 too many levels nearby (trim or ejection), 0 any other removal ("no longer valid").
@@ -684,9 +685,9 @@ const string G_ALR   = "Alerts"
 // Trading style (ARCH §17.2; DOL_V2_MIGRATION M005): a data template, not a code path. S4 wires its context rows; the
 // later steps add its other data (liquidity-source defaults S7, Auto horizon S10; R-106 removed the cost context).
 // Operating mode (ARCH §12.4, §17.1): the challenger count N_CH (BALANCED 2 bars, FAST 1; MATH F-30b), which is also
-// the shown-target hold's N_hold (ARCH §20.2 R-142, R-147). Neither mode changes a probability, a Draw Score or a record.
-string modeIn  = input.string("BALANCED", "Operating Mode", options = ["BALANCED", "FAST"], group = G_QUICK, display = display.none,
-  tooltip = "FAST: a target gives way after 1 bar to a much nearer one; BALANCED: after 2 bars. In tests on generated data, FAST's target was more often reached from the bar you look at, and BALANCED's targets were more often reached before being dropped [L4]")
+// the shown-target hold's N_hold (ARCH §20.2 R-142, R-147); LOCK (R-169): N_CH 2, and no rival replaces. No mode changes a probability, a Draw Score or a record.
+string modeIn  = input.string("BALANCED", "Operating Mode", options = ["BALANCED", "FAST", "LOCK"], group = G_QUICK, display = display.none,
+  tooltip = "When may a much nearer target replace the one you see? FAST: after 1 bar. BALANCED: after 2 bars. LOCK: never; the target stays until price reaches it, it disappears or it gets more than 6.6 ATR away.\nTested on 5-minute Nasdaq 100 and S&P 500 prices: BALANCED changed the target 14 times per 100 bars, and 56 of 100 targets were reached before they were dropped. LOCK: 5 times, and 70 of 100. But LOCK's target is often farther away: price touched it within 60 bars from 58 of 100 bars, BALANCED's from 70. Neither wins more trades [L4]")
 string styleIn = input.string("Day Trading", "Trading Style", options = ["Day Trading", "Scalping", "Swing", "Custom"], group = G_QUICK,
   tooltip = "Context rows of the Timeframe table (HTF structure / STF context / EXE confirmation), also the HTF and STF liquidity sources.\nDay Trading: D / 4H / 1H\nScalping: 1H / 15m / 5m\nSwing: W / D / 4H\nCustom: the Custom Timeframes rows (default 4H / 1H / 15m).\nA row at or below the chart timeframe is not used and reads N/A.", display = display.none)
 // Horizon (ARCH §17.3; RT_pine P-19): one constant options list holds E17's fitted grid. 5 and 10 take effect only in
@@ -992,6 +993,7 @@ bool   modeFast = modeIn == "FAST"
 int    N_CH     = modeFast ? 1 : 2
 // N_hold of the shown-target hold (ARCH §20.2 R-142): the F-30b count of the mode, in engine bars
 int    N_HOLD   = N_CH
+bool   modeLock = modeIn == "LOCK"   // R-169: a rival never replaces the shown target
 
 // Session template (ARCH §17.5 ⑤, A-42; MATH F-24; E12 C4 rule 7). "CME symbols" are futures on a CME, CBOT, COMEX or
 // NYMEX prefix (CME_MINI and CBOT_MINI included); any other futures symbol gets no template.
@@ -2105,7 +2107,7 @@ f_tfSafe(simple string tf) =>
 // ── M24 message parts (BUILD_PLAN S16; ARCH §20.2 R-106 item 6, R-122, R-133, R-134, R-137) ────────────────────────────
 // <g> the side glyph; <sym> <tf> the head (tf from timeframe.multiplier: <m>s, <m/60>h when m is a multiple of 60 else
 // <m>m, <m>D, <m>W, <m>M); a price via format.mintick (no thousands separator) with U+2212 for a minus; the formation
-// date on the New York clock; the level part "<BSL|SSL> <px> · <name> formed <date>" (BSL for ▲, SSL for ▼, zones
+// date is the trading date (R-169); the level part "<BSL|SSL> <px> · <name> formed <date>" (BSL for ▲, SSL for ▼, zones
 // included, R-134).
 f_alG(int side) =>
     side == 1 ? "▲" : "▼"
@@ -2117,7 +2119,7 @@ f_alTf() =>
 f_alHead() =>
     syminfo.ticker + " " + f_alTf()
 f_alDate(int t) =>
-    str.format_time(t + (sessTpl == TPL_CME ? 6 : sessTpl == TPL_FX ? 7 : 0) * 60 * MIN_MS, "yyyy-MM-dd", TZ_NY)   // the trading date (R-169)
+    str.format_time(t + (sessTpl == TPL_CME or symTyp == "index" ? 6 : sessTpl == TPL_FX ? 7 : 0) * 60 * MIN_MS, "yyyy-MM-dd", TZ_NY)   // the trading date (R-169)
 f_alLevel(int side, float px, string name, int formT) =>
     (side == 1 ? "BSL " : "SSL ") + f_alPx(px) + " · " + (str.length(name) > 0 ? name + " " : "") + "formed " + f_alDate(formT)
 
@@ -2147,7 +2149,7 @@ f_potMove(int t, float lv) =>
 // The order-flow symbol of a chart: the QQQ perpetual for the Nasdaq 100, the SPY perpetual for the S&P 500, else itself.
 f_flowSym(string tick, string own) =>
     string u = str.upper(tick)
-    bool nq = str.contains(u, "NAS100") or str.contains(u, "US100") or str.contains(u, "USTEC") or str.contains(u, "NDX") or str.contains(u, "NSX")
+    bool nq = str.contains(u, "NAS100") or (str.contains(u, "US100") and not str.contains(u, "US1000")) or str.contains(u, "USTEC") or str.contains(u, "NDX") or str.contains(u, "NSX")
     bool es = str.contains(u, "SPX") or str.contains(u, "US500") or str.contains(u, "SP500")
     bool ok = syminfo.type != "crypto" and syminfo.type != "stock" and syminfo.type != "fund" and syminfo.type != "dr"
     ok and nq ? "AGG:QQQUSDT.P" : ok and es ? "AGG:SPYUSDT.P" : own
@@ -2938,10 +2940,12 @@ bool gapBar  = not na(close[1]) and not na(atr14[1]) and math.abs(open - close[1
 int  tfMs    = timeframe.in_seconds() * 1000
 int  gapMs   = na(time[1]) ? 0 : time - nz(time_close[1], time[1] + tfMs)
 // Unknown hours (Auto on a stock or index outside New York, or on a type without a template): an ordinary overnight (to
-// 20 h) or weekend (to 68 h) close is no HOLE; a longer one is (ARCH §20.2 R-169).
+// 20 h) or weekend (to 68 h) close is no HOLE; a longer one is (ARCH §20.2 R-169). A CFD or commodity has the FX template, but some
+// close each night, so the same limits hold for its gaps.
 bool hrsUnk  = sessTplIn == "Auto" and (sessTpl == TPL_NONE or (sessTpl == TPL_EQ and syminfo.timezone != TZ_NY))
+bool freeGap = hrsUnk or (sessTplIn == "Auto" and (symTyp == "cfd" or symTyp == "commodity"))
 bool wkGap   = dayofweek(time - gapMs, syminfo.timezone) > dayofweek(time, syminfo.timezone)
-bool holeBar = gapMs > HOLE_MS and (gapMs > 8 * DAY_MS or (hrsUnk ? gapMs > (wkGap ? 68 : 20) * 60 * MIN_MS : gapMs - f_brkOverlap(sessTpl, time - gapMs, time) > HOLE_MS))
+bool holeBar = gapMs > HOLE_MS and (gapMs > 8 * DAY_MS or (freeGap ? gapMs > (wkGap ? 68 : 20) * 60 * MIN_MS : gapMs - f_brkOverlap(sessTpl, time - gapMs, time) > HOLE_MS))
 // both flags as one series for the integrity ring (1 GAP, 2 HOLE, 3 both), read with history by engine step E0
 int  integFlag = (gapBar ? 1 : 0) + (holeBar ? 2 : 0)
 // Running counts of HOLE bars and of flagged bars (GAP or HOLE) since bar 0, read with history by M20 at E12: a HOLE
@@ -3104,7 +3108,7 @@ bool newEXE = okE and not na(exeT) and not na(exeT[1]) and exeT != exeT[1]
 // so it is computed only when the calendar age is already above the limit. q_k = 0 reads "N/A", never 0 as bearish
 // or neutral; s_k is 0 then.
 f_rowStale(int t1, string tfRow) =>
-    int  lim = tfRow == "M" ? 62 * DAY_MS : math.round(HTF_AGE * timeframe.in_seconds(tfRow) * 1000)   // two 31-day months (R-169)
+    int  lim = tfRow == "M" or tfRow == "1M" ? 62 * DAY_MS : math.round(HTF_AGE * timeframe.in_seconds(tfRow) * 1000)   // two 31-day months (R-169)
     bool st  = na(t1)
     if not st and time - t1 > lim
         st := time - t1 - f_brkOverlap(sessTpl, t1, time) > lim
@@ -5641,13 +5645,15 @@ var float potSd   = na
 if barstate.isfirst
     bool idx = assetClass == AC_EQIDX or f_flowSym(syminfo.ticker, "") != ""
     bool btc = str.startswith(str.upper(syminfo.ticker), "BTC") and (syminfo.basecurrency == "BTC" or (syminfo.basecurrency == "" and syminfo.type != "stock" and syminfo.type != "fund" and syminfo.type != "dr" and syminfo.type != "index"))
-    potKind := idx and chSec == 300 ? 1 : (idx and chSec == 60) or (btc and (chSec == 300 or chSec == 900)) ? 2 : 0
+    bool nqes = f_flowSym(syminfo.ticker, "") != "" or (syminfo.type == "futures" and (syminfo.root == "NQ" or syminfo.root == "MNQ" or syminfo.root == "ES" or syminfo.root == "MES"))
+    // LOCK targets are often farther away, so there PoT shows only where it passed on LOCK targets (DEV-107)
+    potKind := modeLock ? (nqes and chSec == 300 ? 1 : 0) : nqes and chSec == 3600 ? 3 : idx and chSec == 300 ? 1 : (idx and chSec == 60) or (btc and (chSec == 300 or chSec == 900)) ? 2 : 0
 // the moves were measured on nearly 24-hour data: no PoT on a chart without overnight candles (R-169)
 var int potNight = na
-if hour(time, TZ_NY) < 8
+if hour(time, TZ_NY) < 8 or hour(time, TZ_NY) >= 17
     potNight := time
 if barstate.isconfirmed and m12OK and potKind > 0
-    potSd := na(potNight) or time - potNight > 4 * DAY_MS ? na : potKind == 2 ? SIGMA1 * math.sqrt(POT_H) : na(lvr) ? na : f_potMove(time + int(chSec * 500), lvr)
+    potSd := na(potNight) or time - potNight > 4 * DAY_MS ? na : potKind == 2 ? SIGMA1 * math.sqrt(POT_H) : na(lvr) ? na : potKind == 3 ? SIGMA1 * math.sqrt(POT_H) * math.exp(POT_LV * math.max(-1.0, math.min(1.0, lvr))) : f_potMove(time + int(chSec * 500), lvr)
 
 // ── Market data step (R-166): its own block on every confirmed bar; it writes only sMkt, which only the panel reads ──
 var MktState sMkt = MktState.new(array.new<float>(), array.new<float>())   // d, v: cap 60 (chart bars in one hour)
@@ -6424,7 +6430,7 @@ if barstate.isconfirmed and dataOK
             m17.rivSide := rv.side
             m17.rivP    := rv.pPrior
         m17.hCh := not na(rv) and rv.pPrior >= hNow.pPrior + HOLD_DELTA ? m17.hCh + 1 : 0
-        if m17.hCh >= N_HOLD
+        if m17.hCh >= N_HOLD and not modeLock
             hWhy := DW_REPLACED
             hNow := rv
     // step 4 · start, when there is no shown target: F-31 on c₊ / c₋ (the higher pPrior by more than 1e-6; equal
@@ -6698,10 +6704,14 @@ if barstate.isconfirmed and dataOK
     // chart TF), tiers A and A-FOMC; an event is used up on that bar, fired or held (c13Last)
     bool r13 = f_alR2(13)
     int  win = math.max(30 * MIN_MS, tfMs)
+    // the template's breaks are not this chart's: unknown hours, or a stock or index chart with overnight candles (R-169)
+    bool offBrk = hrsUnk or (sessTpl == TPL_EQ and (syminfo.session == session.extended or (not na(potNight) and time - potNight <= 4 * DAY_MS)))
+    // a daily chart: one bar is 24 h of clock time, without the weekend after a Friday close
+    int  wkdMs = sessTpl != TPL_CRYPTO and dayofweek(tcB, TZ_NY) == dayofweek.friday ? 2 * DAY_MS : 0
     int  ei  = evPtr
     while ei < evT.size()
         int e = evT.get(ei)
-        if e - tcB > win and (e - tcB > 4 * DAY_MS or e - tcB - f_brkOverlap(sessTpl, tcB, e) > win)
+        if e - tcB > win and (timeframe.isdaily ? e - tcB - wkdMs > win : e - tcB > 4 * DAY_MS or e - tcB - (offBrk ? 0 : f_brkOverlap(sessTpl, tcB, e)) > win)
             break
         if e >= tcB and (na(c13Last) or e > c13Last) and evTr.get(ei) != 3
             c13Last := e
@@ -7047,7 +7057,7 @@ f_dolTip(Liq lv, string l3) =>
     t += "\nThe nearer liquidity, not a direction call: in a test on prior-day highs and lows, the day's close moved toward the nearer one about half the time [L4]"
     t += "\nOther side: " + (na(o) ? "no target within 6 ATR [L2]" : f_lvName(o) + " " + f_fmtNum(o.dAtr, "0.0", "ATR") + " away [L2]")
     t += "\nWhy this target: " + why + " [L1]"
-    t += "\nShown since " + (na(m17.hStartT) ? "—" : str.format_time(m17.hStartT, "EEE dd MMM yyyy HH:mm", "America/New_York") + " NY") + " (" + str.tostring(na(m17.hStartB) ? 0 : nz(x0Eng, bar_index) - m17.hStartB) + " bars) [L1]. " + (neon ? "" : "Chances are counted over the next " + str.tostring(H) + " bars from this bar (≈ " + f_durTxt(H) + ") [L1]. ") + "This target stays until price reaches it, it disappears or it gets more than 6.6 ATR away, or until another target is much nearer for " + str.tostring(N_HOLD) + (N_HOLD == 1 ? " bar" : " bars") + " in a row (≈ " + f_durTxt(N_HOLD) + ") [L1]."
+    t += "\nShown since " + (na(m17.hStartT) ? "—" : str.format_time(m17.hStartT, "EEE dd MMM yyyy HH:mm", "America/New_York") + " NY") + " (" + str.tostring(na(m17.hStartB) ? 0 : nz(x0Eng, bar_index) - m17.hStartB) + " bars) [L1]. " + (neon ? "" : "Chances are counted over the next " + str.tostring(H) + " bars from this bar (≈ " + f_durTxt(H) + ") [L1]. ") + "This target stays until price reaches it, it disappears or it gets more than 6.6 ATR away" + (modeLock ? " (LOCK mode)" : ", or until another target is much nearer for " + str.tostring(N_HOLD) + (N_HOLD == 1 ? " bar" : " bars") + " in a row (≈ " + f_durTxt(N_HOLD) + ")") + " [L1]."
     if l3 == "chance shown only for this side's nearest target [L1]"
         t += "\nThe chance is shown only for this side's nearest target [L1]"
     t += "\nDraw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1]."
@@ -7568,9 +7578,9 @@ if infoOn and barstate.islast
     if stdChart and not na(dolLv)
         int    kH = na(m17.hStartB) ? 0 : nz(x0Eng, bar_index) - m17.hStartB
         float  ld = m17.rivP - dolLv.pPrior   // the rival's lead in reach prior (prior units; negative while it trails)
-        string rv = m17.rivSide == 0 or na(dolRiv) or na(ld) ? " · no rival" : " · rival " + (m17.rivSide == 1 ? "▲ " : "▼ ") + f_lvName(dolRiv) + " " + (ld < 0 ? "-" : "+") + str.tostring(math.abs(ld), "0.00") + " for " + str.tostring(m17.hCh) + "/" + str.tostring(N_HOLD) + " bars"
+        string rv = m17.rivSide == 0 or na(dolRiv) or na(ld) ? " · no rival" : " · rival " + (m17.rivSide == 1 ? "▲ " : "▼ ") + f_lvName(dolRiv) + " " + (ld < 0 ? "-" : "+") + str.tostring(math.abs(ld), "0.00") + " for " + str.tostring(m17.hCh) + (modeLock ? "" : "/" + str.tostring(N_HOLD)) + " bars"
         r := f_iRow(infoT, r, "held " + str.tostring(kH) + " bars" + rv + " [L1, K2]",
-          "How long the DOL target has been shown, and the best other candidate: its lead in reach prior over the target and the bars in a row it has led by at least " + str.tostring(HOLD_DELTA, "0.00") + " (it replaces the target after " + str.tostring(N_HOLD) + ") [L1].")
+          "How long the DOL target has been shown, and the best other candidate: its lead in reach prior over the target and the bars in a row it has led by at least " + str.tostring(HOLD_DELTA, "0.00") + (modeLock ? " (LOCK mode: it never replaces the target) [L1]." : " (it replaces the target after " + str.tostring(N_HOLD) + ") [L1]."))
         r := f_iRow(infoT, r, "within " + str.tostring(H) + " bars; ETA50 " + f_eTx(f_eta50(dolLv.dAtr)) + ", model, unconditional [" + f_tag(3, LV4) + "]",
           "ETA50: the shortest horizon of the grid at which the distance model gives this target at least even odds; a model value from distance alone, not conditioned on anything else [K3·L4].")
     // ETA50 per side and the first-touch geometry (§8.5; K3, last confirmed engine bar; never K4, never in an alert)
@@ -7623,7 +7633,7 @@ if mktOn and barstate.islast
     // a random path covering it (twice the normal tail)
     float pot = showDOL and stdChart ? f_pot(dolLv) : na
     if not na(pot)
-        string pTp = "PoT = probability of touch: the chance that price reaches this target within " + str.tostring(POT_H) + " bars. A level equally far on the other side gets the same number, so it does not say which way price will go. First number: distance to the target. Second: how far price usually moves in " + str.tostring(POT_H) + " bars" + (potKind == 1 ? " at this time of day" : "") + ". The chance is 2 x the normal-curve tail beyond their ratio, with the distance kept between 0.25 and 6 ATR. Updated at each bar close. " + (potKind == 1 ? "Checked on Nasdaq 100 and S&P 500 index prices, 5-minute, in six years from 2012 to 2022: it said 70 of 100 on average and 69 were touched." : "Checked on " + (chSec == 60 ? "NQ and ES 1-minute charts of 2026" : "Bitcoin 5 and 15-minute charts of 2026") + ": it was within 3 of 100 on average, but up to 17 off in single hours, because it does not adjust for the time of day.") + " Not a win chance: with a stop as far away as the target, 45 of 100 won and 48 lost before costs [L4]."
+        string pTp = "PoT = probability of touch: the chance that price reaches this target within " + str.tostring(POT_H) + " bars. A level equally far on the other side gets the same number, so it does not say which way price will go. First number: distance to the target. Second: how far price usually moves in " + str.tostring(POT_H) + " bars" + (potKind == 1 ? " at this time of day" : "") + ". The chance is 2 x the normal-curve tail beyond their ratio, with the distance kept between 0.25 and 6 ATR. Updated at each bar close. " + (potKind == 1 ? "Checked on Nasdaq 100 and S&P 500 index prices, 5-minute, in six years from 2012 to 2022: it said 70 of 100 on average and 69 were touched." : potKind == 3 ? "Checked on Nasdaq 100 and S&P 500 index prices, 1-hour, parts of 2011 to 2022: it said 74 of 100 on average and 77 were touched." : "Checked on " + (chSec == 60 ? "NQ and ES 1-minute charts of 2026" : "Bitcoin 5 and 15-minute charts of 2026") + ": it was within 3 of 100 on average, but up to 17 off in single hours, because it does not adjust for the time of day.") + " Not a win chance: with a stop as far away as the target, " + (potKind == 3 ? "47 of 100 won and 51 lost" : "45 of 100 won and 48 lost in a 5-minute test") + ", before costs [L4]."
         r := f_mRow(mktT, r, "PoT", f_fmtPot(pot) + " touch in " + str.tostring(POT_H) + " bars, not a win chance", dolLv.side == 1 ? cAbove : cBelow, pTp)
         r := f_mRow(mktT, r, "Calculation", str.tostring(f_dt(dolLv.dAtr), "0.00") + " / " + str.tostring(potSd, "0.00") + " ATR = " + str.tostring(f_dt(dolLv.dAtr) / potSd, "0.00") + ", so " + f_fmtPot(pot), cText, pTp)
     // before the new day's first bar closes, the day's numbers are still the previous day's
@@ -7738,8 +7748,8 @@ if debugOn and barstate.islast
     string d26Rv = m17.rivSide == 0 or na(dolRiv) ? "no rival" : "rival " + (m17.rivSide == 1 ? "▲ " : "▼ ") + f_levelName(dolRiv.kind, dolRiv.src, f_has(dolRiv.rc, RC_BREAKER)) + " " + f_d26S(d26Ld, "0.00")
     d26R := f_d26Row(d26T, d26R, "hold first " + str.tostring(d26C1) + " · reached " + str.tostring(d26C2) + " · removed " + str.tostring(d26C3) + " · left the band " + str.tostring(d26C4) + " · replaced " + str.tostring(d26C5) +
       " · " + str.tostring(d26Ch) + " changes in " + str.tostring(m17.nEng) + " engine bars (" + f_d26N(m17.nEng > 0 ? 100.0 * d26Ch / m17.nEng : na, "0.0") + " per 100) · reached while shown " + str.tostring(d26C2) + "/" + str.tostring(d26En) + " [R]" +
-      " · hCh " + str.tostring(m17.hCh) + "/" + str.tostring(N_HOLD) + " · " + d26Rv + " · since bar " + (na(m17.hStartB) ? "—" : str.tostring(m17.hStartB)) + " [L1]",
-      "Changes of the shown target by cause since the first bar: a first target, reached, removed from the pool, left the 0-6.6 ATR band, replaced by a much nearer target. Reached while shown: ended holds that ended reached, as a count of this chart's own record. hCh: consecutive engine bars on which the best other candidate's reach prior led by " + str.tostring(HOLD_DELTA, "0.00") + " or more (it replaces the target at " + str.tostring(N_HOLD) + ") and its current lead [R].")
+      " · hCh " + str.tostring(m17.hCh) + "/" + (modeLock ? "LOCK" : str.tostring(N_HOLD)) + " · " + d26Rv + " · since bar " + (na(m17.hStartB) ? "—" : str.tostring(m17.hStartB)) + " [L1]",
+      "Changes of the shown target by cause since the first bar: a first target, reached, removed from the pool, left the 0-6.6 ATR band, replaced by a much nearer target. Reached while shown: ended holds that ended reached, as a count of this chart's own record. hCh: consecutive engine bars on which the best other candidate's reach prior led by " + str.tostring(HOLD_DELTA, "0.00") + " or more (" + (modeLock ? "LOCK mode: it never replaces the target" : "it replaces the target at " + str.tostring(N_HOLD)) + ") and its current lead [R].")
     // 8 · invariants (ARCH §6.2; DOL §5.5; R-8, R-70, R-91), cumulative over engine bars; the swept-key memory
     d26R := f_d26Row(d26T, d26R, "invariants 1: " + str.tostring(m26.c1) + " · 2: " + str.tostring(m26.c2) + " (later pairs " + str.tostring(m26.cLater) + ", reported) · shared keys " + str.tostring(m26.cDup) + " · 3: " + str.tostring(m26.c3) + " (code 13 strict " + str.tostring(m26.c13) + ")" +
       " · 4: " + str.tostring(m26.c4) + " · 5: " + str.tostring(m26.c5) + " · 6: " + str.tostring(m26.c6) + " · bad state " + str.tostring(m26.cBad) + " · watch evictions " + str.tostring(m26.cEvict) + " · " + str.tostring(m26.nEng) + " engine bars [L1]",

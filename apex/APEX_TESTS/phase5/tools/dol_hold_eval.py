@@ -36,6 +36,7 @@ key and prior, scored with r142_dol_hold_sim.py's baseline()).
 
 Commands:
   replay RUN.json [--nhold 2] [--json OUT]          replay (i); exit 0 PASS, 1 FAIL
+  (--nhold 2 BALANCED, 1 FAST, LOCK = never: a rival replaces no target, R-169)
   causes RUN.json [--nhold 2]                        the structural checks (causes, switch bound, flags, class 9)
   score RUN.json [--s16]                             the rates of one run (synthetic walks only, DATA_TOUCH)
   gates --runs A,B,C,D [--s16 A,B,C,D] [--fast A,B,C,D]  the BALANCED gates (means over the walks) and the reports
@@ -968,13 +969,13 @@ def level_name(kind, src, brk, or_in="Off"):
 
 
 def _ny(ms):
-    """formT (epoch ms) as the tooltip prints it: "Wed 21 Jan 13:45" in America/New_York"""
+    """formT (epoch ms) as the tooltip prints it: "Wed 21 Jan 2026 13:45" in America/New_York"""
     from datetime import datetime
     from zoneinfo import ZoneInfo
     t = datetime.fromtimestamp(ms / 1000, ZoneInfo("America/New_York"))
     return f"{('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')[t.weekday()]} {t.day:02d} " \
            f"{('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')[t.month - 1]} " \
-           f"{t.hour:02d}:{t.minute:02d}"
+           f"{t.year} {t.hour:02d}:{t.minute:02d}"
 
 
 def _kind_names(kind):
@@ -1140,7 +1141,7 @@ def labels(run, n_hold=2, max_report=30):
                 bad(b, f"zone sentence {'present' if ZONE_S in tip else 'absent'} on kind {kind}")
             if (S7A in tip) != bool(g("t sweepLive")):
                 bad(b, "7a sentence does not follow the provisional tag")
-            mf = re.search(r"\nformed (\w{3} \d\d \w{3} \d\d:\d\d) NY \[L1\] · age ([\d,]+) bars \[L2\]", tip)
+            mf = re.search(r"\nformed (\w{3} \d\d \w{3} \d{4} \d\d:\d\d) NY \[L1\] · age ([\d,]+) bars \[L2\]", tip)
             if not mf:
                 bad(b, "'formed … · age …' missing")
             else:
@@ -1159,7 +1160,7 @@ def labels(run, n_hold=2, max_report=30):
             if "Shown since " not in tip:
                 bad(b, "'Shown since' missing")
             w = int(why) if why is not None else None
-            wt = WHY_TXT.get(w) if w != 5 else ("it was much nearer than the previous target for %d %s" %
+            wt = WHY_TXT.get(w) if w != 5 else None if n_hold == math.inf else ("it was much nearer than the previous target for %d %s" %
                                                 (n_hold, "bar" if n_hold == 1 else "bars in a row"))
             if wt is None or ("\nWhy this target: " + wt + " [L1]") not in tip:
                 bad(b, f"'Why this target' does not read dolWhy {w}")
@@ -1170,12 +1171,12 @@ def labels(run, n_hold=2, max_report=30):
         for t_ in (lab, tip):
             if BANNED.search(t_):
                 bad(b, f"banned word {BANNED.search(t_).group(0)!r}")
-            if "%" in t_ and not re.search(r"PoT\(\d+\) \d+% ±\d+ \[K4", t_):
+            if "%" in t_ and not re.search(r"Est\(\d+\) \d+% ±\d+ \[K4", t_):
                 bad(b, "'%' outside a K4 value")
             if "colour = live qualified state" in t_ or "fills it to its midpoint" in t_:
                 bad(b, "retired wording")
-            if t_.count("H1b") != t_.count(R107):
-                bad(b, "another wording of H1b")
+            if t_.count("The nearer liquidity") != t_.count(R107) or "H1b" in t_:
+                bad(b, "another wording of the R-107 sentence, or its retired experiment code")
         if kind is not None and c["t dsDol"][i] is not None and "not a chance" not in (L[1] if len(L) > 1 else ""):
             bad(b, "'not a chance' missing on line 2")   # (h); while DS warms up line 2 reads "DS — (rank warms up)"
         cnt["no_chance_ds_na"] = cnt.get("no_chance_ds_na", 0) + (kind is not None and c["t dsDol"][i] is None)
@@ -1370,16 +1371,21 @@ def _print_replay(r):
         print("   ", row)
 
 
+def _nhold(txt):
+    """--nhold: the bars a rival must lead (R-142); LOCK = never (R-169)"""
+    return math.inf if txt == "LOCK" else int(txt)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("replay")
     p.add_argument("run")
-    p.add_argument("--nhold", type=int, default=2)
+    p.add_argument("--nhold", type=_nhold, default=2)
     p.add_argument("--json")
     p = sub.add_parser("causes")
     p.add_argument("run")
-    p.add_argument("--nhold", type=int, default=2)
+    p.add_argument("--nhold", type=_nhold, default=2)
     p = sub.add_parser("score")
     p.add_argument("run")
     p.add_argument("--s16", action="store_true")
@@ -1402,7 +1408,7 @@ def main(argv=None):
     p.add_argument("--csv-a")
     p = sub.add_parser("labels")
     p.add_argument("run")
-    p.add_argument("--nhold", type=int, default=2)
+    p.add_argument("--nhold", type=_nhold, default=2)
     a = ap.parse_args(argv)
     if a.cmd == "replay":
         r = replay(load_h(a.run), a.nhold)

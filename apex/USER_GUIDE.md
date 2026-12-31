@@ -61,13 +61,14 @@ If there is no fitting target, a grey label says **"DOL: no target within 6 ATR"
 
 ### PoT and how it is worked out
 
-**PoT** is the chance that price **touches** the target within the next 60 candles (5 hours on a 5m chart). It changes with every closed candle.
+**PoT** is the chance that price **touches** the target within the next 60 candles (5 hours on a 5m chart, 60 hours on a 1h chart). It changes with every closed candle.
 
 - **It is not a win rate.** Price can hit your stop first. In our tests, with a stop as far away as the target, 45 of 100 won, 48 lost and 7 did neither, before costs.
-- **The calculation is in the panel**, for example `2.05 / 4.84 ATR = 0.42, so 67%`. First number: how far the target is. Second: how far price usually moves in the next 60 candles. On 5m index charts it changes with the time of day (most from 5 to 9 am New York) and with how wild the market is; on 1m index and Bitcoin charts it is always 4.84 ATR. The chance is twice the normal-curve tail beyond their ratio.
-- **It depends on distance, and on 5m index charts also on time of day and how wild the market is.** Near targets get a high PoT, far targets a low one. It says nothing about direction: a level equally far on the other side gets the same number.
+- **The calculation is in the panel**, for example `2.05 / 4.84 ATR = 0.42, so 67%`. First number: how far the target is. Second: how far price usually moves in the next 60 candles. On 5m index charts it changes with the time of day (most from 5 to 9 am New York) and with how wild the market is; on 1h charts it changes with how wild the market is only; on 1m index and Bitcoin charts it is always 4.84 ATR. The chance is twice the normal-curve tail beyond their ratio.
+- **It depends on distance, and on 5m index charts also on time of day and how wild the market is (on 1h charts only how wild it is).** Near targets get a high PoT, far targets a low one. It says nothing about direction: a level equally far on the other side gets the same number.
 - **It was checked on past data:** on 5m prices of the Nasdaq 100 and S&P 500 index (CFD prices, not the futures) in 2012, 2014, 2016, 2018, 2020 and 2022, years that were not used to make it (811,981 candles), it said 70 of 100 on average and 69 were touched. By hour of the day it was off by about 3 points on average, in single hours of single years by up to 20. Numbers below 20 were a little too low.
-- It shows only where it passed our check: NQ, ES, YM and RTY (also NAS100, US500 and similar) on 5m and 1m, and Bitcoin on 5m and 15m. The 1m check used NQ and ES only. On other charts the tag shows "Nearness rank" (the Draw Score) instead, which is not a chance.
+- **On 1h** it was checked on the same two markets, 2011 to 2022 (31,781 candles from 16 stretches): it said 74 of 100 on average and 77 were touched. So it is a little too low there. **On 4h it failed our check**, so 4h shows no PoT.
+- It shows only where it passed our check: NQ, ES, YM and RTY (also NAS100, US500 and similar) on 5m and 1m, and Bitcoin on 5m and 15m; on 1h only NQ and ES (also NAS100, US500 and similar). The 1m check used NQ and ES only. The chart must also have overnight candles (5 pm to 8 am New York); with regular hours only, PoT is not shown. On other charts the tag shows "Nearness rank" (the Draw Score) instead, which is not a chance.
 
 ### The market data panel
 
@@ -146,12 +147,24 @@ APEX does not jump to a new target on every small move. It **holds** the target.
 - **Which one comes next?** The target that APEX's distance model ranks as easiest to reach. That is mostly the nearest one, between 0.25 and 6 ATR away. It can be on the other side of price.
 - **There is no time limit.** An old target can stay as long as none of the four things above happen.
 
-**BALANCED or FAST?** This is the "Operating Mode" setting.
+**BALANCED, FAST or LOCK?** This is the "Operating Mode" setting.
 
 - **BALANCED** (default): another target must be much nearer for 2 bars in a row. The target changes less often.
 - **FAST:** 1 bar is enough. The target follows price more closely, but changes more often.
+- **LOCK:** a nearer target never takes over. The target stays until price reaches it, it no longer counts, or it is more than 6.6 ATR away. **Use this if you do not want the target to change during a trade.**
 
-It is a trade-off. A calmer target can sit farther away than the best one of the moment. So price may be less likely to reach it soon. Neither mode is "more accurate". So far the two were compared only on computer-made price data, not on real markets.
+It is a trade-off. A calmer target can sit farther away than the best one of the moment. So price may be less likely to reach it soon. No mode wins more trades. We tested BALANCED and LOCK on real prices of the Nasdaq 100 and S&P 500:
+
+| | BALANCED 5m | LOCK 5m | BALANCED 4h | LOCK 4h |
+|---|---|---|---|---|
+| Target changes per 100 candles | 14 | 5 | 18 | 7 |
+| Targets reached before they were dropped, of 100 | 56 | 70 | 58 | 69 |
+| Price touched the target within 60 candles, of 100 candles | 70 | 58 | 75 | 58 |
+| Target first, with a stop just as far away, of 100 | 47 | 49 | 47 | 48 |
+
+The third row is why LOCK is not the default: its targets are often farther away. FAST was compared only on computer-made prices.
+
+With LOCK on, PoT shows only on 5m charts of the Nasdaq 100 and S&P 500. On 1h it missed our limit by a little (it said 57 of 100 and 60 were touched), so it is hidden there.
 
 **The bias table and trend do not change the target.** They are not used to pick it. The target can point up while the bias table says BEARISH. That is not an error.
 
@@ -275,7 +288,7 @@ The style decides which levels APEX looks at. So a new style can show a differen
 
 Leave these alone at first:
 
-- **Operating Mode:** BALANCED
+- **Operating Mode:** BALANCED (LOCK if you do not want the target to change during a trade)
 - **Horizon:** Auto
 - **Liquidity Sources:** Auto
 - Everything in **Advanced / Research**
@@ -330,13 +343,13 @@ If something differs, first check that the chart history starts on the same date
 - The Draw Score can also differ for up to 500 bars when one chart knows an older level.
 - The 80% range is learned from this chart's own history too, so it can differ as well.
 
-**Missing data clears old levels.** Sometimes a chart misses more than 4 hours that it should have, for example after a data problem or a full-day holiday. APEX cannot know if price took a level in that time. So it drops the old levels and starts with fresh ones. The target can change or be missing for a while. On CFDs, forex and stocks outside New York, normal nights and weekends do not count as missing. On futures outside CME, CBOT, COMEX and NYMEX, set **Session Template** to CME or FX.
+**Missing data clears old levels.** Sometimes a chart misses more than 4 hours that it should have, for example after a data problem or a full-day holiday. APEX cannot know if price took a level in that time. So it drops the old levels and starts with fresh ones. The target can change or be missing for a while. On CFDs, commodities, forex, stocks outside New York and futures outside CME, CBOT, COMEX and NYMEX, normal nights and weekends do not count as missing. Leave **Session Template** on Auto for that.
 
 **It needs some bars first.** On a new symbol with little history, the Draw Score and other numbers are missing at first.
 
 **The target comes from price levels only.** The order flow, VIX, dollar, yield and news rows are for you to read; they never pick the target. APEX sees no order book, no real buyer/seller record of the futures exchange and no open interest.
 
-**It knows only the 2027 dates of the jobs report, CPI and the Fed** (in the panel). You can also type events into the **Event List** setting, one per line, in New York time. Example: `2027-01-27 14:00 A-FOMC`. If the list is empty, the APEX look and the Detailed view say "event risk unknown". An event never blocks or changes the target.
+**It knows only the 2027 dates of the jobs report, CPI and the Fed** (in the panel). You can also type events into the **Event List** setting, one per line, in New York time. Example: `2027-01-27 14:00 A-FOMC`. **Results of the biggest tech companies are not in the script,** and they can move Nasdaq hard after the close. Look up the date and add it yourself, for example `2027-01-28 16:00 A` (the date is only an example). With the "tier-A event ahead" alert on, you get a warning before it. If the list is empty, the APEX look and the Detailed view say "event risk unknown". An event never blocks or changes the target.
 
 **It is not AI.** No machine-learning model; one on-chart calibration estimator (named OE50 in the code). In plain words: it compares its own past estimates on your chart with what happened, and corrects them. That affects only the chance line, not which target you see.
 

@@ -114,6 +114,7 @@ CSV headers are the field names; JSON is a list of rows or `{"rows": [...], "par
 | `events` | list of `{"t": ms, "tier": "A" / "A-FOMC" / "B"}`; class 13 reads tiers A and A-FOMC (R-141). CLI `probe --events "YYYY-MM-DD HH:MM T"` takes REG INT-01 lines (New York; `parse_event_lines`) | empty (the default EMPTY list) |
 | `tf_minutes`, `tf_label` | chart TF (class 13's max(30 min, TF); `time_close`; the message's "5m") | 5, derived |
 | `symbol`, `mintick` | message parts | "MNQ1!", 0.25 |
+| `sess_tpl` (CLI `--sess-tpl`, required by `probe`) | the symbol's session template, `CME`, `FX`, `CRYPTO`, `EQUITY` or `NONE`: "formed" dates are trading dates (R-169: +6 h on CME, +7 h on FX, else none, then New York). Required with any other `symbol` than the default | "CME" (the default symbol's) |
 | `rules` | `R1R2` (the rule), or `R1`, `R2`, `none` (DEV-58's simulator variants) | `R1R2` |
 | `counter_base` | the warming counter prints `bar_index + counter_base`; R-126 fixes 0 (another value is a diagnostic only) | 0 |
 
@@ -170,7 +171,7 @@ Message lines (`message()`, `provisional_message()`), exactly as ARCH §20.2 R-1
 ```
 APEX DOL ▼ new target · MNQ1! 5m · SSL 6853.50 · NY PM low formed 2026-01-21 · 1.8 ATR [L2] · not a trade signal
 APEX DOL ▲ target reached · MNQ1! 5m · BSL 6901.25 · PDH formed 2026-01-20 · traded through [L3] · not a trade signal
-APEX DOL ▼ target reached · … · filled to its midpoint [L3] · not a trade signal          (destination 12)
+APEX DOL ▼ target reached · … · zone entered [L3] · not a trade signal          (an FVG or order block, R-153)
 APEX ▲ liquidity sweep · MNQ1! 5m · BSL <px> · <name> formed <date> · traded above and closed back below [L3] · not a trade signal
 APEX ▼ liquidity sweep · MNQ1! 5m · SSL 6840.00 · ASIA L formed 2026-01-21 · traded below and closed back above [L3] · not a trade signal
 APEX ▲ reclaim · … · closed back below after closing above [L3] · not a trade signal     (▼: closed back above after closing below)
@@ -193,11 +194,11 @@ $PY $R/ref_s16_alerts.py scenarios                                   # list the 
 $PY $R/ref_s16_alerts.py run --scenario class13_1h --all-bars        # JSON to stdout, rate line to stderr
 $PY $R/ref_s16_alerts.py run --scenario stress --n 50000 --seed 16 --out $R/out/ref_s16_stress.json
 $PY $R/ref_s16_alerts.py run --input rows.csv --toggle all --tf-minutes 60 --out $R/out/x.json
-$PY $R/ref_s16_alerts.py probe --harness $O/S10P_NQ60.json --out $R/out/ref_s16_probe_NQ60.json
-$PY $R/ref_s16_alerts.py probe --harness $O/S10P_NQ60.json --rules none      # DEV-58's "bare rule"
+$PY $R/ref_s16_alerts.py probe --harness $O/S10P_NQ60.json --sess-tpl CME --out $R/out/ref_s16_probe_NQ60.json
+$PY $R/ref_s16_alerts.py probe --harness $O/S10P_NQ60.json --sess-tpl CME --rules none      # DEV-58's "bare rule"
 $PY $R/ref_s16_alerts.py check-records --records records.json        # exit 1 on an R1/R2 violation
 $PY $R/ref_s16_alerts.py scan --harness <S16 run>.json --dq-title "s16 dqCode" --slot-title "s16 slotMin" [--mintick 0.25]
-$PY $R/ref_s16_alerts.py probe --harness <S16 run>.json --preset s16 --toggle all --tf-minutes 60 --require-pass \
+$PY $R/ref_s16_alerts.py probe --harness <S16 run>.json --preset s16 --toggle all --tf-minutes 60 --sess-tpl CME --require-pass \
     [--events "2026-01-21 14:45 A"] --out $R/out/ref_s16_parity.json     # exit 1 unless the parity verdict passes
 ```
 

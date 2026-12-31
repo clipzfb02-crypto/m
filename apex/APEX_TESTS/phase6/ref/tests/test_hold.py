@@ -203,6 +203,26 @@ class TestRival(unittest.TestCase):
             self.assertEqual((h.target, h.why, h.hCh), (y, R.DW_REPLACED, 0))
             self.assertTrue(h.changed)
 
+    def test_lock_never_replaces(self):
+        """R-169 (f): in LOCK no rival replaces the shown target and hCh counts on; outcome, removal and band as before."""
+        g, x, y = self.pair("LOCK", 5.0, 0.5)
+        for k in range(1, 12):
+            h = g.step().hold
+            self.assertGreaterEqual(y.pPrior - x.pPrior, 0.20)
+            self.assertEqual((h.target, h.hCh, h.changed), (x, k, False))
+            self.assertIs(h.rival, y)
+        h = g.step(hi=105.25).hold                             # one tick beyond the target: reached, then the rival starts
+        self.assertEqual((h.reached, h.why, h.target, h.hCh), (True, R.DW_REACHED, y, 0))
+        g, x, y = self.pair("LOCK", 5.0, 0.5)
+        g.step()
+        g.drop(x)
+        self.assertEqual((g.step().hold.why, g.es.m17.hold.target), (R.DW_REMOVED, y))
+        g, x, y = self.pair("LOCK", 5.0, 0.5)
+        g.step()
+        x.price = 106.7
+        self.assertEqual((g.step().hold.why, g.es.m17.hold.target), (R.DW_BAND, y))
+        self.assertEqual(T.CHALLENGER_BARS[T.Mode.LOCK], 2)
+
     def test_under_the_margin_never_replaces(self):
         g, x, y = self.pair("BALANCED", 2.0, 1.5)
         for _ in range(10):

@@ -62,6 +62,87 @@ By size, NQ and ES together: said 25, seen 28 to 30; said 45, seen 46 to 47; sai
 
 **A touch is not a win.** With a stop as far away as the target, 44.9 of 100 won, 48.3 lost and 6.8 did neither (276,883 bars, 2023 to 2026, before costs). Every bar counts, so the windows overlap; these are not separate trades. The target must be passed, the stop only touched; both in one bar counts as lost.
 
+## 5. Should the shown target stay longer? (31 December 2026, DEV-107)
+The rule was fixed before any result (`code/hold_len.py`). The real script ran in PineTS on the Nasdaq 100 and S&P 500 index CFD (2010 to 2022) and NQ futures (2022 to 2025). N = bars in a row a much nearer target must lead before it takes over. The 5m pieces are about three weeks of May each, 4,000 bars: Nasdaq 100 in 2013, 2017 and 2021, S&P 500 in 2012, 2015 and 2020, NQ futures in 2023 and 2025. The 4h pieces are 3,000 bars each, three per index, and all of NQ futures December 2022 to 2025.
+
+| 5m, 8 pieces | Changes per 100 bars | Reached before dropped | Touched within 60 bars | Equal stop: target first |
+|---|---|---|---|---|
+| N 2 (BALANCED, now) | 13.6 | 56.1 | 69.8 | 47.0 (3,652 targets) |
+| N 6 | 8.4 | 63.2 | 63.5 | 47.7 |
+| N 12 | 6.6 | 66.0 | 60.5 | 48.1 |
+| N 24 | 5.5 | 68.6 | 58.4 | 47.9 |
+| never (LOCK) | 5.3 | 70.0 | 58.0 | 48.7 (1,424 targets) |
+
+| 4h, 7 pieces | Changes per 100 bars | Reached before dropped | Touched within 60 bars | Equal stop: target first |
+|---|---|---|---|---|
+| N 2 (BALANCED, now) | 17.9 | 58.1 | 74.8 | 46.8 (3,281 targets) |
+| N 6 | 11.0 | 64.4 | 68.9 | 46.5 |
+| N 12 | 8.6 | 67.5 | 63.2 | 46.8 |
+| N 24 | 7.0 | 68.8 | 60.4 | 48.3 |
+| never (LOCK) | 6.6 | 69.4 | 58.3 | 47.5 (1,211 targets) |
+
+**No variant passed**, so the default stays BALANCED. The rule allowed a loss of 5 points in "touched within 60 bars"; the smallest loss was 5.9 (N 6, 4h) and 6.3 (N 6, 5m). LOCK is in the script as an option, because fewer changes is what the user asked for. It does not win more: the differences in the last column are within chance.
+
+## 6. PoT on 1h and 4h (DEV-107)
+Rule fixed first (`code/pot_htf.py`): the form with the lower log loss on 2022 to 2026 futures, then within 3 points overall and 8 in every tenth on index prices (4h: 2010 to 2022; 1h: parts of 2011 to 2022), for each market and both.
+
+| | Bars | Said | Seen | Worst tenth | Result |
+|---|---|---|---|---|---|
+| 1h Nasdaq 100 | 15,886 | 0.742 | 0.767 | 0.04 | pass |
+| 1h S&P 500 | 15,895 | 0.747 | 0.774 | 0.05 | pass |
+| 4h Nasdaq 100 | 17,666 | 0.715 | 0.748 | 0.12 | **fail** |
+| 4h S&P 500 | 17,655 | 0.725 | 0.750 | 0.06 | pass |
+
+So PoT is shown on 1h (Nasdaq 100 and S&P 500 only) and not on 4h. The 1h check used 8 evenly spread stretches of 2,000 bars per market, not every bar. On 1h PoT is about 2 to 3 points too low. On those 1h bars, with a stop as far away as the target, 46.5 of 100 won, 51.4 lost and 2.1 did neither.
+
+**With LOCK on** the targets are farther away, so PoT was checked again on LOCK targets with the same limits (`code/pot_lock.py`):
+
+| LOCK | Bars | Said | Seen | Worst tenth | Result |
+|---|---|---|---|---|---|
+| 5m Nasdaq 100 | 16,598 | 0.556 | 0.581 | 0.06 | pass |
+| 5m S&P 500 | 9,929 | 0.566 | 0.579 | 0.06 | pass |
+| 1h Nasdaq 100 | 15,417 | 0.571 | 0.600 | 0.07 | pass |
+| 1h S&P 500 | 15,424 | 0.565 | 0.605 | 0.06 | **fail** |
+
+On 1m, Bitcoin, YM and RTY the LOCK check was still running when this was written. Until a group has passed, PoT is not shown there in LOCK.
+
+## 7. The DOL on 4h, and tight stops
+These replace numbers from before 31 December 2026, which read each side's best level instead of the shown target (`code/dol_4h_equal_stop.py`, `code/dol_4h_tight_stop.py`). Before costs, unless noted.
+
+| 4h, stop as far away as the target | Targets decided | Target first (95% range) |
+|---|---|---|
+| NQ futures, December 2022 to April 2026 | 939 | 51.5 of 100 (48.4 to 54.5) |
+| ES futures, March 2025 to April 2026 | 268 | 48.5 of 100 (42.6 to 54.3) |
+
+Tight stops, NQ, December 2022 to December 2025, 857 targets, followed on 5m bars, with 1 point of cost. R = the amount risked.
+
+| Stop | Won of 100 | Average per trade (95% range) | Longest losing run |
+|---|---|---|---|
+| 10 points | 10.4 | -0.06 R (-0.38 to +0.32) | 62 |
+| 20 points | 17.7 | +0.01 R (-0.20 to +0.24) | 29 |
+| 30 points | 24.5 | +0.06 R (-0.10 to +0.22) | 18 |
+| 50 points | 33.4 | +0.03 R (-0.10 to +0.15) | 16 |
+
+Every range includes zero, so none of this is proven to make or lose money. The rule S / (S + D) (stop S, target distance D) described how often the target came before the stop within 1 point of 100 on 2010 to 2022, 1h and 4h: a tighter stop wins less often by just as much as it pays more. The script shows no stop maths (R-106).
+
+## 8. New outside data (DEV-107)
+Three steps, fixed before the data was collected: find on 2011 to 2016 (Nasdaq 100 and S&P 500 4h targets), confirm on 2017 to 2022, last check on NQ futures from December 2022 to 2025. Only a signal that passes all three goes into the script. The people who collected the data never saw the outcomes; separate checkers looked for values that were not yet public at the time, corrected three series and rejected one.
+
+| Data | Signals tried | Found | Confirmed |
+|---|---|---|---|
+| Real buy and sell volume and order book of the Nasdaq 100 and S&P 500 perpetuals (`flow_real.py`, own rule, 2026) | 18 | 0 | 0 |
+| Futures positions (CFTC, weekly) and option put/call volumes (Cboe, to 2019) (`positions.py`) | 11 | 1 (put/call total) | 0 |
+| 28 series: central-bank liquidity, Treasury cash, yields, funding stress, financial conditions, market breadth, chip stocks, copper/gold, junk bonds, fund flows, margin debt, short interest, option volume, momentum, volatility, calendar rules (`signals.py`) | 51 | 3 (about 3 expected by luck) | 0 |
+
+**Nothing passed, so nothing was added.** This data and 2010 to 2022 are now used up as a test set for these ideas.
+
+## 9. Sweep, strong candle, gap, return (DEV-107)
+A common setup from trading notes, as one fixed rule (`code/sweep_setup.py`): price runs past the previous day's, Asia's or London's high or low and closes back inside, during 02:00 to 05:00 or 08:30 to 11:00 New York; a strong candle the other way leaves a gap; entry at the gap; stop beyond the sweep. Four filters (none, premium/discount, 1-hour bias, both) and two targets (1R, 2R) make 8 tests. Two people coded it without seeing each other's work.
+
+**None passed.** After costs, all 8 lost in 2010 to 2016 (-0.03 to -0.36 R a trade, both markets together). The setup is rare: 222 trades in 12 years on both markets. Without filters and with a 1R target it did worse than random entries in 2010 to 2016 (-0.33 against -0.14 R). Nasdaq alone was positive in 2017 to 2022 (41 trades), but negative before, and the S&P 500 was negative in the same years, so that is no proof.
+
+As a filter for the DOL target it did not help either: targets with the setup before them reached the target first no more often than the others (143 and 118 targets, slightly less often in both periods, within chance).
+
 ## Limits
 - The long history (2010-2022) is the cash-index CFD of the Nasdaq 100 and the S&P 500 in the free 1-minute files of a public data site, not the futures themselves. It has no volume, so order flow could not be tested before 2023. Its clock is New York time until the end of 2018 and five hours behind London from 2019; this was found and corrected before any result was read.
 - Order flow from 1-minute candles is an estimate. True order-book ("level 3") data is not available to a chart script and was not tested.

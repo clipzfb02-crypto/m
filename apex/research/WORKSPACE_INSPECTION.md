@@ -538,7 +538,7 @@ None of these thresholds was ever tested [I2].
 ### 5.4 Instruments and sessions
 - **Instruments:**
   - Gold futures 5m (the screenshot);
-  - **MNQ1! and ES1!/MES1! on 1m and 5m, New York session, traded with real money on a prop account** (EE `CLAUDE.md`);
+  - **MNQ1! and ES1!/MES1! on 1m and 5m, New York session** (EE `CLAUDE.md`);
   - XAUUSD 3m (XAU header, unsupported by evidence);
   - MNQ/NQ 5m (ORB).
 - **Sessions in use:**

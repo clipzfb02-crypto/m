@@ -831,7 +831,7 @@ class TestR72(unittest.TestCase):
     def test_m24_distance(self):                                             # R-72: A > 0 guards class 8's distance
         for mode, has in (("tv9", False), ("raw", True)):
             x = liq(1, 120.0)
-            a = S.AlertIn(i=20, time=T0, timeClose=T0 + HOUR, tfSec=3600, tfMs=HOUR, tick=0.25, ticker="NQ1!",
+            a = S.AlertIn(i=20, time=T0, timeClose=T0 + HOUR, tfSec=3600, tfMs=HOUR, tick=0.25, ticker="NQ1!", sessTpl="CME",
                           close=110.0, atr=self.E, shownSide=1, shown=x, cmp=mode, toggles={8: True})
             msg = [e for e in S.m24_core(S.M24StateX(), a).alerts if e.type == "alert"][0].message
             self.assertIn("new target", msg)

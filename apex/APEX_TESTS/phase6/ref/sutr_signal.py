@@ -173,6 +173,7 @@ from typing import Any, Callable, Deque, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+import sutr_sessions as SS  # template_of: the M12 template rule with the input override (R-30)
 import sutr_types as T
 from sutr_types import (NaN, AlertClass, AlertEvent, ConeStatus, CostState, EventListState, EventTier, Key, Liq,
                         LiqState, M23Out, M23State, M24Out, M24State, Mode, Reason, Scen, ScenState, SidePlan,
@@ -863,7 +864,7 @@ def m23_core(st: M23StateX, x: SigIn, cfg: SigCfg) -> M23OutX:
     """One engine bar of M23 (ARCH §4.2 E14). Mutates st; returns this bar's outputs."""
     out = M23OutX()
     i = x.i
-    bal = cfg.mode == int(Mode.BALANCED)
+    bal = cfg.mode != int(Mode.FAST)                      # LOCK differs from BALANCED in the shown-target hold only (R-169)
     # 1. ledger records; the closed ones enter the rings in (exit bar, open order) (R-59 D9)
     keep: List[Trade] = []
     done: List[TradeX] = []
@@ -1068,9 +1069,9 @@ WARM_BARS, WV_FROM, SLOT_WARM = 513, 99, 5             # R-106 item 12; R-126 (n
 CLASS14_WHAT: Dict[int, str] = {2: "non-standard chart type", 3: "no current event list", 4: "no volume data"}
 #: the eight alertcondition() titles and constant messages, exactly (R-139)
 ALERTCOND: Dict[int, Tuple[str, str]] = {
-    8: ("APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · DOL side {{plot("DOL side −1/0/+1 '
-                               '[K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot("Target ▼ '
-                               'price [L1]")}} [L1] · not a trade signal'),
+    8: ("APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · side {{plot("DOL side −1/0/+1 '
+                               '[K2·L4]")}} (1 above, -1 below) · price {{plot("DOL price [L1]")}} [L1] · not a trade '
+                               'signal'),
     9: ("APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the previous "
                                    "bar was traded through (a zone: entered) by one tick [L3] · not a trade "
                                    "signal"),
@@ -1106,11 +1107,16 @@ def tf_r122(tf_sec: int) -> str:
     return f"{s // 86_400}D"
 
 
-def fmt_date(t_ms: Optional[int]) -> str:
-    """R-122 <date>: str.format_time(formT, "yyyy-MM-dd", "America/New_York")."""
+#: R-169: the "formed" date is the trading date: hours added before the New York date is taken, by session template
+#: (sutr_sessions.template_of; None = the symbol has no template). An unknown template is an error, never "no shift".
+DATE_SHIFT_H: Dict[Optional[str], int] = {"CME": 6, "FX": 7, "CRYPTO": 0, "EQUITY": 0, None: 0}
+
+
+def fmt_date(t_ms: Optional[int], sess_tpl: Optional[str]) -> str:
+    """R-122 <date> with R-169's shift: str.format_time(formT + shift, "yyyy-MM-dd", "America/New_York")."""
     if t_ms is None:
         return "n/a"
-    return datetime.fromtimestamp(int(t_ms) / 1000.0, ET).strftime("%Y-%m-%d")
+    return datetime.fromtimestamp(int(t_ms) / 1000.0 + DATE_SHIFT_H[sess_tpl] * 3600, ET).strftime("%Y-%m-%d")
 
 
 def fmt_clock(t_ms: int) -> str:
@@ -1289,6 +1295,7 @@ class AlertIn:
     tfMs: int
     tick: float
     ticker: str
+    sessTpl: Optional[str]                              # the run's session template (R-169: "formed" dates); None = none
     toggles: Dict[int, bool] = field(default_factory=lambda: {c: c in ALERT_DEFAULT_R106 for c in CLASSES})
     std: bool = True                                    # chart.is_standard (M01Out.stdChart; R-111)
     close: float = NaN                                  # C_t
@@ -1368,7 +1375,7 @@ def candidates(st: M24StateX, a: AlertIn, px: Optional[Dict[Tuple[Any, ...], Tup
         if sk != st.ann8:
             px[(8,) + sk] = (float(liq.price),)
             cand[8].append((g, (8,) + sk, msg_new_target(
-                g, sym, tf, fmt_px(float(liq.price), tk), base_name(liq), fmt_date(int(liq.formT)),
+                g, sym, tf, fmt_px(float(liq.price), tk), base_name(liq), fmt_date(int(liq.formT), a.sessTpl),
                 dist_text(float(liq.price), a.close, a.atr, a.cmp))))
     # class 9: the shown target of t−1 was reached (R-144), whether or not class 8 announced it
     pv = reached_now(st, a)
@@ -1376,7 +1383,7 @@ def candidates(st: M24StateX, a: AlertIn, px: Optional[Dict[Tuple[Any, ...], Tup
         g = int(pv["side"])
         px[(9, g, tuple(pv["key"]))] = (float(pv["price"]),)
         cand[9].append((g, (9, g, tuple(pv["key"])), msg_reached(
-            g, sym, tf, fmt_px(pv["price"], tk), pv["name"], fmt_date(pv["formT"]), is_zone_key(pv["key"]), pv["dest"])))
+            g, sym, tf, fmt_px(pv["price"], tk), pv["name"], fmt_date(pv["formT"], a.sessTpl), is_zone_key(pv["key"]), pv["dest"])))
     # classes 10-12: M06's ONE selected event per side (R-5), named and priced as shown at t−1 (R-92)
     for s in (1, -1):
         e = select_life_event(a.events, s)
@@ -1391,7 +1398,7 @@ def candidates(st: M24StateX, a: AlertIn, px: Optional[Dict[Tuple[Any, ...], Tup
             p = next((float(x.price) for x in a.objects if tuple(x.key()) == key), NaN)
         px[(c, s, key)] = (float(p),)
         cand[c].append((s, (c, s, key), msg_life(c, s, sym, tf, fmt_px(p, tk), _name_of(st, key),
-                                                 fmt_date(int(key[2])))))
+                                                 fmt_date(int(key[2]), a.sessTpl))))
     # class 13: a tier-A or A-FOMC event with 0 <= e − time_close <= max(30 min, chart TF) (R-85, R-141)
     hi = a.timeClose + max(EVENT_AHEAD_MS, int(a.tfMs))
     for e_ms, tier in sorted(a.tierEvents):
@@ -1413,7 +1420,7 @@ def candidates(st: M24StateX, a: AlertIn, px: Optional[Dict[Tuple[Any, ...], Tup
         if z is not None:
             px[(15, g, int(z.formT))] = (float(z.invBot), float(z.invTop))
             cand[15].append((g, (15, g, int(z.formT)), msg_ifvg(g, sym, tf, fmt_px(float(z.invBot), tk),
-                                                                fmt_px(float(z.invTop), tk), fmt_date(int(z.formT)))))
+                                                                fmt_px(float(z.invTop), tk), fmt_date(int(z.formT), a.sessTpl))))
     return cand
 
 
@@ -1520,7 +1527,8 @@ def gather_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOu
     smin = getattr(m09, "slotWarmMin", None) if m09 is not None else None
     return AlertIn(
         i=bar.i, time=int(bar.time), timeClose=int(bar.timeClose), tfSec=int(ctx.tfSec), tfMs=int(ctx.tfMs),
-        tick=float(ctx.sym.mintick), ticker=ctx.sym.ticker, toggles=alert_toggles(ctx.inputs.alerts),
+        tick=float(ctx.sym.mintick), ticker=ctx.sym.ticker, sessTpl=SS.template_of(ctx),
+        toggles=alert_toggles(ctx.inputs.alerts),
         std=bool(getattr(bo.m01, "stdChart", True)), close=float(bar.close), atr=float(bo.m02.atr14),
         shownSide=side if shown is not None else 0, shown=shown, hold=getattr(m17, "hold", None), events=list(bo.m06.events), objects=objs,
         tierEvents=tier, dq=dq_slots_r106(bo), slotMin=None if smin is None else int(smin), newIfvg=newz,
@@ -1558,7 +1566,7 @@ def live_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, live: T.M06Li
     if best is None or tuple(best.key()) != tuple(pv["key"]):
         return []
     msg = msg_provisional(g, ctx.sym.ticker, tf_r122(ctx.tfSec), fmt_px(pv["price"], float(ctx.sym.mintick)),
-                          pv["name"], fmt_date(pv["formT"]), is_zone_key(pv["key"]))
+                          pv["name"], fmt_date(pv["formT"], SS.template_of(ctx)), is_zone_key(pv["key"]))
     return [AlertEvent(type="alert", id="alert", message=msg, freq="once_per_bar",
                        classes=(int(AlertClass.PROVISIONAL_SWEEP),), keys=((int(AlertClass.PROVISIONAL_SWEEP), g,
                                                                             tuple(pv["key"])),),

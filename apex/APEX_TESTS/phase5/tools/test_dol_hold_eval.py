@@ -188,6 +188,9 @@ class TestReplay(unittest.TestCase):
     def test_n_hold_is_the_rule_not_the_run(self):
         self.assertEqual(self.run_(scenario(), n_hold=3)["verdict"], "FAIL")     # PC-HOLD2's defect, seen the other way
         self.assertEqual(self.run_(scenario(), n_hold=1)["verdict"], "FAIL")
+        self.assertEqual(self.run_(scenario(), n_hold=math.inf)["verdict"], "FAIL")   # LOCK (R-169): no rival replaces
+        self.assertIn("dolWhy 5 before N_HOLD lead bars", E.causes(FakeRun(scenario(), ALERTS), math.inf)["fails"])
+        self.assertEqual((E._nhold("LOCK"), E._nhold("1")), (math.inf, 1))
 
     def test_lead_below_delta_does_not_count(self):
         rows = scenario()
@@ -420,17 +423,17 @@ def _tip(why_txt, zone=False, ds=None, first=False, extra=""):
     t = "Price 1 [L1]"
     if ds is not None:
         t += f"\nDraw Score {ds}: " + E.R109 + f" {ds} of every 100"
-    t += "\nformed Mon 05 May 21:00 NY [L1] · age 3 bars [L2]"
+    t += "\nformed Mon 05 May 2025 21:00 NY [L1] · age 3 bars [L2]"
     if first:
         t += "\n" + E.FIRST_S + " (…): trades before that bar are not checked [L1]"
     t += "\n" + E.R107 + "\nOther side: no target within 6 ATR [L2]\nWhy this target: " + why_txt + " [L1]"
-    t += "\nShown since Mon 05 May 21:00 NY (0 bars) [L1]. x\n" + E.R94
+    t += "\nShown since Mon 05 May 2025 21:00 NY (0 bars) [L1]. x\n" + E.R94
     if zone:
         t += "\n" + E.ZONE_S
     return t + extra + "\nNot a trade signal."
 
 
-FT0 = 1746493200000      # 2025-05-06 01:00 UTC = Mon 05 May 21:00 New York (EDT)
+FT0 = 1746493200000      # 2025-05-06 01:00 UTC = Mon 05 May 2025 21:00 New York (EDT)
 
 
 def _lrow(i, side=1, kind=0, src=6, d=1.25, ds=40, why=1, chg=None, out=0, dqj=3, c9=0):
@@ -440,7 +443,7 @@ def _lrow(i, side=1, kind=0, src=6, d=1.25, ds=40, why=1, chg=None, out=0, dqj=3
               "t warm": 1, "t slotMin": 5, "t sweepLive": 0, "t tfWarn": 0, "t hFell": 0, "t firstBarT": 100,
               "h c9raw": c9, "h c9fire": c9})
     r["t T confBar"] = i - 3                    # the tooltip's "age 3 bars"
-    put(r, "h T", (kind, 1000 + i, FT0))        # formed Mon 05 May 21:00 NY
+    put(r, "h T", (kind, 1000 + i, FT0))        # formed Mon 05 May 2025 21:00 NY
     return r
 
 
@@ -503,6 +506,11 @@ class TestLabels(unittest.TestCase):
             (1, 0, labs[1].replace("reached ✓", "dropped (now too far away)")),
             (0, 1, tips[0].replace(E.R94, "")),
             (0, 1, tips[0].replace(E.R107, "H1b says up")),
+            (0, 1, tips[0].replace("\n" + E.R94, "\nH1b says up\n" + E.R94)),               # the retired code beside the sentence
+            (0, 1, tips[0].replace("\n" + E.R94, "\nThe nearer liquidity wins\n" + E.R94)),  # another wording beside it
+            (0, 1, tips[0].replace("Mon 05 May 2025 21:00 NY [L1]", "Mon 05 May 21:00 NY [L1]")),   # no year
+            (0, 1, tips[0].replace("Mon 05 May 2025 21:00 NY [L1]", "Mon 05 May 2024 21:00 NY [L1]")),
+            (0, 1, tips[0].replace("Price 1", "Price 1 PoT(60) 64% ±6 [K4·L4]")),            # the retired name of Est(H)
             (1, 1, tips[1].replace("\n" + E.ZONE_S, "")),
             (0, 1, tips[0] + "\n" + E.ZONE_S),
             (0, 1, tips[0].replace(E.WHY_TXT[1], E.WHY_TXT[2])),
@@ -514,6 +522,20 @@ class TestLabels(unittest.TestCase):
             (L if which == 0 else T)[bar] = txt
             r = E.labels(self._run(copy.deepcopy(rows), L, T, c9=[1]))
             self.assertEqual(r["verdict"], "FAIL", txt[:60])
+
+    def test_percent_only_in_the_estimate(self):
+        rows, labs, tips = self._good()
+        tips[0] = tips[0].replace("Price 1", "Price 1 Est(60) 64% ±6 [K4·L4]")
+        r = E.labels(self._run(rows, labs, tips, c9=[1]))
+        self.assertEqual(r["verdict"], "PASS", r["fails"])
+
+    def test_lock_has_no_replacement_text(self):
+        rows, labs, tips = self._good()
+        self.assertEqual(E.labels(self._run(rows, labs, tips, c9=[1]), math.inf)["verdict"], "PASS")
+        rows[0]["h dolWhy"] = 5
+        t5 = tips[0].replace(E.WHY_TXT[1], "it was much nearer than the previous target for 2 bars in a row")
+        self.assertEqual(E.labels(self._run(rows, labs, [t5, tips[1]], c9=[1]), 2)["verdict"], "PASS")
+        self.assertEqual(E.labels(self._run(rows, labs, [t5, tips[1]], c9=[1]), math.inf)["verdict"], "FAIL")
 
     def test_outcome_line_old_name_and_persistence(self):
         # S17b review: the old name must be a name of the previous target's kind, and the line stays as built
@@ -535,7 +557,7 @@ class TestLabels(unittest.TestCase):
     def test_age_and_formed_time(self):
         # S17b review (brief item 18): age = bar_index − confBar; formed = formT in New York time
         rows, labs, tips = self._good()
-        self.assertEqual(E._ny(FT0), "Mon 05 May 21:00")
+        self.assertEqual(E._ny(FT0), "Mon 05 May 2025 21:00")
         rows[0]["t T confBar"] = -4                                     # age would be 4
         self.assertEqual(E.labels(self._run(rows, labs, tips, c9=[1]))["verdict"], "FAIL")
         rows, labs, tips = self._good()
