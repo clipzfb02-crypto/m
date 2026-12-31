@@ -103,8 +103,14 @@ So PoT is shown on 1h (Nasdaq 100 and S&P 500 only) and not on 4h. The 1h check 
 | 5m S&P 500 | 9,929 | 0.566 | 0.579 | 0.06 | pass |
 | 1h Nasdaq 100 | 15,417 | 0.571 | 0.600 | 0.07 | pass |
 | 1h S&P 500 | 15,424 | 0.565 | 0.605 | 0.06 | **fail** |
+| 5m YM | 7,853 | 0.544 | 0.485 | 0.12 | **fail** |
+| 5m RTY | 7,848 | 0.561 | 0.577 | 0.08 | pass |
+| 1m NQ | 11,783 | 0.534 | 0.501 | 0.06 | **fail** |
+| 1m ES | 11,761 | 0.545 | 0.536 | 0.06 | pass |
+| 5m Bitcoin | 11,792 | 0.527 | 0.474 | 0.09 | **fail** |
+| 15m Bitcoin | 11,810 | 0.539 | 0.491 | 0.08 | **fail** |
 
-On 1m, Bitcoin, YM and RTY the LOCK check was still running when this was written. Until a group has passed, PoT is not shown there in LOCK.
+A group is shown only if every market in it passes. So with LOCK on, PoT shows only on 5m charts of the Nasdaq 100 and S&P 500.
 
 ## 7. The DOL on 4h, and tight stops
 These replace numbers from before 31 December 2026, which read each side's best level instead of the shown target (`code/dol_4h_equal_stop.py`, `code/dol_4h_tight_stop.py`). Before costs, unless noted.
