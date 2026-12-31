@@ -1,0 +1,273 @@
+//@version=6
+// ============================================================================
+//  NQ DEMO TEST: time-of-day breakout rule
+//
+//  DEMO ACCOUNT ONLY. This rule is NOT a proven edge. On 2023 to 2026 prices it
+//  made money after costs, but that can easily be luck. This script exists to
+//  collect new, honest trades.
+//
+//  The rule (New York time, full trading days only):
+//    1. Look only 12 times a day: every 30 minutes from 10:00 to 15:30.
+//    2. For each of those times, take the average move away from the 09:30 open
+//       over the last 14 full days. That is the normal range for that time.
+//    3. The range starts from the higher and the lower of today's 09:30 open and
+//       the last 16:00 price. Above it = long. Below it = short. Inside = flat.
+//    4. Everything is closed at 16:00. Nothing is held overnight.
+//  The rule has NO stop-loss. Between two checks nothing protects a trade.
+//
+//  Signals come only when a candle has closed. The fill is the next candle's open.
+//  Chart: NQ, MNQ or NAS100, 5 minutes. It needs 14 full trading days to learn first.
+//  Keep your own list of trades: the chart forgets old ones when it loads fewer candles.
+//  Alerts: make one alert on this script and choose "Any alert() function call".
+// ============================================================================
+indicator("NQ Demo Test", shorttitle = "NQ DEMO", overlay = true, max_labels_count = 500)
+
+// ── Settings ────────────────────────────────────────────────────────────────
+string G1 = "Demo test"
+int    startT   = input.time(timestamp("04 Jan 2027 09:30 -0500"), "Count trades from", group = G1, tooltip = "The test counts new trades only. Older trades on the chart are not part of it.")
+float  costBp   = input.float(1.0, "Cost per trade (0.01% of price)", minval = 0.0, step = 0.5, group = G1, tooltip = "1.0 is about 2.8 points at NQ 28,000. It covers fees and slippage for getting in and out.")
+float  ptValue  = input.float(2.0, "Dollars per point", minval = 0.0, step = 1.0, group = G1, tooltip = "MNQ = 2, NQ = 20. NAS100: ask your broker, often 1.")
+string G2 = "Look"
+bool   showOld  = input.bool(true, "Show trades before the test started", group = G2)
+bool   showBand = input.bool(true, "Show the range for the next check", group = G2)
+bool   showPane = input.bool(true, "Show the panel", group = G2)
+color  cUp      = input.color(#22D3EE, "Long", inline = "c", group = G2)
+color  cDn      = input.color(#F472B6, "Short", inline = "c", group = G2)
+color  cFlat    = input.color(#94A3B8, "Flat", inline = "c", group = G2)
+
+// ── Clock ───────────────────────────────────────────────────────────────────
+string TZ       = "America/New_York"
+int    LOOKBACK = 14
+int    CHECKS   = 12
+int    FIRST    = 600                                       // 10:00
+int    OPENM    = 570                                       // 09:30
+int    CLOSEM   = 960                                       // 16:00
+int    tf       = timeframe.isintraday ? int(timeframe.in_seconds() / 60) : 0
+bool   tfOk     = tf >= 1 and tf <= 30 and 30 % math.max(tf, 1) == 0
+
+int yy = year(time, TZ)
+int mo = month(time, TZ)
+int dd = dayofmonth(time, TZ)
+int dw = dayofweek(time, TZ)
+int m0 = hour(time, TZ) * 60 + minute(time, TZ)
+int m1 = m0 + tf
+int dk = yy * 10000 + mo * 100 + dd
+
+// Month and day of Good Friday as month * 100 + day
+goodFriday(int y) =>
+    int a = y % 19
+    int b = int(math.floor(y / 100))
+    int c = y % 100
+    int d = int(math.floor(b / 4))
+    int e = b % 4
+    int f = int(math.floor((b + 8) / 25))
+    int g = int(math.floor((b - f + 1) / 3))
+    int h = (19 * a + b - d - g + 15) % 30
+    int i = int(math.floor(c / 4))
+    int k = c % 4
+    int l = (32 + 2 * e + 2 * i - h - k) % 7
+    int m = int(math.floor((a + 11 * h + 22 * l) / 451))
+    int n = h + l - 7 * m + 114
+    int em = int(math.floor(n / 31))
+    int ed = n % 31 + 1
+    int gm = ed > 2 ? em : em - 1
+    int gd = ed > 2 ? ed - 2 : ed + 29
+    gm * 100 + gd
+
+// A fixed-date holiday: on the day, on Friday when it falls on Saturday, on Monday when it falls on Sunday
+observed(int d, int hol, int w) =>
+    (d == hol and w >= dayofweek.monday and w <= dayofweek.friday) or (d == hol - 1 and w == dayofweek.friday) or (d == hol + 1 and w == dayofweek.monday)
+
+// true on a full New York stock session (no holiday, no early close)
+fullDay(int y, int m, int d, int w) =>
+    bool wk     = w >= dayofweek.monday and w <= dayofweek.friday
+    bool newY   = m == 1 and ((d == 1 and wk) or (d == 2 and w == dayofweek.monday))
+    bool mlk    = m == 1 and w == dayofweek.monday and d >= 15 and d <= 21
+    bool pres   = m == 2 and w == dayofweek.monday and d >= 15 and d <= 21
+    bool gf     = m * 100 + d == goodFriday(y)
+    bool memo   = m == 5 and w == dayofweek.monday and d >= 25
+    bool june   = y >= 2022 and m == 6 and observed(d, 19, w)
+    bool july   = m == 7 and observed(d, 4, w)
+    bool julyE  = m == 7 and d == 3 and w >= dayofweek.monday and w <= dayofweek.thursday
+    bool labor  = m == 9 and w == dayofweek.monday and d <= 7
+    bool thx    = m == 11 and w == dayofweek.thursday and d >= 22 and d <= 28
+    bool thxE   = m == 11 and w == dayofweek.friday and d >= 23 and d <= 29
+    bool xmas   = m == 12 and observed(d, 25, w)
+    bool xmasE  = m == 12 and d == 24 and wk
+    wk and not (newY or mlk or pres or gf or memo or june or july or julyE or labor or thx or thxE or xmas or xmasE)
+
+// ── Memory ──────────────────────────────────────────────────────────────────
+type Trade
+    int   side   = 0                                        // 1 long, -1 short, 0 flat
+    float entry  = na
+    int   opened = na
+
+type Score
+    int   trades = 0
+    int   wins   = 0
+    float points = 0.0
+    float pct    = 0.0
+    float peak   = 0.0
+    float fall   = 0.0
+    float peakPt = 0.0
+    float fallPt = 0.0
+
+var matrix<float> hist = matrix.new<float>(0, 12, na)       // one row per full day, one column per check
+var array<float>  mv   = array.new_float(12, na)            // today's move at each check
+var Trade trade    = Trade.new()
+var Score score    = Score.new()
+var int   curDay   = 0
+var bool  dayOk    = false
+var float dOpen    = na
+var float pc       = na                                     // last full day's 16:00 price
+var int   nBars    = 0
+var int   want     = 0                                      // position asked for at the last check
+var int   warmT    = na                                     // first candle after the 14 learning days
+
+cSide(int side) =>
+    side > 0 ? cUp : side < 0 ? cDn : cFlat
+
+// Closes the open trade at price x. Returns points after costs. Only trades of the demo test are counted.
+closeTrade(Trade t, Score s, float x) =>
+    float pts = t.side * (x - t.entry) - t.entry * costBp / 10000
+    if t.opened >= startT
+        s.trades += 1
+        s.wins   += pts > 0 ? 1 : 0
+        s.points += pts
+        s.pct    += 100 * pts / t.entry
+        s.peak   := math.max(s.peak, s.pct)
+        s.fall   := math.min(s.fall, s.pct - s.peak)
+        s.peakPt := math.max(s.peakPt, s.points)
+        s.fallPt := math.min(s.fallPt, s.points - s.peakPt)
+    t.side := 0
+    pts
+
+mark(int barT, float y, string txt, int side, bool above, bool counted) =>
+    if counted or showOld
+        label.new(barT, y, txt, xloc = xloc.bar_time, yloc = above ? yloc.abovebar : yloc.belowbar, style = above ? label.style_label_down : label.style_label_up, color = color.new(cSide(side), counted ? 10 : 65), textcolor = counted ? #0B1020 : color.white, size = size.small)
+
+signed(float v) =>
+    (v > 0 ? "+" : "") + str.tostring(v, "#,##0")
+
+usd(float v) =>
+    (v > 0 ? "+$" : v < 0 ? "-$" : "$") + str.tostring(math.abs(v), "#,##0")
+
+// ── The rule ────────────────────────────────────────────────────────────────
+bool ready = tfOk and chart.is_standard
+bool full  = fullDay(yy, mo, dd, dw)
+bool inS   = ready and full and m0 >= OPENM and m1 <= CLOSEM
+
+string msg = ""
+
+// The 16:00 candle is missing: close at the first price after it
+if trade.side != 0 and dk == curDay and m0 >= CLOSEM
+    bool late = trade.opened >= startT
+    float r2 = closeTrade(trade, score, open)
+    want := 0
+    mark(time, na, "EXIT " + signed(r2), 0, true, late)
+    msg := "16:00 has passed, CLOSE the trade"
+
+// New calendar day. A trade that is still open here lost its 16:00 candle: close it at the last price.
+if dk != curDay
+    if trade.side != 0
+        float r0 = closeTrade(trade, score, close[1])
+        mark(time[1], high[1], "EXIT " + signed(r0), 0, true, trade.opened >= startT)
+    want   := 0
+    curDay := dk
+    dayOk  := false
+    dOpen  := na
+    nBars  := 0
+    for c = 0 to CHECKS - 1
+        array.set(mv, c, na)
+
+// 09:30 candle
+if inS and m0 == OPENM
+    dayOk := true
+    dOpen := open
+
+// Orders of the last check are filled at the open of this candle
+if inS and dayOk and want != trade.side
+    bool above = trade.side > 0 or want < 0
+    string res = ""
+    if trade.side != 0
+        res := "EXIT " + signed(closeTrade(trade, score, open))
+    if want != 0
+        trade.side   := want
+        trade.entry  := open
+        trade.opened := time
+        res += (res == "" ? "" : "\n") + (want > 0 ? "LONG" : "SHORT")
+    mark(time, na, res, want, above, trade.opened >= startT)
+
+// Range for the next check. It needs only finished days, today's 09:30 open and the last 16:00 price.
+int   k    = inS and m1 <= FIRST + 30 * (CHECKS - 1) ? int(math.max(0, math.ceil((m1 - FIRST) / 30.0))) : -1
+bool  warm = matrix.rows(hist) == LOOKBACK
+float upLv = na
+float loLv = na
+if k >= 0 and dayOk and warm
+    float sg = 0.0
+    for r = 0 to LOOKBACK - 1
+        sg += matrix.get(hist, r, k)
+    sg   := sg / LOOKBACK
+    upLv := math.max(dOpen, pc) * (1 + sg)
+    loLv := math.min(dOpen, pc) * (1 - sg)
+
+if warm and na(warmT)
+    warmT := time
+
+bool isCheck = k >= 0 and m1 == FIRST + 30 * k
+if barstate.isconfirmed and inS and dayOk
+    nBars += 1
+    if isCheck
+        array.set(mv, k, math.abs(close / dOpen - 1))
+        if warm
+            want := close > upLv ? 1 : close < loLv ? -1 : 0
+            if want != trade.side
+                msg := want == 0 ? "CLOSE the trade" : (trade.side != 0 ? "CLOSE the trade, then " : "") + (want > 0 ? "go LONG" : "go SHORT")
+    if m1 == CLOSEM
+        want := 0
+        if trade.side != 0
+            msg := "16:00, CLOSE the trade"
+            float r1 = closeTrade(trade, score, close)
+            mark(time, na, "EXIT " + signed(r1), 0, true, trade.opened >= startT)
+        // Only a complete day goes into the 14-day average
+        bool whole = nBars >= int(390 / tf * 0.97)
+        for c = 0 to CHECKS - 1
+            whole := whole and not na(array.get(mv, c))
+        if whole
+            matrix.add_row(hist, matrix.rows(hist), mv)
+            if matrix.rows(hist) > LOOKBACK
+                matrix.remove_row(hist, 0)
+            pc := close
+
+if msg != ""
+    alert("NQ DEMO TEST: " + msg + " at " + str.tostring(close, format.mintick) + " (demo only)", alert.freq_once_per_bar_close)
+
+// ── Drawing ─────────────────────────────────────────────────────────────────
+plot(showBand ? upLv : na, "Long above", color = color.new(cUp, 25), linewidth = 2, style = plot.style_linebr)
+plot(showBand ? loLv : na, "Short below", color = color.new(cDn, 25), linewidth = 2, style = plot.style_linebr)
+plot(trade.side, "Position", display = display.data_window)
+plot(score.trades, "Demo trades", display = display.data_window)
+plot(score.points, "Demo points", display = display.data_window)
+
+var table pan = table.new(position.top_right, 2, 10, bgcolor = color.new(#0B1020, 8), border_color = color.new(#334155, 40), border_width = 1, frame_color = color.new(#22D3EE, 50), frame_width = 1)
+
+row(int r, string a, string b, color cb) =>
+    table.cell(pan, 0, r, a, text_color = #94A3B8, text_size = size.small, text_halign = text.align_left)
+    table.cell(pan, 1, r, b, text_color = cb, text_size = size.small, text_halign = text.align_right)
+
+if showPane and barstate.islast
+    string px = "#,##0"
+    string state = not tfOk ? "Use a 5 minute chart" : not chart.is_standard ? "Use normal candles" : not warm ? "Learning: day " + str.tostring(matrix.rows(hist)) + " of 14" : trade.side == 0 ? "FLAT" : (trade.side > 0 ? "LONG" : "SHORT") + " from " + str.tostring(trade.entry, px)
+    int nm = FIRST + 30 * math.max(k, 0)
+    string nextTxt = k < 0 or na(upLv) ? "none now" : str.tostring(math.floor(nm / 60)) + ":" + (nm % 60 == 0 ? "00" : "30") + " New York"
+    row(0, "NQ DEMO TEST", "not a proven edge", #FBBF24)
+    row(1, "Now", state, ready and warm ? cSide(trade.side) : #FBBF24)
+    row(2, "Next check", nextTxt, color.white)
+    row(3, "Long above", na(upLv) ? "-" : str.tostring(upLv, px), cUp)
+    row(4, "Short below", na(loLv) ? "-" : str.tostring(loLv, px), cDn)
+    row(5, "Demo trades", str.tostring(score.trades) + (score.trades > 0 ? ", " + str.tostring(100.0 * score.wins / score.trades, "0") + "% won" : ""), color.white)
+    row(6, "Result after costs", signed(score.points) + " pts, " + usd(score.points * ptValue), score.points > 0 ? cUp : score.points < 0 ? cDn : color.white)
+    row(7, "Worst fall", str.tostring(score.fall, "0.0") + "% of price, " + usd(score.fallPt * ptValue), score.fall <= -18 ? #EF4444 : color.white)
+    bool lost = (na(warmT) ? time : warmT) > startT
+    row(8, "Counting from", lost ? "old trades missing, use your list" : str.format_time(startT, "d MMM yyyy", TZ), lost ? #FBBF24 : color.white)
+    row(9, "Stop the test at", "-18% of price", color.white)

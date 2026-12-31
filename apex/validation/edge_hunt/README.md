@@ -50,6 +50,33 @@ These are the only NQ day-trading rules left. Prices are an NQ index CFD, not th
 
 Test 1 also passed every gate on 2010 to 2022 (p 0.0008). But its market was chosen after its later results had been published, its profit since February 2025 comes entirely from its best 5 trades, and that period alone is easily luck (p 0.16). A forward test on demo from January 2027 would be the first clean one.
 
+### Found after the test: the average-price exit does nothing
+
+With the rule as the plan wrote it, a trade closed by the average price is opened again at the same check and the same price, because price is still outside the band. So test 1 holds exactly the same position in every minute as this simpler rule: at each half-hour check, long above the band, short below it, flat inside (410,040 position minutes compared, 0 differ). The exit only added cost. The published rule may avoid that re-entry; that version was not tested here. No label changes and nothing was rerun as a test.
+
+Without the pointless re-entries, same prices and cost, information only (`demo/reference.py`):
+
+| | 2010 to 2022 | 2023 to Nov 2026 |
+|---|---|---|
+| Trades | 2,523 | 763 |
+| Winning trades | 37 of 100 | 41 of 100 |
+| Average per trade after costs, points | 2.6 | 7.2 |
+| Average win / loss, points | 38 / 18 | 100 / 58 |
+| Longest fall from a high | 12.0% | 9.9% (2,285 points) |
+| Worst day | -5.8% | -1.6% (438 points) |
+| Share of the profit from the best 5 trades | 21% | 70% |
+
+## Demo script
+
+The user asked for the rule as a separate script for a demo account: `indicators/nq_demo_test.pine`. It is not part of APEX and shows LONG, SHORT and EXIT marks, the range for the next check, and a score that counts only trades from 4 January 2027. The rule has no stop-loss.
+
+- Offline (PineTS) it takes the same trades as the separate Python version on 1m, 5m, 15m and 30m candles: 0 different bars in 2018, December 2024 to June 2025 and July to November 2026. In the other two pieces every difference is on or after a day with a hole in the data (10 such days). The test leaves these days out; a live chart cannot know them.
+- Finished candles did not change when newer ones were added (8 cuts), and two pieces of 9 candles played in piece by piece ended the same, one of them across the 16:00 close.
+- An independent review found, among smaller points, that old demo trades drop out of the score when the chart loads fewer candles, and that a missing 15:55 candle left a trade open until midnight. The panel now warns about the first; the second is fixed.
+- Holidays and early closes match the calendar file on 6,205 of 6,209 days from 2010 to 2026. The four others were unscheduled closures (two storm days, two days of mourning).
+- Not run in TradingView or in the user's chart app.
+- **One look at the result**, fixed in `PLAN.md` section 8: after 250 trading days or 100 trades, whichever comes later. Stop early if the fall passes 18% of price (1.5 times the worst one tested).
+
 ## What was checked
 
 - Planted edge found, pure noise rejected; 500 noise series gave 5.0% at the 5% level, and none was called PROVEN or REPLICATED. The planted control passed narrowly: 82 of 100, 80 needed. A real edge can therefore be missed, and a weak one (IR 1.0) is found only about 15 to 45 times in 100.

@@ -4,7 +4,7 @@ Read this first if you are a new session picking up the work. Everything needed 
 
 ## Latest: edge hunt finished, no edge (2026-12-31)
 - The user asked for an edge. 23 published rules were fixed first and tested once on locked 2023 to 2026 prices: 0 passed (DEV-109, `apex/validation/edge_hunt/README.md`). The indicator was not changed.
-- Ten stayed above zero after costs but cannot be told apart from luck. Closest for the user's NQ day trading: tests 1 and 2 (noise-area momentum, flat by the close). Next step only if the user wants it: a forward test on demo from January 2027.
+- Ten stayed above zero after costs but cannot be told apart from luck. Closest for the user's NQ day trading: tests 1 and 2 (noise-area momentum, flat by the close). At the user's request, test 1 is now a separate demo script, `indicators/nq_demo_test.pine` (simplified without changing any position, see the README). Demo only, not an edge; one look after 250 trading days or 100 trades, whichever comes later.
 
 ## Before that: review fixes, LOCK mode, PoT on 1h (2026-12-31)
 - Final build `69135d1d`: new default mode STEADY (R-170, DEV-108), because the user wanted a target that changes only when that is reasonable, not locked. Checks: `apex/APEX_TESTS/phase5/STEP_LOG.md`, last entry. Not compiled in the user's app yet. 
