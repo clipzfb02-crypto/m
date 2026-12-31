@@ -36,4 +36,4 @@ if __name__=="__main__":
     tr=x[x.f=="train"]
     for k in fs: 
         q=x[x.f==k]; print(k,"share of bars whose time is in train",q.time.isin(tr.time).mean().round(3),"ok",q.ok.sum(),"wrongside",q.wrong[q.ok].sum(),"already in bar",q.inbar[q.ok].sum())
-    q=x[x.ok&~x.gap]; print("bars",len(q),"won",round(100*q.win.mean(),1),"lost",round(100*q.loss.mean(),1),"neither",round(100*(~q.win&~q.loss).mean(),1),"both in one bar",round(100*q.both.mean(),1))
+    q=x[x.ok&x.f.isin(["train","qx","nf","es2026"])]; print("bars",len(q),"won",round(100*q.win.mean(),1),"lost",round(100*q.loss.mean(),1),"neither",round(100*(~q.win&~q.loss).mean(),1),"both in one bar",round(100*q.both.mean(),1))
