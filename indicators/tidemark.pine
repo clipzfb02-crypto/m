@@ -2,7 +2,7 @@
 // ============================================================================
 //  TIDEMARK: where price may turn, and where it may go next
 //
-//  ZONES (up to 3 a day, fixed from 18:00 New York)
+//  ZONES (3 a day, fixed from 18:00 New York; one is shown, the setting Boxes shows all)
 //    Middle = the last daily close. Top and bottom = one expected daily move away
 //    (NQ and ES: close x volatility index / square root of 252; others: from past days). A zone above price is where
 //    longs may get absorbed. A zone below price is where shorts may get absorbed.
@@ -13,9 +13,9 @@
 //    A real price level, with the chance that price touches it before 16:00 New York.
 //    It stays until it is reached, missed, or its chance drops under 5%. The next one
 //    comes at the next half hour (:00 or :30), or on the next candle above 60 minutes.
-//    No new target comes in about the last hour. On days that close early the deadline
+//    No new target comes in about the last hour (crypto: hour and a half). On days that close early the deadline
 //    is still taken as 16:00, so the % is too high then.
-//  TABLE
+//  TABLE (off by default)
 //    Today, All hits, Missed = targets touched, not trades won. 4H, 1H, 15m = trend of the
 //    last closed candle there (2 of 3: side of the average, its slope, last 10 candles).
 //
@@ -41,19 +41,20 @@ bool   showTgt  = input.bool(true, "Show the target", group = G1)
 string nextIn   = input.string("Half hour mark", "New target comes", options = ["Half hour mark", "Next candle"], group = G1, tooltip = "After a target is reached or missed: wait for :00 or :30, or start on the next candle.")
 bool   showPast = input.bool(false, "Show old targets (reached and missed)", group = G1)
 string G2 = "Zones"
-bool   showZone = input.bool(true, "Show the zones", group = G2)
+bool   showZone = input.bool(true, "Show the zone box", group = G2)
+string manyIn   = input.string("One", "Boxes", options = ["One", "All"], group = G2, tooltip = "One: a single box, as in the reference picture: the zone price is moving away from, on the other side of the target. If that one is off the screen, the nearest one you can see. All: every zone of the day.")
 int    oldDays  = input.int(0, "Keep zones of past days", minval = 0, maxval = 5, group = G2)
 string hIn      = input.string("Same look on every chart", "Zone height", options = ["Same look on every chart", "Points"], group = G2, tooltip = "Same look: the box takes the same share of the screen on every asset and timeframe. Points: the % below. The line in the middle is the real level either way.")
 float  hMul     = input.float(1.0, "Size", minval = 0.3, maxval = 4.0, step = 0.1, group = G2, tooltip = "1 = as in the reference picture. 2 = twice as tall.")
 float  halfPct  = input.float(0.018, "Half height (% of price)", minval = 0.002, step = 0.002, group = G2, tooltip = "0.018 is about 5 points each side at NQ 28,000. Also used to decide when a zone is tested.")
-bool   showOut  = input.bool(false, "Show outer zones (2 expected moves)", group = G2)
+bool   showOut  = input.bool(false, "Show outer zones (2 expected moves, with All)", group = G2)
 bool   showDots = input.bool(false, "Show absorption dots", group = G2, tooltip = "Big dot = 3 or 4 of 4 signs, small dot = 2 of 4. Two signs need volume, so a symbol without volume only gets small dots.")
 bool   showTxt  = input.bool(false, "Show zone text", group = G2)
 string G3 = "Volatility index"
 string volIn    = input.string("Auto", "Index", options = ["Auto", "Own symbol", "Off"], group = G3, tooltip = "Auto: VXN for Nasdaq, VIX for the rest. If the chart app has no such data, Tidemark works it out from past days.")
 string volOwn   = input.string("FXCM:VOLX", "Own symbol", group = G3)
 string G4 = "Look and alerts"
-bool   showPan  = input.bool(true, "Show the table", group = G4)
+bool   showPan  = input.bool(false, "Show the table", group = G4, tooltip = "Hits, misses and the trend of three timeframes.")
 string bgIn     = input.string("Light", "Chart background", options = ["Light", "Dark"], group = G4, tooltip = "Picks greys that show up on your chart. Light also works on beige and grey.")
 string panPos   = input.string("Top right", "Table place", options = ["Top right", "Middle right", "Bottom right", "Top left", "Bottom left"], group = G4)
 bool   showMore = input.bool(false, "More rows: time left, movement, honest check, nearest zones", group = G4)
@@ -71,11 +72,14 @@ var array<float> PROFC = array.from(25.6, 19.9, 24.7, 19.4, 27.6, 26.1, 23.2, 19
 // Everything else (currencies, metals, oil, stocks) starts from a mix of the two and learns its own shape from the chart.
 string TK    = str.upper(syminfo.ticker)
 bool   c24   = syminfo.type == "crypto" or str.contains(TK, "USDT")
-bool   isNq  = str.contains(TK, "NQ") or str.contains(TK, "NAS") or str.contains(TK, "NDX") or str.contains(TK, "US100") or str.contains(TK, "USTEC") or str.contains(TK, "QQQ")
-bool   isSp  = str.startswith(TK, "ES1") or str.startswith(TK, "MES") or str.contains(TK, "SPX") or str.contains(TK, "US500") or str.contains(TK, "SP500") or TK == "SPY" or TK == "ES"
+bool   isCo  = syminfo.type == "stock" or syminfo.type == "fund" or syminfo.type == "dr"
+bool   isNq  = isCo ? TK == "QQQ" or TK == "QQQM" : str.contains(TK, "NQ") or str.contains(TK, "NAS") or str.contains(TK, "NDX") or str.contains(TK, "US100") or str.contains(TK, "USTEC")
+bool   isSp  = isCo ? TK == "SPY" or TK == "VOO" or TK == "IVV" : str.startswith(TK, "ES1") or str.startswith(TK, "MES") or str.contains(TK, "SPX") or str.contains(TK, "US500") or str.contains(TK, "SP500") or TK == "ES"
 bool   isIx  = isNq or isSp
-bool   isSt  = not isIx and not c24 and (syminfo.type == "stock" or syminfo.type == "fund" or syminfo.type == "dr")
-bool   learn = not isIx and not c24
+var bool isSt = false                                   // trades only in the day session (stocks, funds, cash indexes)
+if barstate.isfirst
+    isSt := isCo
+bool   learn = not c24 and (not isIx or isSt)
 float  WKND  = 0.34                                     // crypto: a weekend day moves about a third of a weekday (variance)
 float  ADAPT = 0.5                                      // weight of the forecast against today's own movement
 float  DROP  = 0.05
@@ -85,15 +89,19 @@ var array<float> prof = array.new_float(46, 0.0)        // the shape in use
 var array<float> learnS = array.new_float(46, 0.0)      // sum of the day shapes seen on this chart
 var array<float> cur  = array.new_float(46, 0.0)        // today, half hour by half hour
 var float learnN = 0.0
+var array<int> here = array.new_int(46, 0)              // full days with a candle in this half hour
+var int   hereN = 0
+var array<int> today = array.new_int(46, 0)
 setProf() =>
     float tot = 0.0
     for i = 0 to 45
-        float p0 = isIx ? PROF.get(i) : c24 ? PROFC.get(i) : isSt and i < 31 ? 0.0 : 0.5 * (PROF.get(i) + PROFC.get(i))
+        float p0 = isSt and i < 31 ? 0.0 : isIx ? PROF.get(i) : c24 ? PROFC.get(i) : 0.5 * (PROF.get(i) + PROFC.get(i))
         float p = learn ? (5.0 * p0 + 1000.0 * learnS.get(i)) / (5.0 + learnN) : p0
+        p := not c24 and hereN >= 3 and here.get(i) == 0 ? 0.0 : p       // a half hour in which this market never trades
         prof.set(i, p)
         tot += i < 44 ? p : 0.0
     for i = 0 to 45
-        prof.set(i, prof.get(i) * 1000.0 / tot)
+        prof.set(i, tot > 0 ? prof.get(i) * 1000.0 / tot : 1000.0 / 44.0)
 if barstate.isfirst
     setProf()
 float  DAYW  = prof.sum() / 1000.0                      // a whole day up to 17:00 in the same unit
@@ -119,7 +127,7 @@ usedW(float m) =>
         if i < k
             s += prof.get(i)
         else if i == k
-            s += prof.get(i) * (x - k)
+            s += prof.get(i) * (isSt and i == 31 ? math.sqrt(x - k) : x - k)     // a stock makes its biggest move in the first minutes after 09:30
     s / 1000.0
 
 niceStep(float x) =>
@@ -140,7 +148,7 @@ int  N     = week ? (c24 ? 7 : 5) : 1
 int  st0   = time + 6 * 3600000                         // 18:00 New York becomes midnight
 int  sm0   = hour(st0, TZ) * 60 + minute(st0, TZ)
 bool early = week and sm0 >= 1380 and sm0 + tfMin > 1440      // a candle that opens at 17:00 and runs into the new day
-int  st    = long ? time + 6 * 3600000 : early ? st0 + 2 * 3600000 : st0
+int  st    = long ? time + 7 * 3600000 : early ? st0 + 2 * 3600000 : st0
 int  sm    = long ? 0 : early ? sm0 - 1440 : sm0
 int  sk    = year(st, TZ) * 10000 + month(st, TZ) * 100 + dayofmonth(st, TZ)
 int  dw    = (dayofweek(st, TZ) + 5) % 7                // Monday = 0
@@ -149,14 +157,25 @@ int  yy    = year(st, TZ)
 int  mm    = month(st, TZ)
 int  qq    = int(math.floor((mm - 1) / 3))
 int  pk    = isM ? yy : isW ? yy * 10 + qq : long ? yy * 100 + mm : week ? weekofyear(st, TZ) : sk
-// Above 4 hours time is counted in candles, from the average spacing of the last 50
-int   endT  = isM ? timestamp(TZ, yy + 1, 1, 1, 0, 0) : isW ? timestamp(TZ, yy, qq * 3 + 4, 1, 0, 0) : timestamp(TZ, yy, mm + 1, 1, 0, 0)
-float space = (time - time[50]) / 50.0
+// Above 4 hours time is counted in candles: how many still open in this period, this one included
+int   endT  = isM ? timestamp(TZ, yy + 1, 1, 1, 0, 0) : isW ? timestamp(TZ, qq == 3 ? yy + 1 : yy, qq == 3 ? 1 : qq * 3 + 4, 1, 0, 0) : timestamp(TZ, mm == 12 ? yy + 1 : yy, mm == 12 ? 1 : mm + 1, 1, 0, 0)
+var int firstT = time
+float space = bar_index == 0 ? cSec * 1000.0 : (time - nz(time[50], firstT)) / math.min(bar_index, 50)     // average spacing of the last 50 candles
+int   dIn   = nz(ta.barssince(sk != nz(sk[1])))          // candles before this one on the same day
+candlesLeft() =>
+    int dl = int(math.round((endT - timestamp(TZ, yy, mm, dayofmonth(st, TZ), 0, 0, 0)) / 86400000.0))
+    int td = c24 ? dl : int(math.floor(dl / 7)) * 5
+    if not c24                                          // the rest of the markets: weekdays only
+        for i = 0 to 6
+            td += i < dl % 7 and (dw + i) % 7 < 5 ? 1 : 0
+    float pd = math.max(1.0, math.round(86400000.0 * (c24 ? 1.0 : 7.0 / 5.0) / space))
+    isM ? math.ceil((13.0 - mm) / math.round(cSec / 2628000.0)) : isW ? math.ceil(dl * 86400.0 / cSec) : cSec >= 86400 ? math.max(1.0, math.ceil(td * 86400.0 / cSec)) : math.max(1.0, td * pd - dIn)
+float nC    = long ? candlesLeft() : 0.0
 bool inS   = long or sm < 1380
 int  tfS   = math.max(1, tfMin)
 int  off   = ((sm % tfS) + tfS) % tfS                   // where the candles start inside the day
 int  DLx   = int(math.floor((DL - off) / tfS)) * tfS + off   // last candle end at or before 16:00 (14:00 on a 4 hour futures chart)
-bool inP   = long ? (endT - st0) / space >= 1.5 : inS and not (not week or wd == N - 1 ? sm + tfMin > DL : false)
+bool inP   = long ? true : inS and not (not week or wd == N - 1 ? sm + tfMin > DL : false)
 var int  lastPk = na
 bool newP  = inS and (na(lastPk) or pk != lastPk)
 bool seen  = not na(lastPk)
@@ -172,7 +191,9 @@ leftAt(float m) => math.max(0.0, totW - usedAt(m))
 dayVar() => math.pow(math.log(high / low), 2) / K4LN2 + math.pow(nz(math.log(open / close[1])), 2)
 dayPack() =>
     float v = dayVar()
-    float a5 = ta.sma(v, 5)
+    float c0 = ta.cum(bar_index == 0 ? 0.0 : v)           // too few days yet: the mean of the full days so far (not the first, it may be cut off)
+    float a0 = isNq or isSp or bar_index == 0 ? na : c0 / bar_index
+    float a5 = nz(ta.sma(v, 5), a0)
     float a22 = ta.sma(v, 22)
     [close[1], high[1], low[1], v[1], a5[1], a22[1]]
 [dC, dH, dL, dV1, dV5, dV22] = request.security(syminfo.tickerid, "D", dayPack(), lookahead = barmerge.lookahead_on)
@@ -191,8 +212,8 @@ trend() =>
     o[1]
 int    lad  = cSec <= 900 ? 0 : cSec <= 3600 ? 1 : cSec <= 14400 ? 2 : cSec <= 86400 ? 3 : cSec <= 604800 ? 4 : 5
 string tfA  = lad == 0 ? "240" : lad == 1 ? "D" : lad == 2 ? "W" : lad == 3 ? "M" : lad == 4 ? "3M" : "12M"
-string tfB  = lad == 0 ? "60" : lad == 1 ? "240" : lad == 2 ? "D" : lad == 3 ? "W" : lad == 4 ? "M" : "3M"
-string tfC  = lad == 0 ? "15" : lad == 1 ? "60" : lad == 2 ? "240" : lad == 3 ? "D" : lad == 4 ? "W" : "M"
+string tfB  = lad == 0 ? "60" : lad == 1 ? "240" : lad == 2 ? "D" : lad == 3 ? "W" : lad == 4 ? "M" : cSec <= 8035200 ? "3M" : "12M"
+string tfC  = lad == 0 ? "15" : lad == 1 ? "60" : lad == 2 ? "240" : lad == 3 ? "D" : lad == 4 ? "W" : cSec <= 2678400 ? "M" : cSec <= 8035200 ? "3M" : "12M"
 tfName(string t) => t == "240" ? "4H" : t == "60" ? "1H" : t == "15" ? "15m" : t
 float  tr4  = request.security(syminfo.tickerid, tfA, trend(), lookahead = barmerge.lookahead_on)
 float  tr1  = request.security(syminfo.tickerid, tfB, trend(), lookahead = barmerge.lookahead_on)
@@ -203,12 +224,13 @@ float  trAvg = trN > 0 ? (nz(tr4) + nz(tr1) + nz(tr15)) / trN : 0.0
 // Forecast of today's variance up to 16:00: past day, week and month mixed with the index
 fcast(float a, float b, float c, float iv, bool nq) =>
     float r = na
-    if a > 0 and b > 0
+    float a1 = a > 0 ? a : b                              // yesterday did not move at all: use the week instead
+    if b > 0 and (a > 0 or a == 0 and na(iv))
         float cc = na(c) or c <= 0 ? b : c
         if c24 and na(iv)
-            r := math.exp(-0.2254 + 0.1192 * math.log(a) + 0.4637 * math.log(b) + 0.3885 * math.log(cc)) * (not week and wd > 4 ? WKND : 1.0)
+            r := math.exp(-0.2254 + 0.1192 * math.log(a1) + 0.4637 * math.log(b) + 0.3885 * math.log(cc)) * (not week and wd > 4 ? WKND : 1.0)
         else if na(iv)
-            r := math.exp(-0.3585 + 0.1695 * math.log(a) + 0.4295 * math.log(b) + 0.4010 * math.log(cc))
+            r := math.exp(-0.3585 + 0.1695 * math.log(a1) + 0.4295 * math.log(b) + 0.4010 * math.log(cc))
         else
             float i = math.log(math.pow(iv / 100.0, 2) / 252.0)
             r := nq ? math.exp(0.6035 + 0.1347 * math.log(a) + 0.3158 * math.log(b) + 0.1055 * math.log(cc) + 0.5546 * i) : math.exp(1.6319 + 0.1241 * math.log(a) + 0.1796 * math.log(b) - 0.0246 * math.log(cc) + 0.9842 * i)
@@ -273,6 +295,8 @@ var float R     = 0.0
 var float slotH = na
 var float slotL = na
 var int   slotK = na
+var int   slotM = 0                                     // start minute and length of the block
+var int   slotW = 30
 var float pH = na
 var float pL = na
 var float lastPH = na
@@ -289,6 +313,7 @@ var float pv = 0.0
 var float vv = 0.0
 var int   absDir = 0
 var int   absBar = na
+var string oneN = ""                                    // name of the box that is shown
 // target
 var float tgt   = na
 var string tNm  = ""
@@ -314,11 +339,11 @@ bool  lightBg = bgIn == "Light"
 color cInk   = lightBg ? #27272A : #E4E4E7
 color cMid   = lightBg ? #85858D : #A1A1AA
 color cBase  = lightBg ? #18181F : #FFFFFF               // see-through ink, so the greys keep the same contrast on any background
-color cZone  = color.new(cBase, lightBg ? 82 : 80)
-color cZln   = color.new(cBase, lightBg ? 64 : 52)
+color cZone  = color.new(cBase, lightBg ? 79 : 80)
+color cZln   = color.new(cBase, lightBg ? 70 : 52)
 color cOld   = color.new(cBase, 94)
 color cTag   = lightBg ? #2D2D36 : #3A3944
-color cTagT  = lightBg ? #A9A8B2 : #D4D4D8
+color cTagT  = lightBg ? #9F9EA8 : #D4D4D8
 color cCell  = #2E2C36                                  // table
 color cCellT = #DAD9E0
 color cHit   = #B7A3FF
@@ -326,7 +351,19 @@ color cMiss  = #8A8893
 color cUp    = #9BE8C0
 color cDn    = #9CD8FF
 
-string fmt = format.mintick
+priceFmt() =>                                           // 28,133.25: comma and as many decimals as the symbol has
+    int d = 0
+    float m = syminfo.mintick
+    while d < 10 and math.abs(m - math.round(m)) > 0.001 * m
+        m *= 10
+        d += 1
+    string f = "#,##0"
+    if d > 0
+        f += "."
+        for i = 1 to d
+            f += "0"
+    f
+var string fmt = priceFmt()
 int    dlM = (DLx + 1080) % 1440
 string dlT = long ? "the end of the " + per : (week ? (c24 ? "Sunday " : "Friday ") : "") + str.tostring(math.floor(dlM / 60), "00") + ":" + str.tostring(dlM % 60, "00") + " New York"
 addLvl(float p, string n, float w) =>
@@ -339,6 +376,17 @@ keepPast(line l, label t) =>
     if pastL.size() > 60
         line.delete(pastL.shift())
         label.delete(pastT.shift())
+
+// adds the finished block to today's shape; a candle above 30 minutes is shared over the half hours it covers
+store() =>
+    float sv = math.pow(math.log(slotH / slotL), 2) / K4LN2
+    if not big
+        for j = int(slotM / 30) to int((slotM + slotW - 1) / 30)
+            int   cj = math.max(0, math.min(45, j))
+            float ov = math.min(slotM + slotW, (j + 1) * 30) - math.max(slotM, j * 30)
+            cur.set(cj, cur.get(cj) + sv * ov / slotW)
+            today.set(cj, 1)
+    sv
 
 endTarget(bool hit) =>
     tally.all += 1
@@ -353,7 +401,7 @@ endTarget(bool hit) =>
         keepPast(l, t)
 
 float half = math.max(close * halfPct / 100.0, big ? 0.12 * nz(atr) : 0.0)
-float tick5 = math.max(syminfo.mintick, close * 0.00009)   // half height of the target band, about 2.5 points on NQ
+float tick5 = math.max(syminfo.mintick, isIx ? close * 0.00009 : math.min(close * 0.00009, nz(0.007 * em, close * 0.00009)))   // half height of the target, about 2.5 points on NQ
 
 if newP
     if not na(tgt)
@@ -367,29 +415,40 @@ if newP
     dayB  := bar_index
     lastPH := big ? (fullP ? pH : na) : dH
     lastPL := big ? (fullP ? pL : na) : dL
+    bool was = fullP                                     // the finished period was seen from its start
     fullP := seen
     gen += 1
     // what the finished period teaches: its shape over the day and its size against the forecast
     if learn or long
-        if not na(lastR) and not na(V0) and nz(lastE) > 0.5
+        if was and not na(lastR) and not na(V0) and nz(lastE) > 0.5
             sizeS := 0.97 * sizeS + math.sqrt(math.min(6.0, lastR / (V0 * lastE)))
             sizeN := 0.97 * sizeN + 1.0
-    if learn and not big
+    if not big and not c24
+        if not na(slotH)                                 // the last half hour of the finished day is still open here
+            store()
         float ct = 0.0
         for i = 0 to 43
             ct += cur.get(i)
-        if ct > 0 and seen
+        if ct > 0 and was
+            int early9 = 0
             for i = 0 to 45
-                learnS.set(i, learnS.get(i) + math.min(0.4, cur.get(i) / ct))
-            learnN += 1.0
+                here.set(i, here.get(i) + today.get(i))
+                early9 += i < 31 ? here.get(i) : 0
+                if learn
+                    learnS.set(i, learnS.get(i) + math.min(isSt ? 0.7 : 0.4, cur.get(i) / ct))
+            hereN += 1
+            learnN += learn ? 1.0 : 0.0
+            if hereN == 3 and early9 == 0 and here.get(31) > 0
+                isSt := true                             // nothing before 09:30 on three full days: a day session symbol
         setProf()
+    today.fill(0)
     cur.fill(0.0)
     float s0 = isSt and not big ? 0.85 : 1.0
     float sz = math.pow((8.0 * s0 + sizeS) / (8.0 + sizeN), 2)
-    anchor := long ? close[1] : dC
-    V0     := long ? 0.2 * bv[1] + 0.4 * bv5[1] + 0.4 * bv22[1] : fcast(dV1, dV5, dV22, volIdx, isNq)
+    anchor := long or c24 ? close[1] : dC                // crypto: the daily candle turns at 00:00 UTC, one or two hours after 18:00 New York
+    V0     := long ? 0.2 * bv[1] + 0.4 * nz(bv5[1], bv[1]) + 0.4 * nz(bv22[1], nz(bv5[1], bv[1])) : fcast(dV1, dV5, dV22, volIdx, isNq)
     V      := V0 * sz
-    em     := anchor * (long ? math.sqrt(V * math.max(1.0, (endT - st0) / space)) : math.sqrt(weekK) * (na(volIdx) ? math.sqrt(V * (c24 ? 1.3 : 1.14)) : volIdx / 100.0 / math.sqrt(252.0)))
+    em     := anchor * (long ? math.sqrt(V * nC) : math.sqrt(weekK) * (na(volIdx) ? math.sqrt(V * (c24 ? 1.3 : 1.14)) : volIdx / 100.0 / math.sqrt(252.0)))
     R := 0.0
     slotK := na
     slotH := na
@@ -425,6 +484,32 @@ if newP
         box.delete(z.bx)
         line.delete(z.ln)
         label.delete(z.tx)
+    oneN := ""
+
+// The one box that is shown: behind the move, away from the target, and on the screen if there is one.
+// It is chosen when a period starts or a target is set, and changes earlier only if it has left the screen.
+zoneOne(float px, float hiV, float loV) =>
+    float hi9 = math.max(hiV, nz(tgt, hiV))
+    float lo9 = math.min(loV, nz(tgt, loV))
+    float w9  = math.max(hi9 - lo9, syminfo.mintick)
+    float best = na
+    string bn = ""
+    bool bv9 = false
+    for z in zones
+        if z.gen == gen and str.length(z.name) == 2
+            bool see = z.mid <= hi9 + 0.06 * w9 and z.mid >= lo9 - 0.06 * w9
+            float sc = math.abs(z.mid - px) / w9 + (see ? 0.0 : 100.0)
+            if not na(tgt)
+                sc += (z.mid - px) * tDir > 0 ? 30.0 : 0.0
+                sc += math.abs(z.mid - tgt) < 0.06 * w9 ? 50.0 : 0.0
+            if na(best) or sc < best
+                best := sc
+                bn   := z.name
+                bv9  := see
+    [bn, bv9]
+if newP and zones.size() > 0
+    [n9, v9] = zoneOne(open, nz(hi90[1], high), nz(lo90[1], low))
+    oneN := n9
 
 // Levels that price has traded through stop counting as fresh
 if inS and barstate.isconfirmed and lvls.size() > 0
@@ -439,11 +524,11 @@ if inS
     int k = wd * 100 + int(sm / 30)
     if na(slotK) or k != slotK
         if not na(slotH) and not long
-            float sv = math.pow(math.log(slotH / slotL), 2) / K4LN2
-            R += sv
-            if not big
-                int ci = math.max(0, math.min(45, slotK % 100))
-                cur.set(ci, cur.get(ci) + sv)
+            R += store()
+        slotM := tfMin > 30 ? sm : int(sm / 30) * 30
+        slotW := tfMin > 30 ? math.max(30, math.min(tfMin, int((time_close - time) / 60000))) : 30
+        if isSt and slotM < DL and slotM + slotW > DL
+            slotW := math.max(30, DL - slotM)            // the last hour of a stock ends at 16:00
         slotK := k
         slotH := high
         slotL := low
@@ -473,7 +558,7 @@ int   nowMs = barstate.islast and barstate.isrealtime and not barstate.isconfirm
 float mEnd  = sm + math.max(0.0, math.min(float(tfMin), (nowMs - time) / 60000.0))
 float part  = math.max(0.0, math.min(1.0, (nowMs - time) / math.max(1.0, float(time_close - time))))
 float E     = long ? bar_index - nz(dayB) + part : usedAt(mEnd)
-float left  = long ? math.max(0.0, (endT - st0) / space - part) : leftAt(mEnd)
+float left  = long ? math.max(0.0, nC - part) : leftAt(mEnd)
 float AD    = long ? 5.0 : ADAPT
 if inS
     lastE := E
@@ -620,7 +705,7 @@ pick(float px, float s, float ln, float pw, float pMin) =>
                 bn := nm
     [bp, bn]
 
-if barstate.isconfirmed and inP and na(tgt) and mark and not na(S) and left > 0.08 and lvls.size() > 0
+if barstate.isconfirmed and inP and na(tgt) and mark and not na(S) and left > (long ? 0.9 : 0.08) and lvls.size() > 0
     [np, nn] = pick(close, S, lean, aimIn == "Near" ? 8.0 : aimIn == "Far" ? 2.5 : 4.5, aimIn == "A+ only" ? APLUS : 0.0)
     if not na(np)
         tgt  := np
@@ -630,6 +715,16 @@ if barstate.isconfirmed and inP and na(tgt) and mark and not na(S) and left > 0.
         tP0  := touchP(math.abs(np - close) - tick5, S)
         if alTgt
             alert("Tidemark: new target " + str.tostring(tgt, fmt) + " (" + tNm + "), chance " + str.tostring(tP0 * 100, "#") + "%", alert.freq_once_per_bar_close)
+
+if barstate.isconfirmed and zones.size() > 0
+    bool gone = true
+    for z in zones
+        if z.gen == gen and z.name == oneN and z.mid <= hi90 and z.mid >= lo90
+            gone := false
+    if not na(tgt) and tBar == bar_index or gone
+        [n8, v8] = zoneOne(close, hi90, lo90)
+        if v8 or oneN == "" or not na(tgt) and tBar == bar_index
+            oneN := n8
 
 // ── Drawing ─────────────────────────────────────────────────────────────────
 var box   tOut = na
@@ -645,7 +740,7 @@ trRow(int r, string a, float v) =>
     row(r, a, na(v) ? "–" : v > 0 ? "UP" : "DOWN", na(v) ? cMiss : v > 0 ? cUp : cDn, "Trend of the last closed candle there: side of its 20 average, slope of that average, and the last 10 candles. Two of three decide.")
 float d2t   = na(tgt) ? na : math.max(0.0, (tgt - close) * tDir - tick5)
 bool  liveHit = not na(tgt) and bar_index > tBar and (tDir == 1 ? high >= tgt - tick5 : low <= tgt + tick5)
-float pNow  = na(tgt) ? na : liveHit ? 1.0 : touchP(d2t, S)
+float pNow  = na(tgt) ? na : liveHit ? 1.0 : na(S) ? na : touchP(d2t, S)
 pct(float p) => str.tostring(math.min(99.0, math.max(1.0, math.round(p * 100))), "#") + "%"
 
 // Height of the zones and of the target band as drawn: a fixed share of what the chart shows, so it looks the same on every chart
@@ -654,17 +749,25 @@ if barstate.islast
     float top9 = math.max(hi90, nz(tgt, hi90))
     float low9 = math.min(lo90, nz(tgt, lo90))
     float want = hIn == "Points" ? half : math.max(syminfo.mintick * 2, 0.032 * (nz(top9, high) - nz(low9, low)) * hMul)
-    if na(hv) or want > hv * 1.25 or want < hv * 0.8
+    if na(hv) or want > hv * 1.1 or want < hv * 0.91
         hv := want
     int R0 = bar_index + 24
     if showZone and zones.size() > 0
         for z in zones
-            bool cur = z.gen == gen
-            int  L0 = math.max(0, cur ? math.min(bar_index - 150, math.max(z.born, bar_index - 4000)) : math.max(z.born, bar_index - 4000))
-            color bg = cur ? cZone : cOld
+            bool isCur = z.gen == gen
+            if manyIn == "One" and not (isCur and z.name == oneN)
+                box.delete(z.bx)
+                line.delete(z.ln)
+                label.delete(z.tx)
+                z.bx := na
+                z.ln := na
+                z.tx := na
+                continue
+            int  L0 = math.max(0, isCur ? math.min(bar_index - 150, math.max(z.born, bar_index - 4000)) : math.max(z.born, bar_index - 4000))
+            color bg = isCur ? cZone : cOld
             if na(z.bx)
-                z.bx := box.new(L0, z.mid + hv, R0, z.mid - hv, border_color = color(na), bgcolor = bg, extend = cur ? extend.right : extend.none)
-                z.ln := line.new(L0, z.mid, R0, z.mid, width = 2, extend = cur ? extend.right : extend.none)
+                z.bx := box.new(L0, z.mid + hv, R0, z.mid - hv, border_color = color(na), bgcolor = bg, extend = isCur ? extend.both : extend.none)
+                z.ln := line.new(L0, z.mid, R0, z.mid, width = 2, extend = isCur ? extend.both : extend.none)
                 z.tx := label.new(R0, z.mid, "", style = label.style_label_lower_left, color = color(na), textalign = text.align_left, size = size.small)
             z.bx.set_left(L0)
             z.bx.set_right(R0)
@@ -676,7 +779,7 @@ if barstate.islast
                 z.ln.set_extend(extend.none)
             z.ln.set_xy1(L0, z.mid)
             z.ln.set_xy2(R0, z.mid)
-            z.ln.set_color(cur ? cZln : color.new(cBase, 84))
+            z.ln.set_color(isCur ? cZln : color.new(cBase, 84))
             bool close2 = not na(tgt) and showTgt and math.abs(z.mid - tgt) < 0.15 * nz(em, atr * 10)
             bool above = z.mid > close
             float pz = touchP(math.abs(z.mid - close) - z.h, S)
@@ -684,15 +787,15 @@ if barstate.islast
             bool under = close2 and tgt > z.mid               // keep the text on the side away from the target tag
             z.tx.set_style(under ? label.style_label_upper_left : label.style_label_lower_left)
             z.tx.set_xy(bar_index + 3, under ? z.mid - hv : z.mid + hv)
-            z.tx.set_text(showTxt and cur ? what + (z.taps > 1 and z.state != 1 ? " · tapped " + str.tostring(z.taps) + "x" : "") + (z.state == 1 or na(S) ? "" : " · " + pct(pz)) : "")
-            z.tx.set_textcolor(color.new(cur ? cInk : cMid, cur ? 10 : 35))
+            z.tx.set_text(showTxt and isCur ? what + (z.taps > 1 and z.state != 1 ? " · tapped " + str.tostring(z.taps) + "x" : "") + (z.state == 1 or na(S) ? "" : " · " + pct(pz)) : "")
+            z.tx.set_textcolor(color.new(isCur ? cInk : cMid, isCur ? 10 : 35))
             z.tx.set_tooltip(z.name + "  " + str.tostring(z.mid, fmt) + "\nThe % is the chance that price touches this zone before the deadline. It says nothing about whether the zone holds.")
     if showTgt and not na(tgt)
         int T0 = math.max(0, math.min(bar_index - 150, math.max(tBar, bar_index - 4000)))   // at least 150 candles back, as in the reference picture
         if na(tOut)
-            tOut := box.new(T0, tgt, R0, tgt, border_color = color(na), bgcolor = color.new(cBase, lightBg ? 93 : 90))
-            tIn  := box.new(T0, tgt, R0, tgt, border_color = color(na), bgcolor = color.new(cBase, lightBg ? 87 : 84))
-            tLn  := line.new(T0, tgt, R0, tgt, color = cZln, width = 2)
+            tOut := box.new(T0, tgt, R0, tgt, border_color = color(na), bgcolor = color.new(cBase, lightBg ? 93 : 90), extend = extend.left)
+            tIn  := box.new(T0, tgt, R0, tgt, border_color = color(na), bgcolor = color.new(cBase, lightBg ? 89 : 84), extend = extend.left)
+            tLn  := line.new(T0, tgt, R0, tgt, color = cZln, width = 2, extend = extend.left)
             tPth := line.new(bar_index, close, R0, tgt, color = color.new(cBase, lightBg ? 58 : 50), style = line.style_dashed)
             tTag := label.new(R0, tgt, "", style = label.style_label_left, color = cTag, textcolor = cTagT, size = size.normal, textalign = text.align_left)
         tOut.set_lefttop(T0, tgt + hv / 2)
@@ -726,7 +829,7 @@ if barstate.islast
         trRow(3, tfName(tfA), tr4)
         trRow(4, tfName(tfB), tr1)
         trRow(5, tfName(tfC), tr15)
-        string gr = na(tgt) ? (not inP or left <= 0.08 ? "next " + per : "waiting") : tP0 >= APLUS ? "A+" : tP0 >= 0.75 ? "A" : tP0 >= 0.6 ? "B" : "C"
+        string gr = na(tgt) ? (not inP or left <= (long ? 0.9 : 0.08) ? "next " + per : "waiting") : tP0 >= APLUS ? "A+" : tP0 >= 0.75 ? "A" : tP0 >= 0.6 ? "B" : "C"
         row(6, "Setup", gr, na(tgt) ? cMiss : cHit, (big ? "Waiting = the next target comes on a coming candle. Next " + per + " = when the new " + per + " starts.\n" : "Waiting = the next target comes at :00 or :30. Next day = after 18:00 New York (or when the market opens again).\n") + "Grade of the current target, from its chance when it was set: A+ = 85% or more, A = 75%, B = 60%. It grades how likely the target is touched. It is not a chance of winning a trade.")
         if showMore
             float zu = na
@@ -741,10 +844,19 @@ if barstate.islast
             float mins = long ? left * space / 60000.0 : (week ? (N - 1 - wd) * 1440.0 : 0.0) + DLx - mEnd
             string tLeft = not inP ? "closed" : mins >= 1440 ? str.tostring(math.floor(mins / 1440), "#") + "d " + str.tostring(math.floor((mins % 1440) / 60), "0") + "h" : str.tostring(math.floor(mins / 60), "0") + "h " + str.tostring(math.floor(mins % 60), "0") + "m"
             row(7, "Time left", tLeft, cCellT, "Deadline: " + dlT + ".")
-            row(8, "Movement", na(wild) ? "no data" : (wild < 0.8 ? "calm" : wild > 1.25 ? "wild" : "normal") + " · ±" + str.tostring(nz(S), "0"), cCellT, "Movement so far against the forecast, and the expected move left. " + (na(volIdx) ? "No volatility index found, so the forecast and the zones use past days only." : "Volatility index used: " + str.tostring(volIdx, "#.##")))
+            row(8, "Movement", na(wild) ? "no data" : (wild < 0.8 ? "calm" : wild > 1.25 ? "wild" : "normal") + " · ±" + str.tostring(nz(S), nz(S) < 100 ? fmt : "0"), cCellT, "Movement so far against the forecast, and the expected move left. " + (na(volIdx) ? "No volatility index found, so the forecast and the zones use past days only." : "Volatility index used: " + str.tostring(volIdx, "#.##")))
             row(9, "% shown / hit", tally.all == 0 ? "–" : str.tostring(100 * tally.sumP / tally.all, "0") + " / " + str.tostring(hp), cCellT, "Average chance shown when targets were set, next to how many were really touched. The two should be close. A target dropped under 5% counts as missed, even if price gets there later.")
 
-plot(tgt, "Target", color = cMid, display = display.price_scale + display.data_window)
+// Invisible lines: they make the auto scale of the chart include the target and the box, so both stay on the screen
+float oneMid = na
+if zones.size() > 0
+    for z in zones
+        if z.gen == gen and z.name == oneN
+            oneMid := z.mid
+float reach = 1.5 * (hi90 - lo90)
+plot(not na(tgt) and math.abs(tgt - close) <= reach ? tgt : na, "Keep the target on the screen", color = color.new(cMid, 100), style = plot.style_linebr, display = display.pane)
+plot(manyIn == "One" and showZone and math.abs(oneMid - close) <= reach ? oneMid : na, "Keep the box on the screen", color = color.new(cMid, 100), style = plot.style_linebr, display = display.pane)
+plot(tgt, "Target", color = lightBg ? #97979E : cMid, display = display.price_scale + display.data_window)
 plot(na(pNow) ? na : pNow * 100, "Chance %", display = display.data_window)
 plot(S, "Expected move left", display = display.data_window)
 plot(lean, "Lean", display = display.data_window)

@@ -71,3 +71,34 @@ Validator pass, 0 runtime warnings, closed-candle repaint checks pass (prefix 2 
 - NQ 5m 2023 to 2025. Tidemark's own targets as already run (A+ only, and Balanced). DOL = `apex/APEX_ULTIMATE.pine`, default settings, run on pieces of 6,000 candles, the first 1,500 of each are warm-up and not used.
 - At the candle where a Tidemark target is set: the DOL's shown target above price = up, below = down, none = no view. Groups: agree, disagree, no view.
 - It is added to the script only if, for the same setting, "agree" beats "disagree" in both periods (2023-24 and 2025) on both measures: touched minus said, and the result of an equal stop after 1 point cost; and the equal-stop result of "agree" is above zero in both periods with a t of 2 or more over all days. One version, nothing tuned.
+
+### Result of that test: FAIL, so it is not in the script
+Equal stop, after 1 point cost, NQ 5m 2023 to 2025. Counted twice, independently, with the same numbers.
+
+| Setting | Group | Targets | Said | Touched | Points a trade (t) |
+|---|---|---|---|---|---|
+| A+ only | agree | 2,507 | 88.4 | 87.5 | -1.42 (-3.2) |
+| A+ only | disagree | 3,520 | 88.4 | 87.6 | -1.78 (-4.6) |
+| Balanced | agree | 1,645 | 78.3 | 76.5 | -1.36 (-1.4) |
+| Balanced | disagree | 2,459 | 78.5 | 77.6 | -1.59 (-1.7) |
+
+- "No view" has only 67 and 62 targets: nothing can be concluded from it.
+- A flaw found in `bt.py`: when only the near edge of the target is touched, it closes the trade one candle too early. The trade losses above and in the backtest section are therefore a bit too large (A+ all targets: -1.6 as published, between -1.1 and -1.3 when corrected). They stay losses; the verdict does not change.
+
+## Every asset, every timeframe, and the photo look (2027-01-01, after the user could not see it on BTC 4h)
+- User: "make it exactly like the video", "for every time frame and for every asset", then "why is there so many boxes? Isn't there supposed to be one box ... the last photo is the only good one".
+- Now ONE box and ONE target by default, as in the photo (setting Boxes: All shows the three zones). The box is the zone behind the move, on the other side of the target, and on the screen if one is. It is picked when a period starts or a target is set, and changes earlier only when it has left the screen. Table off by default, because the photo has none.
+- Box height is a share of the screen, so it looks the same everywhere. Two invisible lines make the auto scale include the box and the target.
+- 12 check agents and one judge went through assets, timeframes, look, Pine rules and odd data. Fixed: last candle of a month, quarter or year was not counted; time left above 4h was miscounted; the last half hour of a stock's day was never learned; the opening of stocks was treated as calm; stocks with NQ or NAS in the name were treated as an index; foreign stocks used US hours; nothing was drawn with a short history; prices now read 28,133.25.
+- Tried and not used: learning the size for crypto too (mixed: some coins better, some worse).
+- Also tried and not used: averaging candle sizes instead of squares above 4 hours (8 charts: within 1 point either way).
+
+### Results of the sent file (A+ only, said about 88 on every chart; offline runs, 0 runtime warnings in all)
+- 5m: NQ 87.7, ES 87.5, YM 87.5, RTY 88.5, BTC 88.1, AAPL 86.1, NVDA 87.5, SPY 88.2, S&P index 88.7. EURUSD 83.4 (coarse Yahoo prices).
+- 15m to 1h: NQ 15m 87.4, NQ 1h 87.6, gold 1h 86.8, EURUSD 1h 85.2, MSFT 1h 86.7, ETH 1h 86.9, SOL 1h 88.0 (Binance data; the Yahoo coin files gave 81 to 85).
+- 4h and up: NQ 4h 89.6, BTC 4h 89.4, NQ 8h 88.4, NQ 12h 88.7, NQ weekly 87.9, BTC daily 87.2, BTC monthly 89.3 (75).
+- Too high by 2 to 4 points on DAILY charts of stocks, indexes and gold: NQ 86.1, gold 85.5, MSFT 85.0, S&P 83.8, AAPL 83.6. Mostly levels below price: these markets drifted up. EURUSD and silver daily (80 and 79) are bad Yahoo files, do not judge on them.
+- NQ 5m and ES 5m: Target, Targets and Reached are the same as in the earlier sent file on every candle (13,343 and 16,000).
+- Repaint checks, closed candles and live candles, on NQ 5m, NVDA 5m, EURUSD 1h, BTC 4h, gold daily: 10 of 10 pass (offline approximation).
+- All display settings switched on together: no errors (NQ 5m, BTC 4h). Odd data (30 candles, gaps, no volume, penny prices, negative prices): no errors.
+- NOT RUN: compile of this version in the user's chart app, and the auto scale lines there.
