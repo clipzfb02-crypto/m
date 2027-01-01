@@ -1,0 +1,8 @@
+name continuation/rule_tenoclock.py  mkt NAS  n 344  win 50.9  rr 1.4  R 0.188  aR 0.187  t 2.77  bp 9.63  tbp 2.68  yrs 7/7  top5 0.33
+   cost x0.5: R 0.198   cost x2: R 0.167   long/short aR {-1: (164, np.float64(0.237)), 1: (180, np.float64(0.141))} years R {2011: 0.32, 2012: 0.22, 2013: 0.0, 2014: 0.35, 2015: 0.29, 2016: 0.03, 2017: 0.14}
+   placebo max 0.093  lookahead 0  neighbours [0.181 0.137 0.157 0.214 0.276 0.151 0.062]
+   GATE PASS
+name    other market (information)  mkt SPX  n 254  win 53.9  rr 1.07  R 0.088  aR 0.088  t 1.43  bp 5.7  tbp 1.48  yrs 6/7  top5 0.72
+name    other market (information)  mkt DAX  n 651  win 44.7  rr 1.25  R 0.005  aR 0.004  t 0.1  bp 0.64  tbp 0.26  yrs 3/7  top5 7.03
+name    other market (information)  mkt XAU  n 477  win 43.2  rr 1.35  R 0.011  aR 0.011  t 0.2  bp 0.31  tbp 0.12  yrs 3/7  top5 5.88
+name    other market (information)  mkt BTC  n 1213  win 21.8  rr 3.92  R 0.084  aR 0.07  t 0.61  bp -1.94  tbp -0.54  yrs 3/5  top5 2.13

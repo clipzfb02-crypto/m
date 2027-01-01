@@ -1,0 +1,7 @@
+name model/rule_stretch.py  mkt NAS  n 746  win 47.5  rr 1.61  R 0.223  aR 0.223  t 5.15  bp 10.32  tbp 5.45  yrs 4/5  top5 0.06
+   cost x0.5: R 0.236   cost x2: R 0.195   long/short aR {-1: (478, np.float64(0.222)), 1: (268, np.float64(0.224))} years R {2018: 0.21, 2019: -0.02, 2020: 0.29, 2021: 0.32, 2022: 0.33}
+   EXAM 1 PASS
+name    other market (information)  mkt SPX  n 584  win 42.1  rr 1.52  R 0.06  aR 0.061  t 1.25  bp 3.16  tbp 1.65  yrs 2/5  top5 0.3
+name    other market (information)  mkt DAX  n 431  win 43.6  rr 1.6  R 0.123  aR 0.122  t 1.99  bp 5.97  tbp 2.45  yrs 2/3  top5 0.22
+name    other market (information)  mkt XAU  n 349  win 39.0  rr 1.32  R -0.082  aR -0.082  t -1.45  bp -2.9  tbp -1.75  yrs 1/5  top5 9895869043.14
+name    other market (information)  mkt BTC  n 7933  win 35.1  rr 1.41  R -0.191  aR -0.191  t -11.33  bp -5.03  tbp -10.0  yrs 0/5  top5 43712179632.09

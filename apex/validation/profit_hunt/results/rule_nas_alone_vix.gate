@@ -1,0 +1,9 @@
+name twomarkets/rule_nas_alone_vix.py  mkt NAS  n 476  win 54.0  rr 1.2  R 0.155  aR 0.154  t 3.03  bp 5.1  tbp 2.21  yrs 6/7  top5 0.26
+   cost x0.5: R 0.167   cost x2: R 0.130   long/short aR {-1: (214, np.float64(0.088)), 1: (262, np.float64(0.207))} years R {2011: 0.12, 2012: 0.15, 2013: 0.4, 2014: 0.14, 2015: -0.04, 2016: 0.02, 2017: 0.31}
+   placebo max 0.106  lookahead 0  neighbours [0.11  0.143 0.161 0.138 0.171 0.177 0.114 0.208 0.119 0.152 0.126 0.106
+ 0.072 0.153 0.169 0.15 ]
+   GATE PASS
+name    other market (information)  mkt SPX  n 371  win 47.7  rr 1.22  R 0.045  aR 0.045  t 0.87  bp 1.05  tbp 0.56  yrs 5/7  top5 0.83
+name    other market (information)  mkt DAX  n 435  win 49.4  rr 1.29  R 0.096  aR 0.095  t 1.79  bp 3.43  tbp 1.4  yrs 5/7  top5 0.52
+name    other market (information)  mkt XAU  n 440  win 39.1  rr 1.22  R -0.085  aR -0.085  t -1.97  bp -3.77  tbp -1.95  yrs 1/7  top5 16879560231.5
+name    other market (information)  mkt BTC  n 452  win 19.9  rr 2.48  R -0.348  aR -0.353  t -3.71  bp -12.89  tbp -3.66  yrs 0/5  top5 50830818034.24

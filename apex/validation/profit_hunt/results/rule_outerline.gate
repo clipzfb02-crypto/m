@@ -1,0 +1,8 @@
+name model/rule_outerline.py  mkt NAS  n 461  win 48.2  rr 1.44  R 0.162  aR 0.159  t 2.67  bp 4.97  tbp 2.63  yrs 7/7  top5 0.14
+   cost x0.5: R 0.180   cost x2: R 0.128   long/short aR {-1: (262, np.float64(0.077)), 1: (199, np.float64(0.266))} years R {2011: 0.05, 2012: 0.21, 2013: 0.05, 2014: 0.11, 2015: 0.31, 2016: 0.1, 2017: 0.24}
+   placebo max 0.030  lookahead 0  neighbours [0.207 0.162 0.185 0.159 0.14  0.147 0.156 0.184 0.209 0.168]
+   GATE PASS
+name    other market (information)  mkt SPX  n 399  win 49.1  rr 1.48  R 0.199  aR 0.197  t 3.16  bp 5.83  tbp 3.12  yrs 6/7  top5 0.14
+name    other market (information)  mkt DAX  n 616  win 41.9  rr 1.47  R 0.034  aR 0.033  t 0.65  bp 1.44  tbp 1.01  yrs 3/7  top5 0.52
+name    other market (information)  mkt XAU  n 610  win 38.5  rr 1.55  R -0.017  aR -0.017  t -0.31  bp -0.68  tbp -0.48  yrs 4/7  top5 11234997319.41
+name    other market (information)  mkt BTC  n 1591  win 20.2  rr 1.39  R -0.697  aR -0.7  t -18.36  bp -14.68  tbp -20.76  yrs 0/5  top5 57368281967.58

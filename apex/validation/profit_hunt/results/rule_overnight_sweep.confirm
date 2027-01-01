@@ -1,0 +1,7 @@
+name levelsweep/rule_overnight_sweep.py  mkt NAS  n 322  win 36.3  rr 1.83  R 0.03  aR 0.037  t 0.48  bp 5.85  tbp 1.4  yrs 3/5  top5 1.07
+   cost x0.5: R 0.043   cost x2: R 0.004   long/short aR {-1: (155, np.float64(-0.052)), 1: (167, np.float64(0.119))} years R {2018: -0.15, 2019: 0.16, 2020: -0.04, 2021: 0.04, 2022: 0.18}
+   EXAM 1 FAIL
+name    other market (information)  mkt SPX  n 351  win 34.5  rr 1.76  R -0.049  aR -0.044  t -0.6  bp -2.04  tbp -0.67  yrs 2/5  top5 10561800530.96
+name    other market (information)  mkt DAX  n 269  win 38.3  rr 1.73  R 0.048  aR 0.048  t 0.54  bp 2.44  tbp 0.75  yrs 2/3  top5 0.88
+name    other market (information)  mkt XAU  n 564  win 38.5  rr 1.75  R 0.06  aR 0.06  t 1.0  bp 1.48  tbp 0.8  yrs 4/5  top5 0.31
+name    other market (information)  mkt BTC  n 852  win 37.1  rr 1.63  R -0.027  aR -0.025  t -0.55  bp -2.15  tbp -0.35  yrs 3/5  top5 14863663902.19

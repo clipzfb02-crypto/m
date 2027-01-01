@@ -1,0 +1,8 @@
+name model/rule_linmodel.py  mkt NAS  n 1498  win 45.2  rr 1.54  R 0.141  aR 0.141  t 4.35  bp 4.1  tbp 3.57  yrs 7/7  top5 0.06
+   cost x0.5: R 0.157   cost x2: R 0.109   long/short aR {-1: (909, np.float64(0.15)), 1: (589, np.float64(0.128))} years R {2011: 0.12, 2012: 0.17, 2013: 0.07, 2014: 0.31, 2015: 0.08, 2016: 0.06, 2017: 0.19}
+   placebo max 0.035  lookahead 0  neighbours [0.084 0.127 0.182 0.127 0.109 0.104 0.155]
+   GATE PASS
+name    other market (information)  mkt SPX  n 1256  win 43.2  rr 1.47  R 0.063  aR 0.063  t 1.76  bp 0.81  tbp 0.65  yrs 6/7  top5 0.16
+name    other market (information)  mkt DAX  n 2574  win 39.5  rr 1.48  R -0.018  aR -0.018  t -0.74  bp -0.46  tbp -0.61  yrs 3/7  top5 14830205398.07
+name    other market (information)  mkt XAU  n 2566  win 38.9  rr 1.48  R -0.032  aR -0.032  t -1.33  bp -0.75  tbp -1.12  yrs 1/7  top5 13973474197.33
+name    other market (information)  mkt BTC  n 10889  win 32.5  rr 1.25  R -0.351  aR -0.353  t -21.5  bp -7.95  tbp -24.57  yrs 0/5  top5 82683409288.19

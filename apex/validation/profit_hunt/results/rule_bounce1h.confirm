@@ -1,0 +1,7 @@
+name swing4h/rule_bounce1h.py  mkt NAS  n 167  win 38.9  rr 1.55  R -0.005  aR -0.043  t -0.45  bp -12.41  tbp -0.69  yrs 2/5  top5 21420765025.2
+   cost x0.5: R -0.002   cost x2: R -0.012   long/short aR {1: (167, np.float64(-0.043))} years R {2018: -0.06, 2019: 0.21, 2020: -0.09, 2021: 0.42, 2022: -0.12}
+   EXAM 1 FAIL
+name    other market (information)  mkt SPX  n 155  win 37.4  rr 1.72  R 0.014  aR -0.021  t -0.21  bp -13.76  tbp -0.79  yrs 3/5  top5 9.5
+name    other market (information)  mkt DAX  n 92  win 38.0  rr 1.49  R -0.046  aR -0.031  t -0.25  bp -29.25  tbp -1.23  yrs 2/3  top5 14555318595.19
+name    other market (information)  mkt XAU  n 228  win 34.2  rr 1.63  R -0.079  aR -0.135  t -1.66  bp -4.2  tbp -0.64  yrs 2/5  top5 24662198091.71
+name    other market (information)  mkt BTC  n 326  win 34.7  rr 2.08  R 0.053  aR 0.011  t 0.12  bp -8.75  tbp -0.34  yrs 3/5  top5 2.1

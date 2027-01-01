@@ -1,0 +1,7 @@
+name model/rule_outerline.py  mkt NAS  n 481  win 47.0  rr 1.55  R 0.191  aR 0.19  t 3.17  bp 8.1  tbp 2.95  yrs 4/5  top5 0.12
+   cost x0.5: R 0.204   cost x2: R 0.164   long/short aR {-1: (287, np.float64(0.12)), 1: (194, np.float64(0.292))} years R {2018: 0.39, 2019: -0.05, 2020: 0.16, 2021: 0.09, 2022: 0.23}
+   EXAM 1 PASS
+name    other market (information)  mkt SPX  n 385  win 44.2  rr 1.54  R 0.113  aR 0.112  t 1.72  bp 4.7  tbp 1.74  yrs 3/5  top5 0.24
+name    other market (information)  mkt DAX  n 161  win 46.0  rr 1.4  R 0.094  aR 0.094  t 0.97  bp 1.58  tbp 0.41  yrs 2/3  top5 0.67
+name    other market (information)  mkt XAU  n 201  win 43.3  rr 1.27  R -0.014  aR -0.015  t -0.2  bp -1.17  tbp -0.47  yrs 2/5  top5 10022442207.22
+name    other market (information)  mkt BTC  n 1339  win 33.0  rr 1.5  R -0.216  aR -0.216  t -5.32  bp -4.58  tbp -3.76  yrs 0/5  top5 25213715280.71

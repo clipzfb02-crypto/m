@@ -1,0 +1,8 @@
+name levelsweep/rule_overnight_sweep.py  mkt NAS  n 491  win 43.2  rr 1.8  R 0.207  aR 0.22  t 3.48  bp 6.43  tbp 3.01  yrs 6/7  top5 0.11
+   cost x0.5: R 0.225   cost x2: R 0.171   long/short aR {-1: (267, np.float64(0.258)), 1: (224, np.float64(0.174))} years R {2011: 0.23, 2012: 0.39, 2013: 0.32, 2014: 0.39, 2015: 0.04, 2016: -0.09, 2017: 0.17}
+   placebo max 0.059  lookahead 0  neighbours [0.166 0.15  0.194 0.207 0.206 0.145 0.188 0.258 0.179 0.217]
+   GATE PASS
+name    other market (information)  mkt SPX  n 579  win 40.2  rr 1.73  R 0.103  aR 0.114  t 1.92  bp 3.36  tbp 1.84  yrs 4/7  top5 0.23
+name    other market (information)  mkt DAX  n 909  win 35.5  rr 1.77  R -0.017  aR -0.014  t -0.3  bp -1.99  tbp -1.11  yrs 2/7  top5 13009518246.65
+name    other market (information)  mkt XAU  n 834  win 35.5  rr 1.7  R -0.042  aR -0.042  t -0.87  bp -1.1  tbp -0.69  yrs 3/7  top5 14500092544.44
+name    other market (information)  mkt BTC  n 727  win 27.4  rr 1.69  R -0.283  aR -0.282  t -4.56  bp -35.74  tbp -5.42  yrs 0/5  top5 44764677887.89

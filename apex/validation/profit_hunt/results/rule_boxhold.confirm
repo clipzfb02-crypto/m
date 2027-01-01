@@ -1,0 +1,7 @@
+name continuation/rule_boxhold.py  mkt NAS  n 399  win 55.6  rr 1.15  R 0.149  aR 0.148  t 2.86  bp 12.77  tbp 3.27  yrs 4/5  top5 0.36
+   cost x0.5: R 0.158   cost x2: R 0.132   long/short aR {-1: (199, np.float64(0.119)), 1: (200, np.float64(0.177))} years R {2018: 0.25, 2019: -0.05, 2020: 0.16, 2021: 0.05, 2022: 0.25}
+   EXAM 1 PASS
+name    other market (information)  mkt SPX  n 232  win 47.8  rr 1.15  R 0.021  aR 0.021  t 0.33  bp 3.28  tbp 0.77  yrs 2/5  top5 3.16
+name    other market (information)  mkt DAX  n 104  win 46.2  rr 1.23  R 0.017  aR 0.018  t 0.19  bp 2.74  tbp 0.5  yrs 1/3  top5 7.88
+name    other market (information)  mkt XAU  n 155  win 42.6  rr 1.1  R -0.055  aR -0.056  t -0.97  bp -2.94  tbp -0.99  yrs 1/5  top5 10561562888.99
+name    other market (information)  mkt BTC  n 592  win 38.3  rr 1.54  R -0.023  aR -0.024  t -0.41  bp 3.93  tbp 0.72  yrs 3/5  top5 40067278621.47

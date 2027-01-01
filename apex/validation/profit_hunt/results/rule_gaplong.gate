@@ -1,0 +1,8 @@
+name clock/rule_gaplong.py  mkt NAS  n 364  win 48.9  rr 1.57  R 0.24  aR 0.215  t 2.83  bp 7.75  tbp 2.79  yrs 6/7  top5 0.29
+   cost x0.5: R 0.256   cost x2: R 0.208   long/short aR {1: (364, np.float64(0.215))} years R {2011: 0.15, 2012: 0.36, 2013: 0.07, 2014: 0.49, 2015: 0.38, 2016: -0.04, 2017: 0.28}
+   placebo max 0.088  lookahead 0  neighbours [0.187 0.277 0.231 0.259 0.321 0.256 0.147 0.196 0.266 0.145 0.138 0.181]
+   GATE PASS
+name    other market (information)  mkt SPX  n 353  win 47.0  rr 1.39  R 0.116  aR 0.095  t 1.34  bp 3.48  tbp 1.48  yrs 5/7  top5 0.51
+name    other market (information)  mkt DAX  n 350  win 48.3  rr 1.14  R 0.028  aR 0.017  t 0.29  bp 0.83  tbp 0.34  yrs 4/7  top5 1.87
+name    other market (information)  mkt XAU  n 329  win 41.3  rr 1.4  R -0.006  aR -0.005  t -0.07  bp -0.77  tbp -0.33  yrs 4/7  top5 27154655490.88
+name    other market (information)  mkt BTC  n 376  win 38.0  rr 1.55  R -0.025  aR -0.096  t -1.39  bp -7.1  tbp -0.72  yrs 3/5  top5 34433040066.1

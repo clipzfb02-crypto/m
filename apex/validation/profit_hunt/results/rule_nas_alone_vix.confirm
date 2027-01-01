@@ -1,0 +1,7 @@
+name twomarkets/rule_nas_alone_vix.py  mkt NAS  n 393  win 43.5  rr 1.29  R -0.003  aR -0.003  t -0.05  bp -0.19  tbp -0.06  yrs 2/5  top5 16660218442.55
+   cost x0.5: R 0.008   cost x2: R -0.023   long/short aR {-1: (186, np.float64(0.041)), 1: (207, np.float64(-0.043))} years R {2018: 0.02, 2019: -0.01, 2020: -0.04, 2021: 0.14, 2022: -0.1}
+   EXAM 1 FAIL
+name    other market (information)  mkt SPX  n 347  win 42.1  rr 1.19  R -0.061  aR -0.061  t -1.14  bp -4.07  tbp -1.54  yrs 1/5  top5 12918833281.32
+name    other market (information)  mkt DAX  n 189  win 46.6  rr 1.13  R -0.006  aR -0.007  t -0.1  bp 4.56  tbp 0.86  yrs 2/3  top5 15369573050.47
+name    other market (information)  mkt XAU  n 282  win 47.2  rr 1.45  R 0.073  aR 0.073  t 1.61  bp 5.7  tbp 2.3  yrs 4/5  top5 0.59
+name    other market (information)  mkt BTC  n 516  win 25.6  rr 2.15  R -0.21  aR -0.21  t -2.28  bp -5.52  tbp -1.1  yrs 1/5  top5 66648666839.23

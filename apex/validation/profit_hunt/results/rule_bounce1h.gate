@@ -1,0 +1,8 @@
+name swing4h/rule_bounce1h.py  mkt NAS  n 167  win 51.5  rr 2.03  R 0.416  aR 0.322  t 3.08  bp 42.7  tbp 3.48  yrs 7/7  top5 0.35
+   cost x0.5: R 0.421   cost x2: R 0.405   long/short aR {1: (167, np.float64(0.322))} years R {2011: 0.69, 2012: 0.24, 2013: 0.96, 2014: 0.61, 2015: 0.31, 2016: 0.25, 2017: 0.5}
+   placebo max 0.032  lookahead 0  neighbours [0.287 0.374 0.22  0.316 0.294 0.325 0.287 0.346 0.274 0.298 0.231 0.364]
+   GATE PASS
+name    other market (information)  mkt SPX  n 172  win 48.3  rr 1.7  R 0.244  aR 0.168  t 1.69  bp 23.87  tbp 2.24  yrs 6/7  top5 0.54
+name    other market (information)  mkt DAX  n 123  win 48.8  rr 1.92  R 0.317  aR 0.267  t 2.14  bp 47.65  tbp 2.18  yrs 6/7  top5 0.54
+name    other market (information)  mkt XAU  n 362  win 37.0  rr 1.72  R 0.005  aR 0.01  t 0.15  bp 2.07  tbp 0.39  yrs 4/7  top5 13.5
+name    other market (information)  mkt BTC  n 162  win 42.0  rr 1.86  R 0.144  aR -0.128  t -1.26  bp 72.38  tbp 1.58  yrs 5/5  top5 1.02

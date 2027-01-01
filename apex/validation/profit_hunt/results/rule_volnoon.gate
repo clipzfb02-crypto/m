@@ -1,0 +1,9 @@
+name clock/rule_volnoon.py  mkt NAS  n 365  win 46.8  rr 1.65  R 0.215  aR 0.209  t 2.62  bp 6.89  tbp 2.56  yrs 6/7  top5 0.44
+   cost x0.5: R 0.231   cost x2: R 0.184   long/short aR {-1: (150, np.float64(0.237)), 1: (215, np.float64(0.19))} years R {2011: 0.29, 2012: -0.21, 2013: 0.04, 2014: 0.17, 2015: 0.17, 2016: 0.22, 2017: 0.52}
+   placebo max 0.173  lookahead 0  neighbours [0.294 0.246 0.167 0.113 0.134 0.146 0.229 0.236 0.123 0.163 0.147 0.102
+ 0.191 0.195 0.17  0.32 ]
+   GATE PASS
+name    other market (information)  mkt SPX  n 324  win 47.5  rr 1.47  R 0.158  aR 0.153  t 1.98  bp 4.61  tbp 1.82  yrs 6/7  top5 0.51
+name    other market (information)  mkt DAX  n 448  win 48.7  rr 1.16  R 0.036  aR 0.035  t 0.72  bp 1.88  tbp 0.89  yrs 4/7  top5 1.54
+name    other market (information)  mkt XAU  n 382  win 43.5  rr 1.34  R 0.015  aR 0.015  t 0.25  bp 0.39  tbp 0.18  yrs 5/7  top5 4.37
+name    other market (information)  mkt BTC  n 419  win 39.1  rr 1.48  R -0.027  aR -0.035  t -0.55  bp -14.7  tbp -1.54  yrs 2/5  top5 23898923876.37

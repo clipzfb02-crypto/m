@@ -1,0 +1,7 @@
+name clock/rule_gapconf.py  mkt NAS  n 236  win 48.3  rr 1.83  R 0.357  aR 0.353  t 3.35  bp 13.89  tbp 2.78  yrs 5/5  top5 0.3
+   cost x0.5: R 0.369   cost x2: R 0.332   long/short aR {-1: (97, np.float64(0.427)), 1: (139, np.float64(0.302))} years R {2018: 0.5, 2019: 0.34, 2020: 0.35, 2021: 0.45, 2022: 0.16}
+   EXAM 1 PASS
+name    other market (information)  mkt SPX  n 225  win 42.2  rr 1.89  R 0.21  aR 0.208  t 1.72  bp 6.69  tbp 1.71  yrs 4/5  top5 0.73
+name    other market (information)  mkt DAX  n 70  win 44.3  rr 1.56  R 0.128  aR 0.129  t 0.71  bp 5.03  tbp 0.61  yrs 2/3  top5 2.26
+name    other market (information)  mkt XAU  n 233  win 39.5  rr 1.53  R -0.001  aR -0.002  t -0.02  bp 1.16  tbp 0.38  yrs 3/5  top5 23376389161.58
+name    other market (information)  mkt BTC  n 137  win 38.0  rr 3.35  R 0.637  aR 0.637  t 1.42  bp 22.38  tbp 0.99  yrs 4/5  top5 1.17
