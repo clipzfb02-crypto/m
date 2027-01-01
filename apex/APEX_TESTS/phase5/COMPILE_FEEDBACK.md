@@ -59,3 +59,7 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
 ## Checkpoint after R-170 (file sha256 69135d1d…)
 
 - Not compiled on TradingView or in the chart app yet; the user is asked to report any red error.
+
+## Checkpoint after R-171 (file sha256 c526d5f5…)
+
+- Not compiled on TradingView or in the chart app yet; the user is asked to report any red error.

@@ -30719,3 +30719,10 @@ B: PASS
 - Build `69135d1d3c1549d6b91a0cf0455ef02645767853f1cf4d36772c5e25ae59fde1`, snapshot `snapshots/R170.pine`. `step_gate.sh` was not run; the checks below were run one by one.
 - Lints PASS, validator 0 errors, `reality_apex.mjs --step 20` PASS (966 globals). `behavioural/S19.sh` PASS (now in STEADY, the default). S16, S17, S18 and S20 behavioural scripts: NOT RUN (as for R-169).
 - BALANCED equals the build before on NQ 5m; STEADY equals DEV-107's N 12 runs on 8 pieces of 5m. Runs without error on NQ 5m and 4h.
+
+## R-171: TP1, a nearer first target (2027-01-01)
+
+- Build `c526d5f542cc50262b64253f9a51fb7d80a2e8d171af0fb0a41afd29c3af4f07`, snapshot `snapshots/R171.pine`. `step_gate.sh` was not run; the checks below were run one by one.
+- Lints PASS, validator 0 errors, `reality_apex.mjs --step 20` PASS. Repaint check: prefix, 8 cuts, PASS; live, 8 bars with 4 ticks, PASS (NQ 5m). `behavioural/S19.sh` PASS. The 21 test runs used the working copy before the text and tag edits; 4 further old-against-new runs and the checks here used the final file. S16, S17, S18 and S20 behavioural scripts: NOT RUN (as for R-169).
+- Old plots and alerts equal to build `69135d1d` on 12 runs (DEV-110 f). TP1 counters equal a separate count in `tp1.py` on 21 runs, 0 rule breaks. One picture per look was checked.
+- An independent review found 9 points; all fixed or written down (DEV-110 g, i).

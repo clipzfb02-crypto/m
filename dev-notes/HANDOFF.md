@@ -2,7 +2,11 @@
 
 Read this first if you are a new session picking up the work. Everything needed to continue is in `dev-notes/` and `apex/`.
 
-## Latest: edge hunt finished, no edge (2026-12-31)
+## Latest: TP1, a nearer first target (2027-01-01)
+- Final build `c526d5f5` (R-171, DEV-110). The user asked to make the DOL better and for everything that can be done. TP1 is reached 72 of 100 times against 58 for the same targets (5m); no way to trade it beat chance. The target itself did not change. Not compiled in the user's app yet.
+- Open with the user: screenshots of wrong-looking targets from about 30 demo trades. Real order book data of the futures (paid, and the chart app cannot feed it to a script) was not bought.
+
+## Before that: edge hunt finished, no edge (2026-12-31)
 - The user asked for an edge. 23 published rules were fixed first and tested once on locked 2023 to 2026 prices: 0 passed (DEV-109, `apex/validation/edge_hunt/README.md`). The indicator was not changed.
 - Ten stayed above zero after costs but cannot be told apart from luck. Closest for the user's NQ day trading: tests 1 and 2 (noise-area momentum, flat by the close). At the user's request, test 1 is now a separate demo script, `indicators/nq_demo_test.pine` (simplified without changing any position, see the README). Demo only, not an edge; one look after 250 trading days or 100 trades, whichever comes later.
 

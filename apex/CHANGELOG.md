@@ -8,6 +8,15 @@ How to use it: see the [user guide](USER_GUIDE.md).
 
 ---
 
+## TP1, a nearer first target · 1 January 2027
+
+- **New: TP1**, a dotted line on the way to the DOL target. It is nearly always the halfway price. It is set once and does not move until the target changes. When price trades through it, it turns grey with a ✓.
+- **It is reached more often:** 72 of 100 against 58 for the same DOL targets on 5m, and 69 against 55 on 4h.
+- **It does not win more money.** TP1 is hit more often because it is nearer, and for the same reason it pays less. In our tests no mix of TP1 and DOL made money beyond what luck explains, even before costs.
+- **New alert: TP1 reached** (on). No target means no TP1, and there is none when the target is very near (under 1 ATR).
+- **Your chart's own count** is in the target's tooltip: how many targets ended, how many were reached, and the same for TP1.
+- The DOL target itself did not change.
+
 ## STEADY targets · 31 December 2026
 
 - **New default: Operating Mode = STEADY.** The target changes only when another one stays much nearer for 12 candles in a row (before: 2). On 5m it changes about 7 times per 100 candles instead of 14, and 66 of 100 targets are reached before they are dropped instead of 56. The old way is still there as BALANCED.

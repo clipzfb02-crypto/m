@@ -46,6 +46,7 @@ With the default settings (the **Neon** look) you see:
 
 - **One target.** A glowing line inside a dashed zone, with a thin dashed line from price to it.
 - **One tag** at the end of the target: its name and its **PoT**.
+- **TP1:** a dotted line on the way to the target, nearly always halfway. It is set once and stays until the target changes. It turns grey with a ✓ when price trades through it. There is none when the target was very near (under 1 ATR).
 - **One gap box:** the newest inversion fair value gap, if there is one.
 - **Session boxes** (charts up to 1h): Asia, London, NY AM and NY PM, shaded, with their names. The newest 16 stay.
 - **The market data panel** at the bottom left (1m to 4h charts).
@@ -58,6 +59,17 @@ Colours:
 Green does not mean buy. Red does not mean sell. The colour only tells you which side of price the target is on.
 
 If there is no fitting target, a grey label says **"DOL: no target within 6 ATR"**. That is normal.
+
+### TP1: what it can and cannot do
+
+| Of 100 targets that had a TP1 | 5m | 4h |
+|---|---|---|
+| TP1 reached before the target changed | 72 | 69 |
+| DOL target reached before it changed | 58 | 55 |
+
+It is reached more often because it is nearer. It also pays less, for the same reason. In our tests, taking profit at TP1, at the target, or half and half made no money beyond what luck explains, even before costs, with a stop as far away as the target or half as far. So use it to manage a trade, not as a reason to enter.
+
+Turn it off under **Show → TP1 (nearer first target)**. Touch the target's tag to see how many targets and TP1s were reached on your chart.
 
 ### PoT and how it is worked out
 
@@ -239,11 +251,12 @@ Two bigger views are under **Quick Setup → Display**:
 
 ## 8. Alerts
 
-APEX has 8 alert types. In the **Alerts** group of the settings:
+APEX has 9 alert types. In the **Alerts** group of the settings:
 
 | Alert | At the start |
 |---|---|
 | DOL target reached | **ON** |
+| TP1 reached | **ON** |
 | New DOL target | off |
 | Liquidity sweep | off |
 | Reclaim | off |

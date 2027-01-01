@@ -167,3 +167,22 @@ PoT on STEADY targets, same rule and pieces as for LOCK (`code/pot_lock.py WORK_
 | 1h S&P 500 | 15,422 | 0.623 | 0.664 | 0.07 | **fail** (4.1 points) |
 
 So in STEADY, PoT shows only on 5m charts of the Nasdaq 100 and S&P 500. 5m YM and RTY, 1m and Bitcoin: NOT RUN, so PoT is hidden there.
+
+## 11. TP1, a nearer first target (1 January 2027, DEV-110)
+Rule and limits were fixed first. TP1 is set once per target: the level nearest halfway, else the halfway price (97 to 99 of 100 times). Code: `code/tp1.py`. STEADY mode, real script in PineTS. "Won" and R are before costs; trades overlap, so the chance ranges are wider than simple ones.
+
+| | 5m, 8 pieces | 5m, 6 new pieces | 4h, 7 pieces |
+|---|---|---|---|
+| Ended targets with a TP1 | 1,280 | 936 | 984 |
+| TP1 reached before the target changed, of 100 | 71.6 | 71.5 | 68.7 |
+| Target reached, same targets | 58.4 | 59.2 | 54.6 |
+| Stop as far as the target: all out at the target | 48.9 won, -0.02 R | 45.0, -0.10 R | 48.7, -0.03 R |
+| ... all out at TP1 | 65.6 won, -0.02 R | 60.6, -0.09 R | 64.3, -0.04 R |
+| ... half and half | -0.02 R | -0.10 R | -0.03 R |
+| Stop half as far: all out at the target | 31.0 won, -0.07 R | 29.4, -0.12 R | 34.5, +0.03 R |
+| ... all out at TP1 | 47.6 won, -0.05 R | 45.5, -0.09 R | 48.1, -0.04 R |
+| ... half and half | -0.06 R | -0.11 R | -0.00 R |
+
+**TP1 is hit more often and makes no money by itself.** +0.03 R is within chance. PoT on TP1 failed on the Nasdaq 100 (said 68, seen 72 and 74), so it is not shown.
+
+**Why targets miss.** On 5m, 66 of 100 ended targets were reached, 16 to 17 were left more than 6.6 ATR behind and 17 to 18 were replaced by a much nearer one. Distance decides most of it: of targets that started 1 ATR away or nearer, 80 to 95 of 100 were reached; at 3 to 4 ATR about 42; above 4 ATR 23 to 29 (4h: 86 to 94, 32 and 14).

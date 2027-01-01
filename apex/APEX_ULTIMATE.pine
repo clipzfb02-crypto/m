@@ -18,8 +18,9 @@
 //  highs and lows; session highs and lows; equal highs and lows; range edges;
 //  fair value gaps; optional order and breaker blocks), runs each through a
 //  14-state lifecycle, and shows one target: the leading side's best-ranked
-//  level, held by the R-142 rule until it is reached, replaced or removed. The
-//  default chart draws that target (Neon look, R-167: glow line, tag, newest
+//  level, held by the R-142 rule until it is reached, replaced or removed. A
+//  nearer first target TP1 (R-171) is picked with it and stays until it changes.
+//  The default chart draws that target (Neon look, R-167: glow line, tag, newest
 //  inversion gap, session boxes) and the market data panel (order
 //  flow estimate, VIX, dollar, US 10-year, next news; context only, R-166: the
 //  DOL never reads it); everything else is off.
@@ -67,8 +68,8 @@
 //  Requests (ARCH §16.1, R-29, R-97, R-166; itemised in §08; lint L-REQ): 11
 //  unique calls of 40; 49 tuple elements of 127, R7 and R8 in the object form
 //  counted as their three fields.
-//  Plots: 22 of 64 = 14 data-window plot() calls (ARCH §13.6, contracts/
-//  apex.json) + 8 alertcondition() (classes 8-15); 0 transient parity plots.
+//  Plots: 25 of 64 = 16 data-window plot() calls (ARCH §13.6, contracts/
+//  apex.json) + 9 alertcondition() (classes 8-15, TP1); 0 transient parity plots.
 //  Drawings (caps in indicator()): boxes 500, lines 500, labels 500,
 //  polylines 10 (path and cone); 5 tables (dash, infoT, chipT, d26T, mktT), each
 //  created once; the newest-N limits per object kind are §01 constants.
@@ -795,6 +796,8 @@ bool onHfvg  = lsHfvIn == "On" or (lsHfvIn == "Auto" and lsCol != 0)
 // toggle works in every view (R-106); the Classic look forces the bias table and the imbalance boxes on.
 bool   showDOL   = input.bool(true, "DOL target", group = G_SHOW, display = display.none,
   tooltip = "The shown draw on liquidity: ranked most likely to be reached within the horizon when it was picked, then held until it is reached, removed, more than 6.6 ATR away or replaced by a much nearer one [L1]")
+bool   showTp1   = input.bool(true, "TP1 (nearer first target)", group = G_SHOW, display = display.none, active = showDOL,
+  tooltip = "A nearer price on the way to the DOL target: nearly always the halfway price, or a real level near halfway when there is one. It is picked once, when the target first shows, and stays there until the target changes. Price reaches it more often because it is nearer, and for the same reason it pays less. Not shown when the target was under 1 ATR away [L1]")
 bool   showOther = input.bool(false, "Other-side target", group = G_SHOW, display = display.none, active = lookIn == "APEX",
   tooltip = "APEX look only: best target on the other side of price.")
 bool   showPath  = input.bool(false, "Forward path", group = G_SHOW, display = display.none,
@@ -883,12 +886,14 @@ color  uBelow    = input.color(#FF2BD6, "Sell-side", group = G_COL, inline = "c1
 
 // ── ⑨ Alerts (ARCH §14 with its R-106 note, §17.5 ⑨ "Alerts (8): classes 8-15"; §20.2 R-106 item 6, EP-5) ─────────
 // One toggle per class. They choose only which class lines enter the bundled alert() (§15); the class flags, the
-// scope rules and the eight alertcondition()s never read them. Defaults: class 9 ON, every other class OFF (class 8
+// scope rules and the nine alertcondition()s never read them. Defaults: class 9 and TP1 ON, every other class OFF (class 8
 // by the user decision of 2026-12-17, EP-5). The provisional sweep keeps its ⑪ input (provSweep).
 bool alOn8  = input.bool(false, "New DOL target", group = G_ALR, display = display.none,
   tooltip = "One alert line when the displayed DOL target changes to another level (OFF by default). A change seen again within 10 bars of its last alert waits until it may be sent.")
 bool alOn9  = input.bool(true, "DOL target reached", group = G_ALR, display = display.none,
   tooltip = "One alert line when the target shown on the previous bar is traded through by one tick (a zone: entered by one tick).")
+bool alOnT  = input.bool(true, "TP1 reached", group = G_ALR, display = display.none,
+  tooltip = "One alert line when price trades through TP1 by one tick, also while TP1 is not drawn. None when the DOL target itself is reached on the same bar.")
 bool alOn10 = input.bool(false, "Liquidity sweep", group = G_ALR, display = display.none,
   tooltip = "A ranked level was traded through and the bar closed back inside.")
 bool alOn11 = input.bool(false, "Reclaim", group = G_ALR, display = display.none,
@@ -1330,6 +1335,18 @@ type M17State
     int   czSide    = 0             // the shown target's side (dolLv.side; 0 none): the "DOL side" plot (R-106 item 9)
     // the shown-target hold (ARCH §20.2 R-142, R-144, R-147), as of the last engine bar
     float dolP1     = na            // dolLv's near price stored at the end of E10 (step 1 of the next engine bar tests it)
+    // TP1 (R-171), as of the last engine bar: price, side, name and whether it was reached; fixed until the shown target
+    // changes. Counts over the ended shown targets of this chart: ended, reached, ended with a TP1, of those: TP1 reached, target reached
+    float tp1       = na
+    int   tpSide    = 0
+    string tpName   = ""
+    bool  tpHit     = false
+    int   tpBar     = na
+    int   endN      = 0
+    int   endR      = 0
+    int   tpN       = 0
+    int   tpR       = 0
+    int   tpT       = 0
     int   hCh       = 0             // consecutive engine bars on which a rival's prior led by >= HOLD_DELTA
     int   dolWhy    = 0             // the cause of the last change (DW_*; 0 before the first target)
     int   hStartN   = na            // the hold's start: engine bar (nEng) and bar open time (the tooltip's "Shown since")
@@ -5580,6 +5597,10 @@ int    c9Kind       = na
 int    c9Tk         = na
 int    c9Ft         = na
 float  c9Px         = na
+// TP1 reached on this bar (R-171): side (0 none), price and name for its alert line
+int    tpEv         = 0
+float  tpEvPx       = na
+string tpEvName     = ""
 string c9Name       = ""
 bool   ifvgUp       = false
 bool   ifvgDn       = false
@@ -5595,6 +5616,7 @@ float  ifvgTopDn    = na
 // bundled alert() text (the toggled classes' lines, §15).
 bool   alC8         = false
 bool   alC9         = false
+bool   alCT         = false
 bool   alC10        = false
 bool   alC11        = false
 bool   alC12        = false
@@ -6453,6 +6475,48 @@ if barstate.isconfirmed and dataOK
         m17.hStartN := na(hNow) ? na : m17.nEng
         m17.hStartT := na(hNow) ? na : time
         m17.hStartB := na(hNow) ? na : bar_index
+    // TP1 (R-171; it reads the hold, and nothing in the engine reads it): first its outcome on this bar (one tick
+    // through, as R-144), then, on a change of the shown target, the counts of the ended one and a new pick: of the live
+    // levels on the target's side between 1/3 and 2/3 of the distance, the one nearest halfway (ties: nearer the
+    // close), else the halfway price; none when the target is under 1 ATR away
+    if not na(m17.tp1) and not m17.tpHit
+        float tR = math.round_to_mintick(m17.tp1)
+        if m17.tpSide == 1 ? hw > tR : lw < tR
+            m17.tpHit := true
+            tpEv      := m17.tpSide
+            tpEvPx    := m17.tp1
+            tpEvName  := m17.tpName
+    if (na(hNow) ? -1 : hNow.id) != (na(hPrev) ? -1 : hPrev.id)
+        if not na(hPrev)
+            m17.endN += 1
+            m17.endR += hWhy == DW_REACHED ? 1 : 0
+            if not na(m17.tp1)
+                m17.tpN += 1
+                m17.tpR += m17.tpHit ? 1 : 0
+                m17.tpT += hWhy == DW_REACHED ? 1 : 0
+        m17.tp1    := na
+        m17.tpSide := 0
+        m17.tpName := ""
+        m17.tpHit  := false
+        m17.tpBar  := na
+        if not na(hNow)
+            float gap = (hNow.price - close) * hNow.side
+            if gap >= atr14 and atr14 > 0
+                float off = na
+                for l in lqPool
+                    if l.side == hNow.side and l.id != hNow.id and not l.hit and l.isLiveTgt()
+                        float x = (l.price - close) * l.side
+                        if x >= gap / 3.0 and x <= gap * 2.0 / 3.0
+                            float o = math.abs(x - gap / 2.0)
+                            if na(off) or o < off or (o == off and x < (m17.tp1 - close) * l.side)
+                                off        := o
+                                m17.tp1    := l.price
+                                m17.tpName := f_levelName(l.kind, l.src, f_has(l.rc, RC_BREAKER))
+                if na(m17.tp1)
+                    m17.tp1    := math.round_to_mintick(close + hNow.side * gap / 2.0)
+                    m17.tpName := "halfway"
+                m17.tpSide := hNow.side
+                m17.tpBar  := bar_index
     dolLv      := hNow
     m17.czSide := na(dolLv) ? 0 : dolLv.side
     m17.dolP1  := na(dolLv) ? na : dolLv.price
@@ -6681,6 +6745,11 @@ if barstate.isconfirmed and dataOK
                   " · " + f_alHit(c9Kind) + " [L3] · not a trade signal" + sfx
         else
             hld += 2
+    // TP1 reached (R-171; no class number): at most once per shown target, so the scope rules are not needed; silent when
+    // the target itself was reached on the same bar
+    alCT := tpEv != 0 and c9To == 0 and stdChart
+    if alCT and alOnT
+        bun += (bun == "" ? "" : "\n") + "APEX DOL " + f_alG(tpEv) + " TP1 reached · " + hd + " · " + f_alPx(tpEvPx) + " · " + tpEvName + " [L3] · not a trade signal" + sfx
     // classes 10-12 · M06's selected event per side (R-5, R-51, R-92, R-132): 8 with a rank at t−1 → 10 (liquidity
     // sweep), 9 → 11 (reclaim), 10 → 12 (accepted beyond); named as the object was at t−1 (selPx, selSrc)
     bool r10 = f_alR2(10)
@@ -6957,11 +7026,12 @@ if barstate.isconfirmed and str.length(alBundle) > 0
 if sweepLive
     alert(sweepLiveMsg, alert.freq_once_per_bar)  // apex-ignore: L-TAG message assembled from tagged texts; S16's string scan checks every message
 
-// The eight alertcondition()s (classes 8-15; R-139's exact titles and constant messages, final): E16's flags
+// The nine alertcondition()s (classes 8-15 and TP1, R-171; R-139's exact titles and constant messages, final): E16's flags
 // after the scope rules and R-111's AND, at global scope. No formation date and no data-quality suffix; the
 // placeholders name surviving data-window titles only.
 alertcondition(alC8, "APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · side {{plot("DOL side −1/0/+1 [K2·L4]")}} (1 above, -1 below) · price {{plot("DOL price [L1]")}} [L1] · not a trade signal')
 alertcondition(alC9, "APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the previous bar was traded through (a zone: entered) by one tick [L3] · not a trade signal")
+alertcondition(alCT, "APEX DOL TP1 reached", "APEX DOL TP1 reached · {{ticker}} {{interval}} · the nearer first target was traded through by one tick [L3] · not a trade signal")
 alertcondition(alC10, "APEX liquidity sweep", "APEX liquidity sweep · {{ticker}} {{interval}} · a nearby level was traded through and the bar closed back [L3] · not a trade signal")
 alertcondition(alC11, "APEX reclaim", "APEX reclaim · {{ticker}} {{interval}} · price closed back across a level it had closed beyond [L3] · not a trade signal")
 alertcondition(alC12, "APEX accepted beyond", "APEX accepted beyond · {{ticker}} {{interval}} · 3 closes beyond a level [L3] · not a trade signal")
@@ -7062,6 +7132,10 @@ f_dolTip(Liq lv, string l3) =>
     t += "\nShown since " + (na(m17.hStartT) ? "—" : str.format_time(m17.hStartT, "EEE dd MMM yyyy HH:mm", "America/New_York") + " NY") + " (" + str.tostring(na(m17.hStartB) ? 0 : nz(x0Eng, bar_index) - m17.hStartB) + " bars) [L1]. " + (neon ? "" : "Chances are counted over the next " + str.tostring(H) + " bars from this bar (≈ " + f_durTxt(H) + ") [L1]. ") + "This target stays until price reaches it, it disappears or it gets more than 6.6 ATR away" + (modeLock ? " (LOCK mode)" : ", or until another target is much nearer for " + str.tostring(N_HOLD) + (N_HOLD == 1 ? " bar" : " bars") + " in a row (≈ " + f_durTxt(N_HOLD) + ")") + " [L1]."
     if l3 == "chance shown only for this side's nearest target [L1]"
         t += "\nThe chance is shown only for this side's nearest target [L1]"
+    if showTp1
+        t += "\nTP1: " + (na(m17.tp1) ? "none, the target was under 1 ATR away when it first showed [L1]" : str.tostring(m17.tp1, format.mintick) + " (" + m17.tpName + "), " + (m17.tpHit ? "reached ✓" : "not reached yet") + ". It stays at this price until the target changes [L1]")
+    if m17.endN > 0
+        t += "\nEnded targets on this chart: " + str.tostring(m17.endR) + " of " + str.tostring(m17.endN) + " reached" + (showTp1 and m17.tpN > 0 ? ". Of the " + str.tostring(m17.tpN) + " that had a TP1: TP1 reached " + str.tostring(m17.tpR) + ", target reached " + str.tostring(m17.tpT) : "") + ". Reached is not a win: your stop can be hit first [L2]"
     t += "\nDraw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1]."
     if not lv.isPoint()
         t += "\nA zone counts as reached when price trades into it by one tick [L1]"
@@ -7401,6 +7475,26 @@ if barstate.islast
         tTx += neon ? "" : "\nnot a trade signal"
         dLb.push(label.new(xR, dolLv.price, tTx,  // apex-ignore: L-TAG text built above with f_tag on its Draw Score number and tagged line 3 / outcome texts
           style = label.style_label_left, color = cLblBg, textcolor = c, size = txtSz, textalign = text.align_left, tooltip = tip))
+
+// ── TP1 (R-171): one dotted line from the bar where the target first showed, and one small tag at its end, on the side
+// away from the DOL tag; left of the line's end in the looks with the tall DOL label. No PoT here: on TP1 it failed its
+// check on the Nasdaq 100 (DEV-110). Grey with a check mark once reached. 1 line + 1 label.
+var line  tpLn = na
+var label tpLb = na
+if barstate.islast
+    line.delete(tpLn)
+    label.delete(tpLb)
+    tpLn := na
+    tpLb := na
+    if showDOL and showTp1 and stdChart and not na(dolLv) and not na(m17.tp1)
+        int   tX  = neon ? xEnd - 8 : xEnd
+        color tC0 = m17.tpSide == 1 ? cAbove : cBelow
+        color tC  = m17.tpHit ? color.new(cInk, 55) : lightBg ? color.from_gradient(0.35, 0.0, 1.0, tC0, #000000) : tC0
+        string tK = m17.tpName == "halfway" ? "the halfway price, not a liquidity level" : m17.tpName
+        string tS = m17.tpSide == 1 ? (neon ? label.style_label_upper_left : label.style_label_upper_right) : neon ? label.style_label_lower_left : label.style_label_lower_right
+        tpLn := line.new(f_x(m17.tpBar), m17.tp1, tX, m17.tp1, color = color.new(tC, m17.tpHit ? 65 : 20), style = line.style_dotted, width = 2)
+        tpLb := label.new(tX, m17.tp1, "TP1 " + str.tostring(m17.tp1, format.mintick) + (m17.tpHit ? " ✓" : ""), style = tS, color = color.new(cPanel, 100), textcolor = tC, size = size.small,
+          tooltip = "TP1, a nearer first target: " + tK + ". " + (m17.tpHit ? "Price has traded through it [L1]" : "It stays here until the DOL target changes. Nearer targets are reached more often and pay less, so TP1 does not make a trade better by itself [L1]") + "\nNot a trade signal.")
 
 // ── M20 path and cone (ARCH §4.3 V1, §9.1-§9.2, §13.5, §16.3; R-90, R-91; R-106 item 5): two polylines in
 // xloc.bar_index, anchored at the last engine bar x0 (R-91), each behind its ② toggle (both OFF). The path is the
@@ -7787,7 +7881,7 @@ if debugOn and barstate.islast
 // ═══════════════════════════════════════════════════════════════════════════════
 // §17 DEBUG AND DATA WINDOW
 // ═══════════════════════════════════════════════════════════════════════════════
-// The data window (ARCH §13.6 as amended by R-106; BUILD_PLAN S17): the 14 shipped plots in §13.6 order, every colour a
+// The data window (ARCH §13.6 as amended by R-106; BUILD_PLAN S17): the 16 shipped plots in §13.6 order, every colour a
 // constant (a series colour counts twice in the 64-plot budget). On a non-standard chart (R-111) DOL side reads 0 and
 // every target and Reach plot na.
 // 1. R-106 item 9: the shown target's side, m17.czSide (−1 ▼, 0 none, +1 ▲) of the R-142 hold; the alerts and the gates
@@ -7796,6 +7890,7 @@ plot(stdChart ? m17.czSide : 0, "DOL side −1/0/+1 [K2·L4]", color = cGhost, d
 // 2-7. M17 per side (ARCH §13.6; BUILD_PLAN S10), as of the last engine bar: T's price (L1), its distance d (L2) and its
 // Draw Score (K2, L4; an integer 0-100 rank of this chart's own last 500 bars, not a probability: no percent sign)
 plot(stdChart and not na(dolLv) ? dolLv.price : na, "DOL price [L1]", color = cGhost, display = display.data_window)
+plot(stdChart and showTp1 ? m17.tp1 : na, "TP1 price [L1]", color = cGhost, display = display.data_window)
 plot(stdChart and not na(bestUp) ? bestUp.price : na, "Target ▲ price [L1]", color = #00C853, display = display.data_window)
 plot(stdChart and not na(bestDn) ? bestDn.price : na, "Target ▼ price [L1]", color = #FF1744, display = display.data_window)
 plot(stdChart ? m17.dUp : na, "Dist ▲ ATR [L2]", color = #00C853, display = display.data_window, precision = 2)
