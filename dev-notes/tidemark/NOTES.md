@@ -110,3 +110,22 @@ Equal stop, after 1 point cost, NQ 5m 2023 to 2025. Counted twice, independently
 - Checks: 39 charts and odd-data files, 0 runtime warnings, no candle closed with a target under 20%. Repaint checks (closed and live candles, 5 charts): 10 of 10 pass, offline approximation. NOT RUN: compile in the user's chart app; trading result of the new rule.
 - Video watched (touch and finish odds on ES, 112 s): same touch formula as ours; new to us only "next hour is wider after a wild hour" (ARCH). Offered as a test, not ordered yet.
 
+
+## Test: last hour and real past moves instead of the bell curve (plan written before any result, 2027-01-01)
+Ideas from the public video on touch odds. NQ 5m, every half hour of every day, distance 0.15 to 1.0%, up and down. Base = the script's own formula (day forecast, weight 0.5, trim 0.95).
+- M1 last hour: remaining variance + g x (last hour against what was expected, minus 1) x the share of the coming half hours, fading by rho each half hour. g, rho and one scale fitted on 2023-24 only.
+- M2 past moves: the touch curve read from the 2023-24 moves divided by their expected size, instead of the normal curve. M3 = both.
+- Control: base with only the scale refitted, so a gain cannot come from the scale alone.
+- Adopted only if Brier and log loss are both lower than base AND control in 2025, in NQ 2026 and in ES 2026 (no refit for ES), with a day-by-day t of 2 or more over all unseen days, the Brier gain is 1% or more, and said against touched is not worse. One version, nothing tuned afterwards.
+
+### Result of that test: FAIL, so nothing was added (`arch.py`)
+Fitted on 488 days of 2023-24: g 0.62, rho 0.39, scale 1.035 (control 1.034). Brier against base on unseen days, minus = better:
+
+| | NQ 2025 (235 days) | NQ 2026 (86) | ES 2026 (49) | t, all unseen days |
+|---|---|---|---|---|
+| Control (scale only) | +0.70% | +1.46% | +0.82% | -5.5 |
+| M1 last hour | +0.34% | +0.97% | +0.55% | -3.4 |
+| M2 past moves | +0.35% | +0.70% | +0.35% | -4.1 |
+| M3 both | +0.02% | +0.28% | +0.11% | -0.9 |
+
+Both ideas beat the control by a little, but none beats the formula already in the script. Caveat: the script's trim of 0.95 was chosen earlier with 2026 prices in view, so the base has a small head start in 2026 (not fitted on 2025 scores). Not tuned further, as the plan said.
