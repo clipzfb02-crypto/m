@@ -66,3 +66,8 @@ Validator pass, 0 runtime warnings, closed-candle repaint checks pass (prefix 2 
 ## Next
 - The user pastes it in the chart app; fix any compile error they send.
 - Forward demo only.
+
+## Test: does it help when Tidemark and the DOL point the same way (plan written before any result)
+- NQ 5m 2023 to 2025. Tidemark's own targets as already run (A+ only, and Balanced). DOL = `apex/APEX_ULTIMATE.pine`, default settings, run on pieces of 6,000 candles, the first 1,500 of each are warm-up and not used.
+- At the candle where a Tidemark target is set: the DOL's shown target above price = up, below = down, none = no view. Groups: agree, disagree, no view.
+- It is added to the script only if, for the same setting, "agree" beats "disagree" in both periods (2023-24 and 2025) on both measures: touched minus said, and the result of an equal stop after 1 point cost; and the equal-stop result of "agree" is above zero in both periods with a t of 2 or more over all days. One version, nothing tuned.
