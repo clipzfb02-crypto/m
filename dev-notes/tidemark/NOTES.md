@@ -139,3 +139,11 @@ Both ideas beat the control by a little, but none beats the formula already in t
 - Seen in the app: BTC 1m, 5m, 24m, 4h and NAS100 5m (Pepperstone), desktop and phone size, beige, white and dark. For the whole tag to stay in view: Chart settings, Canvas, Margins, Right = 35 (kept after a reload). On a phone-size screen the app shows fewer free candles, so the chart must be dragged left to see the tag.
 - Not possible from a script in that app: the grey price tag on the right price scale.
 - Checks of the final file: 33 charts and odd-data files and 2 runs with all display settings on, 0 runtime warnings. Repaint checks (closed and live candles, 5 charts) 10 of 10 pass, offline approximation; the EURUSD live one on the last 5,000 candles (it timed out on the full file).
+
+### Would a taller box be better? (user question, 2027-01-01; nothing changed in the script)
+Test `boxsize.py`: NQ 5m, 765 days 2022-12 to 2025-12 (and 50 days late 2026), box of 1x, 1.5x, 2x, 3x, 4x today's height, same target price for every size (0.15 or 0.30 of the expected daily move past the middle), same-candle doubt = loss, 1 point cost, 12 random prices a day as control.
+- The user's picture is right: when price touched a box and later reached the near target, it first went through the far side of the box 67% of the time (1x). With 2x: 57%, 4x: 44%.
+- Buying the touch with the stop past the box: 1x wins 26%, -0.18 R; 2x wins 44%, -0.13 R; 4x wins 61%, -0.09 R. More wins, but the stop grows as fast, so every size loses.
+- Going through and then closing back out within 12 candles, stop behind the spike: 1x 48% wins, -0.02 R (t -0.5); 1.5x +0.03 R (t 0.6); 2x +0.04 R (t 0.9); 3x -0.04 R. About break-even, no proven edge. Much less bad than buying the touch.
+- The zones do about the same as random prices in the long sample. Late 2026 is too small to read (30 to 75 trades).
+- A taller box is already a setting: Size (1 to 4).
