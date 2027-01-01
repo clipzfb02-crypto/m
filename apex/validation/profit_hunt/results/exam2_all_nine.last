@@ -1,0 +1,63 @@
+name model/rule_stretch.py  mkt NAS  n 609  win 42.5  rr 1.59  R 0.097  aR 0.095  t 1.88  bp 3.22  tbp 1.78  yrs 4/4  top5 0.18
+   cost x0.5: R 0.113   cost x2: R 0.066   long/short aR {-1: (353, np.float64(0.045)), 1: (256, np.float64(0.163))} years R {2023: 0.12, 2024: 0.14, 2025: 0.04, 2026: 0.08}
+name    other market (information)  mkt SPX  n 353  win 44.5  rr 1.39  R 0.058  aR 0.058  t 0.96  bp 1.72  tbp 0.91  yrs 3/4  top5 0.51
+name    other market (information)  mkt DAX  n 317  win 44.5  rr 1.27  R 0.009  aR 0.009  t 0.14  bp 0.75  tbp 0.36  yrs 1/3  top5 3.53
+name    other market (information)  mkt XAU  n 882  win 40.1  rr 1.39  R -0.039  aR -0.042  t -1.04  bp -1.29  tbp -1.12  yrs 3/4  top5 11020368478.58
+name    other market (information)  mkt BTC  n 4945  win 36.6  rr 1.35  R -0.171  aR -0.172  t -8.47  bp -4.14  tbp -7.6  yrs 0/4  top5 22026880692.21
+name model/rule_outerline.py  mkt NAS  n 371  win 42.6  rr 1.54  R 0.077  aR 0.071  t 1.04  bp 2.79  tbp 1.19  yrs 3/4  top5 0.4
+   cost x0.5: R 0.093   cost x2: R 0.045   long/short aR {-1: (193, np.float64(0.039)), 1: (178, np.float64(0.107))} years R {2023: 0.08, 2024: 0.11, 2025: 0.2, 2026: -0.05}
+name    other market (information)  mkt SPX  n 231  win 47.2  rr 1.37  R 0.109  aR 0.108  t 1.37  bp 2.91  tbp 1.22  yrs 3/4  top5 0.41
+name    other market (information)  mkt DAX  n 155  win 47.7  rr 1.25  R 0.063  aR 0.062  t 0.67  bp 1.16  tbp 0.41  yrs 2/3  top5 1.05
+name    other market (information)  mkt XAU  n 376  win 39.4  rr 1.39  R -0.058  aR -0.065  t -1.05  bp -1.7  tbp -1.02  yrs 2/4  top5 10187681881.6
+name    other market (information)  mkt BTC  n 1201  win 36.1  rr 1.34  R -0.187  aR -0.188  t -4.58  bp -3.89  tbp -3.42  yrs 0/4  top5 14139935001.12
+name model/rule_linmodel.py  mkt NAS  n 1187  win 39.8  rr 1.58  R 0.024  aR 0.023  t 0.62  bp 0.57  tbp 0.42  yrs 2/4  top5 0.39
+   cost x0.5: R 0.039   cost x2: R -0.006   long/short aR {-1: (681, np.float64(0.034)), 1: (506, np.float64(0.008))} years R {2023: -0.06, 2024: 0.08, 2025: -0.01, 2026: 0.08}
+name    other market (information)  mkt SPX  n 793  win 41.4  rr 1.5  R 0.034  aR 0.034  t 0.79  bp 0.4  tbp 0.28  yrs 3/4  top5 0.45
+name    other market (information)  mkt DAX  n 607  win 41.2  rr 1.36  R -0.026  aR -0.026  t -0.55  bp -1.34  tbp -0.84  yrs 0/3  top5 10630318413.34
+name    other market (information)  mkt XAU  n 1560  win 39.4  rr 1.46  R -0.029  aR -0.03  t -0.94  bp -0.66  tbp -0.73  yrs 2/4  top5 11553235114.42
+name    other market (information)  mkt BTC  n 6817  win 36.3  rr 1.36  R -0.172  aR -0.172  t -9.99  bp -4.31  tbp -9.08  yrs 0/4  top5 23351606646.31
+name boxreclaim/rule_outerbox_go.py  mkt NAS  n 432  win 35.9  rr 1.83  R 0.016  aR 0.013  t 0.18  bp -0.21  tbp -0.09  yrs 2/4  top5 3.97
+   cost x0.5: R 0.032   cost x2: R -0.015   long/short aR {-1: (211, np.float64(-0.015)), 1: (221, np.float64(0.04))} years R {2023: 0.09, 2024: 0.19, 2025: -0.05, 2026: -0.17}
+name    other market (information)  mkt SPX  n 273  win 41.8  rr 1.55  R 0.062  aR 0.059  t 0.65  bp 1.15  tbp 0.45  yrs 3/4  top5 1.85
+name    other market (information)  mkt DAX  n 149  win 53.0  rr 1.07  R 0.086  aR 0.087  t 0.95  bp 3.76  tbp 0.87  yrs 3/4  top5 1.27
+name    other market (information)  mkt XAU  n 412  win 36.4  rr 1.66  R -0.03  aR -0.036  t -0.48  bp -0.62  tbp -0.3  yrs 1/4  top5 30530908778.5
+name    other market (information)  mkt BTC  n 1178  win 21.6  rr 3.64  R 0.002  aR 0.003  t 0.03  bp 0.63  tbp 0.26  yrs 2/4  top5 62.22
+name clock/rule_gapconf.py  mkt NAS  n 180  win 42.2  rr 1.58  R 0.085  aR 0.078  t 0.74  bp 3.23  tbp 0.68  yrs 3/4  top5 1.31
+   cost x0.5: R 0.097   cost x2: R 0.061   long/short aR {-1: (69, np.float64(0.246)), 1: (111, np.float64(-0.026))} years R {2023: 0.07, 2024: 0.55, 2025: -0.28, 2026: 0.03}
+name    other market (information)  mkt SPX  n 149  win 36.9  rr 1.41  R -0.11  aR -0.119  t -1.12  bp -3.82  tbp -1.1  yrs 1/4  top5 17490884025.89
+name    other market (information)  mkt DAX  n 110  win 47.3  rr 1.22  R 0.044  aR 0.044  t 0.37  bp -0.34  tbp -0.08  yrs 2/3  top5 3.68
+name    other market (information)  mkt XAU  n 147  win 39.5  rr 1.53  R -0.002  aR -0.009  t -0.09  bp -2.24  tbp -0.53  yrs 1/4  top5 16230362753.36
+name    other market (information)  mkt BTC  n 185  win 40.0  rr 1.77  R 0.106  aR 0.106  t 0.84  bp 9.73  tbp 0.9  yrs 1/4  top5 1.54
+name clock/rule_gaplong.py  mkt NAS  n 197  win 44.7  rr 1.34  R 0.042  aR 0.013  t 0.14  bp 1.08  tbp 0.27  yrs 1/4  top5 2.16
+   cost x0.5: R 0.054   cost x2: R 0.018   long/short aR {1: (197, np.float64(0.013))} years R {2023: -0.01, 2024: 0.23, 2025: -0.06, 2026: -0.02}
+name    other market (information)  mkt SPX  n 200  win 43.5  rr 1.37  R 0.028  aR -0.001  t -0.01  bp 0.29  tbp 0.1  yrs 1/4  top5 3.31
+name    other market (information)  mkt DAX  n 162  win 52.5  rr 1.08  R 0.076  aR 0.047  t 0.58  bp 1.99  tbp 0.72  yrs 2/3  top5 1.05
+name    other market (information)  mkt XAU  n 205  win 45.9  rr 1.33  R 0.056  aR 0.024  t 0.29  bp 2.69  tbp 0.8  yrs 2/4  top5 1.61
+name    other market (information)  mkt BTC  n 258  win 41.9  rr 1.74  R 0.123  aR 0.107  t 1.08  bp 10.66  tbp 1.34  yrs 3/4  top5 1.14
+name clock/rule_volnoon.py  mkt NAS  n 212  win 45.3  rr 1.33  R 0.047  aR 0.038  t 0.46  bp 1.08  tbp 0.31  yrs 2/4  top5 1.96
+   cost x0.5: R 0.059   cost x2: R 0.023   long/short aR {-1: (89, np.float64(0.046)), 1: (123, np.float64(0.033))} years R {2023: -0.15, 2024: -0.05, 2025: 0.02, 2026: 0.16}
+name    other market (information)  mkt SPX  n 174  win 38.5  rr 1.32  R -0.094  aR -0.103  t -1.11  bp -2.79  tbp -0.97  yrs 2/4  top5 18654557581.06
+name    other market (information)  mkt DAX  n 232  win 48.3  rr 0.97  R -0.039  aR -0.042  t -0.65  bp -1.23  tbp -0.58  yrs 1/3  top5 17462338030.83
+name    other market (information)  mkt XAU  n 258  win 43.8  rr 1.34  R 0.019  aR 0.015  t 0.23  bp 0.57  tbp 0.19  yrs 2/4  top5 4.12
+name    other market (information)  mkt BTC  n 308  win 43.8  rr 1.63  R 0.132  aR 0.132  t 1.43  bp 8.58  tbp 1.27  yrs 4/4  top5 0.99
+name continuation/rule_boxhold.py  mkt NAS  n 295  win 48.1  rr 1.24  R 0.058  aR 0.054  t 0.91  bp 3.25  tbp 0.92  yrs 3/4  top5 0.91
+   cost x0.5: R 0.068   cost x2: R 0.038   long/short aR {-1: (134, np.float64(0.077)), 1: (161, np.float64(0.035))} years R {2023: 0.2, 2024: 0.11, 2025: 0.02, 2026: -0.1}
+name    other market (information)  mkt SPX  n 150  win 52.0  rr 1.08  R 0.057  aR 0.056  t 0.78  bp 2.15  tbp 0.5  yrs 2/4  top5 1.26
+name    other market (information)  mkt DAX  n 124  win 58.9  rr 0.74  R 0.017  aR 0.016  t 0.27  bp 2.44  tbp 0.73  yrs 2/4  top5 3.79
+name    other market (information)  mkt XAU  n 229  win 48.9  rr 1.18  R 0.043  aR 0.039  t 0.66  bp -0.13  tbp -0.04  yrs 3/4  top5 1.32
+name    other market (information)  mkt BTC  n 542  win 40.6  rr 1.66  R 0.068  aR 0.068  t 1.04  bp 7.42  tbp 1.55  yrs 2/4  top5 1.18
+name continuation/rule_tenoclock.py  mkt NAS  n 276  win 43.8  rr 1.38  R 0.037  aR 0.034  t 0.47  bp 1.69  tbp 0.4  yrs 2/4  top5 1.67
+   cost x0.5: R 0.046   cost x2: R 0.019   long/short aR {-1: (127, np.float64(0.055)), 1: (149, np.float64(0.017))} years R {2023: -0.11, 2024: 0.16, 2025: -0.12, 2026: 0.13}
+name    other market (information)  mkt SPX  n 119  win 50.4  rr 1.24  R 0.098  aR 0.097  t 0.99  bp 4.66  tbp 0.75  yrs 2/4  top5 1.31
+name    other market (information)  mkt DAX  n 190  win 52.1  rr 0.97  R 0.016  aR 0.015  t 0.26  bp -0.27  tbp -0.08  yrs 2/4  top5 3.6
+name    other market (information)  mkt XAU  n 300  win 44.7  rr 1.15  R -0.034  aR -0.038  t -0.64  bp -1.57  tbp -0.48  yrs 2/4  top5 14395812539.84
+name    other market (information)  mkt BTC  n 729  win 33.2  rr 2.33  R 0.11  aR 0.109  t 1.36  bp 6.04  tbp 1.38  yrs 3/4  top5 0.74
+EXAM 2 model/rule_stretch.py R 0.097 p 0.0305 Holm 0.2746 FAIL
+EXAM 2 model/rule_outerline.py R 0.077 p 0.1496 Holm 1 FAIL
+EXAM 2 continuation/rule_boxhold.py R 0.058 p 0.1818 Holm 1 FAIL
+EXAM 2 clock/rule_gapconf.py R 0.085 p 0.2301 Holm 1 FAIL
+EXAM 2 model/rule_linmodel.py R 0.024 p 0.2678 Holm 1 FAIL
+EXAM 2 continuation/rule_tenoclock.py R 0.037 p 0.3194 Holm 1 FAIL
+EXAM 2 clock/rule_volnoon.py R 0.047 p 0.323 Holm 1 FAIL
+EXAM 2 boxreclaim/rule_outerbox_go.py R 0.016 p 0.4286 Holm 1 FAIL
+EXAM 2 clock/rule_gaplong.py R 0.042 p 0.4444 Holm 1 FAIL

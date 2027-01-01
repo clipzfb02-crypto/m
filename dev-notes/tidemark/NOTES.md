@@ -147,3 +147,6 @@ Test `boxsize.py`: NQ 5m, 765 days 2022-12 to 2025-12 (and 50 days late 2026), b
 - Going through and then closing back out within 12 candles, stop behind the spike: 1x 48% wins, -0.02 R (t -0.5); 1.5x +0.03 R (t 0.6); 2x +0.04 R (t 0.9); 3x -0.04 R. About break-even, no proven edge. Much less bad than buying the touch.
 - The zones do about the same as random prices in the long sample. Late 2026 is too small to read (30 to 75 trades).
 - A taller box is already a setting: Size (1 to 4).
+
+### Big search after that question (2027-01-01; nothing changed in the script)
+`apex/validation/profit_hunt/README.md`. The bounce at the box has no edge. Going with the day beyond the outer box made money in 2011-2022 but failed the locked 2023-2026 exam (still slightly above zero, not separable from luck). So no alert or signal was added to Tidemark.
