@@ -18,7 +18,21 @@ User's last order: "make sure it's exactly like his, perfect 1-to-1", then pause
 - **NOT knowable from public material:** how the target price and side are picked, the exact dot rule, the exact table rule.
   So a perfect copy cannot be claimed. Seller's own figures: 84.1% of targets touched in a backtest, which the seller says is not a win rate.
 
+## Added 2027-01-01 (user screenshot and more clips; looked at still pictures, not every frame)
+- **Target tool's table (user screenshot):** rows Today `100% (8/8)`, All hits `85%`, Missed `15%`, 4H / 1H / 15m each UP or DOWN
+  (only DOWN seen). Dark cells, purple numbers, grey missed, light blue direction. These are targets touched, not trades won.
+  How the three directions are worked out is not shown. That they help pick the target side is a guess.
+- **Maths clip (one picture every 2.5 s, 75 s, no speech):** S_t = S_year*sqrt(t/252); levels at 1 and 2 standard moves; z = (P - Pref)/EM;
+  touch chance 2*(1-Phi(k)) = 31.7% at +1 and 4.6% at +2, about 63% a day for either side at 1; zone taps are counted, then "reaction confirmed";
+  a mean-reversion formula (Ornstein-Uhlenbeck) as the reason for turns. Its own small print: "reaching is not reacting", "Not every zone holds".
+  This agrees with our zone and % formulas. New idea: optional outer zones at 2 standard moves, and a tap count per zone.
+- **Five other clips (not the same seller):** (1) momentum system, position = average of 7 signals, results are the maker's own claim;
+  (2) expected-range walls from volatility (same idea as our zones) plus option dealer exposure, which needs options data a chart script does not get;
+  (3) option pricing and simulated paths with a 5 to 95% band (same family of maths as our %); (4) list of subjects to study; (5) visuals only.
+  Usable idea: a vote of several trend signals for the direction rows. Untested.
+
 ## Differences still in Tidemark
+0. Table must become: Today, All hits, Missed, 4H, 1H, 15m.
 1. New target comes on the next candle after a hit, not on the next half hour mark.
 2. % is measured to the near edge, with time of day weighting and a forecast of the day's movement.
 3. Zone text says who may get absorbed; the panel has no Bullish/Bearish words.
