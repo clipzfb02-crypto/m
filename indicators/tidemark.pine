@@ -4,7 +4,7 @@
 //
 //  ZONES (up to 3 a day, fixed from 18:00 New York)
 //    Middle = the last daily close. Top and bottom = one expected daily move away
-//    (close x volatility index / square root of 252). A zone above price is where
+//    (NQ and ES: close x volatility index / square root of 252; others: from past days). A zone above price is where
 //    longs may get absorbed. A zone below price is where shorts may get absorbed.
 //    A big dot marks a visit where that looks like it really happened (3 or 4 of 4 signs).
 //    A small dot is a weak sign (2 of 4).
@@ -727,7 +727,7 @@ if barstate.islast
         trRow(4, tfName(tfB), tr1)
         trRow(5, tfName(tfC), tr15)
         string gr = na(tgt) ? (not inP or left <= 0.08 ? "next " + per : "waiting") : tP0 >= APLUS ? "A+" : tP0 >= 0.75 ? "A" : tP0 >= 0.6 ? "B" : "C"
-        row(6, "Setup", gr, na(tgt) ? cMiss : cHit, "Waiting = the next target comes at :00 or :30. Next day = after 18:00 New York (or when the market opens again).\nGrade of the current target, from its chance when it was set: A+ = 85% or more, A = 75%, B = 60%. It grades how likely the target is touched. It is not a chance of winning a trade.")
+        row(6, "Setup", gr, na(tgt) ? cMiss : cHit, (big ? "Waiting = the next target comes on a coming candle. Next " + per + " = when the new " + per + " starts.\n" : "Waiting = the next target comes at :00 or :30. Next day = after 18:00 New York (or when the market opens again).\n") + "Grade of the current target, from its chance when it was set: A+ = 85% or more, A = 75%, B = 60%. It grades how likely the target is touched. It is not a chance of winning a trade.")
         if showMore
             float zu = na
             float zd = na
@@ -739,8 +739,8 @@ if barstate.islast
             row(10, "Longs absorbed", na(zu) or na(S) ? "–" : str.tostring(zu, fmt) + " · " + pct(touchP(math.max(0.0, zu - close - half), S)), cCellT, tipZ)
             row(11, "Shorts absorbed", na(zd) or na(S) ? "–" : str.tostring(zd, fmt) + " · " + pct(touchP(math.max(0.0, close - zd - half), S)), cCellT, tipZ)
             float mins = long ? left * space / 60000.0 : (week ? (N - 1 - wd) * 1440.0 : 0.0) + DLx - mEnd
-            string left = not inP ? "closed" : mins >= 1440 ? str.tostring(math.floor(mins / 1440), "#") + "d " + str.tostring(math.floor((mins % 1440) / 60), "0") + "h" : str.tostring(math.floor(mins / 60), "0") + "h " + str.tostring(math.floor(mins % 60), "0") + "m"
-            row(7, "Time left", left, cCellT, "Deadline: " + dlT + ".")
+            string tLeft = not inP ? "closed" : mins >= 1440 ? str.tostring(math.floor(mins / 1440), "#") + "d " + str.tostring(math.floor((mins % 1440) / 60), "0") + "h" : str.tostring(math.floor(mins / 60), "0") + "h " + str.tostring(math.floor(mins % 60), "0") + "m"
+            row(7, "Time left", tLeft, cCellT, "Deadline: " + dlT + ".")
             row(8, "Movement", na(wild) ? "no data" : (wild < 0.8 ? "calm" : wild > 1.25 ? "wild" : "normal") + " · ±" + str.tostring(nz(S), "0"), cCellT, "Movement so far against the forecast, and the expected move left. " + (na(volIdx) ? "No volatility index found, so the forecast and the zones use past days only." : "Volatility index used: " + str.tostring(volIdx, "#.##")))
             row(9, "% shown / hit", tally.all == 0 ? "–" : str.tostring(100 * tally.sumP / tally.all, "0") + " / " + str.tostring(hp), cCellT, "Average chance shown when targets were set, next to how many were really touched. The two should be close. A target dropped under 5% counts as missed, even if price gets there later.")
 
