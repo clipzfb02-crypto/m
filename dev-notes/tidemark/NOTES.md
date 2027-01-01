@@ -129,3 +129,13 @@ Fitted on 488 days of 2023-24: g 0.62, rho 0.39, scale 1.035 (control 1.034). Br
 | M3 both | +0.02% | +0.28% | +0.11% | -0.9 |
 
 Both ideas beat the control by a little, but none beats the formula already in the script. Caveat: the script's trim of 0.95 was chosen earlier with 2026 prices in view, so the base has a small head start in 2026 (not fitted on 2025 scores). Not tuned further, as the plan said.
+
+## Look again: long but not endless, and the % always readable (2027-01-01)
+- User: the box and the target were "infinitely long" and the % could not be seen. Causes, found by running the script in the chart app itself (dmcharts.com opens without a login): the bars were extended for ever; the tag sat 24 candles ahead while the app keeps about 10 free candles on the right; on a dark chart the greys were nearly invisible.
+- Now: both bars start 100 candles back and end 15 candles past the last one, and move with price (two length settings). Background setting `Auto` reads the chart colour. Box 5% of the chart height, as in the photo. The % is also in the status line next to `TIDE`.
+- Between two targets the last one stays, marked REACHED, MISSED or REACHED LATE (late still counts as missed). Before, the chart showed no target at all after the last candle of a day.
+- Fixed: with few loaded candles the box collapsed to a thin line.
+- Targets, chance, hits and counts are the same as in the last sent file on every candle: NQ 5m (6,000), ES 5m (5,000), BTC 4h (3,000).
+- Seen in the app: BTC 1m, 5m, 24m, 4h and NAS100 5m (Pepperstone), desktop and phone size, beige, white and dark. For the whole tag to stay in view: Chart settings, Canvas, Margins, Right = 35 (kept after a reload). On a phone-size screen the app shows fewer free candles, so the chart must be dragged left to see the tag.
+- Not possible from a script in that app: the grey price tag on the right price scale.
+- Checks of the final file: 33 charts and odd-data files and 2 runs with all display settings on, 0 runtime warnings. Repaint checks (closed and live candles, 5 charts) 10 of 10 pass, offline approximation; the EURUSD live one on the last 5,000 candles (it timed out on the full file).

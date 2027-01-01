@@ -14,8 +14,13 @@
 //    It stays until it is reached, missed, or a candle closes with its chance under 20%.
 //    Then it counts as missed and is replaced. So about 85 of 100 get touched, not 88. The next one
 //    comes at the next half hour (:00 or :30), or on the next candle above 60 minutes.
+//    Until then the last target stays on the chart, marked REACHED, MISSED or REACHED LATE (late counts as missed).
 //    No new target comes in about the last hour (crypto: hour and a half). On days that close early the deadline
 //    is still taken as 16:00, so the % is too high then.
+//  LOOK
+//    One box and one target. Both start 100 candles back, end 15 candles after the last one, and move with price.
+//    The tag with the price and the % is at the right end. The chart needs about 30 candles of free space there.
+//    The % is also in the top line of the chart, next to the name TIDE, in apps that show plot values there.
 //  TABLE (off by default)
 //    Today, All hits, Missed = targets touched, not trades won. 4H, 1H, 15m = trend of the
 //    last closed candle there (2 of 3: side of the average, its slope, last 10 candles).
@@ -57,7 +62,9 @@ string volIn    = input.string("Auto", "Index", options = ["Auto", "Own symbol",
 string volOwn   = input.string("FXCM:VOLX", "Own symbol", group = G3)
 string G4 = "Look and alerts"
 bool   showPan  = input.bool(false, "Show the table", group = G4, tooltip = "Hits, misses and the trend of three timeframes.")
-string bgIn     = input.string("Light", "Chart background", options = ["Light", "Dark"], group = G4, tooltip = "Picks greys that show up on your chart. Light also works on beige and grey.")
+int    lenR     = input.int(15, "Length to the right (candles)", minval = 5, maxval = 100, group = G4, tooltip = "How far the target and the box go past the last candle. They move along with price. The tag with the price and the % sits at the end. If you can't see the tag: drag the chart to the left, or make this smaller. The reference picture has 26.")
+int    lenL     = input.int(100, "Length to the left (candles)", minval = 10, maxval = 1000, group = G4, tooltip = "How far the target and the box go back.")
+string bgIn     = input.string("Auto", "Chart background", options = ["Auto", "Light", "Dark"], group = G4, tooltip = "Picks greys that show up on your chart. Auto looks at the background colour of the chart. Light also works on beige and grey.")
 string panPos   = input.string("Top right", "Table place", options = ["Top right", "Middle right", "Bottom right", "Top left", "Bottom left"], group = G4)
 bool   showMore = input.bool(false, "More rows: time left, movement, honest check, nearest zones", group = G4)
 bool   alTgt    = input.bool(true, "Alert: new target, reached, missed", group = G4)
@@ -337,13 +344,16 @@ var array<label> pastT = array.new<label>()
 var array<label> dots  = array.new<label>()
 var array<int>   dotG  = array.new<int>()
 
-bool  lightBg = bgIn == "Light"
+float bgLum   = 0.299 * color.r(chart.bg_color) + 0.587 * color.g(chart.bg_color) + 0.114 * color.b(chart.bg_color)
+bool  lightBg = bgIn == "Light" or (bgIn == "Auto" and nz(bgLum, 255.0) >= 100.0)
 color cInk   = lightBg ? #27272A : #E4E4E7
 color cMid   = lightBg ? #85858D : #A1A1AA
 color cBase  = lightBg ? #18181F : #FFFFFF               // see-through ink, so the greys keep the same contrast on any background
 color cZone  = color.new(cBase, lightBg ? 79 : 80)
-color cZln   = color.new(cBase, lightBg ? 70 : 52)
+color cZln   = color.new(cBase, lightBg ? 63 : 52)        // middle line of the box
+color cTln   = color.new(cBase, lightBg ? 70 : 52)        // line of the target
 color cOld   = color.new(cBase, 94)
+color cPth   = color.new(cBase, lightBg ? 58 : 50)        // dashed path
 color cTag   = lightBg ? #2D2D36 : #3A3944
 color cTagT  = lightBg ? #9F9EA8 : #D4D4D8
 color cCell  = #2E2C36                                  // table
@@ -745,15 +755,52 @@ bool  liveHit = not na(tgt) and bar_index > tBar and (tDir == 1 ? high >= tgt - 
 float pNow  = na(tgt) ? na : liveHit ? 1.0 : na(S) ? na : touchP(d2t, S)
 pct(float p) => str.tostring(math.min(99.0, math.max(1.0, math.round(p * 100))), "#") + "%"
 
+float oneMid = na
+if zones.size() > 0
+    for z in zones
+        if z.gen == gen and z.name == oneN
+            oneMid := z.mid
+var float hiAll = high
+var float loAll = low
+hiAll := math.max(hiAll, high)
+loAll := math.min(loAll, low)
+float reach = 1.5 * (nz(hi90, hiAll) - nz(lo90, loAll))
+// Between two targets the finished one stays on the chart, marked REACHED or MISSED, until the next one comes
+var float lastT  = na
+var bool  lastH  = false
+var string lastN = ""
+var bool  lastL  = false                                // price came there after all, but too late to count
+int hitN = tally.hit
+if na(tgt) and not na(tgt[1])
+    lastT := tgt[1]
+    lastH := hitN > nz(hitN[1])
+    lastN := tNm
+    lastL := false
+else if na(tgt) and not na(lastT) and not lastH and high >= lastT - tick5 and low <= lastT + tick5
+    lastL := true
+string endS = lastH ? "REACHED" : lastL ? "REACHED LATE" : "MISSED"
+bool  live  = not na(tgt)
+float seeT  = live ? tgt : lastT
+float scrT  = not na(seeT) and math.abs(seeT - close) <= reach ? seeT : na                                // target and box when they are near enough to be kept on the screen
+float scrB  = manyIn == "One" and showZone and math.abs(oneMid - close) <= reach ? oneMid : na
+float scrHi = math.max(high, nz(scrT, high), nz(scrB, high))
+float scrLo = math.min(low, nz(scrT, low), nz(scrB, low))
+
 // Height of the zones and of the target band as drawn: a fixed share of what the chart shows, so it looks the same on every chart
 var float hv = na
 if barstate.islast
-    float top9 = math.max(hi90, nz(tgt, hi90))
-    float low9 = math.min(lo90, nz(tgt, lo90))
-    float want = hIn == "Points" ? half : math.max(syminfo.mintick * 2, 0.032 * (nz(top9, high) - nz(low9, low)) * hMul)
+    float top9 = scrHi                                     // the price range the chart shows (last 90 candles, or all there are)
+    float low9 = scrLo
+    for i = 1 to 89
+        if i > bar_index
+            break
+        top9 := math.max(top9, scrHi[i])
+        low9 := math.min(low9, scrLo[i])
+    float want = hIn == "Points" ? half : math.max(syminfo.mintick * 2, 0.035 * (top9 - low9) * hMul)
     if na(hv) or want > hv * 1.1 or want < hv * 0.91
         hv := want
-    int R0 = bar_index + 24
+    int R0 = bar_index + lenR                              // both ends are fixed distances from the last candle, so the drawing travels with price
+    int LC = math.max(0, bar_index - lenL)
     if showZone and zones.size() > 0
         for z in zones
             bool isCur = z.gen == gen
@@ -765,20 +812,17 @@ if barstate.islast
                 z.ln := na
                 z.tx := na
                 continue
-            int  L0 = math.max(0, isCur ? math.min(bar_index - 150, math.max(z.born, bar_index - 4000)) : math.max(z.born, bar_index - 4000))
+            int  L0 = isCur ? LC : math.max(0, z.born, bar_index - 4000)
             color bg = isCur ? cZone : cOld
             if na(z.bx)
-                z.bx := box.new(L0, z.mid + hv, R0, z.mid - hv, border_color = color(na), bgcolor = bg, extend = isCur ? extend.both : extend.none)
-                z.ln := line.new(L0, z.mid, R0, z.mid, width = 2, extend = isCur ? extend.both : extend.none)
+                z.bx := box.new(L0, z.mid + hv, R0, z.mid - hv, border_color = color(na), bgcolor = bg)
+                z.ln := line.new(L0, z.mid, R0, z.mid, width = 2)
                 z.tx := label.new(R0, z.mid, "", style = label.style_label_lower_left, color = color(na), textalign = text.align_left, size = size.small)
             z.bx.set_left(L0)
             z.bx.set_right(R0)
             z.bx.set_bgcolor(bg)
             z.bx.set_top(z.mid + hv)
             z.bx.set_bottom(z.mid - hv)
-            if not cur
-                z.bx.set_extend(extend.none)
-                z.ln.set_extend(extend.none)
             z.ln.set_xy1(L0, z.mid)
             z.ln.set_xy2(R0, z.mid)
             z.ln.set_color(isCur ? cZln : color.new(cBase, 84))
@@ -792,25 +836,25 @@ if barstate.islast
             z.tx.set_text(showTxt and isCur ? what + (z.taps > 1 and z.state != 1 ? " · tapped " + str.tostring(z.taps) + "x" : "") + (z.state == 1 or na(S) ? "" : " · " + pct(pz)) : "")
             z.tx.set_textcolor(color.new(isCur ? cInk : cMid, isCur ? 10 : 35))
             z.tx.set_tooltip(z.name + "  " + str.tostring(z.mid, fmt) + "\nThe % is the chance that price touches this zone before the deadline. It says nothing about whether the zone holds.")
-    if showTgt and not na(tgt)
-        int T0 = math.max(0, math.min(bar_index - 150, math.max(tBar, bar_index - 4000)))   // at least 150 candles back, as in the reference picture
+    if showTgt and not na(seeT) and (live or not na(scrT))
         if na(tOut)
-            tOut := box.new(T0, tgt, R0, tgt, border_color = color(na), bgcolor = color.new(cBase, lightBg ? 93 : 90), extend = extend.left)
-            tIn  := box.new(T0, tgt, R0, tgt, border_color = color(na), bgcolor = color.new(cBase, lightBg ? 89 : 84), extend = extend.left)
-            tLn  := line.new(T0, tgt, R0, tgt, color = cZln, width = 2, extend = extend.left)
-            tPth := line.new(bar_index, close, R0, tgt, color = color.new(cBase, lightBg ? 58 : 50), style = line.style_dashed)
-            tTag := label.new(R0, tgt, "", style = label.style_label_left, color = cTag, textcolor = cTagT, size = size.normal, textalign = text.align_left)
-        tOut.set_lefttop(T0, tgt + hv / 2)
-        tOut.set_rightbottom(R0, tgt - hv / 2)
-        tIn.set_lefttop(T0, tgt + hv / 4)
-        tIn.set_rightbottom(R0, tgt - hv / 4)
-        tLn.set_xy1(T0, tgt)
-        tLn.set_xy2(R0, tgt)
+            tOut := box.new(LC, seeT, R0, seeT, border_color = color(na), bgcolor = color.new(cBase, lightBg ? 93 : 90))
+            tIn  := box.new(LC, seeT, R0, seeT, border_color = color(na), bgcolor = color.new(cBase, lightBg ? 88 : 84))
+            tLn  := line.new(LC, seeT, R0, seeT, color = cTln, width = 2)
+            tPth := line.new(bar_index, close, R0, seeT, color = cPth, style = line.style_dashed)
+            tTag := label.new(R0, seeT, "", style = label.style_label_left, color = cTag, textcolor = cTagT, size = size.normal, textalign = text.align_left)
+        tOut.set_lefttop(LC, seeT + 0.42 * hv)
+        tOut.set_rightbottom(R0, seeT - 0.42 * hv)
+        tIn.set_lefttop(LC, seeT + 0.225 * hv)
+        tIn.set_rightbottom(R0, seeT - 0.225 * hv)
+        tLn.set_xy1(LC, seeT)
+        tLn.set_xy2(R0, seeT)
+        tPth.set_color(live ? cPth : color.new(cBase, 100))
         tPth.set_xy1(bar_index, close)
-        tPth.set_xy2(R0, tgt)
-        tTag.set_xy(R0, tgt)
-        tTag.set_text(str.tostring(tgt, fmt) + "\n" + (liveHit ? "REACHED" : na(pNow) ? "" : pct(pNow)))
-        tTag.set_tooltip("Target: " + tNm + "\nDistance: " + str.tostring(math.abs(tgt - close), fmt) + "\nExpected move left until the deadline: " + str.tostring(nz(S), fmt) + "\nThe % is the chance that price touches the target before " + dlT + ". It is not a chance of winning a trade: a stop can be hit first. The dashed line shows direction, not timing.")
+        tPth.set_xy2(R0, seeT)
+        tTag.set_xy(R0, seeT)
+        tTag.set_text(str.tostring(seeT, fmt) + "\n" + (not live ? endS : liveHit ? "REACHED" : na(pNow) ? "" : pct(pNow)))
+        tTag.set_tooltip(not live ? "Last target: " + lastN + ". " + (lastH ? "It was reached" : lastL ? "Price came there after it had already counted as missed" : "It was missed") + ". It stays here until the next one comes." : "Target: " + tNm + "\nDistance: " + str.tostring(math.abs(tgt - close), fmt) + "\nExpected move left until the deadline: " + str.tostring(nz(S), fmt) + "\nThe % is the chance that price touches the target before " + dlT + ". It is not a chance of winning a trade: a stop can be hit first. The dashed line shows direction, not timing.")
     else if not na(tOut)
         box.delete(tOut)
         box.delete(tIn)
@@ -850,16 +894,10 @@ if barstate.islast
             row(9, "% shown / hit", tally.all == 0 ? "–" : str.tostring(100 * tally.sumP / tally.all, "0") + " / " + str.tostring(hp), cCellT, "Average chance shown when targets were set, next to how many were really touched. The two should be close. A target dropped under 5% counts as missed, even if price gets there later.")
 
 // Invisible lines: they make the auto scale of the chart include the target and the box, so both stay on the screen
-float oneMid = na
-if zones.size() > 0
-    for z in zones
-        if z.gen == gen and z.name == oneN
-            oneMid := z.mid
-float reach = 1.5 * (hi90 - lo90)
-plot(not na(tgt) and math.abs(tgt - close) <= reach ? tgt : na, "Keep the target on the screen", color = color.new(cMid, 100), style = plot.style_linebr, display = display.pane)
-plot(manyIn == "One" and showZone and math.abs(oneMid - close) <= reach ? oneMid : na, "Keep the box on the screen", color = color.new(cMid, 100), style = plot.style_linebr, display = display.pane)
+plot(scrT, "Keep the target on the screen", color = color.new(cMid, 100), style = plot.style_linebr, display = display.pane)
+plot(scrB, "Keep the box on the screen", color = color.new(cMid, 100), style = plot.style_linebr, display = display.pane)
 plot(tgt, "Target", color = lightBg ? #97979E : cMid, display = display.price_scale + display.data_window)
-plot(na(pNow) ? na : pNow * 100, "Chance %", display = display.data_window)
+plot(na(pNow) ? na : pNow * 100, "Chance %", color = cMid, display = display.data_window + display.status_line)
 plot(S, "Expected move left", display = display.data_window)
 plot(lean, "Lean", display = display.data_window)
 plot(tP0, "P0", display = display.data_window)

@@ -4,6 +4,8 @@ Read this first if you are a new session picking up the work. Everything needed 
 
 ## Latest: Tidemark, a separate new script (sent again 2027-01-01, every asset and timeframe)
 
+Newest change: the look (bars with fixed ends, % in the status line), last section of the notes.
+
 Read `dev-notes/tidemark/NOTES.md`, last two sections. Script: `indicators/tidemark.pine`. Default: one box and one target, as in the user's reference photo. `A+ only`: touched about as often as shown on most charts, 2 to 4 points less on daily charts. Trading it with a stop still loses. A target is replaced when a candle closes with its chance under 20% (user's choice; NQ 5m then 85 of 100 touched instead of 88). "DOL and Tidemark agree" was tested: FAIL, not added. This version is not compiled in the user's app yet; ask for a screenshot.
 
 ## Before that: TP1, a nearer first target (2027-01-01)
