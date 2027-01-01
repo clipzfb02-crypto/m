@@ -1,0 +1,5 @@
+# picture only: the user's box idea with the settings of boxsize.py (box 1x, stop behind the spike, target 0.30 of a daily move past the middle). One fixed setting, no tuning.
+import sys,os; part=sys.argv[1]; S="/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/"; os.environ["LAB_DATA"]=S+{"find":"hunt/find","confirm":"hunt_keep/confirm","last":"hunt_keep/last"}[part]; sys.path[:0]=[S+"hunt",S+"hunt/work/model"]
+import numpy as np,pandas as pd,lab; from model_feat import base,reclaim
+b=base("NAS"); F=reclaim(b,{"C0":b.prc,"CU":b.prc+b.em,"CD":b.prc-b.em}); i=F.i.values; d=F.d.values; lev=F.lev.map({"C0":0,"CU":1,"CD":-1}).values*b.em.values[i]+b.prc.values[i]; c=b.c.values[i]; tg=lev+d*.3*b.em.values[i]
+s=pd.DataFrame(dict(i=i,d=d,stop=F.ext.values-d*.25,target=tg,flat=955))[(tg-c)*d>2]; T=lab.run(b,s); T.to_csv(f"trades/boxidea_NAS_{part}.csv",index=False); print(part,len(T),"R",round(T.R.mean(),3),"win",round((T.R>0).mean(),3),"t",round(lab._t(T.R,T.t.dt.date),2))
