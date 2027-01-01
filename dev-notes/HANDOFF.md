@@ -2,9 +2,9 @@
 
 Read this first if you are a new session picking up the work. Everything needed to continue is in `dev-notes/` and `apex/`.
 
-## Latest: Tidemark, a separate new script (PAUSED 2027-01-01, wait for the user's "continue")
+## Latest: Tidemark, a separate new script (final build sent 2027-01-01)
 
-Read `dev-notes/tidemark/NOTES.md`: what was worked out, what differs, checks done and next steps. Script: `indicators/tidemark.pine`. Not sent to the user yet.
+Read `dev-notes/tidemark/NOTES.md`: what was worked out, what differs, checks done and next steps. Script: `indicators/tidemark.pine`. Default `A+ only`: touched 88 of 100 as shown, but trading it with a stop still loses. Not compiled in the user's app yet.
 
 ## Before that: TP1, a nearer first target (2027-01-01)
 - Final build `c526d5f5` (R-171, DEV-110). The user asked to make the DOL better and for everything that can be done. TP1 is reached 72 of 100 times against 58 for the same targets (5m); no way to trade it beat chance. The target itself did not change. Not compiled in the user's app yet.

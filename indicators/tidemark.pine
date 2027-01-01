@@ -9,8 +9,9 @@
 //    A big dot marks a visit where that looks like it really happened (3 or 4 of 4 signs).
 //    A small dot is a weak sign (2 of 4).
 //  TARGET (one at a time)
+//    A+ only (default): the start chance is 85% or more, so the target is close.
 //    A real price level, with the chance that price touches it before 16:00 New York.
-//    It stays until it is reached, missed, or its chance drops under 10%. The next one
+//    It stays until it is reached, missed, or its chance drops under 5%. The next one
 //    comes at the next half hour (:00 or :30), or on the next candle above 60 minutes.
 //    No new target comes in about the last hour. On days that close early the deadline
 //    is still taken as 16:00, so the % is too high then.
@@ -33,7 +34,7 @@ indicator("Tidemark", shorttitle = "TIDE", overlay = true, max_boxes_count = 100
 
 // ── Settings ────────────────────────────────────────────────────────────────
 string G1 = "Target"
-string aimIn    = input.string("Balanced", "How far", options = ["Near", "Balanced", "Far"], group = G1, tooltip = "Near: closer targets, reached more often. Far: bigger targets, reached less often. The % shows the difference.")
+string aimIn    = input.string("A+ only", "Setups", options = ["A+ only", "Near", "Balanced", "Far"], group = G1, tooltip = "A+ only: every target starts with a chance of 85% or more to be touched, so targets are close. Near: closer targets, reached more often. Far: bigger targets, reached less often. The % shows the difference.")
 bool   showTgt  = input.bool(true, "Show the target", group = G1)
 string nextIn   = input.string("Half hour mark", "New target comes", options = ["Half hour mark", "Next candle"], group = G1, tooltip = "After a target is reached or missed: wait for :00 or :30, or start on the next candle.")
 bool   showPast = input.bool(false, "Show old targets (reached and missed)", group = G1)
@@ -50,7 +51,7 @@ string volOwn   = input.string("FXCM:VOLX", "Own symbol", group = G3)
 string G4 = "Look and alerts"
 bool   showPan  = input.bool(true, "Show the table", group = G4)
 string panPos   = input.string("Top right", "Table place", options = ["Top right", "Middle right", "Bottom right", "Top left", "Bottom left"], group = G4)
-bool   showMore = input.bool(false, "More rows: time left, today's movement, honest check", group = G4)
+bool   showMore = input.bool(false, "More rows: time left, movement, honest check, nearest zones", group = G4)
 bool   alTgt    = input.bool(true, "Alert: new target, reached, missed", group = G4)
 bool   alAbs    = input.bool(true, "Alert: absorption at a zone", group = G4)
 
@@ -62,7 +63,8 @@ float  K4LN2 = 4.0 * math.log(2.0)
 var array<float> PROF = array.from(18.8, 6.1, 7.7, 6.2, 10.7, 7.5, 6.4, 6.8, 5.3, 3.8, 3.6, 3.3, 4.2, 3.6, 5.3, 5.6, 8.9, 7.2, 17.7, 13.2, 17.3, 10.4, 9.5, 8.3, 9.3, 9.2, 13.1, 11.3, 15.2, 49.2, 19.8, 127.8, 94.7, 66.1, 50.3, 42.7, 36.2, 33.4, 36.7, 32.5, 36.7, 36.0, 33.2, 49.5, 36.8, 8.8)
 float  DAYW  = 1.0456                                   // a whole day up to 17:00 in the same unit
 float  ADAPT = 0.5                                      // weight of the forecast against today's own movement
-float  DROP  = 0.10
+float  DROP  = 0.05
+float  APLUS = 0.85                                     // start chance of an A+ target
 float  TRIM  = 0.95                                     // 2026 candles moved a little less than the forecast
 
 // ── Maths ───────────────────────────────────────────────────────────────────
@@ -490,12 +492,12 @@ float flow = nz(cumV) > 0 ? math.max(-1.0, math.min(1.0, 3.0 * cum / cumV)) : 0.
 float absb = na(absBar) ? 0.0 : absDir * math.max(0.0, 1.0 - (bar_index - absBar) / (4.0 * PV))
 float lean = math.max(-1.0, math.min(1.0, 0.40 * trAvg + 0.20 * mom + 0.15 * vw + 0.15 * flow + 0.50 * absb))
 
-pick(float px, float s, float ln, float pw) =>
+pick(float px, float s, float ln, float pw, float pMin) =>
     float best = 0.0
     float bp = na
     string bn = ""
     int n = lvls.size()
-    float stp = niceStep(0.2 * s)
+    float stp = niceStep((pMin > 0 ? 0.05 : 0.2) * s)
     for i = 0 to n + 7
         float p = na
         float w = 0.0
@@ -512,7 +514,7 @@ pick(float px, float s, float ln, float pw) =>
             nm := "round price"
         float d = math.abs(p - px) - tick5
         float k = d / s
-        if k >= 0.12 and k <= 1.2
+        if k >= (pMin > 0 ? 0.10 : 0.12) and k <= 1.2
             for m = 0 to n - 1                          // levels that sit together count for more
                 if m != i and n > 0
                     Lvl o = lvls.get(m)
@@ -520,7 +522,7 @@ pick(float px, float s, float ln, float pw) =>
                         w += 0.12
             w := math.min(w, 1.4)
             float pr = touchP(d, s)
-            float sc = math.pow(pr, pw) * k * w * (1.0 + 0.6 * ln * math.sign(p - px))
+            float sc = pr < pMin ? 0.0 : math.pow(pr, pw) * k * w * (1.0 + 0.6 * ln * math.sign(p - px))
             if sc > best
                 best := sc
                 bp := math.round_to_mintick(p)
@@ -528,7 +530,7 @@ pick(float px, float s, float ln, float pw) =>
     [bp, bn]
 
 if barstate.isconfirmed and inP and na(tgt) and mark and not na(S) and leftAt(mEnd) > 0.08 and lvls.size() > 0
-    [np, nn] = pick(close, S, lean, aimIn == "Near" ? 8.0 : aimIn == "Far" ? 2.5 : 4.5)
+    [np, nn] = pick(close, S, lean, aimIn == "Near" ? 8.0 : aimIn == "Far" ? 2.5 : 4.5, aimIn == "A+ only" ? APLUS : 0.0)
     if not na(np)
         tgt  := np
         tNm  := nn
@@ -544,7 +546,7 @@ var box   tIn  = na
 var line  tLn  = na
 var line  tPth = na
 var label tTag = na
-var table pan  = table.new(panPos == "Top right" ? position.top_right : panPos == "Middle right" ? position.middle_right : panPos == "Bottom right" ? position.bottom_right : panPos == "Top left" ? position.top_left : position.bottom_left, 2, 9, bgcolor = cCell, border_color = #47454F, border_width = 1)
+var table pan  = table.new(panPos == "Top right" ? position.top_right : panPos == "Middle right" ? position.middle_right : panPos == "Bottom right" ? position.bottom_right : panPos == "Top left" ? position.top_left : position.bottom_left, 2, 12, bgcolor = cCell, border_color = #47454F, border_width = 1)
 row(int r, string a, string b, color c, string tip) =>
     pan.cell(0, r, a, text_color = cCellT, text_size = size.normal, tooltip = tip)
     pan.cell(1, r, b, text_color = c, text_size = size.normal, tooltip = tip)
@@ -627,12 +629,23 @@ if barstate.islast
             trRow(3, "4H", tr4)
             trRow(4, "1H", tr1)
             trRow(5, "15m", tr15)
+            string gr = na(tgt) ? "–" : tP0 >= APLUS ? "A+" : tP0 >= 0.75 ? "A" : tP0 >= 0.6 ? "B" : "C"
+            row(6, "Setup", gr, na(tgt) ? cMiss : cHit, "Grade of the current target, from its chance when it was set: A+ = 85% or more, A = 75%, B = 60%. It grades how likely the target is touched. It is not a chance of winning a trade.")
             if showMore
+                float zu = na
+                float zd = na
+                for z in zones
+                    if z.gen == gen
+                        zu := z.mid > close and (na(zu) or z.mid < zu) ? z.mid : zu
+                        zd := z.mid <= close and (na(zd) or z.mid > zd) ? z.mid : zd
+                string tipZ = "Nearest zone on that side and the chance that price touches it before the deadline. It says nothing about whether the zone holds."
+                row(10, "Longs absorbed", na(zu) or na(S) ? "–" : str.tostring(zu, fmt) + " · " + pct(touchP(math.max(0.0, zu - close - half), S)), cCellT, tipZ)
+                row(11, "Shorts absorbed", na(zd) or na(S) ? "–" : str.tostring(zd, fmt) + " · " + pct(touchP(math.max(0.0, close - zd - half), S)), cCellT, tipZ)
                 float mins = (week ? (4 - wd) * 1440.0 : 0.0) + DLx - mEnd
                 string left = not inP ? "closed" : mins >= 1440 ? str.tostring(math.floor(mins / 1440), "#") + "d " + str.tostring(math.floor((mins % 1440) / 60), "0") + "h" : str.tostring(math.floor(mins / 60), "0") + "h " + str.tostring(math.floor(mins % 60), "0") + "m"
-                row(6, "Time left", left, cCellT, "Deadline: " + (week ? "Friday " : "") + dlT + " New York.")
-                row(7, "Movement", na(wild) ? "no data" : (wild < 0.8 ? "calm" : wild > 1.25 ? "wild" : "normal") + " · ±" + str.tostring(nz(S), "0"), cCellT, "Movement so far against the forecast, and the expected move left. " + (na(volIdx) ? "No volatility index found, so the forecast and the zones use past days only." : "Volatility index used: " + str.tostring(volIdx, "#.##")))
-                row(8, "% shown / hit", tally.all == 0 ? "–" : str.tostring(100 * tally.sumP / tally.all, "0") + " / " + str.tostring(hp), cCellT, "Average chance shown when targets were set, next to how many were really touched. The two should be close. A target dropped under 10% counts as missed, even if price gets there later.")
+                row(7, "Time left", left, cCellT, "Deadline: " + (week ? "Friday " : "") + dlT + " New York.")
+                row(8, "Movement", na(wild) ? "no data" : (wild < 0.8 ? "calm" : wild > 1.25 ? "wild" : "normal") + " · ±" + str.tostring(nz(S), "0"), cCellT, "Movement so far against the forecast, and the expected move left. " + (na(volIdx) ? "No volatility index found, so the forecast and the zones use past days only." : "Volatility index used: " + str.tostring(volIdx, "#.##")))
+                row(9, "% shown / hit", tally.all == 0 ? "–" : str.tostring(100 * tally.sumP / tally.all, "0") + " / " + str.tostring(hp), cCellT, "Average chance shown when targets were set, next to how many were really touched. The two should be close. A target dropped under 5% counts as missed, even if price gets there later.")
 
 plot(tgt, "Target", color = cMid, display = display.price_scale + display.data_window)
 plot(na(pNow) ? na : pNow * 100, "Chance %", display = display.data_window)

@@ -1,4 +1,4 @@
-# Tidemark: state of work (paused 2027-01-01 by the user, usage limit)
+# Tidemark: state of work (finished build 2027-01-01, sent to the user)
 
 File: `indicators/tidemark.pine` (own code, own name). DOL / APEX untouched. Wait for the user's "continue".
 User's last order: "make sure it's exactly like his, perfect 1-to-1", then pause and save all.
@@ -38,15 +38,31 @@ User's last order: "make sure it's exactly like his, perfect 1-to-1", then pause
 3. Zone text says who may get absorbed; the panel has no Bullish/Bearish words.
 4. Dots never disappear; big and small dot sizes.
 
-## Checks so far (offline runner, not TradingView; not compiled there)
-- Validator: 0 errors. Prefix repaint test: PASS (3 cuts). Live repaint test: started, result NOT recorded = not passed.
-- Runs without the volatility index too. Runs on 1m, 5m, 4h NQ and 5m ES.
-- Is the % honest? touched against shown: NQ 5m Oct-Dec 2026 77.2 / 79.0 (285 targets); NQ 5m mid 2025 76.0 / 78.5 (334);
-  NQ 5m with 1m data, late 2025 77.3 / 78.7 (295); ES 5m 2026 77.5 / 78.1 (387). Touch rate, not a win rate.
+## Final build 2027-01-01 (this replaces older numbers)
+- Look follows the user's photo: grey zone to the axis, thicker lines, dashed path, two-line tag. Old targets, dots and zone text are off by default.
+- User: "each setup has to be A+". New default setting `A+ only`: a target is only set when its start chance is 85% or more. Near, Balanced and Far stay as choices. Table row `Setup` shows the grade.
+- A target is dropped under 5% (was 10%), which removes most of the gap between "shown" and "hit".
+- Review findings fixed: 09:30 level freshness and timeframes, deadline on 4 hour charts, tap counting, only today's main zones steer the target, one volume formula everywhere (no lower timeframe request), swings of the same day only.
+
+### Backtest (user asked for it after first cancelling it)
+NQ 5m, January 2023 to December 2025, the script itself in the offline runner (`long_runs.sh`, `bt.py`):
+
+| Setting | Targets | Said | Touched | Avg distance |
+|---|---|---|---|---|
+| A+ only | 6,094 | 88% | 88% | 15 / 19 / 27 points (2023 / 24 / 25) |
+| Balanced | 4,166 | 78% | 77% | 27 / 34 / 48 points |
+
+Trading every target with a stop at 0.5, 1 or 2 times the distance, 1 point cost: loses in every case (A+ with an equal stop: 47.8% wins, -1.6 points a trade). Same candle touching both counts as a loss.
+Other charts, A+ only: NQ 5m late 2026 87.7 touched / 88.2 said (390); ES 5m 88.5 / 88.4 (459); NQ 4H 86.0 / 88.2 (57); NQ 1m 85.2 / 89.0 (only 27).
+
+### What was tried to make it better and did not help (so it is not in the script)
+- 16 direction clues one by one, all together (logistic), and two machine learning models (boosting, trees): on unseen 2025 and 2026 prices 48% to 52% right. Trained 2023-24 only. (`feat.py`, `an.py`, `ad.py`)
+- A self-correcting %: no clear gain in 2025, slightly worse in 2026.
+- Real levels are not touched more often than any price at the same distance, and the zones do not hold more often than random prices. (`lev.py`)
+
+### Checks on the final build
+Validator pass, 0 runtime warnings, closed-candle repaint checks pass (prefix 2 cuts, live 6 bars). Offline approximations. NOT RUN: compile in TradingView or the user's chart app.
 
 ## Next
-1. Close differences 1 to 4 (style "like the reference" as default; keep own name and code). 2. Live repaint test, 1m and 15m, light and dark picture.
-3. Independent review. 4. Send only the final file, notify the user. No backtest (user's order).
-
-Tools here: `run.sh`, `eval.py` (touched against shown), `draw.py` (picture), `abs.py` (dots), `cal.py`, `touch.py`, `fit2.py` (movement forecast), `z.py` (zone match), `mk.py` (test data).
-They read market data from the scratch folder, which is not in the repo (licence) and may be gone: fetch it again with the Yahoo chart endpoint.
+- The user pastes it in the chart app; fix any compile error they send.
+- Forward demo only.
