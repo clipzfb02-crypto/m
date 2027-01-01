@@ -102,3 +102,11 @@ Equal stop, after 1 point cost, NQ 5m 2023 to 2025. Counted twice, independently
 - Repaint checks, closed candles and live candles, on NQ 5m, NVDA 5m, EURUSD 1h, BTC 4h, gold daily: 10 of 10 pass (offline approximation).
 - All display settings switched on together: no errors (NQ 5m, BTC 4h). Odd data (30 candles, gaps, no volume, penny prices, negative prices): no errors.
 - NOT RUN: compile of this version in the user's chart app, and the auto scale lines there.
+
+## Target replaced under 20% (2027-01-01, user's choice)
+- User saw 15% on the chart ("his was above 60% every time, mine 15%"). Explained: start chance is 85% or more, 15% was the live chance of a target that had gone wrong. Given the choice between 20% and "always above 60%", the user chose "replace under 20%".
+- New setting `Replace the target under (%)`, default 20 (was fixed at 5). Checked on closed candles; inside a candle the live % can dip lower for a moment. Never above 70% of the start chance, so the Far setup does not drop a target at once.
+- The price of it: more targets count as missed. Said is still about 88. Touched, old rule -> new: NQ 5m 87.7 -> 84.7, ES 5m 87.5 -> 85.9, BTC 4h 89.4 -> 87.1, NQ 4h 89.6 -> 88.1, NQ 1h 87.6 -> 87.2, BTC 5m 88.1 -> 85.6, gold 1h 86.8 -> 86.2, NQ daily 86.1 -> 84.9, gold daily 85.5 -> 84.0, S&P daily 83.8 -> 81.9. With 60: NQ 5m 72.5, BTC 4h 78.0 and about twice as many targets.
+- Checks: 39 charts and odd-data files, 0 runtime warnings, no candle closed with a target under 20%. Repaint checks (closed and live candles, 5 charts): 10 of 10 pass, offline approximation. NOT RUN: compile in the user's chart app; trading result of the new rule.
+- Video watched (touch and finish odds on ES, 112 s): same touch formula as ours; new to us only "next hour is wider after a wild hour" (ARCH). Offered as a test, not ordered yet.
+

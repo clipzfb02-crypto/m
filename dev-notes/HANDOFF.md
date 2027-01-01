@@ -4,7 +4,7 @@ Read this first if you are a new session picking up the work. Everything needed 
 
 ## Latest: Tidemark, a separate new script (sent again 2027-01-01, every asset and timeframe)
 
-Read `dev-notes/tidemark/NOTES.md`, last two sections. Script: `indicators/tidemark.pine`. Default: one box and one target, as in the user's reference photo. `A+ only`: touched about as often as shown on most charts, 2 to 4 points less on daily charts. Trading it with a stop still loses. "DOL and Tidemark agree" was tested: FAIL, not added. This version is not compiled in the user's app yet; ask for a screenshot.
+Read `dev-notes/tidemark/NOTES.md`, last two sections. Script: `indicators/tidemark.pine`. Default: one box and one target, as in the user's reference photo. `A+ only`: touched about as often as shown on most charts, 2 to 4 points less on daily charts. Trading it with a stop still loses. A target is replaced when a candle closes with its chance under 20% (user's choice; NQ 5m then 85 of 100 touched instead of 88). "DOL and Tidemark agree" was tested: FAIL, not added. This version is not compiled in the user's app yet; ask for a screenshot.
 
 ## Before that: TP1, a nearer first target (2027-01-01)
 - Final build `c526d5f5` (R-171, DEV-110). The user asked to make the DOL better and for everything that can be done. TP1 is reached 72 of 100 times against 58 for the same targets (5m); no way to trade it beat chance. The target itself did not change. Not compiled in the user's app yet.

@@ -11,7 +11,8 @@
 //  TARGET (one at a time)
 //    A+ only (default): the start chance is 85% or more, so the target is close.
 //    A real price level, with the chance that price touches it before 16:00 New York.
-//    It stays until it is reached, missed, or its chance drops under 5%. The next one
+//    It stays until it is reached, missed, or a candle closes with its chance under 20%.
+//    Then it counts as missed and is replaced. So about 85 of 100 get touched, not 88. The next one
 //    comes at the next half hour (:00 or :30), or on the next candle above 60 minutes.
 //    No new target comes in about the last hour (crypto: hour and a half). On days that close early the deadline
 //    is still taken as 16:00, so the % is too high then.
@@ -39,6 +40,7 @@ string G1 = "Target"
 string aimIn    = input.string("A+ only", "Setups", options = ["A+ only", "Near", "Balanced", "Far"], group = G1, tooltip = "A+ only: every target starts with a chance of 85% or more to be touched, so targets are close. Near: closer targets, reached more often. Far: bigger targets, reached less often. The % shows the difference.")
 bool   showTgt  = input.bool(true, "Show the target", group = G1)
 string nextIn   = input.string("Half hour mark", "New target comes", options = ["Half hour mark", "Next candle"], group = G1, tooltip = "After a target is reached or missed: wait for :00 or :30, or start on the next candle.")
+int    dropIn   = input.int(20, "Replace the target under (%)", minval = 5, maxval = 60, step = 5, group = G1, tooltip = "When a candle closes with the chance under this number, the target counts as missed and the next one comes. Higher = you see fewer low numbers, but fewer targets are reached and they change more often. NQ 5m, late 2026: 5 = 88 of 100 reached, 20 = 85, 60 = 73.")
 bool   showPast = input.bool(false, "Show old targets (reached and missed)", group = G1)
 string G2 = "Zones"
 bool   showZone = input.bool(true, "Show the zone box", group = G2)
@@ -82,7 +84,7 @@ if barstate.isfirst
 bool   learn = not c24 and (not isIx or isSt)
 float  WKND  = 0.34                                     // crypto: a weekend day moves about a third of a weekday (variance)
 float  ADAPT = 0.5                                      // weight of the forecast against today's own movement
-float  DROP  = 0.05
+float  DROP  = dropIn / 100.0                           // under this chance a target is given up
 float  APLUS = 0.85                                     // start chance of an A+ target
 float  TRIM  = 0.95                                     // 2026 candles moved a little less than the forecast
 var array<float> prof = array.new_float(46, 0.0)        // the shape in use
@@ -646,7 +648,7 @@ if barstate.isconfirmed and not na(tgt) and bar_index > tBar
         if alTgt
             alert("Tidemark: target " + str.tostring(tgt, fmt) + " reached", alert.freq_once_per_bar_close)
         tgt := na
-    else if not inP or touchP((near - close) * tDir, S) < DROP
+    else if not inP or touchP((near - close) * tDir, S) < math.min(DROP, 0.7 * tP0)
         evEnd := true
         endTarget(false)
         if alTgt
