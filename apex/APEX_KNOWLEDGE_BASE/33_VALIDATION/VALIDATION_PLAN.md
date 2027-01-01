@@ -2422,3 +2422,13 @@ Ordered by the user. Not a test of the indicator; `APEX_ULTIMATE.pine` was not c
 - **(d) Checks.** Noise and planted-edge controls passed (planted: 82 of 100, 80 needed). Rules coded twice. A separate program gave the same returns and labels on the locked data.
 - **(e) Used up.** The 2023 to 2026 prices are no longer a clean test for these rules or close relatives.
 - **Time:** 2026-12-31. **Results seen:** the plan before any; now all of them.
+
+### DEV-110 · A nearer first target, TP1 (ARCH R-171)
+
+Ordered by the user on 2027-01-01. Everything under (a) to (d) was written before any TP1 number was seen. The full plan is **not run again**.
+
+- **(a) The TP1 rule, one version, nothing tuned.** When a new target is shown, D is its distance from the close. If D is under 1 ATR there is no TP1. Otherwise TP1 is the live level on the same side between one third and two thirds of D that is closest to halfway (ties: the nearer one); with no such level, the halfway price. It stays fixed until the shown target changes. It is reached when price trades through it by one tick. It changes nothing in how the target is chosen.
+- **(b) It ships only if** TP1 is reached before its target is dropped at least 10 points (of 100) more often than the target itself, on 5m pooled and on 4h pooled, counted on the same ended targets; and every old plot of the script is unchanged.
+- **(c) PoT for TP1** is shown only where the PoT rule of DEV-107 (d) passes on TP1: within 3 points overall and 8 in every tenth with 300 bars or more, for the group and each market (5m Nasdaq 100 and S&P 500 only, as PoT is shown in STEADY).
+- **(d) For information:** three ways to trade it with a stop as far away as the target (all out at the target; all out at TP1; half and half), and with a stop at half that distance, before costs, and why targets end without being reached. No rule is changed because of these numbers.
+- **(e) Prices.** The 8 pieces of 5m and 7 of 4h of DEV-107, and 6 new pieces of 5m (October 2011, 2015, 2019 Nasdaq 100; October 2013, 2017, 2021 S&P 500; 4,000 bars each), reported apart. First 600 bars of each piece are warm-up.
